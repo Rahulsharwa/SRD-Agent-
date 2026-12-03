@@ -52,7 +52,9 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 const snapshot = () => items;
-const serverSnapshot = (): ToastItem[] => [];
+// One stable empty list: useSyncExternalStore requires the same value on every call.
+const NO_TOASTS: ToastItem[] = [];
+const serverSnapshot = () => NO_TOASTS;
 
 const ICON = { success: RiCheckboxCircleFill, error: RiErrorWarningFill, info: RiInformationFill, ai: RiSparkling2Fill } as const;
 const ICON_CLASS: Record<ToastTone, string> = {
