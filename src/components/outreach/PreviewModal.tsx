@@ -117,7 +117,7 @@ export default function PreviewModal({
         <div className="p-5 border-b border-stroke-soft-200">
           <div className="flex items-center justify-between mb-3">
             <h2 id="preview-modal-title" className="text-base font-bold text-text-strong-950">Preview · step {step.stepNumber}</h2>
-            <button onClick={onClose} type="button" className="text-text-strong-950/35 hover:text-text-strong-950 transition-colors text-lg leading-none">
+            <button onClick={onClose} type="button" className="text-text-soft-400 hover:text-text-strong-950 transition-colors text-lg leading-none">
               ×
             </button>
           </div>
@@ -153,12 +153,12 @@ export default function PreviewModal({
               type="button"
               disabled={loading}
               title={hasSpinText ? "Re-roll spin-text variants" : "Re-render"}
-              className="h-8 px-2.5 rounded-lg border border-stroke-soft-200 text-xs font-semibold text-text-strong-950/70 hover:bg-bg-weak-50 disabled:opacity-50 transition-colors"
+              className="h-8 px-2.5 rounded-lg border border-stroke-soft-200 text-xs font-semibold text-text-sub-600 hover:bg-bg-weak-50 disabled:opacity-50 transition-colors"
             >
               {loading ? "…" : "↻ Reload"}
             </button>
 
-            {hasSpinText && <span className="text-[11px] text-text-strong-950/35">reload re-rolls {"{A|B}"} variants</span>}
+            {hasSpinText && <span className="text-[11px] text-text-soft-400">reload re-rolls {"{A|B}"} variants</span>}
           </div>
         </div>
 
@@ -183,7 +183,7 @@ export default function PreviewModal({
                 </p>
               )}
 
-              <div className="mb-1 text-[11px] uppercase tracking-wide text-text-strong-950/35">From</div>
+              <div className="mb-1 text-[11px] uppercase tracking-wide text-text-soft-400">From</div>
               <p className="text-sm text-text-strong-950 mb-3">
                 {preview.mailbox
                   ? `${preview.mailbox.displayName ? `${preview.mailbox.displayName} · ` : ""}${preview.mailbox.emailAddress}`
@@ -197,15 +197,15 @@ export default function PreviewModal({
                   )}
               </p>
 
-              <div className="mb-1 text-[11px] uppercase tracking-wide text-text-strong-950/35">To</div>
+              <div className="mb-1 text-[11px] uppercase tracking-wide text-text-soft-400">To</div>
               <p className="text-sm text-text-strong-950 mb-3">{preview.lead?.email ?? "—"}</p>
 
-              <div className="mb-1 text-[11px] uppercase tracking-wide text-text-strong-950/35">Subject</div>
-              <p className={`text-sm mb-4 ${preview.subject.trim() ? "text-text-strong-950 font-semibold" : "text-text-strong-950/35 italic"}`}>
+              <div className="mb-1 text-[11px] uppercase tracking-wide text-text-soft-400">Subject</div>
+              <p className={`text-sm mb-4 ${preview.subject.trim() ? "text-text-strong-950 font-semibold" : "text-text-soft-400 italic"}`}>
                 {preview.subject.trim() || "(blank — will continue the previous thread)"}
               </p>
 
-              <div className="mb-1 text-[11px] uppercase tracking-wide text-text-strong-950/35">Body</div>
+              <div className="mb-1 text-[11px] uppercase tracking-wide text-text-soft-400">Body</div>
               {/* Rendered as HTML because that is the part recipients actually
                   see — it is how you confirm links arrive clickable. The markup
                   is built by toHtmlBody(), which escapes the text first. */}

@@ -66,7 +66,7 @@ export default async function DomainsPage({ searchParams }: { searchParams: Sear
           <aside className="w-64 shrink-0 overflow-y-auto border-r border-stroke-soft-200 bg-bg-white-0">
             <div className="border-b border-stroke-soft-200 px-4 py-4">
               <h1 className="text-sm font-bold text-text-strong-950">All Domains</h1>
-              <p className="mt-0.5 text-xs text-text-strong-950/60">
+              <p className="mt-0.5 text-xs text-text-sub-600">
                 <Suspense fallback="Active stores">
                   <StoreCount countryCode={getQueryParams(params).countryCode} />
                 </Suspense>

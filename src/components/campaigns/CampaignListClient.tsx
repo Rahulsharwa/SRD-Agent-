@@ -21,7 +21,7 @@ function StatusBadge({ status }: { status: string }) {
     status === "ready"
       ? "bg-success-lighter text-success-dark"
       : status === "done"
-      ? "bg-bg-weak-50 text-text-strong-950/60"
+      ? "bg-bg-weak-50 text-text-sub-600"
       : "bg-primary-lighter text-primary-darker";
   return (
     <span className={`text-[10px] px-2 py-0.5 rounded font-medium uppercase tracking-wide ${tone}`}>
@@ -55,7 +55,7 @@ export default function CampaignListClient({ campaigns }: { campaigns: CampaignR
 
   if (campaigns.length === 0) {
     return (
-      <div className="text-sm text-text-strong-950/50 border border-dashed border-stroke-soft-200 rounded-xl px-6 py-12 text-center">
+      <div className="text-sm text-text-soft-400 border border-dashed border-stroke-soft-200 rounded-xl px-6 py-12 text-center">
         No campaigns yet. Create one on the left to get started.
       </div>
     );
@@ -64,7 +64,7 @@ export default function CampaignListClient({ campaigns }: { campaigns: CampaignR
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
-        <label className="flex items-center gap-2 text-xs font-medium text-text-strong-950/60 cursor-pointer select-none">
+        <label className="flex items-center gap-2 text-xs font-medium text-text-sub-600 cursor-pointer select-none">
           <input
             type="checkbox"
             checked={allSelected}
@@ -76,7 +76,7 @@ export default function CampaignListClient({ campaigns }: { campaigns: CampaignR
 
         {selected.size > 0 && (
           <>
-            <span className="text-xs text-text-strong-950/40">{selected.size} selected</span>
+            <span className="text-xs text-text-soft-400">{selected.size} selected</span>
             <a
               href={downloadHref ?? undefined}
               className="ml-auto h-8 px-3 flex items-center bg-primary-base text-white text-xs font-semibold rounded-lg hover:bg-primary-darker transition-colors"
@@ -104,7 +104,7 @@ export default function CampaignListClient({ campaigns }: { campaigns: CampaignR
                 <span className="text-sm font-semibold text-text-strong-950 truncate">{c.name}</span>
                 <StatusBadge status={c.status} />
               </div>
-              <p className="text-xs text-text-strong-950/50 mt-0.5">
+              <p className="text-xs text-text-soft-400 mt-0.5">
                 {c.inputMode} · target{" "}
                 {c.targetMode === "domains"
                   ? `${(c.targetDomainCount ?? 0).toLocaleString()} domains`
@@ -116,7 +116,7 @@ export default function CampaignListClient({ campaigns }: { campaigns: CampaignR
               <p className="text-sm font-mono font-semibold text-text-strong-950">
                 {c.accumulatedLeadCount.toLocaleString()}
               </p>
-              <p className="text-[10px] text-text-strong-950/40 uppercase tracking-wide">leads</p>
+              <p className="text-[10px] text-text-soft-400 uppercase tracking-wide">leads</p>
             </div>
             <DeleteCampaignButton campaignId={c.id} />
           </div>

@@ -54,7 +54,7 @@ const PAGE_SIZE_OPTIONS = [
 
 function Label({ children }: { children: React.ReactNode }) {
   return (
-    <label className="text-[10px] font-bold text-text-strong-950/70 uppercase tracking-widest">
+    <label className="text-[10px] font-bold text-text-sub-600 uppercase tracking-widest">
       {children}
     </label>
   );
@@ -156,7 +156,7 @@ export default function Filters() {
             onBlur={handleTextInput("minRevenue", minRef)}
             className="w-full h-10 border border-stroke-soft-200 rounded-lg px-3 text-sm text-text-strong-950 placeholder-text-soft-400 focus:outline-none focus:ring-2 focus:ring-primary-base focus:border-transparent"
           />
-          <span className="text-text-strong-950/30 text-sm shrink-0">–</span>
+          <span className="text-text-soft-400 text-sm shrink-0">–</span>
           <input
             ref={maxRef}
             type="number"
@@ -199,7 +199,7 @@ export default function Filters() {
       <div className="flex items-center gap-2">
         <button
           onClick={() => navigate("?countryCode=US&sortBy=annualSales&sortDir=desc&pageSize=20")}
-          className="flex-1 h-9 text-sm text-text-strong-950/70 border border-stroke-soft-200 rounded-lg hover:bg-bg-weak-50 hover:text-text-strong-950 transition-colors"
+          className="flex-1 h-9 text-sm text-text-sub-600 border border-stroke-soft-200 rounded-lg hover:bg-bg-weak-50 hover:text-text-strong-950 transition-colors"
         >
           Reset
         </button>

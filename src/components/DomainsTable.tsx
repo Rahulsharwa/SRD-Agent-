@@ -88,7 +88,7 @@ export default function DomainsTable({ data, total, page, pageSize, totalPages }
           <tbody className="bg-bg-white-0">
             {data.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-6 py-20 text-center text-text-strong-950/50">
+                <td colSpan={7} className="px-6 py-20 text-center text-text-soft-400">
                   No results — try adjusting your filters.
                 </td>
               </tr>
@@ -99,12 +99,12 @@ export default function DomainsTable({ data, total, page, pageSize, totalPages }
                   className="border-t border-stroke-soft-200 hover:bg-primary-alpha-24 transition-colors"
                 >
                   {/* # */}
-                  <td className="px-4 py-3.5 text-text-strong-950/50 text-xs tabular-nums">{start + i}</td>
+                  <td className="px-4 py-3.5 text-text-soft-400 text-xs tabular-nums">{start + i}</td>
 
                   {/* Company */}
                   <td className="px-4 py-3.5">
                     <span className="font-semibold text-text-strong-950 truncate block max-w-52" title={row.merchantName ?? ""}>
-                      {row.merchantName || <span className="text-text-strong-950/30 font-normal">—</span>}
+                      {row.merchantName || <span className="text-text-soft-400 font-normal">—</span>}
                     </span>
                   </td>
 
@@ -121,7 +121,7 @@ export default function DomainsTable({ data, total, page, pageSize, totalPages }
                         {row.domain}
                       </a>
                     ) : (
-                      <span className="text-text-strong-950/60 truncate block text-xs max-w-48">{row.domain}</span>
+                      <span className="text-text-sub-600 truncate block text-xs max-w-48">{row.domain}</span>
                     )}
                   </td>
 
@@ -135,14 +135,14 @@ export default function DomainsTable({ data, total, page, pageSize, totalPages }
                         {row.c1}
                         {row.c2 && <><span className="text-primary-base">›</span>{row.c2}</>}
                       </span>
-                    ) : <span className="text-text-strong-950/30">—</span>}
+                    ) : <span className="text-text-soft-400">—</span>}
                   </td>
 
                   {/* Country */}
                   <td className="px-4 py-3.5">
                     {row.countryCode
-                      ? <span className="font-mono text-xs bg-bg-weak-50 text-text-strong-950/70 px-2 py-1 rounded ring-1 ring-stroke-soft-200">{row.countryCode}</span>
-                      : <span className="text-text-strong-950/30">—</span>}
+                      ? <span className="font-mono text-xs bg-bg-weak-50 text-text-sub-600 px-2 py-1 rounded ring-1 ring-stroke-soft-200">{row.countryCode}</span>
+                      : <span className="text-text-soft-400">—</span>}
                   </td>
 
                   {/* Annual Revenue */}
@@ -156,11 +156,11 @@ export default function DomainsTable({ data, total, page, pageSize, totalPages }
                       <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${
                         row.status === "Active"
                           ? "bg-success-lighter text-success-dark ring-1 ring-success-light"
-                          : "bg-bg-weak-50 text-text-strong-950/60 ring-1 ring-stroke-soft-200"
+                          : "bg-bg-weak-50 text-text-sub-600 ring-1 ring-stroke-soft-200"
                       }`}>
                         {row.status}
                       </span>
-                    ) : <span className="text-text-strong-950/30">—</span>}
+                    ) : <span className="text-text-soft-400">—</span>}
                   </td>
                 </tr>
               ))
@@ -175,7 +175,7 @@ export default function DomainsTable({ data, total, page, pageSize, totalPages }
           <button
             onClick={() => goToPage(page - 1)}
             disabled={page <= 1}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-text-strong-950/70 border border-stroke-soft-200 rounded-lg disabled:opacity-30 disabled:cursor-not-allowed hover:bg-bg-weak-50 transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-text-sub-600 border border-stroke-soft-200 rounded-lg disabled:opacity-30 disabled:cursor-not-allowed hover:bg-bg-weak-50 transition-colors"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
             Prev
@@ -185,13 +185,13 @@ export default function DomainsTable({ data, total, page, pageSize, totalPages }
             {pages[0] > 1 && (
               <>
                 <PageBtn p={1} current={page} onClick={goToPage} />
-                {pages[0] > 2 && <span className="w-8 text-center text-text-strong-950/30 text-sm">…</span>}
+                {pages[0] > 2 && <span className="w-8 text-center text-text-soft-400 text-sm">…</span>}
               </>
             )}
             {pages.map((p) => <PageBtn key={p} p={p} current={page} onClick={goToPage} />)}
             {pages[pages.length - 1] < totalPages && (
               <>
-                {pages[pages.length - 1] < totalPages - 1 && <span className="w-8 text-center text-text-strong-950/30 text-sm">…</span>}
+                {pages[pages.length - 1] < totalPages - 1 && <span className="w-8 text-center text-text-soft-400 text-sm">…</span>}
                 <PageBtn p={totalPages} current={page} onClick={goToPage} />
               </>
             )}
@@ -200,7 +200,7 @@ export default function DomainsTable({ data, total, page, pageSize, totalPages }
           <button
             onClick={() => goToPage(page + 1)}
             disabled={page >= totalPages}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-text-strong-950/70 border border-stroke-soft-200 rounded-lg disabled:opacity-30 disabled:cursor-not-allowed hover:bg-bg-weak-50 transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-text-sub-600 border border-stroke-soft-200 rounded-lg disabled:opacity-30 disabled:cursor-not-allowed hover:bg-bg-weak-50 transition-colors"
           >
             Next
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
@@ -218,7 +218,7 @@ function PageBtn({ p, current, onClick }: { p: number; current: number; onClick:
       className={`w-8 h-8 text-sm rounded-lg transition-colors ${
         p === current
           ? "bg-primary-base text-white font-semibold shadow-sm"
-          : "text-text-strong-950/70 hover:bg-bg-weak-50 border border-stroke-soft-200"
+          : "text-text-sub-600 hover:bg-bg-weak-50 border border-stroke-soft-200"
       }`}
     >
       {p}

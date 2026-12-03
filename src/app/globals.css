@@ -299,8 +299,9 @@
 
   --color-text-strong-950: var(--color-neutral-950);
   --color-text-sub-600: var(--color-neutral-600);
-  /* neutral-500, not AlignUI's 400: 400 is 2.6:1 on white and fails WCAG AA. */
-  --color-text-soft-400: var(--color-neutral-500);
+  /* Between neutral-500 and 600, not AlignUI's 400: 400 is 2.6:1 on white and
+     500 is 4.49:1, a hair under WCAG AA. This is 5.0:1 on white, 4.7:1 on bg-weak-50. */
+  --color-text-soft-400: color-mix(in srgb, var(--color-neutral-500) 75%, var(--color-neutral-600));
   --color-text-disabled-300: var(--color-neutral-300);
   --color-text-white-0: var(--color-neutral-0);
 

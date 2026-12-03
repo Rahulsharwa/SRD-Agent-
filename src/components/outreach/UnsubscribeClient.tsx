@@ -34,7 +34,7 @@ export default function UnsubscribeClient({ token }: { token: string | null }) {
     return (
       <div className="text-center">
         <h1 className="text-lg font-bold text-text-strong-950">Invalid link</h1>
-        <p className="text-sm text-text-strong-950/50 mt-2">This unsubscribe link is missing its token.</p>
+        <p className="text-sm text-text-soft-400 mt-2">This unsubscribe link is missing its token.</p>
       </div>
     );
   }
@@ -48,7 +48,7 @@ export default function UnsubscribeClient({ token }: { token: string | null }) {
           </svg>
         </div>
         <h1 className="text-lg font-bold text-text-strong-950">You&apos;re unsubscribed</h1>
-        <p className="text-sm text-text-strong-950/50 mt-2">
+        <p className="text-sm text-text-soft-400 mt-2">
           {email} won&apos;t receive any further emails from us.
         </p>
       </div>
@@ -58,7 +58,7 @@ export default function UnsubscribeClient({ token }: { token: string | null }) {
   return (
     <div className="text-center">
       <h1 className="text-lg font-bold text-text-strong-950">Unsubscribe</h1>
-      <p className="text-sm text-text-strong-950/50 mt-2 mb-6">
+      <p className="text-sm text-text-soft-400 mt-2 mb-6">
         Click below to stop receiving emails from this sender.
       </p>
       {error && <p className="text-xs text-error-dark bg-error-lighter rounded-lg px-3 py-2 mb-4">{error}</p>}

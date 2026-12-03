@@ -26,14 +26,14 @@ export default async function CampaignDetailPage({
     <div className="h-full flex overflow-hidden bg-bg-weak-50">
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <div className="px-6 py-4 border-b border-stroke-soft-200 bg-bg-white-0 flex items-center gap-3">
-          <Link href="/campaigns" className="text-text-strong-950/40 hover:text-text-strong-950 transition-colors">
+          <Link href="/campaigns" className="text-text-soft-400 hover:text-text-strong-950 transition-colors">
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M15.75 19.5L8.25 12l7.5-7.5" />
             </svg>
           </Link>
           <div>
             <h1 className="text-base font-bold text-text-strong-950">{campaign.name}</h1>
-            <p className="text-xs text-text-strong-950/50">
+            <p className="text-xs text-text-soft-400">
               {campaign.inputMode} campaign · {campaign.status}
             </p>
           </div>

@@ -62,13 +62,13 @@ export default function ExportModal({ total, onClose }: Props) {
         <div className="flex items-start justify-between mb-6">
           <div>
             <h2 id="export-modal-title" className="text-base font-bold text-text-strong-950">Export to CSV</h2>
-            <p className="text-sm text-text-strong-950/60 mt-0.5">
+            <p className="text-sm text-text-sub-600 mt-0.5">
               <span className="font-semibold text-text-strong-950">{total.toLocaleString()}</span> rows match your current filters
             </p>
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 flex items-center justify-center rounded-lg text-text-strong-950/50 hover:bg-bg-weak-50 hover:text-text-strong-950/70 transition-colors"
+            className="w-8 h-8 flex items-center justify-center rounded-lg text-text-soft-400 hover:bg-bg-weak-50 hover:text-text-sub-600 transition-colors"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -92,7 +92,7 @@ export default function ExportModal({ total, onClose }: Props) {
                 className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border ${
                   limit === p
                     ? "bg-primary-base text-white border-primary-base"
-                    : "bg-bg-white-0 text-text-strong-950/70 border-stroke-soft-200 hover:border-primary-alpha-24 hover:text-primary-darker"
+                    : "bg-bg-white-0 text-text-sub-600 border-stroke-soft-200 hover:border-primary-alpha-24 hover:text-primary-darker"
                 }`}
               >
                 {p === total ? `All ${p.toLocaleString()}` : p.toLocaleString()}
@@ -123,7 +123,7 @@ export default function ExportModal({ total, onClose }: Props) {
         {/* Columns preview */}
         <div className="mb-6 p-3 bg-bg-weak-50 rounded-lg">
           <p className="text-xs font-bold text-text-strong-950 uppercase tracking-widest mb-2">Columns included</p>
-          <p className="text-xs text-text-strong-950/70 leading-relaxed">
+          <p className="text-xs text-text-sub-600 leading-relaxed">
             Domain, Merchant Name, Platform, Rank, Country, Annual Sales, Categories, L1, L2, L3, Installed Apps, Emails, Phones
           </p>
         </div>
@@ -132,7 +132,7 @@ export default function ExportModal({ total, onClose }: Props) {
         <div className="flex gap-3">
           <button
             onClick={onClose}
-            className="flex-1 px-4 py-2.5 text-sm font-medium text-text-strong-950/70 border border-stroke-soft-200 rounded-lg hover:bg-bg-weak-50 transition-colors"
+            className="flex-1 px-4 py-2.5 text-sm font-medium text-text-sub-600 border border-stroke-soft-200 rounded-lg hover:bg-bg-weak-50 transition-colors"
           >
             Cancel
           </button>

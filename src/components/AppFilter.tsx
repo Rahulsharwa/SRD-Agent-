@@ -47,7 +47,7 @@ export default function AppFilter({ value, onChange }: Props) {
           className={`
             w-full flex items-center justify-between gap-2 rounded-lg border text-left
             px-3 py-2.5 text-sm transition-all duration-150 focus:outline-none
-            ${value ? "border-feature-base bg-feature-lighter text-feature-dark font-medium" : "border-stroke-soft-200 bg-bg-white-0 text-text-strong-950/50 hover:border-stroke-sub-300"}
+            ${value ? "border-feature-base bg-feature-lighter text-feature-dark font-medium" : "border-stroke-soft-200 bg-bg-white-0 text-text-soft-400 hover:border-stroke-sub-300"}
             ${open ? "ring-2 ring-feature-light border-feature-base" : ""}
           `}
         >
@@ -62,7 +62,7 @@ export default function AppFilter({ value, onChange }: Props) {
                 ×
               </span>
             )}
-            <svg className={`w-4 h-4 text-text-strong-950/50 transition-transform duration-200 ${open ? "rotate-180" : ""}`} viewBox="0 0 20 20" fill="currentColor">
+            <svg className={`w-4 h-4 text-text-soft-400 transition-transform duration-200 ${open ? "rotate-180" : ""}`} viewBox="0 0 20 20" fill="currentColor">
               <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
             </svg>
           </div>
@@ -73,7 +73,7 @@ export default function AppFilter({ value, onChange }: Props) {
             {/* Search */}
             <div className="p-2 border-b border-stroke-soft-200">
               <div className="relative">
-                <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-strong-950/50" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-soft-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                 </svg>
                 <input
@@ -93,14 +93,14 @@ export default function AppFilter({ value, onChange }: Props) {
                 type="button"
                 onClick={() => { onChange(""); setOpen(false); setSearch(""); }}
                 className={`w-full text-left px-3 py-2.5 text-sm border-b border-stroke-soft-200 transition-colors ${
-                  !value ? "bg-feature-lighter text-feature-dark font-medium" : "text-text-strong-950/50 hover:bg-bg-weak-50"
+                  !value ? "bg-feature-lighter text-feature-dark font-medium" : "text-text-soft-400 hover:bg-bg-weak-50"
                 }`}
               >
                 All Apps
               </button>
 
               {filtered.length === 0 && (
-                <p className="text-center py-6 text-sm text-text-strong-950/50">No apps found</p>
+                <p className="text-center py-6 text-sm text-text-soft-400">No apps found</p>
               )}
 
               {filtered.map(({ name, count }) => (
@@ -113,7 +113,7 @@ export default function AppFilter({ value, onChange }: Props) {
                   }`}
                 >
                   <span className="truncate min-w-0 flex-1">{name}</span>
-                  <span className={`text-xs tabular-nums shrink-0 ${name === value ? "text-feature-base" : "text-text-strong-950/50"}`}>
+                  <span className={`text-xs tabular-nums shrink-0 ${name === value ? "text-feature-base" : "text-text-soft-400"}`}>
                     {fmt(count)}
                   </span>
                 </button>

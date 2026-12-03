@@ -128,7 +128,7 @@ function CategorySelect({ placeholder, value, options, counts, showNull, onSelec
         className={`
           w-full flex items-center justify-between gap-2 rounded-lg border text-left
           px-3 py-2.5 text-sm transition-all duration-150 focus:outline-none
-          ${value ? "border-primary-base bg-primary-lighter text-primary-darker font-medium" : "border-stroke-soft-200 bg-bg-white-0 text-text-strong-950/50 hover:border-stroke-sub-300"}
+          ${value ? "border-primary-base bg-primary-lighter text-primary-darker font-medium" : "border-stroke-soft-200 bg-bg-white-0 text-text-soft-400 hover:border-stroke-sub-300"}
           ${open ? "ring-2 ring-primary-alpha-24 border-primary-base" : ""}
         `}
       >
@@ -143,7 +143,7 @@ function CategorySelect({ placeholder, value, options, counts, showNull, onSelec
               ×
             </span>
           )}
-          <svg className={`w-4 h-4 text-text-strong-950/50 transition-transform duration-200 ${open ? "rotate-180" : ""}`} viewBox="0 0 20 20" fill="currentColor">
+          <svg className={`w-4 h-4 text-text-soft-400 transition-transform duration-200 ${open ? "rotate-180" : ""}`} viewBox="0 0 20 20" fill="currentColor">
             <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
           </svg>
         </div>
@@ -156,7 +156,7 @@ function CategorySelect({ placeholder, value, options, counts, showNull, onSelec
             type="button"
             onClick={() => { onClear(); setOpen(false); }}
             className={`w-full text-left px-3 py-2.5 text-sm border-b border-stroke-soft-200 transition-colors ${
-              !value ? "bg-primary-lighter text-primary-darker font-medium" : "text-text-strong-950/50 hover:bg-bg-weak-50"
+              !value ? "bg-primary-lighter text-primary-darker font-medium" : "text-text-soft-400 hover:bg-bg-weak-50"
             }`}
           >
             {placeholder}
@@ -176,7 +176,7 @@ function CategorySelect({ placeholder, value, options, counts, showNull, onSelec
               >
                 <span className="truncate min-w-0 flex-1">{opt}</span>
                 {cnt !== undefined && (
-                  <span className={`text-xs tabular-nums shrink-0 ${opt === value ? "text-primary-base" : "text-text-strong-950/50"}`}>
+                  <span className={`text-xs tabular-nums shrink-0 ${opt === value ? "text-primary-base" : "text-text-soft-400"}`}>
                     {fmt(cnt)}
                   </span>
                 )}
@@ -192,7 +192,7 @@ function CategorySelect({ placeholder, value, options, counts, showNull, onSelec
                 type="button"
                 onClick={() => { onSelect(NULL_CATEGORY); setOpen(false); }}
                 className={`w-full text-left px-3 py-2.5 text-sm italic transition-colors ${
-                  value === NULL_CATEGORY ? "bg-primary-lighter text-primary-darker font-medium not-italic" : "text-text-strong-950/50 hover:bg-bg-weak-50"
+                  value === NULL_CATEGORY ? "bg-primary-lighter text-primary-darker font-medium not-italic" : "text-text-soft-400 hover:bg-bg-weak-50"
                 }`}
               >
                 Uncategorized

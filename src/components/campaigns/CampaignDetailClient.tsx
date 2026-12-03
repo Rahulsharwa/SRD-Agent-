@@ -54,15 +54,15 @@ const STATUS_TONE: Record<string, string> = {
   apollo_no_data: "bg-warning-lighter text-warning-dark",
   apollo_has_data: "bg-information-lighter text-information-dark",
   not_live: "bg-error-lighter text-error-dark",
-  no_ads: "bg-bg-weak-50 text-text-strong-950/60",
-  pending: "bg-bg-weak-50 text-text-strong-950/50",
+  no_ads: "bg-bg-weak-50 text-text-sub-600",
+  pending: "bg-bg-weak-50 text-text-soft-400",
 };
 
 function StatusBadge({ status }: { status: string }) {
   return (
     <span
       className={`text-[10px] px-2 py-0.5 rounded font-medium uppercase tracking-wide ${
-        STATUS_TONE[status] ?? "bg-bg-weak-50 text-text-strong-950/60"
+        STATUS_TONE[status] ?? "bg-bg-weak-50 text-text-sub-600"
       }`}
     >
       {status.replace(/_/g, " ")}
@@ -104,7 +104,7 @@ function ParentCell({ domain, campaignId }: { domain: DomainRow; campaignId: str
 
     return (
       <span className="flex flex-wrap items-center gap-1.5">
-        <span className="font-mono text-text-strong-950/70">{domain.parentDomain}</span>
+        <span className="font-mono text-text-sub-600">{domain.parentDomain}</span>
         {previouslyAdded && domain.parentCampaignId ? (
           <Link
             href={`/campaigns/${domain.parentCampaignId}`}
@@ -114,7 +114,7 @@ function ParentCell({ domain, campaignId }: { domain: DomainRow; campaignId: str
             (previously added)
           </Link>
         ) : previouslyAdded ? (
-          <span className="text-[10px] text-text-strong-950/40">(previously added)</span>
+          <span className="text-[10px] text-text-soft-400">(previously added)</span>
         ) : null}
       </span>
     );
@@ -122,13 +122,13 @@ function ParentCell({ domain, campaignId }: { domain: DomainRow; campaignId: str
   if (domain.parentPending) {
     return <span className="text-warning-dark">Needs research</span>;
   }
-  return <span className="text-text-strong-950/35">No parent found</span>;
+  return <span className="text-text-soft-400">No parent found</span>;
 }
 
 function Stat({ label, value, pulse }: { label: string; value: string; pulse?: boolean }) {
   return (
     <div className="bg-bg-white-0 border border-stroke-soft-200 rounded-xl px-4 py-3">
-      <p className="text-[10px] text-text-strong-950/40 uppercase tracking-widest">{label}</p>
+      <p className="text-[10px] text-text-soft-400 uppercase tracking-widest">{label}</p>
       <p className={`text-lg font-bold text-text-strong-950 mt-0.5 font-mono ${pulse ? "animate-pulse" : ""}`}>
         {value}
       </p>
@@ -158,11 +158,11 @@ function DebugSidePanel({
         <div className="flex items-start justify-between gap-3 border-b border-stroke-soft-200 px-5 py-4">
           <div className="min-w-0">
             <p className="font-mono text-sm font-semibold text-text-strong-950 truncate">{domain.domain}</p>
-            <p className="mt-1 text-xs text-text-strong-950/45">{domain.reason ?? "No reason saved"}</p>
+            <p className="mt-1 text-xs text-text-soft-400">{domain.reason ?? "No reason saved"}</p>
           </div>
           <button
             onClick={onClose}
-            className="h-8 w-8 shrink-0 rounded-lg border border-stroke-soft-200 text-text-strong-950/50 hover:bg-bg-weak-50"
+            className="h-8 w-8 shrink-0 rounded-lg border border-stroke-soft-200 text-text-soft-400 hover:bg-bg-weak-50"
             aria-label="Close debug panel"
           >
             ×
@@ -171,25 +171,25 @@ function DebugSidePanel({
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
           {!debug ? (
-            <p className="text-sm text-text-strong-950/45">No debug trace saved for this row yet.</p>
+            <p className="text-sm text-text-soft-400">No debug trace saved for this row yet.</p>
           ) : (
             <div className="flex flex-col gap-5">
               <section>
-                <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-text-strong-950/45">
+                <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-text-soft-400">
                   AI parent lookup
                 </h2>
                 <JsonBlock value={debug.parentLookup ?? null} />
               </section>
 
               <section>
-                <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-text-strong-950/45">
+                <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-text-soft-400">
                   Apollo child lookup
                 </h2>
                 <JsonBlock value={debug.apollo?.child ?? null} />
               </section>
 
               <section>
-                <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-text-strong-950/45">
+                <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-text-soft-400">
                   Apollo parent lookup
                 </h2>
                 <JsonBlock value={debug.apollo?.parent ?? null} />
@@ -429,12 +429,12 @@ export default function CampaignDetailClient({
       {/* Run controls */}
       <div className="bg-bg-white-0 border border-stroke-soft-200 rounded-xl px-4 py-3 flex items-center gap-3 flex-wrap">
         {campaign.targetMode === "domains" ? (
-          <span className="text-sm text-text-strong-950/60">
+          <span className="text-sm text-text-sub-600">
             Analyzes the top {(campaign.targetDomainCount ?? 0).toLocaleString()} candidate domains
           </span>
         ) : (
           <>
-            <span className="text-sm text-text-strong-950/60">Process up to</span>
+            <span className="text-sm text-text-sub-600">Process up to</span>
             <input
               type="number"
               value={limit}
@@ -442,12 +442,12 @@ export default function CampaignDetailClient({
               disabled={running}
               className="w-24 h-9 border border-stroke-soft-200 rounded-lg px-3 text-sm text-text-strong-950 focus:outline-none focus:ring-2 focus:ring-primary-base disabled:opacity-50"
             />
-            <span className="text-sm text-text-strong-950/60">candidates</span>
+            <span className="text-sm text-text-sub-600">candidates</span>
           </>
         )}
 
         {running && currentDomain && (
-          <span className="text-xs text-text-strong-950/40 font-mono truncate max-w-xs">
+          <span className="text-xs text-text-soft-400 font-mono truncate max-w-xs">
             ↳ {currentDomain}
           </span>
         )}
@@ -455,7 +455,7 @@ export default function CampaignDetailClient({
         <button
           onClick={exportCsv}
           disabled={exporting || domains.length === 0}
-          className="ml-auto h-9 px-4 border border-stroke-soft-200 text-text-strong-950/70 text-sm font-semibold rounded-lg hover:bg-bg-weak-50 transition-colors disabled:opacity-50 flex items-center gap-2"
+          className="ml-auto h-9 px-4 border border-stroke-soft-200 text-text-sub-600 text-sm font-semibold rounded-lg hover:bg-bg-weak-50 transition-colors disabled:opacity-50 flex items-center gap-2"
         >
           {exporting ? "Exporting…" : "Export CSV"}
         </button>
@@ -481,12 +481,12 @@ export default function CampaignDetailClient({
         )}
       </div>
       {error && <p className="text-xs text-error-dark">{error}</p>}
-      {notice && <p className="text-xs text-text-strong-950/50">{notice}</p>}
+      {notice && <p className="text-xs text-text-soft-400">{notice}</p>}
 
       {/* Apollo link */}
       {apolloLink && (
         <div className="bg-bg-white-0 border border-stroke-soft-200 rounded-xl px-4 py-3">
-          <p className="text-[10px] text-text-strong-950/40 uppercase tracking-widest mb-1.5">
+          <p className="text-[10px] text-text-soft-400 uppercase tracking-widest mb-1.5">
             Apollo link (qualified domains)
           </p>
           <div className="flex items-center gap-2">
@@ -500,7 +500,7 @@ export default function CampaignDetailClient({
             </a>
             <button
               onClick={copyLink}
-              className="shrink-0 h-8 px-3 text-xs font-medium text-text-strong-950/70 border border-stroke-soft-200 rounded-lg hover:bg-bg-weak-50"
+              className="shrink-0 h-8 px-3 text-xs font-medium text-text-sub-600 border border-stroke-soft-200 rounded-lg hover:bg-bg-weak-50"
             >
               {copied ? "Copied!" : "Copy"}
             </button>
@@ -526,7 +526,7 @@ export default function CampaignDetailClient({
       <div className="bg-bg-white-0 border border-stroke-soft-200 rounded-xl overflow-hidden">
         <table className="w-full text-sm">
           <thead>
-            <tr className="bg-bg-weak-50 text-left text-[10px] text-text-strong-950/50 uppercase tracking-widest">
+            <tr className="bg-bg-weak-50 text-left text-[10px] text-text-soft-400 uppercase tracking-widest">
               <th className="px-4 py-2.5 font-semibold">Domain</th>
               <th className="px-4 py-2.5 font-semibold">Timestamp</th>
               <th className="px-4 py-2.5 font-semibold">Status</th>
@@ -541,13 +541,13 @@ export default function CampaignDetailClient({
           <tbody>
             {domains.length === 0 && !running ? (
               <tr>
-                <td colSpan={9} className="px-4 py-8 text-center text-text-strong-950/40">
+                <td colSpan={9} className="px-4 py-8 text-center text-text-soft-400">
                   No domains processed yet. Run the qualification above.
                 </td>
               </tr>
             ) : domains.length === 0 && running ? (
               <tr>
-                <td colSpan={9} className="px-4 py-6 text-center text-text-strong-950/40 text-sm">
+                <td colSpan={9} className="px-4 py-6 text-center text-text-soft-400 text-sm">
                   <div className="flex items-center justify-center gap-2">
                     <div className="w-3 h-3 border-2 border-stroke-sub-300 border-t-primary-base rounded-full animate-spin" />
                     Processing…
@@ -566,28 +566,28 @@ export default function CampaignDetailClient({
                   <td className="px-4 py-2.5 text-text-strong-950 font-medium font-mono text-xs">
                     {d.domain}
                   </td>
-                  <td className="px-4 py-2.5 text-xs text-text-strong-950/50">
+                  <td className="px-4 py-2.5 text-xs text-text-soft-400">
                     {formatTimestamp(d.checkedAt)}
                   </td>
                   <td className="px-4 py-2.5">
                     <StatusBadge status={d.status} />
                   </td>
-                  <td className="px-4 py-2.5 text-xs text-text-strong-950/60">
+                  <td className="px-4 py-2.5 text-xs text-text-sub-600">
                     {d.isParentCompany ? "Yes" : "No"}
                   </td>
-                  <td className="px-4 py-2.5 font-mono text-text-strong-950/70">
+                  <td className="px-4 py-2.5 font-mono text-text-sub-600">
                     {formatRevenue(d.revenue)}
                   </td>
-                  <td className="px-4 py-2.5 font-mono text-text-strong-950/70">
+                  <td className="px-4 py-2.5 font-mono text-text-sub-600">
                     {d.allLeadCount ?? "—"}
                   </td>
-                  <td className="px-4 py-2.5 font-mono text-text-strong-950/70">
+                  <td className="px-4 py-2.5 font-mono text-text-sub-600">
                     {d.verifiedEmployeeCount ?? "—"}
                   </td>
                   <td className="px-4 py-2.5 text-xs">
                     <ParentCell domain={d} campaignId={campaign.id} />
                   </td>
-                  <td className="px-4 py-2.5 text-text-strong-950/50 text-xs">{d.reason ?? "—"}</td>
+                  <td className="px-4 py-2.5 text-text-soft-400 text-xs">{d.reason ?? "—"}</td>
                 </tr>
               ))
             )}
@@ -612,7 +612,7 @@ function ParentResearchRow({
   const [value, setValue] = useState("");
   return (
     <div className="flex items-center gap-2">
-      <span className="text-sm text-text-strong-950/70 w-48 truncate">{domain}</span>
+      <span className="text-sm text-text-sub-600 w-48 truncate">{domain}</span>
       <input
         value={value}
         onChange={(e) => setValue(e.target.value)}

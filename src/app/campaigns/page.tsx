@@ -17,7 +17,7 @@ export default async function CampaignsPage() {
         <aside className="w-80 shrink-0 border-r border-stroke-soft-200 bg-bg-white-0 overflow-y-auto">
           <div className="px-4 py-4 border-b border-stroke-soft-200">
             <h1 className="text-sm font-bold text-text-strong-950">New Campaign</h1>
-            <p className="text-xs text-text-strong-950/60 mt-0.5">Qualify brands &amp; build an Apollo list</p>
+            <p className="text-xs text-text-sub-600 mt-0.5">Qualify brands &amp; build an Apollo list</p>
           </div>
           <CreateCampaignForm />
         </aside>
