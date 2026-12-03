@@ -305,7 +305,7 @@ export default function CampaignDetailClient({
         )}
         {tab === "sequence" && !campaign.intelligence && canManageInitialOutreach && stats.emailsSent === 0 && campaign.status !== "active" && (
           <p className="mb-4 rounded-lg bg-ai-lighter px-3 py-2 text-paragraph-sm text-text-strong-950 ring-1 ring-inset ring-ai-light">
-            This campaign sends the same template to everyone. <Link className="text-label-sm text-primary-base hover:underline" href={`/outreach/campaigns/${campaign.id}/build?step=brief`}>Switch to AI personalization</Link>: each lead gets its own researched email, and these template steps are replaced.
+            This campaign sends the same template to everyone. <Link className="text-label-sm text-primary-base underline underline-offset-2" href={`/outreach/campaigns/${campaign.id}/build?step=brief`}>Switch to AI personalization</Link>: each lead gets its own researched email, and these template steps are replaced.
           </p>
         )}
         {sequenceOpened && !campaign.intelligence && (

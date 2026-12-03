@@ -141,14 +141,12 @@ export function LeadPreview({ campaignId, leadId, step, cost, canEdit, aiReady, 
       )}
 
       {draft && (
-        <>
+        <SegmentedControl.Root value={view} onValueChange={(value) => setView(value as "edit" | "email")} className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <SegmentedControl.Root value={view} onValueChange={(value) => setView(value as "edit" | "email")}>
-              <SegmentedControl.List>
-                <SegmentedControl.Trigger value="edit"><RiEditLine className="size-4" aria-hidden="true" /> Text</SegmentedControl.Trigger>
-                <SegmentedControl.Trigger value="email"><RiEyeLine className="size-4" aria-hidden="true" /> As sent</SegmentedControl.Trigger>
-              </SegmentedControl.List>
-            </SegmentedControl.Root>
+            <SegmentedControl.List className="w-auto">
+              <SegmentedControl.Trigger value="edit" className="px-3"><RiEditLine className="size-4" aria-hidden="true" /> Text</SegmentedControl.Trigger>
+              <SegmentedControl.Trigger value="email" className="px-3"><RiEyeLine className="size-4" aria-hidden="true" /> As sent</SegmentedControl.Trigger>
+            </SegmentedControl.List>
             {editable && aiReady && (
               <div className="flex flex-wrap gap-1.5">
                 <AiAction size="xsmall" working={working === "subject"} disabled={Boolean(working)} onClick={() => void generate("subject", true)}>Subject</AiAction>
@@ -158,6 +156,7 @@ export function LeadPreview({ campaignId, leadId, step, cost, canEdit, aiReady, 
             )}
           </div>
 
+          <SegmentedControl.Content value={view} className="outline-none">
           {view === "edit" ? (
             <div className={cn("space-y-3", (working === "subject" || working === "body") && "animate-pulse")}>
               <div>
@@ -178,6 +177,7 @@ export function LeadPreview({ campaignId, leadId, step, cost, canEdit, aiReady, 
               <iframe title={`Email to ${data.lead.name ?? data.lead.email}`} sandbox="" srcDoc={data.html ?? ""} className="h-96 w-full rounded-lg bg-static-white ring-1 ring-inset ring-stroke-soft-200" />
             </div>
           )}
+          </SegmentedControl.Content>
 
           {editable && (
             <div className="flex flex-wrap justify-end gap-2">
@@ -195,7 +195,7 @@ export function LeadPreview({ campaignId, leadId, step, cost, canEdit, aiReady, 
             detail={[draft.agent === "followUp" ? "Follow-up agent" : "Outreach agent", draft.model, draft.agentPromptVersion ? `agent prompt v${draft.agentPromptVersion}` : null,
               draft.taskPromptVersion ? `task prompt v${draft.taskPromptVersion}` : null, draft.profileVersion ? `profile v${draft.profileVersion}` : null,
               `strategy v${draft.strategyRevision}`, cost != null ? `$${cost.toFixed(4)}` : null, new Date(draft.generatedAt).toLocaleString()].filter(Boolean).join(" · ")} />
-        </>
+        </SegmentedControl.Root>
       )}
 
       <section aria-label="Research used" className="rounded-xl bg-bg-weak-50 p-3">

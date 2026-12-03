@@ -1,6 +1,18 @@
 import type { AiStep, Brief, CampaignIntelligence, DraftRecord } from "@/lib/outreach/intelligence/types";
 
-/** Client-side shapes of the AI campaign builder's API (ADR-005 §6). */
+/** Client-side shapes of the AI campaign builder's API (ADR-005 §6). Plain module: the server page imports values from it too. */
+
+/** The builder's steps, in order (also read by the server page to resolve ?step=). */
+export const BUILDER_STEPS = [
+  { id: "setup", label: "Setup", hint: "Name, sender and approval" },
+  { id: "audience", label: "Audience", hint: "Choose who to contact" },
+  { id: "brief", label: "Brief", hint: "AI-suggested strategy" },
+  { id: "sequence", label: "Sequence", hint: "Steps and AI instructions" },
+  { id: "preview", label: "Preview", hint: "Every lead's own email" },
+  { id: "review", label: "Review & launch", hint: "Readiness and launch" },
+] as const;
+export type BuilderStepId = (typeof BUILDER_STEPS)[number]["id"];
+
 export type Strategy = CampaignIntelligence;
 export type DraftState = "missing" | "generating" | "ready" | "approved" | "needs_review" | "failed" | "sent";
 export type HoldReason = "not_eligible" | "agents_not_ready" | "awaiting_approval" | "generation_failed" | "needs_review";

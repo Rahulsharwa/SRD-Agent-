@@ -114,7 +114,7 @@ export function SetupStep({ campaign, mode, onMode, senders, canEdit, onSaved, o
             ))}
           </fieldset>
         ) : (
-          <p className="mt-2 text-paragraph-sm text-text-sub-600">No mailbox is connected. <Link className="text-primary-base hover:underline" href="/settings/email-accounts">Connect one</Link> before launch.</p>
+          <p className="mt-2 text-paragraph-sm text-text-sub-600">No mailbox is connected. <Link className="text-primary-base underline underline-offset-2" href="/settings/email-accounts">Connect one</Link> before launch.</p>
         )}
       </section>
 

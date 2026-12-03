@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
-import { CampaignBuilder, BUILDER_STEPS, type BuilderStepId } from "@/components/outreach/builder/CampaignBuilder";
+import { CampaignBuilder } from "@/components/outreach/builder/CampaignBuilder";
 import { PageContainer } from "@/components/page/PageHeader";
-import { emptyBrief } from "@/components/outreach/builder/api";
+import { BUILDER_STEPS, emptyBrief, type BuilderStepId } from "@/components/outreach/builder/api";
 import { getCampaign, getCampaignLeadsPage } from "@/lib/outreach/campaigns";
 import { listMailboxes } from "@/lib/outreach/mailboxes";
 import { agentModelSettings } from "@/lib/agent-models/store";

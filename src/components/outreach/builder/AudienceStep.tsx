@@ -36,9 +36,9 @@ function TextFilter({ label, value, onChange }: { label: string; value: string; 
 export function AudienceStep({ campaignId, canEdit, leadCount, onLeadCount, nav }: {
   campaignId: string; canEdit: boolean; leadCount: number; onLeadCount: (count: number) => void; nav: { back?: () => void; next?: () => void };
 }) {
-  const [view, setView] = useState<"add" | "enrolled">(leadCount ? "enrolled" : "add");
+  const [view, setView] = useState<"add" | "enrolled">(leadCount || !canEdit ? "enrolled" : "add");
   return (
-    <div className="space-y-4">
+    <SegmentedControl.Root value={view} onValueChange={(value) => setView(value as typeof view)} className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-title-h6 text-text-strong-950">Audience</h2>
@@ -46,20 +46,22 @@ export function AudienceStep({ campaignId, canEdit, leadCount, onLeadCount, nav 
             <span className="tabular-nums">{leadCount.toLocaleString("en-US")}</span> {leadCount === 1 ? "lead" : "leads"} in this campaign. Duplicates, invalid and suppressed contacts are skipped.
           </p>
         </div>
-        <SegmentedControl.Root value={view} onValueChange={(value) => setView(value as typeof view)}>
-          <SegmentedControl.List className="w-auto">
-            <SegmentedControl.Trigger value="enrolled" className="px-3">In campaign</SegmentedControl.Trigger>
-            <SegmentedControl.Trigger value="add" className="px-3" disabled={!canEdit}>Add people</SegmentedControl.Trigger>
-          </SegmentedControl.List>
-        </SegmentedControl.Root>
+        <SegmentedControl.List className="w-auto">
+          <SegmentedControl.Trigger value="enrolled" className="px-3">In campaign</SegmentedControl.Trigger>
+          <SegmentedControl.Trigger value="add" className="px-3" disabled={!canEdit}>Add people</SegmentedControl.Trigger>
+        </SegmentedControl.List>
       </div>
-      {view === "add" && canEdit ? <AddPeople campaignId={campaignId} onAdded={(added) => { onLeadCount(leadCount + added); }} />
-        : <Enrolled campaignId={campaignId} onTotal={onLeadCount} onAdd={canEdit ? () => setView("add") : undefined} />}
+      <SegmentedControl.Content value="enrolled" className="outline-none">
+        <Enrolled campaignId={campaignId} onTotal={onLeadCount} onAdd={canEdit ? () => setView("add") : undefined} />
+      </SegmentedControl.Content>
+      {canEdit && <SegmentedControl.Content value="add" className="outline-none">
+        <AddPeople campaignId={campaignId} onAdded={(added) => { onLeadCount(leadCount + added); }} />
+      </SegmentedControl.Content>}
       <div className="flex justify-between">
         <Button.Root variant="neutral" mode="stroke" onClick={nav.back}><Button.Icon as={RiArrowLeftLine} /> Setup</Button.Root>
         <Button.Root onClick={nav.next} disabled={!leadCount}>Write the brief <Button.Icon as={RiArrowRightLine} /></Button.Root>
       </div>
-    </div>
+    </SegmentedControl.Root>
   );
 }
 
@@ -118,15 +120,15 @@ function AddPeople({ campaignId, onAdded }: { campaignId: string; onAdded: (adde
   ];
 
   return (
+    <SegmentedControl.Root asChild value={filters.source} onValueChange={(value) => update({ ...START, source: value as Filters["source"] })}>
     <section className="space-y-3 rounded-2xl bg-bg-white-0 p-4 ring-1 ring-inset ring-stroke-soft-200">
       <div className="flex flex-wrap items-center gap-2">
-        <SegmentedControl.Root value={filters.source} onValueChange={(value) => update({ ...START, source: value as Filters["source"] })}>
-          <SegmentedControl.List className="w-auto">
-            <SegmentedControl.Trigger value="people" className="px-3">People &amp; CRM</SegmentedControl.Trigger>
-            <SegmentedControl.Trigger value="baserow" className="px-3">Imported leads</SegmentedControl.Trigger>
-          </SegmentedControl.List>
-        </SegmentedControl.Root>
+        <SegmentedControl.List className="w-auto">
+          <SegmentedControl.Trigger value="people" className="px-3">People &amp; CRM</SegmentedControl.Trigger>
+          <SegmentedControl.Trigger value="baserow" className="px-3">Imported leads</SegmentedControl.Trigger>
+        </SegmentedControl.List>
       </div>
+      <SegmentedControl.Content value={filters.source} className="space-y-3 outline-none">
       <FilterBar search={filters.q} onSearch={(q) => update({ q })} placeholder="Search name, email, company" active={active}
         onClear={() => update({ ...START, source: filters.source })}>
         {filters.source === "people" && <>
@@ -155,7 +157,7 @@ function AddPeople({ campaignId, onAdded }: { campaignId: string; onAdded: (adde
       <p className="text-paragraph-xs text-text-sub-600" aria-live="polite">{loading ? "Loading…" : `${total.toLocaleString("en-US")} matching`}{total > max ? ` · narrow to ${max.toLocaleString("en-US")} or fewer to add them all` : ""}</p>
       {error ? <InlineError onRetry={reload}>{error}</InlineError> : (
         <DataTable label="People to add" columns={columns} rows={rows} rowId={(row) => row.id} selection={selection} onSelectionChange={setSelection}
-          loading={loading} refreshing={refreshing}
+          loading={loading} refreshing={refreshing} skeletonRows={12}
           empty={<EmptyState icon={RiTeamLine} title={filters.q || active ? "No one matches these filters" : "No contacts with an email yet"}
             description={filters.q || active ? "Clear a filter or search for someone else." : "Import leads or connect Baserow to build an audience."} />} />
       )}
@@ -171,7 +173,9 @@ function AddPeople({ campaignId, onAdded }: { campaignId: string; onAdded: (adde
         onClear={() => setSelection(emptySelection)}>
         <BulkAction onClick={() => void add()} disabled={busy || count > max}><RiUserAddLine className="size-4" aria-hidden="true" />{busy ? "Adding…" : `Add ${count.toLocaleString("en-US")} to campaign`}</BulkAction>
       </BulkActionBar>
+      </SegmentedControl.Content>
     </section>
+    </SegmentedControl.Root>
   );
 }
 
@@ -193,7 +197,7 @@ function Enrolled({ campaignId, onTotal, onAdd }: { campaignId: string; onTotal:
     <section className="space-y-3 rounded-2xl bg-bg-white-0 p-4 ring-1 ring-inset ring-stroke-soft-200">
       <FilterBar search={q} onSearch={(value) => { setQ(value); setPage(1); }} placeholder="Search leads in this campaign" />
       {error ? <InlineError onRetry={reload}>{error}</InlineError> : (
-        <DataTable label="Leads in this campaign" columns={columns} rows={data?.rows ?? []} rowId={(row) => row.leadId} loading={loading} refreshing={refreshing}
+        <DataTable label="Leads in this campaign" columns={columns} rows={data?.rows ?? []} rowId={(row) => row.leadId} loading={loading} refreshing={refreshing} skeletonRows={12}
           empty={<EmptyState icon={RiTeamLine} title={q ? "No lead matches" : "No leads yet"} description={q ? "Try another name or company." : "Add people to start personalizing."}
             action={onAdd && !q ? <Button.Root size="small" onClick={onAdd}>Add people</Button.Root> : undefined} />} />
       )}

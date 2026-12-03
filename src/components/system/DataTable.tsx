@@ -23,7 +23,7 @@ const HIDE = { sm: "hidden sm:table-cell", md: "hidden md:table-cell", lg: "hidd
  * first load, dimmed rows while refetching, and an empty slot.
  */
 export function DataTable<T>({
-  label, columns, rows, rowId, selection, onSelectionChange, onOpen, activeId, loading = false, refreshing = false, empty, className,
+  label, columns, rows, rowId, selection, onSelectionChange, onOpen, activeId, loading = false, refreshing = false, empty, className, skeletonRows = 6,
 }: {
   label: string;
   columns: DataColumn<T>[];
@@ -34,6 +34,8 @@ export function DataTable<T>({
   onOpen?: (row: T) => void;
   activeId?: string | null;
   loading?: boolean;
+  /** Placeholder rows while loading: about one screen of the real page, so arriving rows don't shift what is below. */
+  skeletonRows?: number;
   refreshing?: boolean;
   empty?: ReactNode;
   className?: string;
@@ -73,7 +75,7 @@ export function DataTable<T>({
           </tr>
         </thead>
         <tbody ref={body} className={cn("transition-opacity duration-(--duration-fast)", refreshing && "opacity-60")}>
-          {loading ? Array.from({ length: 6 }, (_, index) => (
+          {loading ? Array.from({ length: skeletonRows }, (_, index) => (
             <tr key={index} aria-hidden="true">
               {selectable && <td className="border-b border-stroke-soft-200 py-3 pl-3"><span className="block size-4 rounded bg-bg-weak-50" /></td>}
               {columns.map((column) => (

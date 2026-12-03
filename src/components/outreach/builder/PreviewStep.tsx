@@ -162,25 +162,25 @@ export function PreviewStep({ campaignId, strategy, canEdit, aiReady, dirty, onG
   const stepCount = Math.max(1, strategy.steps.length);
 
   return (
+    <SegmentedControl.Root asChild value={String(step)} onValueChange={(value) => resetFor(() => { setStep(Number(value)); setActiveId(null); })}>
     <div className="space-y-4">
       {dirty && <p className="rounded-lg bg-warning-lighter px-3 py-2 text-paragraph-sm text-warning-dark">You have unapproved strategy changes. Previews use approved version {strategy.revision} until you approve the new one.</p>}
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <section aria-label="Emails per lead" className="min-w-0 space-y-3 rounded-2xl bg-bg-white-0 p-4 ring-1 ring-inset ring-stroke-soft-200">
           <div className="flex flex-wrap items-center justify-between gap-2">
             {stepCount > 1 ? (
-              <SegmentedControl.Root value={String(step)} onValueChange={(value) => resetFor(() => { setStep(Number(value)); setActiveId(null); })}>
-                <SegmentedControl.List>
-                  {Array.from({ length: stepCount }, (_, index) => <SegmentedControl.Trigger key={index} value={String(index + 1)}>Step {index + 1}</SegmentedControl.Trigger>)}
-                </SegmentedControl.List>
-              </SegmentedControl.Root>
+              <SegmentedControl.List className="w-auto">
+                {Array.from({ length: stepCount }, (_, index) => <SegmentedControl.Trigger key={index} value={String(index + 1)} className="px-3">Step {index + 1}</SegmentedControl.Trigger>)}
+              </SegmentedControl.List>
             ) : <h2 className="text-label-md text-text-strong-950">Step 1 emails</h2>}
             {canEdit && aiReady && !run && <AiAction disabled={!counts.missing} onClick={() => void writeMissing()}>
               Write {Math.min(counts.missing ?? 0, GENERATE_CAP) || ""} missing</AiAction>}
           </div>
 
-          <p className="flex flex-wrap gap-x-3 gap-y-1 text-paragraph-xs tabular-nums text-text-sub-600" aria-label="Email states for this step">
-            {(["approved", "ready", "needs_review", "missing", "failed", "sent"] as const).map((key) => counts[key] ? <span key={key}>{counts[key]} {STATE_LABEL[key].toLowerCase()}</span> : null)}
-          </p>
+          <SegmentedControl.Content value={String(step)} className="space-y-3 outline-none">
+          <ul className="flex min-h-4 flex-wrap gap-x-3 gap-y-1 text-paragraph-xs tabular-nums text-text-sub-600" aria-label="Email states for this step">
+            {(["approved", "ready", "needs_review", "missing", "failed", "sent"] as const).map((key) => counts[key] ? <li key={key}>{counts[key]} {STATE_LABEL[key].toLowerCase()}</li> : null)}
+          </ul>
 
           {run && (
             <div className="space-y-1.5 rounded-xl bg-ai-lighter p-3 ring-1 ring-inset ring-ai-light" role="status" aria-live="polite">
@@ -212,7 +212,7 @@ export function PreviewStep({ campaignId, strategy, canEdit, aiReady, dirty, onG
           )}
 
           {error ? <InlineError onRetry={reload}>{error}</InlineError> : (
-            <DataTable label={`Step ${step} emails`} columns={columns} rows={rows} rowId={(row) => row.leadId} loading={loading} refreshing={refreshing}
+            <DataTable label={`Step ${step} emails`} columns={columns} rows={rows} rowId={(row) => row.leadId} loading={loading} refreshing={refreshing} skeletonRows={12}
               selection={canEdit ? selection : undefined} onSelectionChange={canEdit ? setSelection : undefined} onOpen={(row) => setActiveId(row.leadId)} activeId={currentId}
               empty={<EmptyState icon={RiMailCheckLine} title={search || status !== "all" ? "No lead matches" : "No leads in this campaign"}
                 description={search || status !== "all" ? "Change the search or state filter." : "Add people on the Audience step."}
@@ -228,6 +228,7 @@ export function PreviewStep({ campaignId, strategy, canEdit, aiReady, dirty, onG
             </div>
           )}
           <p className="hidden text-paragraph-xs text-text-soft-400 lg:block">J / K: next or previous lead · Space: select · Enter: open</p>
+          </SegmentedControl.Content>
         </section>
 
         <div className="min-w-0 xl:sticky xl:top-4 xl:self-start">
@@ -242,5 +243,6 @@ export function PreviewStep({ campaignId, strategy, canEdit, aiReady, dirty, onG
         <Button.Root onClick={nav.next}>Review &amp; launch <Button.Icon as={RiArrowRightLine} /></Button.Root>
       </div>
     </div>
+    </SegmentedControl.Root>
   );
 }

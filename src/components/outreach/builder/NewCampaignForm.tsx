@@ -67,7 +67,7 @@ export function NewCampaignForm({ emailit, defaultSender, canManageConnections }
               {emailit.map((item) => <Select.Item key={item.id} value={item.id} disabled={!item.ready}>Emailit · {item.name} ({item.email}){item.ready ? "" : " · not verified"}</Select.Item>)}
             </Select.Content>
           </Select.Root>
-          <p className="mt-1 text-paragraph-xs text-text-sub-600">You can pick individual mailboxes in the builder.{canManageConnections && <> <Link className="text-primary-base hover:underline" href="/settings/email-accounts">Manage senders</Link></>}</p>
+          <p className="mt-1 text-paragraph-xs text-text-sub-600">You can pick individual mailboxes in the builder.{canManageConnections && <> <Link className="text-primary-base underline underline-offset-2" href="/settings/email-accounts">Manage senders</Link></>}</p>
         </div>
         <div>
           <p className="mb-1.5 text-label-sm text-text-strong-950">Approval</p>

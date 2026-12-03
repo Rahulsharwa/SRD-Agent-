@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/page/PageHeader";
 import { AiUnavailable } from "@/components/ai/Ai";
 import { cn } from "@/utils/cn";
 import type { AiStep, Brief } from "@/lib/outreach/intelligence/types";
-import { api, ApiError, emptyBrief, strategyGaps, type Strategy } from "./api";
+import { api, ApiError, BRIEF_FIELDS, BUILDER_STEPS, emptyBrief, strategyGaps, type BuilderStepId, type Strategy } from "./api";
 import { SetupStep, type BuilderCampaign, type SenderOption } from "./SetupStep";
 import { AudienceStep } from "./AudienceStep";
 import { BriefStep } from "./BriefStep";
@@ -16,15 +16,7 @@ import { SequenceStep } from "./SequenceStep";
 import { PreviewStep } from "./PreviewStep";
 import { ReviewStep } from "./ReviewStep";
 
-export const BUILDER_STEPS = [
-  { id: "setup", label: "Setup", hint: "Name, sender and approval" },
-  { id: "audience", label: "Audience", hint: "Choose who to contact" },
-  { id: "brief", label: "Brief", hint: "AI-suggested strategy" },
-  { id: "sequence", label: "Sequence", hint: "Steps and AI instructions" },
-  { id: "preview", label: "Preview", hint: "Every lead's own email" },
-  { id: "review", label: "Review & launch", hint: "Readiness and launch" },
-] as const;
-export type BuilderStepId = (typeof BUILDER_STEPS)[number]["id"];
+export type { BuilderStepId };
 
 export type Readiness = { aiConnected: boolean; outreachPrompt: boolean; followUpPrompt: boolean; profileApproved: boolean };
 type SaveState = { kind: "saved" | "saving" | "dirty" | "incomplete" | "error" | "locked"; message?: string };
@@ -107,11 +99,15 @@ export function CampaignBuilder({ campaign: initialCampaign, initialStrategy, in
   }, []);
 
   const done: Record<BuilderStepId, boolean> = {
-    setup: Boolean(campaign.name.trim()), audience: leadCount > 0, brief: !strategyGaps(brief, []).length,
+    setup: Boolean(campaign.name.trim()), audience: leadCount > 0, brief: BRIEF_FIELDS.every((field) => brief[field.key].trim()),
     sequence: steps.length > 0 && !gaps.length && working === savedKey, preview: Boolean(strategy.approvedAt), review: campaign.status === "active",
   };
   const aiReady = readiness.aiConnected && readiness.outreachPrompt && readiness.profileApproved;
   const index = BUILDER_STEPS.findIndex((item) => item.id === step);
+  // On narrow screens the step rail scrolls sideways: keep the current step in view.
+  useEffect(() => {
+    document.querySelector<HTMLElement>('nav[aria-label="Campaign builder steps"] [aria-current="step"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [step]);
   const nav = { back: index > 0 ? () => go(BUILDER_STEPS[index - 1]!.id) : undefined, next: index < BUILDER_STEPS.length - 1 ? () => go(BUILDER_STEPS[index + 1]!.id) : undefined };
 
   let content: ReactNode;
