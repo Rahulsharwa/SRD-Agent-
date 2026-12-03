@@ -103,7 +103,8 @@ export async function reviewCampaign(id: string) {
     ready = candidates.length - exclusions.evidence;
   }
   if (!ready) blockers.push("No recipients are ready. Record permission and resolve eligibility or draft approval.");
-  const [modelSettings, shared, models] = await Promise.all([agentModelSettings("outreach"), getByokSettings(), agentModelChoices()]);
+  // Pricing only feeds the estimate: an unreachable model list (outage, revoked key) leaves it unknown instead of failing the review.
+  const [modelSettings, shared, models] = await Promise.all([agentModelSettings("outreach"), getByokSettings(), agentModelChoices().catch(() => [])]);
   const preferred = modelSettings.primary ?? shared.defaultModel;
   const pricing = preferred ? models.find((model) => selectionKey({ provider: model.provider, modelId: model.id }) === selectionKey(preferred))?.pricing : null;
   const inputRate = Number(pricing?.prompt ?? NaN);
