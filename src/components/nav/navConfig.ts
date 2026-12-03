@@ -1,6 +1,7 @@
 import {
   RiBarChartBoxLine,
   RiBookOpenLine,
+  RiBuilding2Line,
   RiBugLine,
   RiLightbulbLine,
   RiShieldCheckLine,
@@ -91,6 +92,8 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     entries: [
       link("/analytics", "Analytics", RiBarChartBoxLine),
+      link("/agent-workflows", "Agent Workflows", RiRouteLine),
+      link("/lead-discovery", "Lead Discovery", RiSearchLine),
     ],
   },
   {
@@ -106,7 +109,10 @@ export const NAV_SECTIONS: NavSection[] = [
         children: [link("/crm/pipeline", "Funnel", RiRouteLine)],
       },
       link("/leads", "Leads", RiUserSearchLine),
-      link("/crm/sequences", "Sequences", RiTimeLine),
+      link("/imported-leads", "Imported Leads CRM", RiUserSearchLine),
+      link("/leads?tab=companies", "Companies", RiBuilding2Line),
+      link("/meetings", "Meetings", RiTimeLine),
+    link("/crm/sequences", "Sequences", RiTimeLine),
     ],
   },
   {
@@ -121,6 +127,7 @@ export const NAV_SECTIONS: NavSection[] = [
         children: [
           link("/outreach/campaigns", "Campaigns", RiSendPlaneLine),
           link("/outreach/inbox", "Inbox", RiInboxLine),
+          link("/outreach/emailit", "Email connections", RiLinkM),
         ],
       },
       {

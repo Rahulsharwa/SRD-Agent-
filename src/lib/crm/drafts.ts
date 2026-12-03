@@ -1,3 +1,5 @@
+import { approvedCampaignReplyBrief } from "@/lib/outreach/intelligence/reply";
+import { schedulingReplyContext } from "@/lib/scheduling/replyContext";
 import { and, asc, count, desc, eq, inArray, isNull } from "drizzle-orm";
 import { messageParticipants } from "./participants";
 import { PERSON_RECIPIENTS, resolveDraftRecipients, type DraftRecipients } from "./draftRecipients";
@@ -41,6 +43,7 @@ import {
   crmSubcategories,
 } from "./schema";
 import { assertCurrentCrmContext } from "./stateMachine";
+import { emailitReplyContext } from "@/lib/outreach/emailit/replyContext";
 import { inOrg } from "@/lib/tenancy/scope";
 
 export type CrmDraft = typeof crmDrafts.$inferSelect;
@@ -109,7 +112,7 @@ async function loadDraftSubject(
   const retrieved = await retrieveKnowledge(tx, knowledge);
   const stageMove = await currentStageMoveInTransaction(tx, record);
   const [conversation] = await tx
-    .select({ channel: crmConversations.channel, accountRef: crmConversations.accountRef })
+    .select({ channel: crmConversations.channel, accountRef: crmConversations.accountRef, threadId: crmConversations.providerThreadId })
     .from(crmConversations)
     .where(eq(crmConversations.id, conversationId))
     .limit(1);
@@ -123,8 +126,11 @@ async function loadDraftSubject(
     .where(eq(crmSettings.pipelineId, record.pipelineId))
     .limit(1);
 
+  const scheduling = await schedulingReplyContext(tx, record.id);
+  const campaignBrief = await approvedCampaignReplyBrief(record.personId, conversation?.threadId ?? null);
   return {
     knowledge: retrieved.entries,
+    campaignSummary: await emailitReplyContext(conversation?.threadId ?? null),
     person: {
       id: profile.person.id,
       fullName: profile.person.fullName,
@@ -164,8 +170,8 @@ async function loadDraftSubject(
         : classification?.reasoning?.trim() || "Human-approved CRM classification",
     },
     stageChange: stageMove,
-    instructions: formatAiInstructions(settings?.draftInstructions),
-    bookingLink: Boolean(settings?.bookingUrl?.trim()),
+    instructions: [formatAiInstructions(settings?.draftInstructions), scheduling?.instructions, campaignBrief].filter(Boolean).join("\n") || null,
+    bookingLink: scheduling ? Boolean(scheduling.link) : Boolean(settings?.bookingUrl?.trim()),
     sender,
     now,
     meeting,

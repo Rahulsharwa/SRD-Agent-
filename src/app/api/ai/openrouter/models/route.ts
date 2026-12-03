@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { listOpenRouterByokCatalog, listOpenRouterByokCatalogCached } from "@/lib/ai/server/openrouter";
+import { listOpenRouterByokCatalogCached, listOpenRouterManagedCatalog } from "@/lib/ai/server/openrouter";
+import { OPENROUTER_MANAGED_PROVIDER } from "@/lib/ai/openrouter-types";
 import { getByokSettings } from "@/lib/ai/byok";
 import { getAiConnection, getAiCredentials } from "@/lib/ai/connections";
 import { authContextErrorResponse, withOrgContext } from "@/lib/auth/context";
@@ -15,17 +16,16 @@ export async function GET(request: NextRequest) {
         if (!connectionId) return NextResponse.json({ providers: [], models: [], settings });
         const connection = await getAiConnection(connectionId);
         const credentials = connection?.verified ? await getAiCredentials(connection.id) : null;
-        if (!connection || connection.providerKey !== "openrouter" || !credentials?.apiKey || !credentials.managementKey) {
+        if (!connection || connection.providerKey !== "openrouter" || !credentials?.apiKey) {
           return NextResponse.json({ error: "Reconnect OpenRouter in AI Settings" }, { status: 409 });
         }
-        // AI Settings (?all=1) must see a key added on OpenRouter right away;
-        // the column dialog's picker can take the cached catalog. The public
-        // demo's keys are placeholders: it shows a fixed catalog instead.
+        const all = request.nextUrl.searchParams.has("all");
+        const legacy = !all && !settings.providers.includes(OPENROUTER_MANAGED_PROVIDER);
         const providers = isDemoMode()
           ? DEMO_OPENROUTER_CATALOG
-          : request.nextUrl.searchParams.has("all")
-          ? await listOpenRouterByokCatalog(credentials.managementKey)
-          : await listOpenRouterByokCatalogCached(credentials.managementKey);
+          : legacy && credentials.managementKey
+            ? await listOpenRouterByokCatalogCached(credentials.managementKey)
+            : await listOpenRouterManagedCatalog(all);
         const enabled = providers.flatMap((provider) => {
           const selected = new Set(settings.modelsByProvider[provider.slug] ?? []);
           return provider.models

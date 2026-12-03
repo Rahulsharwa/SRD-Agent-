@@ -1,0 +1,85 @@
+@import "@xyflow/react/dist/style.css";
+
+.sdr-flow-canvas {
+  background: var(--color-bg-weak-50);
+  --xy-edge-stroke-default: #7c8db5;
+  --xy-edge-stroke-selected-default: #526ff5;
+  --xy-controls-button-background-color-default: var(--color-bg-white-0);
+  --xy-controls-button-background-color-hover-default: var(--color-bg-weak-50);
+  --xy-controls-button-color-default: var(--color-text-sub-600);
+  --xy-controls-button-border-color-default: var(--color-stroke-soft-200);
+  --xy-minimap-background-color-default: var(--color-bg-white-0);
+  --xy-minimap-mask-background-color-default: color-mix(in srgb, var(--color-bg-weak-50) 75%, transparent);
+  --xy-minimap-node-background-color-default: var(--color-text-soft-400);
+}
+
+.sdr-flow-canvas .react-flow__edge-path {
+  stroke-width: 2;
+}
+
+.sdr-flow-node {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 153px;
+  min-height: 61px;
+  padding: 9px;
+  border: 1px solid var(--color-stroke-soft-200);
+  border-radius: 11px;
+  background: var(--color-bg-white-0);
+  color: var(--color-text-strong-950);
+  box-shadow: 0 3px 7px rgb(20 31 61 / 7%);
+  font-size: 12px;
+}
+
+.sdr-flow-node.is-selected {
+  border-color: var(--color-primary-base);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary-base) 24%, transparent);
+}
+
+.sdr-flow-glyph {
+  display: inline-grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--color-information-lighter);
+  color: var(--color-information-dark);
+}
+
+.sdr-flow-palette .sdr-flow-glyph {
+  width: 23px;
+  height: 23px;
+  border-radius: 6px;
+}
+
+:is([data-kind="system-prompt"], [data-kind="user-prompt"], [data-kind="model"]) .sdr-flow-glyph {
+  background: var(--color-feature-lighter);
+  color: var(--color-feature-dark);
+}
+
+[data-kind="approval"] .sdr-flow-glyph {
+  background: var(--color-success-lighter);
+  color: var(--color-success-dark);
+}
+
+[data-kind="condition"] .sdr-flow-glyph {
+  background: var(--color-warning-lighter);
+  color: var(--color-warning-dark);
+}
+
+.sdr-flow-node .react-flow__handle {
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--color-bg-white-0);
+  background: var(--color-primary-base);
+}
+
+.sdr-flow-canvas .sdr-minimap {
+  width: 125px;
+  height: 82px;
+  overflow: hidden;
+  border: 1px solid var(--color-stroke-soft-200);
+  border-radius: 8px;
+}

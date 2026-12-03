@@ -7,6 +7,8 @@ import { RiArrowRightLine, RiInformationLine, RiMailLine } from "@remixicon/reac
 import * as Button from "@/components/alignui/button";
 import * as Input from "@/components/alignui/input";
 import { CampaignPrioritySelect } from "@/components/page/CampaignPriority";
+import type { WizardEmailitConnection } from "./CampaignWizard";
+import { inputClass } from "@/components/v2/controls";
 import type { CampaignPriority } from "@/lib/campaigns/priority";
 
 export default function StepName({
@@ -16,6 +18,10 @@ export default function StepName({
   priority,
   onPriorityChange,
   onContinue,
+  canManageConnections,
+  emailitConnections,
+  emailitMailboxId,
+  onProviderChange,
 }: {
   campaignId: string | null;
   name: string;
@@ -23,6 +29,10 @@ export default function StepName({
   priority: CampaignPriority;
   onPriorityChange: (priority: CampaignPriority) => void;
   onContinue: (campaignId: string) => void;
+  canManageConnections: boolean;
+  emailitConnections: WizardEmailitConnection[];
+  emailitMailboxId: string;
+  onProviderChange: (id: string) => void;
 }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +50,7 @@ export default function StepName({
         {
           method: campaignId ? "PATCH" : "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, priority }),
+          body: JSON.stringify({ name, priority, ...(!campaignId && emailitMailboxId ? { emailitMailboxId } : {}) }),
         },
       );
       const data = await res.json();
@@ -83,6 +93,21 @@ export default function StepName({
           A draft is saved when you continue. Going back edits the same draft instead of creating another campaign.
         </div>
         {error && <p className="mt-2 text-paragraph-xs text-error-base">{error}</p>}
+        {canManageConnections && (
+          <div className="mt-5 space-y-2">
+            <label htmlFor="campaign-email-provider" className="block text-label-sm">Email provider</label>
+            <select id="campaign-email-provider" className={inputClass} value={emailitMailboxId}
+              disabled={Boolean(campaignId) || submitting} onChange={(event) => onProviderChange(event.target.value)}>
+              <option value="">Google Workspace</option>
+              {emailitConnections.length === 0 && <option disabled value="unavailable">Emailit · Setup required</option>}
+              {emailitConnections.map(({ id, name, status }) => <option key={id} value={id}>Emailit · {name}{status === "connected" ? "" : " (verification pending)"}</option>)}
+            </select>
+            <Link href={campaignId ? `/outreach/campaigns/${campaignId}` : "/outreach/emailit"}
+              className="text-label-sm text-primary-base hover:underline">
+              {campaignId ? "Manage provider on the saved campaign" : "Connect Emailit"}
+            </Link>
+          </div>
+        )}
         <div className="mt-5">
           <CampaignPrioritySelect value={priority} onChange={onPriorityChange} />
         </div>

@@ -1030,7 +1030,7 @@ export function RowMenu({ draft, recordId, name, onMutate, label, className }: {
         <Dropdown.Item onSelect={() => setFollowUpOpen(true)}><Dropdown.ItemIcon as={RiCalendarScheduleLine} />Follow up later…</Dropdown.Item>
         {draft && <Dropdown.Item onSelect={() => setRegenerateOpen(true)}><Dropdown.ItemIcon as={RiRefreshLine} />Regenerate draft…</Dropdown.Item>}
         <Dropdown.Separator />
-        <Dropdown.Item destructive onSelect={() => setDiscardOpen(true)}><Dropdown.ItemIcon as={RiCloseCircleLine} />Discard lead</Dropdown.Item>
+        <Dropdown.Item destructive onSelect={() => setDiscardOpen(true)}><Dropdown.ItemIcon as={RiCloseCircleLine} />Remove from CRM queue</Dropdown.Item>
       </Dropdown.Content>
     </Dropdown.Root>
   </>;

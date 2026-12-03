@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
@@ -22,8 +23,10 @@ import { PageTabs } from "@/components/page/PageTabs";
 import { CampaignPriorityBadge, CampaignPrioritySelect } from "@/components/page/CampaignPriority";
 import { campaignPriorityOf, type CampaignPriority } from "@/lib/campaigns/priority";
 import { StatRow } from "@/components/page/StatRow";
+import { CampaignIntelligence } from "./CampaignIntelligence";
 import AnalyticsTab from "./AnalyticsTab";
 import LeadsTab from "./LeadsTab";
+import { CampaignConfiguration } from "./emailit/CampaignConfiguration";
 import SequenceTab from "./SequenceTab";
 import CampaignMailboxesTab, { type OtherCampaign } from "./CampaignMailboxesTab";
 import type { outreachCampaigns, mailboxes } from "@/lib/outreach/schema";
@@ -60,7 +63,7 @@ const STATUS_LABEL: Record<string, string> = {
   completed: "Completed",
 };
 
-type TabId = "analytics" | "leads" | "sequence" | "mailboxes";
+type TabId = "analytics" | "leads" | "sequence" | "mailboxes" | "intelligence" | "review";
 
 function createdAt(date: string | Date | null): string {
   if (!date) return "—";
@@ -95,6 +98,7 @@ export default function CampaignDetailClient({
   dailySends,
   pulse,
   otherCampaigns,
+  canManageInitialOutreach,
 }: {
   campaign: Campaign;
   stats: Stats;
@@ -104,6 +108,7 @@ export default function CampaignDetailClient({
   dailySends: DailySends;
   pulse: CampaignPulse;
   otherCampaigns: OtherCampaign[];
+  canManageInitialOutreach: boolean;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<TabId>("analytics");
@@ -117,10 +122,10 @@ export default function CampaignDetailClient({
 
   // The mailboxes this campaign may send from: all connected, or the chosen ones.
   const connectedMailboxes = mailboxes.filter(
-    (m) => m.status === "connected" && (campaign.mailboxIds === null || campaign.mailboxIds.includes(m.id)),
+    (m) => m.status === "connected" && (campaign.emailitMailboxId ? m.id === campaign.emailitMailboxId : m.provider === "gmail" && (campaign.mailboxIds === null || campaign.mailboxIds.includes(m.id))),
   );
   const canLaunch =
-    campaign.status === "draft" &&
+    (campaign.status === "draft" || campaign.status === "paused") &&
     connectedMailboxes.length > 0 &&
     campaign.sequence.length > 0 &&
     campaign.sequence.every((s, i) => (i === 0 ? s.subject.trim() : true) && s.body.trim()) &&
@@ -186,16 +191,19 @@ export default function CampaignDetailClient({
         variant="primary"
         mode="filled"
         size="small"
-        onClick={handleLaunch}
-        disabled={!canLaunch || launching}
+        onClick={campaign.intelligence ? () => setTab("review") : handleLaunch}
+        disabled={(!campaign.intelligence && !canLaunch) || launching}
         title={!canLaunch ? "Needs a connected sending mailbox, a complete sequence, and at least one lead" : undefined}
       >
         <Button.Icon as={RiPlayCircleLine} />
-        {launching ? "Launching…" : campaign.status === "paused" ? "Resume" : "Launch campaign"}
+        {campaign.intelligence ? "Review & Launch" : launching ? "Launching…" : campaign.status === "paused" ? "Resume" : "Launch campaign"}
       </Button.Root>
     ) : null;
   const actions = (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
+      {canManageInitialOutreach && <Button.Root variant="neutral" mode="stroke" size="small" asChild>
+        <Link href={`/settings/initial-outreach?campaign=${campaign.id}`}>Initial outreach settings</Link>
+      </Button.Root>}
       <div className="w-40" title="Which campaign the mailboxes work first">
         <CampaignPrioritySelect value={priority} onChange={(next) => void handlePriority(next)} size="small" hideLabel hideHint id="email-campaign-priority" />
       </div>
@@ -223,6 +231,12 @@ export default function CampaignDetailClient({
       {launchError && <p role="alert" className="mt-2 text-paragraph-sm text-error-base">{launchError}</p>}
       {priorityError && <p role="alert" className="mt-2 text-paragraph-sm text-error-base">{priorityError}</p>}
 
+      {canManageInitialOutreach ? (
+        <CampaignConfiguration campaignId={campaign.id} updatedAt={campaign.updatedAt?.toISOString()} />
+      ) : (
+        <p className="mt-3 text-paragraph-sm text-text-sub-600">Email provider · {campaign.emailitMailboxId ? "Emailit" : "Google Workspace"}</p>
+      )}
+
       {/* Today, regardless of tab. */}
       <StatRow
         className="mt-5"
@@ -243,6 +257,8 @@ export default function CampaignDetailClient({
           { value: "analytics", label: "Analytics", icon: RiBarChart2Line },
           { value: "leads", label: "Leads", icon: RiTeamLine, count: leadPage.total },
           { value: "sequence", label: "Sequence", icon: RiListOrdered2, count: campaign.sequence.length },
+          { value: "intelligence", label: "Intelligence", icon: RiStackLine },
+          ...(campaign.intelligence ? [{ value: "review" as const, label: "Review & Launch", icon: RiMailSendLine }] : []),
           { value: "mailboxes", label: "Mailboxes", icon: RiMailLine, count: connectedMailboxes.length },
         ]}
       />
@@ -252,22 +268,36 @@ export default function CampaignDetailClient({
           <AnalyticsTab stats={stats} stepBreakdown={stepBreakdown} dailySends={dailySends} />
         )}
         {tab === "leads" && (
-          <LeadsTab campaignId={campaign.id} initialPage={leadPage} onImported={() => router.refresh()} />
+          <LeadsTab emailitConsent={Boolean(campaign.emailitMailboxId || campaign.intelligence) && canManageInitialOutreach} campaignId={campaign.id} initialPage={leadPage} onImported={() => router.refresh()} />
         )}
-        {tab === "mailboxes" && (
+        {tab === "mailboxes" && (campaign.emailitMailboxId ? (
+          <section className="rounded-xl border border-stroke-soft-200 p-4">
+            <h2 className="text-label-md">Emailit sender</h2>
+            <p className="mt-1 text-paragraph-sm text-text-sub-600">
+              {mailboxes.find((mailbox) => mailbox.id === campaign.emailitMailboxId)?.emailAddress ?? "Connection unavailable"}
+            </p>
+            {canManageInitialOutreach && <Link className="mt-2 inline-block text-label-sm text-primary-base hover:underline" href="/outreach/emailit">Manage Emailit connection</Link>}
+          </section>
+        ) : (
           <CampaignMailboxesTab
             campaignId={campaign.id}
             mailboxIds={campaign.mailboxIds}
-            mailboxes={mailboxes}
+            mailboxes={mailboxes.filter((mailbox) => mailbox.provider === "gmail")}
             otherCampaigns={otherCampaigns}
             onSaved={() => router.refresh()}
           />
-        )}
-        {sequenceOpened && (
+        ))}
+        {(tab === "intelligence" || tab === "review") && <CampaignIntelligence
+          campaignId={campaign.id} initial={campaign.intelligence} initialAudience={leadPage} canEdit={canManageInitialOutreach}
+          active={campaign.status === "active" || campaign.status === "completed"} onSaved={() => router.refresh()}
+          onReview={() => setTab("review")} reviewing={tab === "review"} />}
+        {tab === "sequence" && campaign.intelligence && <button type="button" onClick={() => setTab("intelligence")}>Open AI sequence architect</button>}
+        {sequenceOpened && !campaign.intelligence && (
           <div hidden={tab !== "sequence"}>
             <SequenceTab
               campaignId={campaign.id}
               initialSequence={campaign.sequence}
+              emailitDrafting={Boolean(campaign.emailitMailboxId) && canManageInitialOutreach}
               onSaved={() => router.refresh()}
             />
           </div>

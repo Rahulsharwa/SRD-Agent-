@@ -6,6 +6,7 @@ import * as Button from "@/components/alignui/button";
 import * as Checkbox from "@/components/alignui/checkbox";
 import * as Input from "@/components/alignui/input";
 import * as Modal from "@/components/alignui/modal";
+import { AudiencePicker } from "@/components/outreach/AudiencePicker";
 import { FormError } from "@/components/calls/fields";
 
 type PersonRow = {
@@ -13,7 +14,7 @@ type PersonRow = {
   company: { name: string | null; domain: string } | null;
 };
 
-export default function AddPeopleToCampaignModal({
+function ChannelPeoplePicker({
   campaignId,
   channel,
   endpoint,
@@ -155,4 +156,10 @@ export default function AddPeopleToCampaignModal({
       </Modal.Content>
     </Modal.Root>
   );
+}
+
+export default function AddPeopleToCampaignModal(props: Parameters<typeof ChannelPeoplePicker>[0]) {
+  return props.channel === "email" && !props.endpoint
+    ? <AudiencePicker campaignId={props.campaignId} onClose={props.onClose} onAdded={props.onAdded} />
+    : <ChannelPeoplePicker {...props} />;
 }

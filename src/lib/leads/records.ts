@@ -1,3 +1,4 @@
+import type { SearchCriteria } from "@/lib/v2/discovery";
 import { and, asc, count, desc, eq, exists, ilike, inArray, ne, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { companies, people } from "./schema";
@@ -357,6 +358,7 @@ type PersonListInput = {
   crmWorkflowState?: "unclassified" | "classifying" | "action_required" | "waiting" | "idle" | "paused" | "closed" | "error";
   crmSubcategoryId?: string;
   crmAiChange?: boolean;
+  discoveryCriteria?: SearchCriteria;
 };
 
 function listBounds(input: { limit?: number; offset?: number }) {
@@ -394,6 +396,16 @@ export async function listPeoplePage(input: PersonListInput = {}) {
   const term = input.q?.trim() ? `%${input.q.trim()}%` : null;
   const conditions = [
     inOrg(people),
+    ...(["industry", "jobTitle", "country", "location", "company", "website", "size", "keywords"] as const).map((key) => {
+      const value = input.discoveryCriteria?.[key];
+      if (!value) return undefined;
+      const pattern = `%${value}%`;
+      if (key === "jobTitle") return ilike(people.title, pattern);
+      if (key === "company") return ilike(companies.name, pattern);
+      if (key === "website") return ilike(companies.domain, pattern);
+      if (key === "industry" || key === "size") return sql`${companies.raw}::text ilike ${pattern}`;
+      return sql`${people.raw}::text ilike ${pattern}`;
+    }),
     term ? or(ilike(people.email, term), ilike(people.linkedinUrl, term), ilike(people.fullName, term), ilike(people.title, term), ilike(companies.name, term), ilike(companies.domain, term), sql`${people.raw}::text ilike ${term}`, sql`${people.custom}::text ilike ${term}`) : undefined,
     input.hasEmail === true ? sql`${people.email} is not null` : undefined,
     input.hasLinkedin === true ? sql`${people.linkedinUrl} is not null` : undefined,

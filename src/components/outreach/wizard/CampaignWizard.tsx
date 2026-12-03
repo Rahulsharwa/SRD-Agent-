@@ -33,7 +33,10 @@ export type WizardState = {
   priority: CampaignPriority;
   leadCount: number;
   sequence: SequenceStep[];
+  emailitMailboxId: string;
 };
+
+export type WizardEmailitConnection = { id: string; name: string; status: string };
 
 function StepDot({ index, active, done }: { index: number; active: boolean; done: boolean }) {
   return (
@@ -52,7 +55,11 @@ function StepDot({ index, active, done }: { index: number; active: boolean; done
   );
 }
 
-export default function CampaignWizard() {
+export default function CampaignWizard({ canManageConnections, emailitConnections, defaultEmailitMailboxId = "" }: {
+  canManageConnections: boolean;
+  emailitConnections: WizardEmailitConnection[];
+  defaultEmailitMailboxId?: string;
+}) {
   const router = useRouter();
   const [stepIndex, setStepIndex] = useState(0);
   const [state, setState] = useState<WizardState>({
@@ -61,6 +68,7 @@ export default function CampaignWizard() {
     priority: DEFAULT_CAMPAIGN_PRIORITY,
     leadCount: 0,
     sequence: [],
+    emailitMailboxId: defaultEmailitMailboxId,
   });
 
   const step = STEPS[stepIndex];
@@ -143,6 +151,10 @@ export default function CampaignWizard() {
               name={state.name}
               onNameChange={(name) => patch({ name })}
               priority={state.priority}
+              canManageConnections={canManageConnections}
+              emailitConnections={emailitConnections}
+              emailitMailboxId={state.emailitMailboxId}
+              onProviderChange={(emailitMailboxId) => patch({ emailitMailboxId })}
               onPriorityChange={(priority) => patch({ priority })}
               onContinue={(campaignId) => {
                 patch({ campaignId });
@@ -166,6 +178,7 @@ export default function CampaignWizard() {
             <StepSequence
               campaignId={state.campaignId}
               initialSequence={state.sequence}
+              emailitDrafting={Boolean(state.emailitMailboxId)}
               onBack={() => goTo("leads")}
               onContinue={(sequence) => {
                 patch({ sequence });
@@ -179,6 +192,7 @@ export default function CampaignWizard() {
               campaignId={state.campaignId}
               name={state.name}
               leadCount={state.leadCount}
+              emailit={Boolean(state.emailitMailboxId)}
               sequence={state.sequence}
               onBack={() => goTo("sequence")}
               onDone={(campaignId) => router.push(`/outreach/campaigns/${campaignId}`)}

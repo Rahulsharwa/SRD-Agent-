@@ -1,3 +1,4 @@
+import { enrollmentHasPendingMeeting } from "@/lib/scheduling/outreach";
 /**
  * Daily queue build — Phase 1 of AgentSDR-app's two-phase send model, ported
  * from make-mailbox-queue-for-team.ts line-for-line (minus the team/domain
@@ -27,6 +28,9 @@
  */
 import { and, asc, desc, eq, inArray, lte, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { initialEmails } from "@/lib/initial-outreach/schema";
+import { people } from "@/lib/leads/schema";
+import { initialCampaignClaimStatuses } from "./initialCampaignClaim";
 import { mailboxes, outreachCampaigns, outreachLeads, outreachMailboxQueue } from "./schema";
 import { isSameLocalDay } from "./workingHours";
 import { isMigrationControlPaused } from "@/lib/migration/controls";
@@ -124,6 +128,21 @@ async function buildOrganizationQueues(): Promise<BuildQueueResult> {
   // in Sent) would only hit its claim and waste the slot.
   const noUnsettledSend = sql`not exists (select 1 from outreach_emails e where e.lead_id = ${outreachLeads.id} and e.status = 'scheduled')`;
 
+  // Coarse readiness for capacity planning. The send worker checks the full
+  // fingerprint and all recipient policies again before claiming a send.
+  const intelligenceQueueReady = sql`exists (
+    select 1 from outreach_campaigns ai where ai.id = ${outreachLeads.campaignId} and (
+      ai.intelligence is null or (
+        ai.intelligence->>'approvedAt' is not null and ${outreachLeads.emailitConsent}->>'evidence' is not null and (
+          ai.intelligence->>'mode' = 'automatic' or exists (
+            select 1 from jsonb_array_elements(${outreachLeads.personalizedDrafts}) d
+            where d->>'step' = (${outreachLeads.currentStep} + 1)::text and d->>'approvedAt' is not null
+          )
+        )
+      )
+    )
+  )`;
+
   // Leads mid-sequence, due now, pinned to a connected mailbox: most-overdue
   // and deepest-into-sequence first within each priority.
   const dueFollowUps = await db
@@ -137,6 +156,8 @@ async function buildOrganizationQueues(): Promise<BuildQueueResult> {
         or(eq(outreachLeads.sequenceStatus, "initial_sent"), eq(outreachLeads.sequenceStatus, "in_follow_up")),
         lte(outreachLeads.nextSendAt, now),
         noUnsettledSend,
+        intelligenceQueueReady,
+        sql`not ${enrollmentHasPendingMeeting(outreachLeads.id)}`,
       ),
     )
     .orderBy(asc(outreachLeads.nextSendAt), desc(outreachLeads.currentStep));
@@ -145,9 +166,12 @@ async function buildOrganizationQueues(): Promise<BuildQueueResult> {
   // it may use (before any follow-up takes a slot: an upper bound, since
   // priority decides below who actually gets the room).
   const slots = Array.from(queues.values());
+  const gmailIds = connectedMailboxes.filter((mailbox) => mailbox.provider === "gmail").map((mailbox) => mailbox.id);
+  const campaignMailboxIds = (campaign: typeof outreachCampaigns.$inferSelect) => campaign.emailitMailboxId
+    ? [campaign.emailitMailboxId] : campaign.mailboxIds?.filter((id) => gmailIds.includes(id)) ?? gmailIds;
   const newLeads: Array<{ id: string; campaignId: string; mailboxId: string | null; pinStrict: boolean; createdAt: Date | null }> = [];
   for (const campaign of activeCampaigns) {
-    const room = spareCapacityFor(campaign.mailboxIds ?? null, slots);
+    const room = spareCapacityFor(campaignMailboxIds(campaign), slots);
     if (room === 0) continue;
     // A pending lead with a mailbox already set is pinned to it (a referral);
     // assignNewLeads keeps it there.
@@ -160,6 +184,13 @@ async function buildOrganizationQueues(): Promise<BuildQueueResult> {
           eq(outreachLeads.campaignId, campaign.id),
           eq(outreachLeads.sequenceStatus, "pending"),
           noUnsettledSend,
+          intelligenceQueueReady,
+          sql`not ${enrollmentHasPendingMeeting(outreachLeads.id)}`,
+          sql`not exists (${db.select({ id: initialEmails.id }).from(initialEmails)
+            .innerJoin(people, eq(initialEmails.recipient, sql`lower(trim(${people.email}))`))
+            .where(and(inOrg(initialEmails), inOrg(people), eq(initialEmails.campaignId, outreachLeads.campaignId),
+              eq(people.id, outreachLeads.personId), inArray(initialEmails.status, initialCampaignClaimStatuses)))})`,
+          campaign.emailitMailboxId ? sql`${outreachLeads.emailitConsent} is not null` : undefined,
         ),
       )
       .orderBy(asc(outreachLeads.createdAt))
@@ -171,7 +202,7 @@ async function buildOrganizationQueues(): Promise<BuildQueueResult> {
     slots,
     followUps: dueFollowUps.flatMap((lead) => (lead.mailboxId ? [{ ...lead, mailboxId: lead.mailboxId }] : [])),
     newLeads,
-    campaigns: activeCampaigns.map((campaign) => ({ id: campaign.id, priority: campaign.priority, mailboxIds: campaign.mailboxIds ?? null })),
+    campaigns: activeCampaigns.map((campaign) => ({ id: campaign.id, priority: campaign.priority, mailboxIds: campaignMailboxIds(campaign) })),
   });
 
   const rows: Array<{ mailboxId: string; leadId: string; position: number }> = [];

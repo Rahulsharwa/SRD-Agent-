@@ -1,7 +1,9 @@
 import "server-only";
 
 import { requestSameDayQueueRefresh } from "@/lib/outreach/queueRefresh";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { z } from "zod";
+import { crmPersonContactPolicies } from "@/lib/crm/schema";
 import { outreachCampaigns, outreachLeads, suppressionList } from "@/lib/outreach/schema";
 import { campaigns as linkedinCampaigns, leads as linkedinLeads } from "@/lib/linkedin/schema";
 import { isInvitationMessageTooLong } from "@/lib/linkedin/invitationMessage";
@@ -26,7 +28,7 @@ export async function addPeopleToEmailCampaign(campaignId: string, personIds: st
 async function addPeopleToEmailCampaignInTransaction(campaignId: string, personIds: string[]): Promise<AssignmentResult> {
   const uniqueIds = [...new Set(personIds.map((id) => id.trim()).filter(Boolean))];
   return withLeadTransaction(async (tx) => {
-    const [campaign] = await tx.select({ id: outreachCampaigns.id }).from(outreachCampaigns).where(and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, campaignId))).limit(1);
+    const [campaign] = await tx.select({ id: outreachCampaigns.id }).from(outreachCampaigns).where(and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, campaignId))).limit(1).for("update");
     if (!campaign) throw new Error("Email campaign not found");
 
     if (!uniqueIds.length) {
@@ -35,22 +37,26 @@ async function addPeopleToEmailCampaignInTransaction(campaignId: string, personI
 
     const rows = await getPeopleByIds(tx, uniqueIds);
     const emails = rows.flatMap(({ person }) => (person.email ? [person.email] : []));
-    const [existingRows, suppressedRows] = await Promise.all([
+    const [existingRows, suppressedRows, policies] = await Promise.all([
       tx.select({ personId: outreachLeads.personId }).from(outreachLeads).where(and(eq(outreachLeads.campaignId, campaignId), inArray(outreachLeads.personId, uniqueIds))),
       emails.length
-        ? tx.select({ email: suppressionList.email }).from(suppressionList).where(and(inOrg(suppressionList), inArray(suppressionList.email, emails)))
+        ? tx.select({ email: suppressionList.email }).from(suppressionList).where(and(inOrg(suppressionList), inArray(sql`lower(${suppressionList.email})`, emails.map((email) => email.trim().toLowerCase()))))
         : [],
+      tx.select({ personId: crmPersonContactPolicies.personId }).from(crmPersonContactPolicies)
+        .where(and(eq(crmPersonContactPolicies.doNotContact, true), inArray(crmPersonContactPolicies.personId, rows.map(({ person }) => person.id)))),
     ]);
     const existing = new Set(existingRows.map((row) => row.personId));
     const suppressed = new Set(suppressedRows.map((row) => row.email.toLowerCase()));
+    const blocked = new Set(policies.map((row) => row.personId));
+    const additions = [];
     const result: AssignmentResult = { requested: uniqueIds.length, added: 0, skippedMissingIdentity: 0, skippedDuplicate: 0, skippedSuppressed: 0 };
 
     for (const { person } of rows) {
-      if (!person.email) {
+      if (!person.email || !z.email().safeParse(person.email.trim()).success) {
         result.skippedMissingIdentity += 1;
         continue;
       }
-      if (suppressed.has(person.email)) {
+      if (blocked.has(person.id) || suppressed.has(person.email.trim().toLowerCase())) {
         result.skippedSuppressed += 1;
         continue;
       }
@@ -58,10 +64,10 @@ async function addPeopleToEmailCampaignInTransaction(campaignId: string, personI
         result.skippedDuplicate += 1;
         continue;
       }
-      await tx.insert(outreachLeads).values({ personId: person.id, campaignId, sequenceStatus: "pending" });
+      additions.push({ personId: person.id, campaignId, sequenceStatus: "pending" as const });
       existing.add(person.id);
-      result.added += 1;
     }
+    if (additions.length) result.added = (await tx.insert(outreachLeads).values(additions).onConflictDoNothing().returning({ id: outreachLeads.id })).length;
     result.skippedMissingIdentity += uniqueIds.length - rows.length;
     return result;
   });

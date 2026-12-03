@@ -1,3 +1,4 @@
+import { schedulingReplyContext } from "@/lib/scheduling/replyContext";
 import "server-only";
 
 /**
@@ -87,6 +88,15 @@ export async function resolveBookingLinkInTransaction(
   const hasToken = hasBookingLinkToken(input.bodyText, input.bodyHtml);
   const mayHaveLink = /https?:\/\//i.test(input.bodyText) || /https?:\/\//i.test(input.bodyHtml ?? "");
   if (!hasToken && !mayHaveLink) return unchanged;
+  const scheduling = hasToken ? await schedulingReplyContext(tx, input.recordId) : null;
+  if (scheduling) {
+    if (!scheduling.link) throw new CrmConflictError("No booking link is available for the current scheduling proposal.");
+    return {
+      bodyText: replaceBookingLinkToken(input.bodyText, scheduling.link),
+      bodyHtml: input.bodyHtml === null ? null : replaceBookingLinkTokenInHtml(input.bodyHtml, scheduling.link),
+      used: true,
+    };
+  }
   const bookingUrl = await crmBookingUrl(tx, input.pipelineId);
   if (!hasToken) {
     if (!bookingUrl || !(hasPlainBookingLink(input.bodyText, bookingUrl) || hasPlainBookingLink(input.bodyHtml, bookingUrl))) {

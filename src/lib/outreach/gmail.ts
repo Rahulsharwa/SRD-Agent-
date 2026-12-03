@@ -6,6 +6,7 @@
  * consent or password is needed.
  */
 import { google } from "googleapis";
+import { trackSdkRequest } from "@/lib/api-usage/track";
 import MailComposer from "nodemailer/lib/mail-composer";
 import { encode } from "js-base64";
 import { requirePlatformCredentials } from "@/lib/platform/credentials";
@@ -40,7 +41,7 @@ export async function testMailboxConnection(emailAddress: string): Promise<Mailb
   try {
     const auth = await jwtFor(emailAddress, ["https://www.googleapis.com/auth/gmail.readonly"]);
     const gmail = google.gmail({ version: "v1", auth });
-    const profile = await gmail.users.getProfile({ userId: "me" });
+    const profile = await trackSdkRequest("gmail", "get_profile", () => gmail.users.getProfile({ userId: "me" }));
     return {
       ok: true,
       profileEmail: profile.data.emailAddress ?? emailAddress,
@@ -64,6 +65,7 @@ export type SendEmailParams = {
   subject: string;
   text: string;
   html?: string;
+  plainTextOnly?: boolean;
   inReplyTo?: string;
   references?: string[];
   threadId?: string;
@@ -101,7 +103,7 @@ export async function buildRawEmailMessage(params: SendEmailParams): Promise<Buf
     bcc,
     subject,
     text,
-    html: html ?? text,
+    html: params.plainTextOnly ? undefined : html ?? text,
     headers: {
       ...(sendId ? { [SEND_ID_HEADER]: sendId } : {}),
       ...(inReplyTo ? { "In-Reply-To": inReplyTo } : {}),
@@ -158,7 +160,7 @@ export async function sendEmail(params: SendEmailParams): Promise<SendEmailResul
     auth = await jwtFor(from, ["https://www.googleapis.com/auth/gmail.send"]);
     // Sign in now rather than inside the send request, so a token failure
     // (DNS, delegation refused) is known to have sent nothing.
-    await auth.authorize();
+    await trackSdkRequest("gmail", "authorize", () => auth!.authorize());
   } catch (err) {
     throw new EmailSendError("auth", err);
   }
@@ -166,10 +168,10 @@ export async function sendEmail(params: SendEmailParams): Promise<SendEmailResul
 
   let res: { data: { id?: string | null; threadId?: string | null } };
   try {
-    res = await gmail.users.messages.send({
+    res = await trackSdkRequest("gmail", "send_message", () => gmail.users.messages.send({
       userId: "me",
       requestBody: { raw: encoded, ...(threadId ? { threadId } : {}) },
-    });
+    }));
   } catch (err) {
     throw new EmailSendError("send", err);
   }
@@ -182,12 +184,12 @@ export async function sendEmail(params: SendEmailParams): Promise<SendEmailResul
   try {
     const authReader = await jwtFor(from, ["https://www.googleapis.com/auth/gmail.readonly"]);
     const gmailReader = google.gmail({ version: "v1", auth: authReader });
-    const meta = await gmailReader.users.messages.get({
+    const meta = await trackSdkRequest("gmail", "get_message_metadata", () => gmailReader.users.messages.get({
       userId: "me",
       id: res.data.id ?? "",
       format: "metadata",
       metadataHeaders: ["Message-Id"],
-    });
+    }));
     messageId = meta.data.payload?.headers?.find((h) => h.name?.toLowerCase() === "message-id")?.value ?? null;
   } catch (err) {
     console.error("[outreach/gmail] failed to fetch Message-Id after send:", err);
@@ -216,33 +218,33 @@ function normalizedSubject(subject: string | null | undefined): string {
  */
 export async function findSentMessage(
   from: string,
-  search: { to: string; subject: string | null; sendId: string; after: Date },
+  search: { to: string; subject: string | null; sendId: string; after: Date; requireSendId?: boolean },
 ): Promise<SentMessage | null> {
   const auth = await jwtFor(from, ["https://www.googleapis.com/auth/gmail.readonly"]);
   const gmail = google.gmail({ version: "v1", auth });
   // Two minutes of slack for clock skew between this server and Gmail.
   const earliest = search.after.getTime() - 2 * 60 * 1000;
-  const list = await gmail.users.messages.list({
+  const list = await trackSdkRequest("gmail", "list_messages", () => gmail.users.messages.list({
     userId: "me",
     q: `in:sent to:"${search.to.replace(/"/g, "")}" after:${Math.floor(earliest / 1000)}`,
     maxResults: 20,
-  });
+  }));
   const wanted = normalizedSubject(search.subject);
   for (const { id } of list.data.messages ?? []) {
     if (!id) continue;
-    const meta = await gmail.users.messages.get({
+    const meta = await trackSdkRequest("gmail", "get_message", () => gmail.users.messages.get({
       userId: "me",
       id,
       format: "metadata",
       metadataHeaders: ["Subject", "Message-Id", SEND_ID_HEADER],
-    });
+    }));
     const headers = meta.data.payload?.headers ?? [];
     const header = (name: string) => headers.find((h) => h.name?.toLowerCase() === name.toLowerCase())?.value ?? null;
     const sentAt = meta.data.internalDate ? new Date(Number(meta.data.internalDate)) : null;
     const sendId = header(SEND_ID_HEADER);
     const matches = sendId
       ? sendId === search.sendId
-      : Boolean(wanted) && normalizedSubject(header("Subject")) === wanted && sentAt !== null && sentAt.getTime() >= earliest;
+      : !search.requireSendId && Boolean(wanted) && normalizedSubject(header("Subject")) === wanted && sentAt !== null && sentAt.getTime() >= earliest;
     if (matches) {
       return { id, threadId: meta.data.threadId ?? null, messageId: header("Message-Id"), sentAt };
     }
@@ -261,10 +263,10 @@ export async function registerWatch(emailAddress: string, topicName: string): Pr
   try {
     const auth = await jwtFor(emailAddress, ["https://www.googleapis.com/auth/gmail.readonly"]);
     const gmail = google.gmail({ version: "v1", auth });
-    const res = await gmail.users.watch({
+    const res = await trackSdkRequest("gmail", "watch_mailbox", () => gmail.users.watch({
       userId: "me",
       requestBody: { topicName, labelIds: ["INBOX"] },
-    });
+    }));
     return { ok: true, expiration: res.data.expiration ?? null, historyId: res.data.historyId ?? null };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -340,13 +342,13 @@ export async function fetchNewInboundMessages(
   let pageToken: string | undefined;
 
   do {
-    const res = await gmail.users.history.list({
+    const res = await trackSdkRequest("gmail", "list_history", () => gmail.users.history.list({
       userId: "me",
       startHistoryId,
       historyTypes: ["messageAdded"],
       labelId: "INBOX",
       pageToken,
-    });
+    }));
     for (const h of res.data.history ?? []) {
       for (const added of h.messagesAdded ?? []) {
         if (added.message?.id) messageIds.add(added.message.id);
@@ -366,7 +368,7 @@ export async function fetchNewInboundMessages(
     // and skip every other message in the batch.
     let msg;
     try {
-      msg = await gmail.users.messages.get({ userId: "me", id, format: "full" });
+      msg = await trackSdkRequest("gmail", "get_message", () => gmail.users.messages.get({ userId: "me", id, format: "full" }));
     } catch (err) {
       if (isStaleHistoryCursorError(err)) {
         console.warn(`[outreach/gmail] message ${id} was deleted before it could be read; skipped`);
@@ -413,12 +415,12 @@ export async function fetchMessageRecipients(
   const auth = await jwtFor(emailAddress, ["https://www.googleapis.com/auth/gmail.readonly"]);
   const gmail = google.gmail({ version: "v1", auth });
   try {
-    const msg = await gmail.users.messages.get({
+    const msg = await trackSdkRequest("gmail", "get_message", () => gmail.users.messages.get({
       userId: "me",
       id: gmailMessageId,
       format: "metadata",
       metadataHeaders: ["To", "Cc", "Reply-To"],
-    });
+    }));
     const headers = msg.data.payload?.headers ?? [];
     const header = (name: string) => headers.find((h) => h.name?.toLowerCase() === name.toLowerCase())?.value ?? null;
     return {
@@ -430,4 +432,20 @@ export async function fetchMessageRecipients(
     if (isStaleHistoryCursorError(err)) return null; // 404: deleted or purged
     throw err;
   }
+}
+
+export async function readGmailOutreachReplies(from: string, threadId: string, sentMessageId: string) {
+  const auth = await jwtFor(from, ["https://www.googleapis.com/auth/gmail.readonly"]);
+  const client = google.gmail({ version: "v1", auth });
+  const { data } = await trackSdkRequest("gmail", "get_thread", () =>
+    client.users.threads.get({ userId: "me", id: threadId, format: "full" }));
+  const messages = data.messages ?? [];
+  const sentIndex = messages.findIndex((message) => message.id === sentMessageId);
+  if (sentIndex === -1) return [];
+  return messages.slice(sentIndex + 1).filter((message) => !message.labelIds?.some((label) => ["SENT", "DRAFT"].includes(label)))
+    .slice(-30).map((message) => ({
+      id: message.id ?? "", from: message.payload?.headers?.find((header) => header.name?.toLowerCase() === "from")?.value ?? "",
+      date: message.internalDate ? new Date(Number(message.internalDate)).toISOString() : null,
+      text: extractBodyText(message.payload)?.slice(0, 4000) ?? "",
+    }));
 }

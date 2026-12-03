@@ -2,6 +2,8 @@ import {
   RiBookOpenLine,
   RiBuilding2Line,
   RiCpuLine,
+  RiDatabase2Line,
+  RiFlowChart,
   RiEqualizerLine,
   RiGroupLine,
   RiKey2Line,
@@ -38,6 +40,7 @@ export const SETTINGS_NAV: { label: string; items: SettingsNavItem[] }[] = [
     label: "Organization",
     items: [
       { href: "/settings/organization", label: "General", icon: RiBuilding2Line },
+      { href: "/settings/organization-intelligence", label: "Organization Intelligence", icon: RiBuilding2Line },
       { href: "/settings/members", label: "Members", icon: RiGroupLine },
       { href: "/settings/teams", label: "Teams", icon: RiTeamLine },
       { href: "/settings/api-keys", label: "API keys", icon: RiKey2Line },
@@ -57,6 +60,8 @@ export const SETTINGS_NAV: { label: string; items: SettingsNavItem[] }[] = [
         tabs: [
           { href: "/settings/email-accounts", label: "Mailboxes", icon: RiMailLine },
           { href: "/settings/email-connection", label: "Connection", icon: RiPlugLine },
+          { href: "/settings/email-providers", label: "Providers", icon: RiPlugLine },
+          { href: "/settings/initial-outreach", label: "Initial outreach", icon: RiEqualizerLine },
           { href: "/settings/email-rules", label: "Sending rules", icon: RiEqualizerLine },
         ],
       },
@@ -89,6 +94,8 @@ export const SETTINGS_NAV: { label: string; items: SettingsNavItem[] }[] = [
       { href: "/settings/instructions", label: "Instructions", icon: RiQuillPenLine },
       { href: "/settings/knowledge", label: "Knowledge", icon: RiBookOpenLine },
       { href: "/settings/ai", label: "AI provider", icon: RiCpuLine },
+      { href: "/settings/agent-models", label: "AI Models", icon: RiCpuLine },
+      { href: "/settings/ai-workflows", label: "Visual workflow drafts", icon: RiFlowChart },
     ],
   },
   {
@@ -96,6 +103,20 @@ export const SETTINGS_NAV: { label: string; items: SettingsNavItem[] }[] = [
     items: [
       { href: "/settings/lead-categories", label: "Lead categories", icon: RiPriceTag3Line },
       { href: "/settings/columns", label: "Lead columns", icon: RiLayoutColumnLine },
+    ],
+  },
+  {
+    label: "Integrations",
+    items: [
+      { href: "/settings/integration-overview", label: "Connections overview", icon: RiPlugLine },
+      { href: "/settings/tools", label: "Tools", icon: RiPlugLine },
+      { href: "/settings/api-usage", label: "API Usage & Cost", icon: RiEqualizerLine },
+      {
+        href: "/settings/data-sources/baserow",
+        label: "Data Sources",
+        icon: RiDatabase2Line,
+        tabs: [{ href: "/settings/data-sources/baserow", label: "Baserow", icon: RiDatabase2Line }],
+      },
     ],
   },
   {

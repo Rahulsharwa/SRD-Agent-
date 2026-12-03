@@ -39,6 +39,8 @@ const PUBLIC = [
   // Cal.com bookings for AI calling campaigns; checks the organization's
   // webhook secret (x-cal-signature-256) itself. See aiCampaigns/booking.ts.
   "/api/webhooks/calcom",
+  "/api/webhooks/calendly",
+  "/api/webhooks/meeting-confirmation",
   // Called by the WhatsApp call-recorder Chrome extension's service worker,
   // which holds a per-call bearer token, not the site cookie. Every route
   // under this prefix authenticates itself with authorizeRecorder() (see

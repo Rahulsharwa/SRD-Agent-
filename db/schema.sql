@@ -925,6 +925,71 @@ CREATE TABLE public.accounts (
 );
 
 --
+-- Name: agent_model_versions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.agent_model_versions (
+    organization_id uuid NOT NULL,
+    agent text NOT NULL,
+    version integer NOT NULL,
+    settings jsonb NOT NULL,
+    saved_by uuid,
+    saved_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: agent_prompt_runs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.agent_prompt_runs (
+    id uuid NOT NULL,
+    organization_id uuid NOT NULL,
+    agent text NOT NULL,
+    purpose text NOT NULL,
+    prompt_version integer,
+    profile_version integer,
+    model text NOT NULL,
+    status text NOT NULL,
+    started_at timestamp with time zone DEFAULT now() NOT NULL,
+    finished_at timestamp with time zone
+);
+
+--
+-- Name: agent_prompt_versions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.agent_prompt_versions (
+    organization_id uuid NOT NULL,
+    agent text NOT NULL,
+    version integer NOT NULL,
+    system_prompt text NOT NULL,
+    user_prompt text NOT NULL,
+    summary text NOT NULL,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    approved_by uuid,
+    approved_at timestamp with time zone,
+    published_by uuid,
+    published_at timestamp with time zone
+);
+
+--
+-- Name: agent_workflow_versions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.agent_workflow_versions (
+    organization_id uuid NOT NULL,
+    agent_id text NOT NULL,
+    version integer NOT NULL,
+    status text NOT NULL,
+    graph jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT agent_workflow_versions_agent_check CHECK ((agent_id = ANY (ARRAY['first-outreach'::text, 'follow-up'::text, 'reply-management'::text]))),
+    CONSTRAINT agent_workflow_versions_status_check CHECK ((status = ANY (ARRAY['draft'::text, 'published'::text]))),
+    CONSTRAINT agent_workflow_versions_version_check CHECK ((version > 0))
+);
+
+--
 -- Name: api_keys; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -939,6 +1004,41 @@ CREATE TABLE public.api_keys (
     last_used_at timestamp with time zone,
     revoked_at timestamp with time zone,
     scopes text[]
+);
+
+--
+-- Name: api_usage_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.api_usage_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    provider text NOT NULL,
+    action text NOT NULL,
+    agent text,
+    model text,
+    lead_id text,
+    campaign_id text,
+    execution_id text,
+    request_id text,
+    prompt_version integer,
+    profile_version integer,
+    input_tokens integer,
+    output_tokens integer,
+    reasoning_tokens integer,
+    cached_tokens integer,
+    total_tokens integer,
+    credits numeric,
+    actual_cost numeric(20,10),
+    estimated_cost numeric(20,10),
+    currency text,
+    pricing_snapshot jsonb,
+    latency_ms integer NOT NULL,
+    http_status integer,
+    status text NOT NULL,
+    error_code text,
+    retry_count integer DEFAULT 0 NOT NULL,
+    occurred_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 --
@@ -2023,7 +2123,10 @@ CREATE TABLE public.crm_webhook_events (
     title text,
     status text DEFAULT 'ok'::text NOT NULL,
     steps jsonb DEFAULT '[]'::jsonb NOT NULL,
-    organization_id uuid NOT NULL
+    organization_id uuid NOT NULL,
+    provider_event_key text,
+    attempts integer DEFAULT 0 NOT NULL,
+    retry_at timestamp with time zone
 );
 
 --
@@ -2393,6 +2496,73 @@ CREATE TABLE public.import_runs (
 );
 
 --
+-- Name: imported_lead_verifications; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.imported_lead_verifications (
+    organization_id uuid NOT NULL,
+    origin text NOT NULL,
+    table_id bigint NOT NULL,
+    row_id bigint NOT NULL,
+    email_digest text NOT NULL,
+    status text NOT NULL,
+    checked_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: initial_outreach_emails; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.initial_outreach_emails (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    lead_key text NOT NULL,
+    version integer NOT NULL,
+    research_digest text NOT NULL,
+    recipient text NOT NULL,
+    content jsonb NOT NULL,
+    choice jsonb NOT NULL,
+    sender text NOT NULL,
+    campaign_id uuid,
+    status text DEFAULT 'draft'::text NOT NULL,
+    created_by uuid,
+    approved_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    approved_at timestamp with time zone,
+    attempted_at timestamp with time zone,
+    final_content jsonb,
+    provider_id text,
+    message_id text,
+    thread_id text,
+    provider_status text,
+    provider_created_at text,
+    encrypted_receipt text,
+    synced_at timestamp with time zone
+);
+
+--
+-- Name: initial_outreach_settings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.initial_outreach_settings (
+    organization_id uuid NOT NULL,
+    scope text NOT NULL,
+    mode text NOT NULL
+);
+
+--
+-- Name: initial_research_approvals; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.initial_research_approvals (
+    organization_id uuid NOT NULL,
+    lead_key text NOT NULL,
+    digest text NOT NULL,
+    approved_by uuid,
+    approved_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
 -- Name: invitations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2420,6 +2590,19 @@ CREATE TABLE public.jwks (
     expires_at timestamp with time zone,
     alg text,
     crv text
+);
+
+--
+-- Name: lead_discovery_searches; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.lead_discovery_searches (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    kind text NOT NULL,
+    criteria jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT lead_discovery_searches_kind_check CHECK ((kind = ANY (ARRAY['saved'::text, 'preview'::text])))
 );
 
 --
@@ -2584,6 +2767,19 @@ CREATE TABLE public.oauth_resources (
 );
 
 --
+-- Name: organization_profile_versions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.organization_profile_versions (
+    organization_id uuid NOT NULL,
+    version integer NOT NULL,
+    profile jsonb NOT NULL,
+    approved_by uuid,
+    approved_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT organization_profile_versions_version_check CHECK ((version > 0))
+);
+
+--
 -- Name: organizations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2610,7 +2806,29 @@ CREATE TABLE public.outreach_campaigns (
     organization_id uuid NOT NULL,
     mailbox_ids uuid[],
     priority text DEFAULT 'medium'::text NOT NULL,
+    emailit_mailbox_id uuid,
+    emailit_approval text,
     CONSTRAINT outreach_campaigns_priority_chk CHECK ((priority = ANY (ARRAY['urgent'::text, 'high'::text, 'medium'::text, 'low'::text])))
+);
+
+--
+-- Name: outreach_emailit_connections; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.outreach_emailit_connections (
+    mailbox_id uuid NOT NULL,
+    name text NOT NULL,
+    workspace_id text,
+    inbound_domain text NOT NULL,
+    reply_to text,
+    encrypted_credentials text NOT NULL,
+    webhook_id text,
+    api_verified boolean DEFAULT false NOT NULL,
+    sending_verified boolean DEFAULT false NOT NULL,
+    dns_verified boolean DEFAULT false NOT NULL,
+    received_at timestamp with time zone,
+    webhook_at timestamp with time zone,
+    verified_at timestamp with time zone
 );
 
 --
@@ -2632,7 +2850,13 @@ CREATE TABLE public.outreach_emails (
     in_reply_to text,
     "references" text[],
     error text,
-    created_at timestamp with time zone DEFAULT now()
+    created_at timestamp with time zone DEFAULT now(),
+    emailit_message_id text,
+    emailit_status text,
+    emailit_opened_at timestamp with time zone,
+    emailit_clicked_at timestamp with time zone,
+    body_html text,
+    attempts integer DEFAULT 1 NOT NULL
 );
 
 --
@@ -2656,7 +2880,10 @@ CREATE TABLE public.outreach_leads (
     person_id uuid NOT NULL,
     reply_thread jsonb,
     cc_emails text[],
-    bcc_emails text[]
+    bcc_emails text[],
+    emailit_consent jsonb,
+    emailit_route uuid,
+    emailit_reply_category text
 );
 
 --
@@ -2691,7 +2918,8 @@ CREATE TABLE public.outreach_mailboxes (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now(),
     working_hours jsonb DEFAULT '{"days": {"friday": {"to": "18:00", "from": "09:00", "enabled": true}, "monday": {"to": "18:00", "from": "09:00", "enabled": true}, "sunday": {"to": "18:00", "from": "09:00", "enabled": false}, "tuesday": {"to": "18:00", "from": "09:00", "enabled": true}, "saturday": {"to": "18:00", "from": "09:00", "enabled": false}, "thursday": {"to": "18:00", "from": "09:00", "enabled": true}, "wednesday": {"to": "18:00", "from": "09:00", "enabled": true}}, "timezone": "America/New_York"}'::jsonb NOT NULL,
-    organization_id uuid NOT NULL
+    organization_id uuid NOT NULL,
+    provider text DEFAULT 'gmail'::text NOT NULL
 );
 
 --
@@ -3111,11 +3339,46 @@ ALTER TABLE ONLY public.accounts
     ADD CONSTRAINT accounts_pkey PRIMARY KEY (id);
 
 --
+-- Name: agent_model_versions agent_model_versions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.agent_model_versions
+    ADD CONSTRAINT agent_model_versions_pkey PRIMARY KEY (organization_id, agent, version);
+
+--
+-- Name: agent_prompt_runs agent_prompt_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.agent_prompt_runs
+    ADD CONSTRAINT agent_prompt_runs_pkey PRIMARY KEY (id);
+
+--
+-- Name: agent_prompt_versions agent_prompt_versions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.agent_prompt_versions
+    ADD CONSTRAINT agent_prompt_versions_pkey PRIMARY KEY (organization_id, agent, version);
+
+--
+-- Name: agent_workflow_versions agent_workflow_versions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.agent_workflow_versions
+    ADD CONSTRAINT agent_workflow_versions_pkey PRIMARY KEY (organization_id, agent_id, version);
+
+--
 -- Name: api_keys api_keys_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.api_keys
     ADD CONSTRAINT api_keys_pkey PRIMARY KEY (id);
+
+--
+-- Name: api_usage_events api_usage_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.api_usage_events
+    ADD CONSTRAINT api_usage_events_pkey PRIMARY KEY (id);
 
 --
 -- Name: call_campaign_contacts call_campaign_contacts_campaign_person_uq; Type: CONSTRAINT; Schema: public; Owner: -
@@ -3741,6 +4004,34 @@ ALTER TABLE ONLY public.import_runs
     ADD CONSTRAINT import_runs_pkey PRIMARY KEY (id);
 
 --
+-- Name: imported_lead_verifications imported_lead_verifications_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.imported_lead_verifications
+    ADD CONSTRAINT imported_lead_verifications_pkey PRIMARY KEY (organization_id, origin, table_id, row_id);
+
+--
+-- Name: initial_outreach_emails initial_outreach_emails_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.initial_outreach_emails
+    ADD CONSTRAINT initial_outreach_emails_pkey PRIMARY KEY (id);
+
+--
+-- Name: initial_outreach_settings initial_outreach_settings_organization_id_scope_pk; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.initial_outreach_settings
+    ADD CONSTRAINT initial_outreach_settings_organization_id_scope_pk PRIMARY KEY (organization_id, scope);
+
+--
+-- Name: initial_research_approvals initial_research_approvals_organization_id_lead_key_pk; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.initial_research_approvals
+    ADD CONSTRAINT initial_research_approvals_organization_id_lead_key_pk PRIMARY KEY (organization_id, lead_key);
+
+--
 -- Name: invitations invitations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3753,6 +4044,13 @@ ALTER TABLE ONLY public.invitations
 
 ALTER TABLE ONLY public.jwks
     ADD CONSTRAINT jwks_pkey PRIMARY KEY (id);
+
+--
+-- Name: lead_discovery_searches lead_discovery_searches_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lead_discovery_searches
+    ADD CONSTRAINT lead_discovery_searches_pkey PRIMARY KEY (id);
 
 --
 -- Name: members members_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -3839,6 +4137,13 @@ ALTER TABLE ONLY public.oauth_resources
     ADD CONSTRAINT oauth_resources_pkey PRIMARY KEY (id);
 
 --
+-- Name: organization_profile_versions organization_profile_versions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.organization_profile_versions
+    ADD CONSTRAINT organization_profile_versions_pkey PRIMARY KEY (organization_id, version);
+
+--
 -- Name: organizations organizations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3858,6 +4163,13 @@ ALTER TABLE ONLY public.organizations
 
 ALTER TABLE ONLY public.outreach_campaigns
     ADD CONSTRAINT outreach_campaigns_pkey PRIMARY KEY (id);
+
+--
+-- Name: outreach_emailit_connections outreach_emailit_connections_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_emailit_connections
+    ADD CONSTRAINT outreach_emailit_connections_pkey PRIMARY KEY (mailbox_id);
 
 --
 -- Name: outreach_emails outreach_emails_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -4240,6 +4552,24 @@ CREATE INDEX "WebhookEvent_retry_idx" ON public."WebhookEvent" USING btree ("pro
 CREATE INDEX accounts_user_id_idx ON public.accounts USING btree (user_id);
 
 --
+-- Name: agent_prompt_runs_org_agent_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX agent_prompt_runs_org_agent_idx ON public.agent_prompt_runs USING btree (organization_id, agent, started_at);
+
+--
+-- Name: agent_prompt_versions_org_published_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX agent_prompt_versions_org_published_idx ON public.agent_prompt_versions USING btree (organization_id, agent, published_at);
+
+--
+-- Name: agent_workflow_versions_organization_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX agent_workflow_versions_organization_idx ON public.agent_workflow_versions USING btree (organization_id);
+
+--
 -- Name: api_keys_key_hash_uq; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4250,6 +4580,36 @@ CREATE UNIQUE INDEX api_keys_key_hash_uq ON public.api_keys USING btree (key_has
 --
 
 CREATE INDEX api_keys_organization_idx ON public.api_keys USING btree (organization_id);
+
+--
+-- Name: api_usage_events_org_agent_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX api_usage_events_org_agent_date_idx ON public.api_usage_events USING btree (organization_id, agent, occurred_at);
+
+--
+-- Name: api_usage_events_org_campaign_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX api_usage_events_org_campaign_date_idx ON public.api_usage_events USING btree (organization_id, campaign_id, occurred_at);
+
+--
+-- Name: api_usage_events_org_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX api_usage_events_org_date_idx ON public.api_usage_events USING btree (organization_id, occurred_at);
+
+--
+-- Name: api_usage_events_org_execution_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX api_usage_events_org_execution_idx ON public.api_usage_events USING btree (organization_id, execution_id);
+
+--
+-- Name: api_usage_events_org_provider_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX api_usage_events_org_provider_date_idx ON public.api_usage_events USING btree (organization_id, provider, occurred_at);
 
 --
 -- Name: call_campaign_contacts_ai_booking_code_uq; Type: INDEX; Schema: public; Owner: -
@@ -4714,6 +5074,12 @@ CREATE INDEX crm_tasks_organization_idx ON public.crm_tasks USING btree (organiz
 CREATE INDEX crm_webhook_events_organization_idx ON public.crm_webhook_events USING btree (organization_id);
 
 --
+-- Name: crm_webhook_events_provider_key_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX crm_webhook_events_provider_key_uq ON public.crm_webhook_events USING btree (organization_id, provider_event_key);
+
+--
 -- Name: entity_columns_entity_pos_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -5040,6 +5406,30 @@ CREATE INDEX import_runs_created_idx ON public.import_runs USING btree (created_
 CREATE INDEX import_runs_organization_idx ON public.import_runs USING btree (organization_id);
 
 --
+-- Name: initial_outreach_lead_send_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX initial_outreach_lead_send_uq ON public.initial_outreach_emails USING btree (organization_id, lead_key) WHERE (status = ANY (ARRAY['sending'::text, 'accepted'::text, 'delivered'::text, 'bounced'::text, 'uncertain'::text, 'failed'::text]));
+
+--
+-- Name: initial_outreach_lead_version_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX initial_outreach_lead_version_uq ON public.initial_outreach_emails USING btree (organization_id, lead_key, version);
+
+--
+-- Name: initial_outreach_provider_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX initial_outreach_provider_id_idx ON public.initial_outreach_emails USING btree (organization_id, provider_id);
+
+--
+-- Name: initial_outreach_recipient_send_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX initial_outreach_recipient_send_uq ON public.initial_outreach_emails USING btree (organization_id, recipient) WHERE (status = ANY (ARRAY['sending'::text, 'accepted'::text, 'delivered'::text, 'bounced'::text, 'uncertain'::text, 'failed'::text]));
+
+--
 -- Name: invitations_email_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -5050,6 +5440,12 @@ CREATE INDEX invitations_email_idx ON public.invitations USING btree (email);
 --
 
 CREATE INDEX invitations_organization_id_idx ON public.invitations USING btree (organization_id);
+
+--
+-- Name: lead_discovery_searches_organization_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX lead_discovery_searches_organization_idx ON public.lead_discovery_searches USING btree (organization_id, kind, created_at);
 
 --
 -- Name: lead_person_idx; Type: INDEX; Schema: public; Owner: -
@@ -5160,10 +5556,22 @@ CREATE INDEX oauth_refresh_tokens_user_id_idx ON public.oauth_refresh_tokens USI
 CREATE INDEX outreach_campaigns_organization_idx ON public.outreach_campaigns USING btree (organization_id);
 
 --
+-- Name: outreach_emails_emailit_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX outreach_emails_emailit_id_idx ON public.outreach_emails USING btree (emailit_message_id) WHERE (emailit_message_id IS NOT NULL);
+
+--
 -- Name: outreach_emails_lead_step_uq; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX outreach_emails_lead_step_uq ON public.outreach_emails USING btree (lead_id, step_number);
+
+--
+-- Name: outreach_leads_emailit_route_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX outreach_leads_emailit_route_uq ON public.outreach_leads USING btree (emailit_route);
 
 --
 -- Name: outreach_leads_person_campaign_uq; Type: INDEX; Schema: public; Owner: -
@@ -5656,6 +6064,62 @@ ALTER TABLE ONLY public.accounts
     ADD CONSTRAINT accounts_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 --
+-- Name: agent_model_versions agent_model_versions_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.agent_model_versions
+    ADD CONSTRAINT agent_model_versions_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+
+--
+-- Name: agent_model_versions agent_model_versions_saved_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.agent_model_versions
+    ADD CONSTRAINT agent_model_versions_saved_by_fkey FOREIGN KEY (saved_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+--
+-- Name: agent_prompt_runs agent_prompt_runs_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.agent_prompt_runs
+    ADD CONSTRAINT agent_prompt_runs_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+
+--
+-- Name: agent_prompt_versions agent_prompt_versions_approved_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.agent_prompt_versions
+    ADD CONSTRAINT agent_prompt_versions_approved_by_fkey FOREIGN KEY (approved_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+--
+-- Name: agent_prompt_versions agent_prompt_versions_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.agent_prompt_versions
+    ADD CONSTRAINT agent_prompt_versions_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+--
+-- Name: agent_prompt_versions agent_prompt_versions_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.agent_prompt_versions
+    ADD CONSTRAINT agent_prompt_versions_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+
+--
+-- Name: agent_prompt_versions agent_prompt_versions_published_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.agent_prompt_versions
+    ADD CONSTRAINT agent_prompt_versions_published_by_fkey FOREIGN KEY (published_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+--
+-- Name: agent_workflow_versions agent_workflow_versions_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.agent_workflow_versions
+    ADD CONSTRAINT agent_workflow_versions_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+
+--
 -- Name: api_keys api_keys_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5668,6 +6132,13 @@ ALTER TABLE ONLY public.api_keys
 
 ALTER TABLE ONLY public.api_keys
     ADD CONSTRAINT api_keys_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: api_usage_events api_usage_events_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.api_usage_events
+    ADD CONSTRAINT api_usage_events_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
 
 --
 -- Name: call_campaign_contacts call_campaign_contacts_ai_station_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -6503,6 +6974,55 @@ ALTER TABLE ONLY public.import_runs
     ADD CONSTRAINT import_runs_organization_fk FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
 
 --
+-- Name: imported_lead_verifications imported_lead_verifications_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.imported_lead_verifications
+    ADD CONSTRAINT imported_lead_verifications_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+
+--
+-- Name: initial_outreach_emails initial_outreach_emails_approved_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.initial_outreach_emails
+    ADD CONSTRAINT initial_outreach_emails_approved_by_fkey FOREIGN KEY (approved_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+--
+-- Name: initial_outreach_emails initial_outreach_emails_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.initial_outreach_emails
+    ADD CONSTRAINT initial_outreach_emails_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+--
+-- Name: initial_outreach_emails initial_outreach_emails_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.initial_outreach_emails
+    ADD CONSTRAINT initial_outreach_emails_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+
+--
+-- Name: initial_outreach_settings initial_outreach_settings_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.initial_outreach_settings
+    ADD CONSTRAINT initial_outreach_settings_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+
+--
+-- Name: initial_research_approvals initial_research_approvals_approved_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.initial_research_approvals
+    ADD CONSTRAINT initial_research_approvals_approved_by_fkey FOREIGN KEY (approved_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+--
+-- Name: initial_research_approvals initial_research_approvals_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.initial_research_approvals
+    ADD CONSTRAINT initial_research_approvals_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+
+--
 -- Name: invitations invitations_inviter_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -6515,6 +7035,13 @@ ALTER TABLE ONLY public.invitations
 
 ALTER TABLE ONLY public.invitations
     ADD CONSTRAINT invitations_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+
+--
+-- Name: lead_discovery_searches lead_discovery_searches_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lead_discovery_searches
+    ADD CONSTRAINT lead_discovery_searches_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
 
 --
 -- Name: members members_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -6615,11 +7142,39 @@ ALTER TABLE ONLY public.oauth_refresh_tokens
     ADD CONSTRAINT oauth_refresh_tokens_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 --
+-- Name: organization_profile_versions organization_profile_versions_approved_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.organization_profile_versions
+    ADD CONSTRAINT organization_profile_versions_approved_by_fkey FOREIGN KEY (approved_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+--
+-- Name: organization_profile_versions organization_profile_versions_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.organization_profile_versions
+    ADD CONSTRAINT organization_profile_versions_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+
+--
+-- Name: outreach_campaigns outreach_campaigns_emailit_mailbox_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_campaigns
+    ADD CONSTRAINT outreach_campaigns_emailit_mailbox_id_fkey FOREIGN KEY (emailit_mailbox_id) REFERENCES public.outreach_mailboxes(id) ON DELETE RESTRICT;
+
+--
 -- Name: outreach_campaigns outreach_campaigns_organization_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.outreach_campaigns
     ADD CONSTRAINT outreach_campaigns_organization_fk FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+--
+-- Name: outreach_emailit_connections outreach_emailit_connections_mailbox_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_emailit_connections
+    ADD CONSTRAINT outreach_emailit_connections_mailbox_id_fkey FOREIGN KEY (mailbox_id) REFERENCES public.outreach_mailboxes(id) ON DELETE CASCADE;
 
 --
 -- Name: outreach_emails outreach_emails_lead_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -6869,3 +7424,38 @@ ALTER TABLE ONLY public.whatsapp_messages
 --
 -- PostgreSQL database dump complete
 --
+
+ALTER TABLE public.crm_meetings DROP CONSTRAINT IF EXISTS crm_meetings_provider_chk;
+ALTER TABLE public.crm_meetings ADD CONSTRAINT crm_meetings_provider_chk CHECK (provider IN ('calcom', 'calendly', 'google'));
+ALTER TABLE public.crm_meetings ADD COLUMN IF NOT EXISTS provider_target text,
+  ADD COLUMN IF NOT EXISTS join_url text, ADD COLUMN IF NOT EXISTS reschedule_url text,
+  ADD COLUMN IF NOT EXISTS meeting_timezone text;
+
+CREATE TABLE IF NOT EXISTS public.meeting_proposals (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id uuid NOT NULL REFERENCES public.organizations(id),
+  record_id uuid NOT NULL REFERENCES public.crm_records(id) ON DELETE CASCADE,
+  enrollment_id uuid,
+  provider text NOT NULL CHECK (provider IN ('calendly','google')),
+  target text NOT NULL,
+  email text NOT NULL,
+  timezone text NOT NULL,
+  slots jsonb NOT NULL,
+  selected jsonb,
+  status text NOT NULL CHECK (status IN ('proposed','link','submitting','uncertain','booked','closed')),
+  confirmed_by text,
+  provider_uid text,
+  last_error text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS meeting_proposals_pending_uq
+  ON public.meeting_proposals (organization_id, record_id)
+  WHERE status IN ('proposed','link','submitting','uncertain','booked');
+
+ALTER TABLE public.meeting_proposals ADD COLUMN IF NOT EXISTS crm_sync text;
+
+ALTER TABLE public.outreach_campaigns ADD COLUMN IF NOT EXISTS scheduling jsonb;
+
+ALTER TABLE public.outreach_campaigns ADD COLUMN IF NOT EXISTS intelligence jsonb;
+ALTER TABLE public.outreach_leads ADD COLUMN IF NOT EXISTS personalized_drafts jsonb;

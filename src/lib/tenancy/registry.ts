@@ -48,6 +48,7 @@ export const SCOPED_TABLES: readonly ScopedTable[] = [
   snake("crm_knowledge_documents"),
   snake("crm_jobs"),
   snake("crm_meetings"),
+  snake("meeting_proposals"),
   snake("crm_referrals"),
   snake("crm_board_views"),
   // Legacy email CRM (Master Inbox)
@@ -60,6 +61,17 @@ export const SCOPED_TABLES: readonly ScopedTable[] = [
   snake("grid_workbooks"),
   snake("grid_tables"),
   snake("grid_providers"),
+  snake("agent_workflow_versions"),
+  snake("organization_profile_versions"),
+  snake("api_usage_events"),
+  snake("agent_model_versions"),
+  snake("agent_prompt_versions"),
+  snake("agent_prompt_runs"),
+  snake("imported_lead_verifications"),
+  snake("initial_outreach_emails"),
+  snake("initial_outreach_settings"),
+  snake("initial_research_approvals"),
+  snake("lead_discovery_searches"),
   // Sending rules
   snake("channel_settings"),
   // Public API keys
@@ -89,6 +101,7 @@ export const INHERITED: Readonly<Record<string, string>> = {
   outreach_leads: "outreach_campaigns",
   outreach_emails: "outreach_leads",
   outreach_mailbox_queue: "outreach_mailboxes",
+  outreach_emailit_connections: "outreach_mailboxes",
   crm_settings: "crm_pipelines",
   crm_subcategories: "crm_pipelines",
   crm_person_contact_policies: "people",

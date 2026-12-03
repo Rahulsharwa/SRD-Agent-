@@ -1,6 +1,8 @@
 import { PROMPTS } from "@/lib/prompts/registry";
 import { fillPrompt } from "@/lib/prompts/template";
 
+export const OPENROUTER_MANAGED_PROVIDER = "openrouter";
+
 export type OpenRouterModelSummary = {
   id: string;
   canonicalSlug?: string;
@@ -10,6 +12,7 @@ export type OpenRouterModelSummary = {
   pricing?: { prompt?: string; completion?: string };
   supportedParameters?: string[];
   outputModalities?: string[];
+  inputModalities?: string[];
 };
 
 export type OpenRouterProviderModels = {
@@ -88,7 +91,7 @@ export function normalizeByokSettings(value: unknown): ByokSettings {
     transcriptionModel: transcriptionModel && modelsByProvider[transcriptionModel.provider]?.includes(transcriptionModel.modelId)
       ? transcriptionModel
       : null,
-    byokOnlyConfirmed: raw.byokOnlyConfirmed === true,
+    byokOnlyConfirmed: !providers.includes(OPENROUTER_MANAGED_PROVIDER) && raw.byokOnlyConfirmed === true,
   };
 }
 
@@ -99,6 +102,12 @@ export function strictProviderRouting(provider: string) {
     allow_fallbacks: false as const,
     require_parameters: true as const,
   };
+}
+
+export function openRouterTextRouting(provider: string) {
+  return provider === OPENROUTER_MANAGED_PROVIDER
+    ? { require_parameters: true as const }
+    : strictProviderRouting(provider);
 }
 
 /** The image endpoint supports provider pinning, but not require_parameters. */

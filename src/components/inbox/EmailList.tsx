@@ -50,7 +50,7 @@ function stackRows(rows: InboxMessageRow[]): { row: InboxMessageRow; stackCount:
   const stacks: { row: InboxMessageRow; stackCount: number }[] = [];
   for (const row of rows) {
     const last = stacks[stacks.length - 1];
-    if (last && last.row.leadId === row.leadId) {
+    if (last && last.row.leadId === row.leadId && last.row.provider === row.provider && last.row.emailitEnrollmentId === row.emailitEnrollmentId) {
       last.stackCount += 1;
     } else {
       stacks.push({ row, stackCount: 1 });
@@ -95,8 +95,9 @@ function EmailRow({ row, stackCount, selected, onSelect }: { row: InboxMessageRo
       snippet={previewOf(row)}
       hint={row.leadMailbox ? `Mailbox: ${row.leadMailbox}` : undefined}
       meta={
-        category || hasDraft || row.important || stackCount > 1 ? (
+        row.provider || category || hasDraft || row.important || stackCount > 1 ? (
           <>
+            {row.provider && <RowBadge tone="gray">{row.provider === "emailit" ? "Emailit" : "Gmail"}</RowBadge>}
             {hasDraft && <DraftChip />}
             {category}
             <span className="flex-1" />

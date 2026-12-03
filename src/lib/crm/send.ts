@@ -1,3 +1,8 @@
+import { EmailitProvider } from "@/lib/outreach/provider";
+import { emailitMailboxForAddress, findEmailitEnrollment, permittedEmailitRecipient } from "@/lib/outreach/emailit/campaign";
+import { EmailSendError } from "@/lib/outreach/sendErrors";
+import { appendUnsubscribeFooter, unsubscribePostUrl } from "@/lib/outreach/render";
+import { renderEmailHtml } from "@/lib/initial-outreach/content";
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { inboxContacts, inboxMessages } from "@/lib/inbox/schema";
@@ -52,16 +57,18 @@ import {
 import { workflowStateAfterOffScriptSend } from "./manualOutbound";
 
 export type NormalizedCrmSendResult = {
-  provider: "gmail" | "unipile";
+  provider: "gmail" | "emailit" | "unipile";
   providerMessageId: string | null;
   providerThreadId: string | null;
   rfcMessageId: string | null;
   response: Record<string, unknown>;
+  sentEmail?: { subject: string; text: string; html: string };
 };
 
 export type CrmSendAdapterInput = {
   channel: CrmChannel;
   accountRef: string;
+  sendId?: string;
   providerThreadId: string | null;
   providerContactId: string | null;
   recipientEmail: string | null;
@@ -163,6 +170,39 @@ function providerErrorIsDefinite(error: unknown): boolean {
 
 export const sendThroughCrmProvider: CrmSendAdapter = async (input) => {
   if (input.channel === "email") {
+    const mailboxId = await emailitMailboxForAddress(input.accountRef);
+    if (mailboxId || input.providerThreadId?.startsWith("emailit:")) {
+      const enrollmentId = input.providerThreadId?.match(/^emailit:([a-f0-9-]{36})$/)?.[1];
+      const email = input.recipientEmail?.toLowerCase();
+      if (!mailboxId || !enrollmentId || !email || !input.subject || !input.sendId || !isRfcMessageId(input.inReplyTo) ||
+        input.ccEmails?.length || input.bccEmails?.length) {
+        throw new DefiniteCrmSendError("Emailit needs a matched enrollment, the original Message-ID and one permitted recipient.");
+      }
+      const enrollment = await findEmailitEnrollment(mailboxId, enrollmentId);
+      if (!enrollment?.lead.emailitRoute || enrollment.email?.toLowerCase() !== email
+        || !permittedEmailitRecipient(enrollment.lead.emailitConsent, email) || await isSuppressed(email)) {
+        throw new DefiniteCrmSendError("This address is suppressed or has no recorded Emailit permission.");
+      }
+      const optOut = unsubscribePostUrl(email);
+      if (!optOut.startsWith("https://")) throw new DefiniteCrmSendError("A public HTTPS unsubscribe URL is required.");
+      let result: Awaited<ReturnType<typeof EmailitProvider.sendReply>>;
+      const text = appendUnsubscribeFooter(input.bodyText, email);
+      const original = enrollment.rootSubject || input.subject;
+      const sentEmail = { subject: /^re:/i.test(original) ? original : `Re: ${original}`, text, html: renderEmailHtml(text) };
+      try {
+        result = await EmailitProvider.sendReply(mailboxId, enrollment.lead.emailitRoute, {
+          from: input.accountRef, to: [email], ...sentEmail, inReplyTo: input.inReplyTo, references: input.references,
+          sendId: input.sendId, unsubscribeUrl: optOut,
+        });
+      } catch (error) {
+        if (error instanceof EmailSendError && (error.phase !== "send" || error.original && typeof error.original === "object" && "status" in error.original)) {
+          throw new DefiniteCrmSendError("Emailit rejected the reply request.");
+        }
+        throw error;
+      }
+      return { provider: "emailit", providerMessageId: result.id, providerThreadId: input.providerThreadId,
+        rfcMessageId: result.messageId, response: result, sentEmail };
+    }
     if (!(await isPlatformConnected("google"))) throw new DefiniteCrmSendError("Google Workspace is not connected — connect it in Settings → Email → Connection");
     if (!input.recipientEmail) throw new DefiniteCrmSendError("The Person has no Email address");
     if (!input.subject) throw new DefiniteCrmSendError("Email subject is required");
@@ -372,7 +412,9 @@ async function prepareSend(tx: CrmTransaction, input: {
     inReplyTo: thread.inReplyTo,
     ...(draft.channel === "email" ? { ccEmails: extras.cc, bccEmails: extras.bcc, references: thread.references } : {}),
   };
-  const provider = crmChannelSendProvider(draft.channel);
+  const emailit = conversation.channel === "email" && (conversation.providerThreadId?.startsWith("emailit:") || await emailitMailboxForAddress(conversation.accountRef));
+  if (emailit && input.actorType === "system") throw new CrmConflictError("Emailit replies require human approval.");
+  const provider = emailit ? "emailit" : crmChannelSendProvider(draft.channel);
   const [attempt] = existingAttempt
     ? await tx.update(crmSendAttempts).set({
         status: "sending", requestId: input.requestId, provider, accountRef: conversation.accountRef,
@@ -458,9 +500,9 @@ async function finishSuccessfulSend(
       direction: "outbound",
       idempotencyKey: `crm-send:${attempt.idempotencyKey}`,
       providerMessageId: result.providerMessageId ?? result.rfcMessageId,
-      subject: draft.subject,
-      bodyText: prepared.request.bodyText,
-      bodyHtml: prepared.request.bodyHtml,
+      subject: result.sentEmail?.subject ?? draft.subject,
+      bodyText: result.sentEmail?.text ?? prepared.request.bodyText,
+      bodyHtml: result.sentEmail?.html ?? prepared.request.bodyHtml,
       raw: {
         provider: result.provider,
         providerThreadId: result.providerThreadId,
@@ -520,14 +562,15 @@ async function finishSuccessfulSend(
           contactId: contact.id,
           direction: "outbound",
           providerMessageKey: `crm-send:${attempt.idempotencyKey}`,
-          subject: draft.subject,
-          bodyText: prepared.request.bodyText,
-          bodyHtml: prepared.request.bodyHtml ?? null,
+          subject: result.sentEmail?.subject ?? draft.subject,
+          bodyText: result.sentEmail?.text ?? prepared.request.bodyText,
+          bodyHtml: result.sentEmail?.html ?? prepared.request.bodyHtml ?? null,
           fromEmail: conversation.accountRef,
           toEmail: prepared.request.recipientEmail,
           sentAt: now,
           raw: {
             provider: result.provider,
+            providerEmailId: result.provider === "emailit" ? result.providerMessageId : undefined,
             threadId: result.providerThreadId,
             messageId: result.rfcMessageId,
             crmConversationMessageId: message.id,
@@ -698,7 +741,7 @@ export async function sendDraft(input: {
     if (await isPersonDoNotContact(db, prepared.personId)) {
       throw new DefiniteCrmSendError("This Person was marked Do Not Contact before provider submission");
     }
-    const result = await (dependencies.send ?? sendThroughCrmProvider)(prepared.request);
+    const result = await (dependencies.send ?? sendThroughCrmProvider)({ ...prepared.request, ...(prepared.request.providerThreadId?.startsWith("emailit:") ? { sendId: prepared.attemptId } : {}) });
     return await finishSuccessfulSend(prepared, result, input.actorRef);
   } catch (error) {
     const definite = providerErrorIsDefinite(error);
@@ -734,7 +777,7 @@ export async function reconcileDeliveryUncertain(input: {
       personId: scope.record.personId,
       request,
     }, {
-      provider: scope.attempt.provider as "gmail" | "unipile",
+      provider: scope.attempt.provider as "gmail" | "emailit" | "unipile",
       providerMessageId: input.providerMessageId ?? scope.attempt.providerMessageId,
       providerThreadId: request.providerThreadId,
       rfcMessageId: scope.attempt.providerRequestId,

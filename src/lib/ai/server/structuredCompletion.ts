@@ -7,6 +7,7 @@ import {
   type OpenRouterModelSelection,
 } from "@/lib/ai/openrouter-types";
 import { getPrompt, getPromptTemplate, traceGeneration, type ResolvedPrompt } from "@/lib/observability/langfuse";
+import { withApiUsage } from "@/lib/api-usage/track";
 import { getOpenRouterRuntime } from "./runtime";
 
 /**
@@ -51,6 +52,8 @@ export type StructuredCompletionInput = {
   systemPrompt: string;
   userPrompt: string;
   maxOutputTokens: number;
+  temperature?: number;
+  reasoningEffort?: "low" | "medium" | "high";
   /** JSON Schema for the tool's parameters; the model's arguments must satisfy it. */
   jsonSchema: Record<string, unknown>;
   /** Tool name; snake_case, as it is shown to the model. */
@@ -67,6 +70,7 @@ export type StructuredCompletionInput = {
   /** Sees each request before it is sent, so a caller can audit one that fails. */
   onRequest?: (request: Record<string, unknown>) => void;
   maxAttempts?: number;
+  maxRetryOutputTokens?: number;
   signal?: AbortSignal;
   /** How the call appears in Langfuse. Never put secrets in metadata. */
   trace?: StructuredCompletionTrace;
@@ -96,6 +100,10 @@ export type StructuredCompletionResult = {
 };
 
 class RejectedAttemptError extends Error {}
+
+export class StructuredProviderResponseError extends Error {
+  constructor(message: string, readonly status?: number) { super(message); }
+}
 
 function describeResponseError(response: unknown): string | null {
   const error = (response as { error?: unknown } | null)?.error;
@@ -182,6 +190,8 @@ export async function completeStructuredWithOpenRouter(
       messages,
       ...openRouterTokenLimit(selection.modelId, outputTokens),
       provider,
+      ...(input.temperature === undefined ? {} : { temperature: input.temperature }),
+      ...(input.reasoningEffort ? { reasoning: { effort: input.reasoningEffort } } : {}),
       ...(input.plugins?.length ? { plugins: input.plugins } : {}),
       tools: [{
         type: "function" as const,
@@ -216,10 +226,13 @@ export async function completeStructuredWithOpenRouter(
     ))?.function;
     if (!call) {
       const detail = describeResponseError(response);
-      if (detail) throw new Error(`OpenRouter returned no ${input.schemaName} call: ${detail}`);
+      if (detail) {
+        const code = Number((response.error as { code?: unknown }).code);
+        throw new StructuredProviderResponseError(`OpenRouter returned no ${input.schemaName} call: ${detail}`, Number.isFinite(code) ? code : undefined);
+      }
       if (response.choices?.[0]?.finish_reason === "length") {
         const spent = outputTokens;
-        outputTokens *= 2;
+        outputTokens = Math.max(outputTokens, Math.min(outputTokens * 2, input.maxRetryOutputTokens ?? Infinity));
         throw new RejectedAttemptError(
           `The model ran out of output tokens (${spent}) before calling ${input.schemaName}`,
         );
@@ -253,7 +266,7 @@ export async function completeStructuredWithOpenRouter(
   }
 
   const trace = input.trace;
-  return traceGeneration({
+  return withApiUsage({}, () => traceGeneration({
     name: trace?.name ?? input.schemaName,
     model: selection.modelId,
     input: messages,
@@ -280,7 +293,7 @@ export async function completeStructuredWithOpenRouter(
         await (dependencies.sleep ?? sleep)(RETRY_BACKOFF_MS[Math.min(index - 1, RETRY_BACKOFF_MS.length - 1)], input.signal);
       }
       try {
-        const result = { ...(await attempt()), attempts: index + 1 };
+        const result = { ...(await withApiUsage({ retryCount: index }, attempt)), attempts: index + 1 };
         report(result.attempts, parsedOrText(result.text));
         return result;
       } catch (error) {
@@ -295,5 +308,5 @@ export async function completeStructuredWithOpenRouter(
     report(maxAttempts);
     const reason = lastError instanceof Error ? lastError.message : String(lastError);
     throw new Error(`${input.schemaName} failed after ${maxAttempts} attempts: ${reason}`, { cause: lastError });
-  });
+  }));
 }

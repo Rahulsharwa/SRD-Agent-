@@ -1,5 +1,7 @@
 "use client";
 
+import { useDialogs } from "@/components/DialogProvider";
+
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -83,6 +85,15 @@ const STATUS_GROUP_TONE: Record<string, BadgeTone> = { interested: "green", not_
 
 /** What an empty folder means, when no search or filter is narrowing it. */
 const SECTION_EMPTY: Record<InboxSectionKey, string> = {
+  all: "No conversations recorded yet.",
+  unread: "No unread messages.",
+  interested: "No conversations classified as interested.",
+  meetings: "No conversations classified as meeting requests.",
+  notInterested: "No conversations classified as not interested.",
+  unassigned: "No incoming Emailit messages need assignment.",
+  failed: "No recorded failed deliveries.",
+  archived: "No closed CRM conversations.",
+
   inbox: "Replies to your campaigns land here as they arrive.",
   replied: "Replies from leads, without the out-of-office auto-replies.",
   outOfOffice: "Auto-replies and out-of-office notices collect here.",
@@ -92,7 +103,12 @@ const SECTION_EMPTY: Record<InboxSectionKey, string> = {
   scheduled: "Nothing is queued to send right now.",
 };
 
+function emailitScope(row?: InboxMessageRow | null) {
+  return row?.provider === "emailit" ? "?emailitThread=" + encodeURIComponent(row.emailitEnrollmentId ?? "unassigned") : row ? "?emailitThread=gmail" : "";
+}
 export default function InboxClient() {
+  const dialogs = useDialogs();
+  const threadScopeRef = useRef("");
   const [section, setSection] = useState<InboxSectionKey>("inbox");
   const [rows, setRows] = useState<InboxMessageRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -156,9 +172,11 @@ export default function InboxClient() {
   /** Anything but `{ context }` (route missing, 404, non-CRM lead) reads as "no strip". */
   const loadCrmContext = useCallback(
     async (leadId: string) => {
+      const scope = threadScopeRef.current;
       try {
-        const res = await fetch(`/api/outreach/inbox/leads/${leadId}/crm-context`);
+        const res = await fetch(`/api/outreach/inbox/leads/${leadId}/crm-context${scope}`);
         const data = res.ok ? await res.json() : null;
+        if (scope !== threadScopeRef.current) return;
         applyCrmContext(leadId, (data?.context as InboxCrmContext | undefined) ?? null);
       } catch {
         /* network error: keep whatever the strip already shows */
@@ -245,13 +263,14 @@ export default function InboxClient() {
   async function openLead(row: InboxMessageRow) {
     setSelected(row);
     // A CRM draft belongs to the lead it was drafted for: never carry it over.
-    if (activeLeadIdRef.current !== row.leadId) {
+    if (activeLeadIdRef.current !== row.leadId || threadScopeRef.current !== emailitScope(row)) {
       setCrmContext(null);
       setActiveDraftId(null);
       setDraftWatchUntil(null);
       supersededDraftIdRef.current = null;
     }
     activeLeadIdRef.current = row.leadId;
+    threadScopeRef.current = emailitScope(row);
     setSendError(null);
 
     // Scheduled rows come from outreach execution, not Master Inbox, so no
@@ -264,8 +283,10 @@ export default function InboxClient() {
 
     setThreadLoading(true);
     try {
-      const res = await fetch(`/api/outreach/inbox/leads/${row.leadId}/thread`);
+      const scope = emailitScope(row);
+      const res = await fetch(`/api/outreach/inbox/leads/${row.leadId}/thread${scope}`);
       const data: ThreadResponse = await res.json();
+      if (activeLeadIdRef.current !== row.leadId || scope !== threadScopeRef.current) return;
       setThread(data);
       if (data.crm !== undefined) applyCrmContext(row.leadId, data.crm);
       else void loadCrmContext(row.leadId);
@@ -296,17 +317,19 @@ export default function InboxClient() {
    * draft moved on underneath us, so the strip is resynced. Rejects so the
    * composer keeps its text.
    */
-  async function handleSendReply(payload: { cc: string[]; bcc: string[]; subject: string; html: string; text: string }) {
+  async function handleSendReply(payload: { cc: string[]; bcc: string[]; subject: string; html: string; text: string; scheduleAt?: string }) {
     if (!thread) return;
     const leadId = thread.lead.id;
+    if (selected?.provider === "emailit" && !selected.emailitEnrollmentId) throw new Error("Assign this Emailit message before replying.");
     setSendError(null);
-    const res = await fetch(`/api/outreach/inbox/leads/${leadId}/reply`, {
+    const res = await fetch(`/api/outreach/inbox/leads/${leadId}/reply${emailitScope(selected)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
       body: JSON.stringify({
         subject: payload.subject,
         text: payload.text,
         html: payload.html,
+        ...(payload.scheduleAt ? { scheduleAt: payload.scheduleAt } : {}),
         ...(payload.cc.length > 0 ? { cc: payload.cc } : {}),
         ...(payload.bcc.length > 0 ? { bcc: payload.bcc } : {}),
         ...(activeDraft ? { draftId: activeDraft.id, revision: activeDraft.revision } : {}),
@@ -320,7 +343,25 @@ export default function InboxClient() {
       throw new Error(message);
     }
     setActiveDraftId(null);
+    if (payload.scheduleAt) await dialogs.alert({ title: "Reply scheduled", description: new Date(payload.scheduleAt).toLocaleString() });
     if (selected) void openLead(selected);
+  }
+
+  const reviewDraftId = crmContext?.draft?.status === "awaiting_review" ? crmContext.draft.id : null;
+
+  async function handleEmailitCrmAction(path: string, body: Record<string, unknown>) {
+    const row = selected;
+    if (!row) return;
+    setSendError(null);
+    try {
+      await crmFetch(path, { method: "POST", body: JSON.stringify(body) });
+      if (activeLeadIdRef.current === row.leadId && threadScopeRef.current === emailitScope(row)) {
+        setActiveDraftId(null);
+        await loadCrmContext(row.leadId);
+      }
+    } catch (error) {
+      setSendError(error instanceof Error ? error.message : "Could not update this conversation.");
+    }
   }
 
   const leadName = thread ? leadDisplayName(thread.lead.firstName, thread.lead.lastName, thread.lead.email) : "";
@@ -434,6 +475,7 @@ export default function InboxClient() {
           </Link>
         </Button.Root>
       )}
+      {recordId && <Link className="text-label-sm" href={`/meetings?record=${recordId}${selected?.emailitEnrollmentId ? `&enrollment=${selected.emailitEnrollmentId}` : ""}`}>Schedule meeting</Link>}
       <HeaderAction icon={RiLayoutRightLine} label={details.open ? "Hide details" : "Show details"} onClick={details.toggle} pressed={details.open} iconOnly />
     </>
   );
@@ -575,9 +617,23 @@ export default function InboxClient() {
             <div aria-busy={threadRefreshing || undefined} className={cn("min-h-0 flex-1 overflow-y-auto transition-opacity", threadRefreshing && "opacity-60")}>
               <EmailThread messages={thread.messages} leadName={leadName} leadEmail={thread.lead.email} onToggleImportant={handleToggleImportant} />
             </div>
+            {selected.provider === "emailit" && selected.direction === "inbound" &&
+              <a href={`/api/outreach/emailit/messages/${selected.id}/raw`} download className="self-start px-3 py-1 text-paragraph-xs underline">Download original email</a>}
             {/* Capped so the thread keeps a share of the pane; the composer's body scrolls inside it. */}
             <ComposerDock className="flex max-h-[75%] flex-col">
-              {doNotContact ? (
+              {selected.provider === "emailit" && !selected.emailitEnrollmentId && selected.emailitMailboxId && selected.providerEmailId ? (
+                <button type="button" className="rounded-md border border-stroke-soft-200 px-3 py-2 text-label-sm" onClick={async () => {
+                  const enrollmentId = await dialogs.prompt({ title: "Assign incoming Emailit message", label: "Enrollment ID",
+                    description: "Choose the enrollment in the campaign and copy its ID. The recipient email and Emailit connection must match." });
+                  if (!enrollmentId) return;
+                  try {
+                    const response = await fetch("/api/outreach/emailit", { method: "POST", headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ id: selected.emailitMailboxId, action: "assign", providerId: selected.providerEmailId, enrollmentId }) });
+                    if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? "Could not assign the email.");
+                    await dialogs.alert({ title: "Email assigned", description: "Reload the inbox to open the campaign conversation." });
+                  } catch (cause) { await dialogs.alert({ title: cause instanceof Error ? cause.message : "Could not assign the email.", variant: "error" }); }
+                }}>Assign to campaign enrollment</button>
+              ) : doNotContact ? (
                 <DoNotContactNotice />
               ) : !thread.lead.mailbox ? (
                 <p className="py-1 text-center text-paragraph-xs text-text-soft-400">No sending mailbox is linked to this lead, so replies can&apos;t be sent from here.</p>
@@ -592,6 +648,17 @@ export default function InboxClient() {
                         setActiveDraftId(crmContext.draft!.id);
                       }}
                     />
+                  )}
+                  {selected.provider === "emailit" && (
+                    <div className="flex flex-wrap justify-end gap-3 text-paragraph-xs text-primary-base">
+                      {reviewDraftId && <>
+                        <button type="button" onClick={() => void handleEmailitCrmAction(`/drafts/${reviewDraftId}/regenerate`, {})}>Regenerate reply</button>
+                        <button type="button" onClick={() => void handleEmailitCrmAction(`/drafts/${reviewDraftId}/discard`, {})}>Reject reply</button>
+                      </>}
+                      {recordId && section !== "archived" && (
+                        <button type="button" onClick={() => void handleEmailitCrmAction(`/records/${recordId}/close`, { reason: "Resolved from Campaign Inbox" })}>Mark as resolved</button>
+                      )}
+                    </div>
                   )}
                   {sendError && (
                     <InlineError>
@@ -608,13 +675,14 @@ export default function InboxClient() {
                     from={thread.lead.mailbox}
                     replyToName={leadName}
                     initialTo={[thread.lead.email]}
-                    initialCc={(thread.replyAllCc ?? []).map((a) => a.email)}
+                    initialCc={selected.provider === "emailit" ? [] : (thread.replyAllCc ?? []).map((a) => a.email)}
                     initialSubject={activeDraft?.subject || (lastMessage?.subject ? `Re: ${threadSubject(lastMessage.subject)}` : "")}
                     initialBody={activeDraft?.body}
                     quotedText={lastMessage?.bodyText ?? undefined}
                     quotedFrom={lastMessage?.fromEmail ?? undefined}
                     quotedDate={lastMessage?.sentAt ? new Date(lastMessage.sentAt).toLocaleString() : undefined}
                     isDraftApproval={activeDraft !== null}
+                    allowSchedule={selected.provider === "emailit"}
                     onSend={handleSendReply}
                     onCancel={activeDraft ? () => setActiveDraftId(null) : undefined}
                   />

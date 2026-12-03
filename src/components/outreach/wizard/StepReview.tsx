@@ -21,6 +21,7 @@ type MailboxSummary = { status: string };
 export default function StepReview({
   campaignId,
   name,
+  emailit,
   leadCount,
   sequence,
   onBack,
@@ -28,6 +29,7 @@ export default function StepReview({
 }: {
   campaignId: string;
   name: string;
+  emailit: boolean;
   leadCount: number;
   sequence: SequenceStep[];
   onBack: () => void;
@@ -38,13 +40,14 @@ export default function StepReview({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (emailit) return;
     fetch("/api/outreach/mailboxes")
       .then((r) => r.json())
       .then((data: { mailboxes: MailboxSummary[] }) => {
         setConnectedMailboxes(data.mailboxes.filter((m) => m.status === "connected").length);
       })
       .catch(() => setConnectedMailboxes(0));
-  }, []);
+  }, [emailit]);
 
   const canLaunch =
     connectedMailboxes !== null &&
@@ -97,7 +100,12 @@ export default function StepReview({
         ))}
       </div>
 
-      <div className={`mt-4 flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-paragraph-sm ${
+      {emailit ? (
+        <div className="mt-4 flex items-start gap-3 rounded-xl bg-bg-weak-50 px-4 py-3 text-paragraph-sm text-text-sub-600">
+          <RiMailCheckLine className="size-5 shrink-0" />
+          <p>Save the Emailit draft, then open the campaign to record recipient permission and approve the sequence before launching.</p>
+        </div>
+      ) : <div className={`mt-4 flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-paragraph-sm ${
         connectedMailboxes === null
           ? "bg-bg-weak-50 text-text-sub-600 ring-1 ring-inset ring-stroke-soft-200"
           : connectedMailboxes > 0
@@ -120,7 +128,7 @@ export default function StepReview({
                 </span>
               </>
             )}
-      </div>
+      </div>}
 
       {leadCount === 0 && <p className="mt-3 text-paragraph-xs text-away-base">No leads are enrolled yet. Save as draft, or go back and add recipients before launching.</p>}
 
@@ -141,14 +149,14 @@ export default function StepReview({
             <Button.Icon as={RiDraftLine} />
             {submitting === "draft" ? "Saving…" : "Save as draft"}
           </Button.Root>
-          <Button.Root
+          {!emailit && <Button.Root
             onClick={() => void finish("active")}
             disabled={submitting !== null || !canLaunch}
             title={!canLaunch ? "Needs a connected mailbox, a complete sequence, and at least one lead" : undefined}
           >
             <Button.Icon as={RiPlayCircleLine} />
             {submitting === "launch" ? "Launching…" : "Launch campaign"}
-          </Button.Root>
+          </Button.Root>}
         </div>
       </div>
     </div>

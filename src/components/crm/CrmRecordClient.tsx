@@ -528,7 +528,7 @@ function RecordHeader({ back, stacked, data, person, name, avatarUrl, currentSte
         aria-label="Skip step"><Button.Icon as={RiSkipForwardLine} /><span className="hidden sm:inline">Skip step</span></Button.Root>}
         <div className="ml-auto flex items-center gap-2">
         {activity}
-        <DiscardLeadDialog open={discardOpen} onOpenChange={setDiscardOpen} name={name} onConfirm={async () => { await onAction(`/records/${id}/close`, { reason: DISCARD_LEAD_REASON }, "POST", DISCARD_LEAD_SUCCESS); return true; }} />
+        <DiscardLeadDialog open={discardOpen} onOpenChange={setDiscardOpen} name={name} onConfirm={() => onAction(`/records/${id}/close`, { reason: DISCARD_LEAD_REASON }, "POST", DISCARD_LEAD_SUCCESS)} />
         <FollowUpDialog open={followUpOpen} onOpenChange={setFollowUpOpen} onSubmit={(at, note, onError) => onAction(`/records/${id}/follow-up`, { at: at.toISOString(), note }, "POST", followUpSuccessMessage(at), onError)} />
         <Dropdown.Root>
           <Dropdown.Trigger asChild>
@@ -550,7 +550,7 @@ function RecordHeader({ back, stacked, data, person, name, avatarUrl, currentSte
               <Dropdown.ItemIcon as={RiUserLine} />{dnc ? "Clear do not contact" : "Mark do not contact"}
             </Dropdown.Item>
             <Dropdown.Item destructive={!closed} onSelect={() => { if (closed) void onAction(`/records/${id}/reopen`, {}, "POST", "Record reopened"); else setDiscardOpen(true); }}>
-              <Dropdown.ItemIcon as={closed ? RiPlayLine : RiCloseCircleLine} />{closed ? "Reopen record" : "Discard lead"}
+              <Dropdown.ItemIcon as={closed ? RiPlayLine : RiCloseCircleLine} />{closed ? "Reopen record" : "Remove from CRM queue"}
             </Dropdown.Item>
           </Dropdown.Content>
         </Dropdown.Root>

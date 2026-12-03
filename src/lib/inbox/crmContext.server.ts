@@ -30,6 +30,7 @@ export type { InboxCrmConversationScope };
 /** The active CRM email conversation an inbox contact's thread belongs to, if any. */
 export async function findCrmConversationForInboxContact(
   contactId: string,
+  emailitEnrollmentId?: string,
 ): Promise<InboxCrmConversationScope | null> {
   const threadKnownToInbox = sql`EXISTS (
     SELECT 1 FROM ${inboxMessages} m
@@ -54,7 +55,9 @@ export async function findCrmConversationForInboxContact(
         eq(crmConversations.status, "active"),
       ),
     )
-    .where(and(inOrg(inboxContacts), eq(inboxContacts.id, contactId)))
+    .where(and(inOrg(inboxContacts), eq(inboxContacts.id, contactId), emailitEnrollmentId === "gmail"
+      ? sql`coalesce(${crmConversations.providerThreadId}, '') not like 'emailit:%'`
+      : emailitEnrollmentId ? eq(crmConversations.providerThreadId, "emailit:" + emailitEnrollmentId) : undefined))
     .orderBy(
       sql`CASE
         WHEN ${crmConversations.providerThreadId} IS NOT NULL AND ${threadKnownToInbox} THEN 0
@@ -69,8 +72,8 @@ export async function findCrmConversationForInboxContact(
 }
 
 /** Everything the open thread's CRM strip needs; null when the contact is not a CRM conversation. */
-export async function loadInboxEmailCrmContext(contactId: string): Promise<InboxCrmContext | null> {
-  const scope = await findCrmConversationForInboxContact(contactId);
+export async function loadInboxEmailCrmContext(contactId: string, emailitEnrollmentId?: string): Promise<InboxCrmContext | null> {
+  const scope = await findCrmConversationForInboxContact(contactId, emailitEnrollmentId);
   if (!scope) return null;
   return loadInboxCrmContextForConversation(scope);
 }

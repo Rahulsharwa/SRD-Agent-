@@ -1304,8 +1304,12 @@ export const crmMeetings = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     crmRecordId: uuid("crm_record_id").notNull().references(() => crmRecords.id, { onDelete: "restrict" }),
     personId: uuid("person_id").notNull().references(() => people.id, { onDelete: "restrict" }),
-    provider: text("provider").notNull().default("calcom").$type<"calcom">(),
+    provider: text("provider").notNull().default("calcom").$type<"calcom" | "calendly" | "google">(),
     providerBookingUid: text("provider_booking_uid"),
+    providerTarget: text("provider_target"),
+    joinUrl: text("join_url"),
+    rescheduleUrl: text("reschedule_url"),
+    meetingTimezone: text("meeting_timezone"),
     status: text("status").notNull().default("booked").$type<CrmMeetingStatus>(),
     startAt: timestamp("start_at", { withTimezone: true }).notNull(),
     endAt: timestamp("end_at", { withTimezone: true }).notNull(),
@@ -1324,7 +1328,7 @@ export const crmMeetings = pgTable(
     uniqueIndex("crm_meetings_provider_uid_uq")
       .on(table.provider, table.providerBookingUid)
       .where(sql`${table.providerBookingUid} IS NOT NULL`),
-    check("crm_meetings_provider_chk", sql`${table.provider} IN ('calcom')`),
+    check("crm_meetings_provider_chk", sql`${table.provider} IN ('calcom', 'calendly', 'google')`),
     check("crm_meetings_status_chk", sql`${table.status} IN ('booked', 'cancelled')`),
     check("crm_meetings_outcome_chk", sql`${table.outcome} IS NULL OR ${table.outcome} IN ('showed', 'no_show')`),
     check("crm_meetings_outcome_at_chk", sql`(${table.outcome} IS NULL) = (${table.outcomeAt} IS NULL)`),

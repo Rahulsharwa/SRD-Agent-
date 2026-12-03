@@ -99,7 +99,8 @@ function PendingReferral({ referral, targets, targetsError, onChanged }: {
 }) {
   const [editing, setEditing] = useState(false);
   const [fields, setFields] = useState<Fields>(() => fieldsOf(referral));
-  const [chosen, setChosen] = useState<Partial<Record<ReferralChannel, string>>>({});
+  const [initialTargets, setInitialTargets] = useState(targets);
+  const [overrides, setChosen] = useState<Partial<Record<ReferralChannel, string>>>({});
   const [off, setOff] = useState<Partial<Record<ReferralChannel, boolean>>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -114,17 +115,12 @@ function PendingReferral({ referral, targets, targetsError, onChanged }: {
   const copyMode = emailChoice.ccReferrer ? "cc" : emailChoice.bccReferrer ? "bcc" : "none";
   const referrerFirst = emailOptions?.referrerName?.split(/\s+/)[0] ?? "the referrer";
 
-  // Default each channel's campaign to the suggested one, once targets arrive.
-  useEffect(() => {
-    if (!targets) return;
-    setChosen((current) => {
-      const next = { ...current };
-      for (const channel of REFERRAL_CHANNELS) {
-        if (next[channel] === undefined) next[channel] = targets[channel]?.find((target) => target.suggested)?.id ?? "";
-      }
-      return next;
-    });
-  }, [targets]);
+  // Keep the initial suggestions once the first set of targets arrives.
+  if (!initialTargets && targets) setInitialTargets(targets);
+  const suggestions = initialTargets ?? targets;
+  const chosen = Object.fromEntries(REFERRAL_CHANNELS.map((channel) => [
+    channel, overrides[channel] ?? suggestions?.[channel]?.find((target) => target.suggested)?.id ?? "",
+  ])) as Record<ReferralChannel, string>;
 
   const run = async (work: () => Promise<string>) => {
     setBusy(true);

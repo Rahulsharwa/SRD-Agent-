@@ -24,7 +24,7 @@ function orgContactIds() {
   return db.select({ id: inboxContacts.id }).from(inboxContacts).where(inOrg(inboxContacts));
 }
 
-export type InboxSection = "inbox" | "sent" | "replied" | "important" | "outOfOffice" | "pendingApproval";
+export type InboxSection = "inbox" | "sent" | "replied" | "important" | "outOfOffice" | "pendingApproval" | "all" | "unread" | "interested" | "meetings" | "notInterested" | "unassigned" | "failed" | "archived";
 
 export type InboxFilters = {
   section: InboxSection;
@@ -62,23 +62,35 @@ export type InboxMessageRow = {
   statusLabel: string | null;
   statusGroup: string | null;
   hasDraft: boolean;
+  provider?: "gmail" | "emailit";
+  emailitEnrollmentId?: string | null;
+  emailitMailboxId?: string | null;
+  providerEmailId?: string | null;
   /** CRM sequence position for the contact's record; null when the contact has no CRM record. */
   crm?: InboxCrmSummary | null;
 };
 
 function sectionCondition(section: InboxSection) {
   switch (section) {
+    case "all": return undefined;
+    case "unread": return and(eq(inboxMessages.direction, "inbound"), sql`${inboxMessages.openedAt} is null`);
+    case "interested": return eq(crmRecords.categoryKey, "interested");
+    case "notInterested": return eq(crmRecords.categoryKey, "not_interested");
+    case "meetings": return sql`${crmSubcategories.key} in ('meeting_request','meeting_requested','meeting_booked')`;
+    case "unassigned": return sql`${inboxMessages.direction} = 'inbound' and ${inboxMessages.raw}->>'provider' = 'emailit' and ${inboxMessages.raw}->>'enrollmentId' is null`;
+    case "failed": return sql`${inboxMessages.raw}->>'deliveryStatus' in ('failed','bounced','suppressed','complained')`;
+    case "archived": return eq(crmRecords.workflowState, "closed");
     case "inbox":
       return eq(inboxMessages.direction, "inbound");
     case "sent":
       return eq(inboxMessages.direction, "outbound");
     case "replied":
       // Received replies, excluding auto-generated OOO responders.
-      return and(eq(inboxMessages.direction, "inbound"), sql`${crmSubcategories.key} IS DISTINCT FROM 'out_of_office'`);
+      return and(eq(inboxMessages.direction, "inbound"), sql`${crmSubcategories.key} IS DISTINCT FROM 'out_of_office' and coalesce(${inboxMessages.raw}->>'category','human') not in ('automatic_response','out_of_office')`);
     case "important":
       return eq(inboxMessages.important, true);
     case "outOfOffice":
-      return and(eq(inboxMessages.direction, "inbound"), eq(crmSubcategories.key, "out_of_office"));
+      return and(eq(inboxMessages.direction, "inbound"), sql`(${crmSubcategories.key} = 'out_of_office' or ${inboxMessages.raw}->>'category' = 'out_of_office')`);
     case "pendingApproval":
       // Handled via EXISTS join below — no direction restriction (a draft
       // replies to whichever inbound message it was generated for).
@@ -124,8 +136,20 @@ export async function getMailsBySection(filters: InboxFilters): Promise<{ rows: 
     );
   }
   if (filters.leadIds?.length) conditions.push(sql`${inboxContacts.id} IN ${filters.leadIds}`);
-  if (filters.campaignIds?.length) conditions.push(sql`${inboxContacts.campaignId} IN ${filters.campaignIds}`);
-  if (filters.accounts?.length) conditions.push(sql`${inboxContacts.mailbox} IN ${filters.accounts}`);
+  const emailitMessage = sql`${inboxMessages.raw}->>'provider' = 'emailit'`;
+  const emailitEnrollment = sql`coalesce(${inboxMessages.raw}->>'enrollmentId', nullif(split_part(${inboxMessages.raw}->>'threadId', ':', 2),''))`;
+  const messageCampaign = sql<string | null>`case when ${emailitMessage} then coalesce(
+    ${inboxMessages.raw}->>'campaignId',
+    (select ol.campaign_id::text from outreach_leads ol join outreach_campaigns oc on oc.id = ol.campaign_id
+      where ol.id::text = ${emailitEnrollment} and oc.organization_id = ${inboxContacts.organizationId})
+  ) else ${inboxContacts.campaignId}::text end`;
+  const messageMailbox = sql<string | null>`case when ${emailitMessage} then
+    case when ${inboxMessages.direction} = 'outbound' then ${inboxMessages.fromEmail}
+    else coalesce((select mb.email_address from outreach_mailboxes mb where mb.id::text = ${inboxMessages.raw}->>'mailboxId'
+      and mb.organization_id = ${inboxContacts.organizationId}), ${inboxContacts.mailbox}) end
+    else ${inboxContacts.mailbox} end`;
+  if (filters.campaignIds?.length) conditions.push(inArray(messageCampaign, filters.campaignIds));
+  if (filters.accounts?.length) conditions.push(inArray(messageMailbox, filters.accounts));
   if (filters.statusKeys?.length) conditions.push(sql`${crmSubcategories.key} IN ${filters.statusKeys}`);
   if (filters.statusGroups?.length) conditions.push(sql`${crmRecords.categoryKey} IN ${filters.statusGroups}`);
   if (filters.startDate) conditions.push(gte(inboxMessages.sentAt, filters.startDate));
@@ -139,6 +163,10 @@ export async function getMailsBySection(filters: InboxFilters): Promise<{ rows: 
     db
       .select({
         id: inboxMessages.id,
+        provider: sql<"gmail" | "emailit">`case when ${inboxMessages.raw}->>'provider' = 'emailit' then 'emailit' else 'gmail' end`,
+        emailitEnrollmentId: sql<string | null>`case when ${inboxMessages.raw}->>'provider' = 'emailit' then coalesce(${inboxMessages.raw}->>'enrollmentId', nullif(split_part(${inboxMessages.raw}->>'threadId', ':', 2),'')) end`,
+        emailitMailboxId: sql<string | null>`${inboxMessages.raw}->>'mailboxId'`,
+        providerEmailId: sql<string | null>`${inboxMessages.raw}->>'providerEmailId'`,
         leadId: inboxMessages.contactId,
         direction: inboxMessages.direction,
         subject: inboxMessages.subject,
@@ -152,8 +180,8 @@ export async function getMailsBySection(filters: InboxFilters): Promise<{ rows: 
         leadFirstName: inboxContacts.firstName,
         leadLastName: inboxContacts.lastName,
         leadCompany: inboxContacts.company,
-        leadMailbox: inboxContacts.mailbox,
-        leadCampaignId: inboxContacts.campaignId,
+        leadMailbox: messageMailbox,
+        leadCampaignId: messageCampaign,
         currentStatusKey: crmSubcategories.key,
         statusLabel: crmSubcategories.name,
         statusGroup: crmRecords.categoryKey,
@@ -279,11 +307,11 @@ async function countScheduledEmails(where: SQL | undefined): Promise<number> {
 }
 
 /** Full thread for one inbox contact, ordered chronologically for the detail pane. */
-export async function getThreadForLead(leadId: string) {
+export async function getThreadForLead(leadId: string, emailitThread?: string) {
   const [lead] = await db.select().from(inboxContacts).where(and(inOrg(inboxContacts), eq(inboxContacts.id, leadId))).limit(1);
   if (!lead) return null;
 
-  const [statusConfig, messages, draft, ccs, crm] = await Promise.all([
+  const [statusConfig, messages, draft, ccs, crm, emailitSender] = await Promise.all([
     db.select({ label: crmSubcategories.name, statusGroup: crmRecords.categoryKey })
       .from(people)
       .innerJoin(crmPipelines, and(inOrg(crmPipelines), eq(crmPipelines.isDefault, true)))
@@ -295,7 +323,13 @@ export async function getThreadForLead(leadId: string) {
     db
       .select()
       .from(inboxMessages)
-      .where(eq(inboxMessages.contactId, leadId))
+      .where(and(eq(inboxMessages.contactId, leadId), emailitThread === "unassigned"
+        ? sql`${inboxMessages.raw}->>'provider' = 'emailit' and ${inboxMessages.raw}->>'enrollmentId' is null and ${inboxMessages.raw}->>'threadId' is null`
+        : emailitThread === "gmail"
+          ? sql`coalesce(${inboxMessages.raw}->>'provider', 'gmail') <> 'emailit'`
+          : emailitThread
+          ? sql`(${inboxMessages.raw}->>'enrollmentId' = ${emailitThread} or ${inboxMessages.raw}->>'threadId' = ${"emailit:" + emailitThread})`
+          : undefined))
       .orderBy(asc(sql`coalesce(${inboxMessages.sentAt}, ${inboxMessages.createdAt})`)),
     db
       .select()
@@ -310,13 +344,23 @@ export async function getThreadForLead(leadId: string) {
     db.select({ email: inboxContactCcs.email }).from(inboxContactCcs).where(eq(inboxContactCcs.contactId, leadId)),
     // Full CRM strip (classification, sequence step, AI draft) when the
     // contact's thread is a CRM email conversation.
-    loadInboxEmailCrmContext(leadId),
+    emailitThread === "unassigned" ? null : loadInboxEmailCrmContext(leadId, emailitThread),
+    emailitThread && emailitThread !== "gmail" && emailitThread !== "unassigned"
+      ? db.select({ mailbox: mailboxes.emailAddress }).from(outreachLeads)
+        .innerJoin(outreachCampaigns, eq(outreachCampaigns.id, outreachLeads.campaignId))
+        .innerJoin(people, eq(people.id, outreachLeads.personId))
+        .innerJoin(mailboxes, eq(mailboxes.id, outreachCampaigns.emailitMailboxId))
+        .where(and(inOrg(outreachCampaigns), inOrg(people), inOrg(mailboxes),
+          sql`${outreachLeads.id}::text = ${emailitThread} and lower(${people.email}) = lower(${lead.email})`))
+        .limit(1).then(([row]) => row?.mailbox)
+      : undefined,
   ]);
 
   // Recipients come from the message's own headers. For inbound mail the
   // to_email column is only our mailbox, so it is a last resort there.
   const threadMessages = messages.map(({ raw, ...message }) => ({
     ...message,
+    attachments: raw && typeof raw === "object" && "attachments" in raw && Array.isArray(raw.attachments) ? raw.attachments : undefined,
     recipients: recipientsFromRaw(raw, message.toEmail) as MessageRecipients,
   }));
   const latestInbound = [...threadMessages].reverse().find((m) => m.direction === "inbound");
@@ -329,7 +373,7 @@ export async function getThreadForLead(leadId: string) {
     return true;
   });
 
-  return { lead, statusConfig, messages: threadMessages, draft, ccs: mergedCcs, replyAllCc: replyAll, crm };
+  return { lead: emailitSender ? { ...lead, mailbox: emailitSender } : lead, statusConfig, messages: threadMessages, draft, ccs: mergedCcs, replyAllCc: replyAll, crm };
 }
 
 /** Sidebar nav counts — same three AgentSDR-app actually computed (Inbox/Important/Scheduled), kept cheap. */

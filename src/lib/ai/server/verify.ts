@@ -1,6 +1,6 @@
 import "server-only";
 
-import { listOpenRouterByokCredentials, verifyOpenRouterInferenceKey } from "./openrouter";
+import { verifyOpenRouterInferenceKey } from "./openrouter";
 import { getAiProvider } from "../catalog";
 
 /**
@@ -22,15 +22,7 @@ export async function verifyAiCredentials(
 
   try {
     if (providerKey === "openrouter") {
-      const managementKey = credentials.managementKey?.trim();
-      if (!managementKey) throw new Error("OpenRouter management key is required");
-      const [, byokCredentials] = await Promise.all([
-        verifyOpenRouterInferenceKey(apiKey),
-        listOpenRouterByokCredentials(managementKey),
-      ]);
-      if (!byokCredentials.some((credential) => !credential.disabled && !credential.is_fallback)) {
-        throw new Error("No active prioritized BYOK credentials were found in this OpenRouter workspace");
-      }
+      await verifyOpenRouterInferenceKey(apiKey);
       return;
     }
     throw new Error(`No verifier is registered for ${provider.name}`);

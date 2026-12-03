@@ -1,3 +1,12 @@
+import { hasPublicHttpsOrigin } from "./intelligence/policy";
+import { draftForCampaignSend, draftStillCurrent, personalizationContext } from "./intelligence/personalization";
+import { renderEmailHtml } from "@/lib/initial-outreach/content";
+import { syncCampaignLeadToBaserow } from "./intelligence/crmSync";
+import { enrollmentHasPendingMeeting } from "@/lib/scheduling/outreach";
+import { randomUUID } from "node:crypto";
+import { EmailitProvider } from "./provider";
+import { isEmailitCampaignSendCurrent, recordEmailitCampaignOutbound } from "./emailit/history";
+import { permittedEmailitRecipient, sequenceApproval } from "./emailit/campaign";
 /**
  * Send scheduler — Phase 2 of AgentSDR-app's two-phase send model, ported
  * from send-mails.ts's processAllMailBoxQueue() line-for-line. Each tick
@@ -10,8 +19,10 @@
  * it until the next daily build. Meant to be invoked repeatedly by an
  * external cron via /api/outreach/tick.
  */
-import { and, asc, eq, lt, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { initialEmails } from "@/lib/initial-outreach/schema";
+import { initialCampaignClaimStatuses, lockInitialCampaignRecipient } from "./initialCampaignClaim";
 import { companies, people } from "@/lib/leads/schema";
 import { personVariables } from "@/lib/leads/variables";
 import { mailboxes, outreachLeads, outreachEmails, outreachCampaigns, outreachMailboxQueue } from "./schema";
@@ -22,14 +33,14 @@ import { isSuppressed } from "./suppression";
 import { isWithinWorkingHours } from "./workingHours";
 import { channelRules } from "@/lib/channels/rules.server";
 import { pickInRange } from "@/lib/channels/rules";
-import { fillTemplate, renderEmail, unsubscribePostUrl } from "./render";
+import { appendUnsubscribeFooter, fillTemplate, renderEmail, unsubscribePostUrl, unsubscribeUrl as unsubscribePageUrl } from "./render";
 import { isMigrationControlPaused } from "@/lib/migration/controls";
 import { isEmailDoNotContact, isPersonDoNotContact } from "@/lib/crm/policies";
 import { mailboxHasAutoFollowUpWaiting } from "@/lib/crm/autoFollowUps";
 import { inOrg, currentOrganizationId, runInOrganization } from "@/lib/tenancy/scope";
 import { leadsInOrg } from "./orgScope";
 import { advanceLeadAfterSend, failLead } from "./leadProgress";
-import { classifySendError, MAILBOX_FAILURE_BACKOFF_MS, MAX_SEND_ATTEMPTS } from "./sendErrors";
+import { classifySendError, EmailSendError, MAILBOX_FAILURE_BACKOFF_MS, MAX_SEND_ATTEMPTS } from "./sendErrors";
 
 /** When this mailbox may send again: a random gap from the organization's sending rules. */
 async function randomNextSendDelay(): Promise<Date> {
@@ -98,10 +109,7 @@ export async function runSchedulerTick(options: { send?: SendFunction; now?: Dat
 async function tickOrganization(result: TickResult, now: Date, send: SendFunction, injectedSender: boolean) {
   // An injected sender (tests) bypasses Gmail entirely, so only the real one needs credentials.
   // Google is connected per organization: one without it is skipped, not the whole tick.
-  if (!injectedSender && !(await isPlatformConnected("google"))) {
-    console.log(`[outreach/scheduler] Google Workspace is not connected for organization ${currentOrganizationId()}; skipped`);
-    return;
-  }
+  const googleReady = injectedSender || await isPlatformConnected("google");
 
   const queuedMailboxIds = await db
     .selectDistinct({ mailboxId: outreachMailboxQueue.mailboxId })
@@ -117,7 +125,7 @@ async function tickOrganization(result: TickResult, now: Date, send: SendFunctio
 
   for (const { mailboxId } of queuedMailboxIds) {
     const [mailbox] = await db.select().from(mailboxes).where(and(inOrg(mailboxes), eq(mailboxes.id, mailboxId))).limit(1);
-    if (!mailbox || mailbox.status !== "connected") continue;
+    if (!mailbox || mailbox.status !== "connected" || (mailbox.provider === "gmail" && !googleReady)) continue;
 
     if (mailbox.nextEmailTime && mailbox.nextEmailTime > now) {
       result.skippedThrottle += 1;
@@ -135,7 +143,7 @@ async function tickOrganization(result: TickResult, now: Date, send: SendFunctio
     }
     // A lead who replied and is owed a follow-up goes before a cold email:
     // leave this turn to the follow-up sender (src/lib/crm/autoFollowUps.ts).
-    if (await mailboxHasAutoFollowUpWaiting(mailbox.emailAddress, now)) {
+    if (mailbox.provider === "gmail" && await mailboxHasAutoFollowUpWaiting(mailbox.emailAddress, now)) {
       result.skippedThrottle += 1;
       continue;
     }
@@ -193,11 +201,16 @@ async function sendNextStep(
   // Re-read at the last possible point. A campaign can be paused after the
   // daily queue was built or while this worker was processing another inbox.
   const [currentCampaign] = await db
-    .select({ status: outreachCampaigns.status })
+    .select()
     .from(outreachCampaigns)
     .where(and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, campaign.id)))
     .limit(1);
   if (currentCampaign?.status !== "active") return;
+  const emailit = mailbox.provider === "emailit";
+  if (emailit !== Boolean(currentCampaign.emailitMailboxId)) return;
+  if (emailit && (currentCampaign.emailitMailboxId !== mailbox.id || currentCampaign.emailitApproval !== sequenceApproval(currentCampaign)
+    || !permittedEmailitRecipient(lead.emailitConsent, lead.email))) return;
+  campaign = currentCampaign;
   const step: SequenceStep | undefined = campaign.sequence[lead.currentStep];
   if (!step) {
     await db
@@ -226,12 +239,23 @@ async function sendNextStep(
     .where(and(eq(outreachEmails.leadId, lead.id), eq(outreachEmails.status, "sent")))
     .orderBy(asc(outreachEmails.sentAt));
 
-  let subject = fillTemplate(step.subject, lead.variables);
+  let personalized: Awaited<ReturnType<typeof draftForCampaignSend>> = null;
+  if (campaign.intelligence) {
+    if (!permittedEmailitRecipient(lead.emailitConsent, lead.email)) return;
+    try {
+      personalized = await draftForCampaignSend(await personalizationContext(campaign.id, lead.id, step.stepNumber));
+    } catch {
+      console.warn("[outreach/scheduler] Personalized draft could not be prepared", { campaignId: campaign.id, leadId: lead.id, step: step.stepNumber });
+      return;
+    }
+    if (!personalized) return;
+  }
+  let subject = personalized?.subject ?? fillTemplate(step.subject, lead.variables);
   let inReplyTo: string | undefined;
   let references: string[] | undefined;
   let gmailThreadId: string | undefined;
 
-  if (lead.replyThread) {
+  if (lead.replyThread && !personalized) {
     // Every step is a reply on an existing thread of this mailbox (a
     // referral on the referrer's thread): its subject and thread id, replying
     // to our previous step, or to the thread's newest message for the first.
@@ -260,32 +284,54 @@ async function sendNextStep(
   // Body goes through the shared renderer so the preview and the real send can
   // never drift — composing the steps here by hand is exactly how the HTML
   // footer ended up correct in preview but stale in sends.
-  const { body, html } = renderEmail(step, lead, mailbox.signatureHtml);
+  const unsubscribeUrl = unsubscribePostUrl(lead.email);
+  if (personalized && !hasPublicHttpsOrigin(unsubscribeUrl)) return;
+  const { body, html } = personalized ? {
+    body: appendUnsubscribeFooter(personalized.body, lead.email), html: renderEmailHtml(personalized.body, unsubscribePageUrl(lead.email)),
+  } : renderEmail(step, lead, mailbox.signatureHtml);
 
   // The unique (lead, step) index is the durable provider-call claim. If a
   // worker crashes after Gmail accepts the message but before local state is
   // advanced, a later queue rebuild must not call Gmail for the same step:
   // the row stays `scheduled` and sendReconcile.ts settles it from Sent.
-  const claim = { mailboxId: mailbox.id, subject, body, inReplyTo, references };
-  let [emailRow] = await db
-    .insert(outreachEmails)
-    .values({ leadId: lead.id, stepNumber: step.stepNumber, status: "scheduled", ...claim })
-    .onConflictDoNothing({ target: [outreachEmails.leadId, outreachEmails.stepNumber] })
-    .returning();
-  if (!emailRow) {
-    // An earlier attempt that certainly never reached Gmail may be retaken,
-    // atomically, while it has attempts left.
-    [emailRow] = await db
-      .update(outreachEmails)
-      .set({ ...claim, status: "scheduled", error: null, attempts: sql`${outreachEmails.attempts} + 1`, createdAt: now })
-      .where(and(
-        eq(outreachEmails.leadId, lead.id),
-        eq(outreachEmails.stepNumber, step.stepNumber),
-        eq(outreachEmails.status, "failed"),
-        lt(outreachEmails.attempts, MAX_SEND_ATTEMPTS),
-      ))
-      .returning();
+  let route = lead.emailitRoute;
+  if (emailit && !route) {
+    const [routed] = await db.update(outreachLeads).set({ mailboxId: mailbox.id, emailitRoute: sql`coalesce(${outreachLeads.emailitRoute}, ${randomUUID()}::uuid)` })
+      .where(and(leadsInOrg(), eq(outreachLeads.id, lead.id))).returning({ route: outreachLeads.emailitRoute });
+    route = routed?.route ?? null;
+    if (!route) return;
   }
+  const claim = { mailboxId: mailbox.id, subject, body, bodyHtml: emailit || personalized ? html : undefined, inReplyTo, references };
+  const emailRow = await db.transaction(async (tx) => {
+    if (lead.currentStep === 0) {
+      await lockInitialCampaignRecipient(tx, campaign.id, lead.email);
+      const [composerSend] = await tx.select({ id: initialEmails.id }).from(initialEmails).where(and(
+        inOrg(initialEmails), eq(initialEmails.campaignId, campaign.id), eq(initialEmails.recipient, lead.email.trim().toLowerCase()),
+        inArray(initialEmails.status, initialCampaignClaimStatuses),
+      )).limit(1);
+      if (composerSend) return undefined;
+    }
+    let [emailRow] = await tx
+      .insert(outreachEmails)
+      .values({ leadId: lead.id, stepNumber: step.stepNumber, status: "scheduled", ...claim })
+      .onConflictDoNothing({ target: [outreachEmails.leadId, outreachEmails.stepNumber] })
+      .returning();
+    if (!emailRow) {
+      // An earlier attempt that certainly never reached Gmail may be retaken,
+      // atomically, while it has attempts left.
+      [emailRow] = await tx
+        .update(outreachEmails)
+        .set({ ...claim, status: "scheduled", error: null, attempts: sql`${outreachEmails.attempts} + 1`, createdAt: now })
+        .where(and(
+          eq(outreachEmails.leadId, lead.id),
+          eq(outreachEmails.stepNumber, step.stepNumber),
+          eq(outreachEmails.status, "failed"),
+          lt(outreachEmails.attempts, MAX_SEND_ATTEMPTS),
+        ))
+        .returning();
+    }
+    return emailRow;
+  });
   if (!emailRow) {
     result.skippedAlreadyClaimed += 1;
     return;
@@ -325,14 +371,29 @@ async function sendNextStep(
   const cc = await copies(lead.ccEmails);
   const bcc = await copies(lead.bccEmails);
 
-  let sendResult: Awaited<ReturnType<SendFunction>>;
+  let sendResult: Awaited<ReturnType<SendFunction>> & { providerStatus?: string };
+  const [fresh] = await db.select({ sequenceStatus: outreachLeads.sequenceStatus, currentStep: outreachLeads.currentStep, meetingPending: enrollmentHasPendingMeeting(outreachLeads.id),
+    email: people.email, consent: outreachLeads.emailitConsent, active: eq(outreachCampaigns.status, "active"),
+    personalizedCurrent: personalized && campaign.intelligence
+      ? draftStillCurrent(personalized.id, step.stepNumber, campaign.intelligence.revision, campaign.intelligence.mode === "manual")
+      : sql<boolean>`${outreachCampaigns.intelligence} is null`,
+  })
+    .from(outreachLeads).innerJoin(people, and(inOrg(people), eq(people.id, outreachLeads.personId)))
+    .innerJoin(outreachCampaigns, and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, outreachLeads.campaignId)))
+    .where(and(leadsInOrg(), eq(outreachLeads.id, lead.id)));
+  if (!fresh || !fresh.active || !fresh.personalizedCurrent || fresh.email !== lead.email
+    || (personalized && !permittedEmailitRecipient(fresh.consent, lead.email)) || fresh.meetingPending || fresh.currentStep !== lead.currentStep || !["pending", "initial_sent", "in_follow_up"].includes(fresh.sequenceStatus)
+    || await isSuppressed(lead.email) || (emailit && !await isEmailitCampaignSendCurrent(lead.id, mailbox.id, lead.email, sequenceApproval(campaign)))) {
+    await db.update(outreachEmails).set({ status: "failed", error: "Enrollment or send permission changed before submission." }).where(eq(outreachEmails.id, emailRow.id));
+    return;
+  }
   try {
-    sendResult = await send({
+    const input = {
       from: mailbox.emailAddress,
       fromName: mailbox.displayName,
       to: [lead.email],
-      ...(cc.length ? { cc } : {}),
-      ...(bcc.length ? { bcc } : {}),
+      ...(!emailit && cc.length ? { cc } : {}),
+      ...(!emailit && bcc.length ? { bcc } : {}),
       subject,
       text: body,
       // Without an explicit html part gmail.ts falls back to `html ?? text`,
@@ -342,9 +403,15 @@ async function sendNextStep(
       inReplyTo,
       references,
       threadId: gmailThreadId,
-      unsubscribeUrl: unsubscribePostUrl(lead.email),
+      unsubscribeUrl,
       sendId: emailRow.id,
-    });
+    };
+    if (emailit) {
+      if (!route) throw new EmailSendError("prepare", new Error("The Emailit reply route is unavailable."));
+      sendResult = await EmailitProvider.sendEmail(mailbox.id, route, input);
+    } else {
+      sendResult = await send(input);
+    }
   } catch (err) {
     await recordSendFailure(err, emailRow, lead, mailbox, now);
     result.failed += 1;
@@ -359,13 +426,18 @@ async function sendNextStep(
       status: "sent",
       sentAt: now,
       error: null,
-      gmailMessageId: sendResult.id,
-      messageId: sendResult.messageId,
-      threadId: sendResult.threadId,
+      gmailMessageId: emailit ? null : sendResult.id,
+      ...(emailit ? { emailitMessageId: sendResult.id, emailitStatus: sql`coalesce(${outreachEmails.emailitStatus}, ${sendResult.providerStatus ?? "accepted"})` } : {}),
+      messageId: emailit ? sql`coalesce(${outreachEmails.messageId}, ${sendResult.messageId})` : sendResult.messageId,
+      threadId: emailit ? `emailit:${lead.id}` : sendResult.threadId,
     })
     .where(eq(outreachEmails.id, emailRow.id));
 
   await advanceLeadAfterSend(lead, campaign.sequence, mailbox.id, now);
+  if (emailit && sendResult.id) await recordEmailitCampaignOutbound({
+    leadId: lead.id, campaignId: campaign.id, recipient: lead.email, from: mailbox.emailAddress, id: sendResult.id,
+    messageId: sendResult.messageId, subject, body, html, date: now,
+  });
 
   // In SQL: a CRM follow-up sent from this mailbox meanwhile counts too.
   await db
@@ -374,6 +446,7 @@ async function sendNextStep(
     .where(and(inOrg(mailboxes), eq(mailboxes.id, mailbox.id)));
 
   result.sent += 1;
+  if (campaign.intelligence) await syncCampaignLeadToBaserow(campaign.id, lead.id).catch(() => undefined);
 }
 
 /**

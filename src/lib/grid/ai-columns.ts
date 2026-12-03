@@ -3,7 +3,8 @@ import { and, eq } from "drizzle-orm";
 import { getAiModel } from "@/lib/ai/catalog";
 import { getByokSettings } from "@/lib/ai/byok";
 import { getAiConnection, getAiCredentials } from "@/lib/ai/connections";
-import { listOpenRouterByokCatalog } from "@/lib/ai/server/openrouter";
+import { OPENROUTER_MANAGED_PROVIDER } from "@/lib/ai/openrouter-types";
+import { listOpenRouterByokCatalog, listOpenRouterManagedCatalog } from "@/lib/ai/server/openrouter";
 import { gridColumns, type GridColumn } from "./schema";
 import { inOrgTables, tableInOrganization } from "./scope";
 import { assertNoCycle, listColumns, uniqueColumnKey, uniqueColumnName, validateColumnConfig } from "./columns";
@@ -40,21 +41,22 @@ async function assertUsable(input: AiColumnInput) {
   if (input.providerKey === "openrouter") {
     const settings = await getByokSettings();
     if (!input.upstreamProvider || !settings.modelsByProvider[input.upstreamProvider]?.includes(input.modelKey)) {
-      throw new Error("Select a model enabled for a BYOK provider in AI Settings");
+      throw new Error("Select an OpenRouter model enabled in AI Settings");
     }
-    if (!settings.byokOnlyConfirmed) throw new Error("Confirm BYOK-only routing in AI Settings");
+    const managed = input.upstreamProvider === OPENROUTER_MANAGED_PROVIDER;
+    if (!managed && !settings.byokOnlyConfirmed) throw new Error("Confirm BYOK-only routing in AI Settings");
     if (settings.connectionId !== input.connectionId) {
       throw new Error("This AI column must use the OpenRouter connection selected in AI Settings");
     }
     const credentials = await getAiCredentials(connection.id);
-    if (!credentials?.apiKey || !credentials.managementKey) {
+    if (!credentials?.apiKey || (!managed && !credentials.managementKey)) {
       throw new Error("Reconnect OpenRouter in AI Settings");
     }
-    const catalog = await listOpenRouterByokCatalog(credentials.managementKey);
+    const catalog = managed ? await listOpenRouterManagedCatalog() : await listOpenRouterByokCatalog(credentials.managementKey);
     const liveModel = catalog
       .find((provider) => provider.slug === input.upstreamProvider)
       ?.models.find((candidate) => candidate.id === input.modelKey);
-    if (!liveModel) throw new Error("That model is no longer available through the selected BYOK provider");
+    if (!liveModel) throw new Error("That model is no longer available through the selected OpenRouter route");
     const modalities = liveModel.outputModalities ?? ["text"];
     const requiredModality = input.useCase === "image-generation" ? "image" : "text";
     if (!modalities.includes(requiredModality)) {

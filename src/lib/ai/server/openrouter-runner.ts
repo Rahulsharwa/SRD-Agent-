@@ -3,7 +3,7 @@ import { PermanentRunError, RetryableRunError, aiProviderLabel } from "@/lib/gri
 import { traceGeneration } from "@/lib/observability/langfuse";
 import { resolveTemplates } from "@/lib/prompts/templates.server";
 import { isTransientOpenRouterError } from "./openrouter-errors";
-import { openRouterTokenLimit, strictImageProviderRouting } from "../openrouter-types";
+import { OPENROUTER_MANAGED_PROVIDER, openRouterTokenLimit, strictImageProviderRouting } from "../openrouter-types";
 import { generateOpenRouterImage } from "./openrouter";
 import { getOpenRouterRuntime } from "./runtime";
 import { completeStructuredWithOpenRouter } from "./structuredCompletion";
@@ -128,7 +128,7 @@ export const runOpenRouterImage: AiRunner = async ({ config, model, prompt, time
       { provider: config.upstreamProvider, modelId: model.modelId },
       timeoutMs,
     );
-    const provider = strictImageProviderRouting(config.upstreamProvider);
+    const provider = config.upstreamProvider === OPENROUTER_MANAGED_PROVIDER ? undefined : strictImageProviderRouting(config.upstreamProvider);
     const request = { model: model.modelId, prompt, n: 1, provider };
     auditRequest = request;
     return await traceGeneration({

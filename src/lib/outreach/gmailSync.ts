@@ -52,7 +52,7 @@ export async function syncMailboxInbox(mailboxId: string, options: SyncMailboxOp
     console.log("[outreach/gmailSync] Google Workspace is not connected; inbox sync skipped");
     return { synced: 0 };
   }
-  const [mailbox] = await db.select().from(mailboxes).where(and(inOrg(mailboxes), eq(mailboxes.id, mailboxId))).limit(1);
+  const [mailbox] = await db.select().from(mailboxes).where(and(inOrg(mailboxes), eq(mailboxes.id, mailboxId), eq(mailboxes.provider, "gmail"))).limit(1);
   if (!mailbox || mailbox.status !== "connected") return { synced: 0 };
   if (!mailbox.lastHistoryId) return { synced: 0 }; // nothing to diff against yet
 
@@ -74,12 +74,12 @@ export async function syncMailboxInbox(mailboxId: string, options: SyncMailboxOp
           lastHistoryId: test.ok ? test.historyId : mailbox.lastHistoryId,
           lastError: "history cursor expired — re-bootstrapped to current inbox state; messages received during the gap were not synced",
         })
-        .where(and(inOrg(mailboxes), eq(mailboxes.id, mailboxId)));
+        .where(and(inOrg(mailboxes), eq(mailboxes.id, mailboxId), eq(mailboxes.provider, "gmail")));
       return { synced: 0, error: "stale_cursor_rebootstrapped" };
     }
 
     const message = err instanceof Error ? err.message : String(err);
-    await db.update(mailboxes).set({ lastError: `sync failed: ${message}` }).where(and(inOrg(mailboxes), eq(mailboxes.id, mailboxId)));
+    await db.update(mailboxes).set({ lastError: `sync failed: ${message}` }).where(and(inOrg(mailboxes), eq(mailboxes.id, mailboxId), eq(mailboxes.provider, "gmail")));
     throw err;
   }
 
@@ -132,7 +132,7 @@ export async function syncMailboxInbox(mailboxId: string, options: SyncMailboxOp
 
   if (failures.length > 0) {
     const message = `sync incomplete; ${failures.length} message(s) require retry: ${failures.join("; ")}`;
-    await db.update(mailboxes).set({ lastError: message }).where(and(inOrg(mailboxes), eq(mailboxes.id, mailboxId)));
+    await db.update(mailboxes).set({ lastError: message }).where(and(inOrg(mailboxes), eq(mailboxes.id, mailboxId), eq(mailboxes.provider, "gmail")));
     throw new Error(message);
   }
 
@@ -140,7 +140,7 @@ export async function syncMailboxInbox(mailboxId: string, options: SyncMailboxOp
     const lastError = givenUp.length > 0
       ? `skipped ${givenUp.length} message(s) after ${MAX_INGEST_ATTEMPTS} failed attempts (see inbound log): ${givenUp.join("; ")}`
       : null;
-    await db.update(mailboxes).set({ lastHistoryId: newHistoryId, lastError }).where(and(inOrg(mailboxes), eq(mailboxes.id, mailboxId)));
+    await db.update(mailboxes).set({ lastHistoryId: newHistoryId, lastError }).where(and(inOrg(mailboxes), eq(mailboxes.id, mailboxId), eq(mailboxes.provider, "gmail")));
   }
 
   return { synced };

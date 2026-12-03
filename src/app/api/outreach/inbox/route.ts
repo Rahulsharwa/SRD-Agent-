@@ -3,7 +3,7 @@ import { getMailsBySection, getScheduledEmails } from "@/lib/inbox/queries";
 import type { InboxSection } from "@/lib/inbox/queries";
 import { withOrgContext, authContextErrorResponse } from "@/lib/auth/context";
 
-const VALID_SECTIONS: InboxSection[] = ["inbox", "sent", "replied", "important", "outOfOffice", "pendingApproval"];
+const VALID_SECTIONS: InboxSection[] = ["inbox", "sent", "replied", "important", "outOfOffice", "pendingApproval", "all", "unread", "interested", "meetings", "notInterested", "unassigned", "failed", "archived"];
 
 // GET /api/outreach/inbox?section=inbox&q=&page=&pageSize=&leadIds=&campaignIds=&accounts=&statusKeys=&statusGroups=&startDate=&endDate=
 export async function GET(req: NextRequest) {

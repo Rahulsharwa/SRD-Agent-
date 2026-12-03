@@ -496,7 +496,7 @@ export function RegenerateDraftDialog({ open, onOpenChange, onSubmit, busy }: {
 
 /** The reason a discard records (crm_records.closed_reason), from every place a rep can discard. */
 export const DISCARD_LEAD_REASON = "Discarded by operator";
-export const DISCARD_LEAD_SUCCESS = "Lead discarded — it comes back if they reply";
+export const DISCARD_LEAD_SUCCESS = "Lead removed from the CRM queue";
 
 /**
  * Confirms "Discard lead" — one misclick otherwise drops a live lead off the
@@ -526,13 +526,13 @@ export function DiscardLeadDialog({ open, onOpenChange, onConfirm, name }: {
     <Modal.Root open={open} onOpenChange={(next) => { if (!working) onOpenChange(next); }}>
       <Modal.Content size="max-w-md">
         <Modal.Header icon={RiDeleteBinLine}>
-          <Modal.Title>Discard {name?.trim() || "this lead"}?</Modal.Title>
+          <Modal.Title>Remove {name?.trim() || "this lead"} from the CRM queue?</Modal.Title>
           <Modal.Description>It leaves Action required, its draft is thrown away and no follow-ups go out. If they reply again it comes back on its own; you can also reopen it from Closed.</Modal.Description>
         </Modal.Header>
         <Modal.Footer>
           <Modal.Close asChild><button type="button" className={secondaryButtonClass} disabled={working} autoFocus>Cancel</button></Modal.Close>
           <button type="button" className={dangerButtonClass} disabled={working} onClick={() => void confirm()}>
-            <RiDeleteBinLine className="size-4" aria-hidden="true" />{working ? "Discarding…" : "Discard lead"}
+            <RiDeleteBinLine className="size-4" aria-hidden="true" />{working ? "Removing…" : "Remove from queue"}
           </button>
         </Modal.Footer>
       </Modal.Content>

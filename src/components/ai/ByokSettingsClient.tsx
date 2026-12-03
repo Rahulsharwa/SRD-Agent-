@@ -21,6 +21,7 @@ import { DocsLink } from "@/components/page/DocsLink";
 import { EmptyState } from "@/components/page/EmptyState";
 import { PlatformLogo } from "@/components/settings/PlatformConnection";
 import { Callout, Field } from "@/components/settings/SettingsKit";
+import { OPENROUTER_MANAGED_PROVIDER } from "@/lib/ai/openrouter-types";
 import { OPENROUTER_ICON_URL } from "@/lib/platform/catalog";
 import { FormSkeleton } from "@/components/settings/SettingsSkeletons";
 import { cn } from "@/utils/cn";
@@ -41,6 +42,7 @@ type Model = {
   pricing?: { prompt?: string; completion?: string };
   supportedParameters?: string[];
   outputModalities?: string[];
+  inputModalities?: string[];
 };
 
 type Provider = {
@@ -79,8 +81,6 @@ const EMPTY_SETTINGS: Settings = {
 };
 
 const KEYS_URL = "https://openrouter.ai/settings/keys";
-const MANAGEMENT_KEYS_URL = "https://openrouter.ai/settings/management-keys";
-const BYOK_URL = "https://openrouter.ai/workspaces/default/byok";
 
 function normalizeSettings(value: unknown): Settings {
   if (!value || typeof value !== "object") return EMPTY_SETTINGS;
@@ -161,24 +161,8 @@ function ProviderModelPicker({
         `${model.name} ${model.id} ${model.description ?? ""}`.toLowerCase().includes(query),
       )
     : provider.models;
-  const hasPrioritizedCredential = provider.prioritizedCredentialCount > 0;
-  const hasModels = provider.models.length > 0;
-  const canEnable = hasPrioritizedCredential && hasModels;
-  const allVisibleSelected = models.length > 0
-    && models.every((model) => selectedModels.includes(model.id));
-
-  let unavailableMessage: React.ReactNode = null;
-  if (!hasPrioritizedCredential) {
-    unavailableMessage = <>This provider only has fallback-section credentials. Move or add a key in OpenRouter&apos;s prioritized BYOK section.</>;
-  } else if (!hasModels && provider.modelFilterRestricted) {
-    unavailableMessage = <>
-      This key is restricted to {provider.allowedModelCount} model{provider.allowedModelCount === 1 ? "" : "s"}, but none could be resolved to a selectable OpenRouter text or image model.
-      {provider.unmatchedAllowedModels.length > 0 && <span className="mt-1 block break-words font-mono text-[11px]">{provider.unmatchedAllowedModels.join(", ")}</span>}
-      <span className="mt-1 block">For Azure deployments, set <code>model_slug</code> and <strong>This key applies to</strong> to the canonical ID (for example, <code>openai/gpt-4o</code>), not the Azure deployment name.</span>
-    </>;
-  } else if (!hasModels) {
-    unavailableMessage = <>OpenRouter returned no text or image models for this provider. Refresh after checking the provider configuration.</>;
-  }
+  const canEnable = provider.models.length > 0;
+  const allVisibleSelected = models.length > 0 && models.every((model) => selectedModels.includes(model.id));
 
   return (
     <article className={cn("flex flex-col overflow-hidden rounded-xl bg-bg-white-0 ring-1 ring-inset transition", enabled ? "ring-stroke-sub-300 shadow-regular-xs" : "ring-stroke-soft-200")}>
@@ -194,8 +178,7 @@ function ProviderModelPicker({
         <span className="min-w-0 flex-1">
           <span className="block truncate text-label-sm text-text-strong-950">{provider.name}</span>
           <span className="mt-0.5 block text-paragraph-xs text-text-sub-600">
-            <code className="font-mono">{provider.slug}</code> · {provider.prioritizedCredentialCount} prioritized credential{provider.prioritizedCredentialCount === 1 ? "" : "s"}
-            {provider.fallbackCredentialCount > 0 ? ` · ${provider.fallbackCredentialCount} fallback-only` : ""}
+            {provider.models.length} available models
           </span>
         </span>
         <Badge.Root size="medium" variant="lighter" color={selectedModels.length ? "blue" : "gray"} className="shrink-0">
@@ -204,13 +187,8 @@ function ProviderModelPicker({
       </label>
 
       <div className="border-t border-stroke-soft-200 p-3">
-        {unavailableMessage ? (
-          <Callout tone="warning">
-            <p>{unavailableMessage}</p>
-            <a href={`${BYOK_URL}/${provider.slug}`} target="_blank" rel="noreferrer" className="mt-1.5 inline-flex items-center gap-1 text-label-xs underline underline-offset-2">
-              Review {provider.name} BYOK settings<RiExternalLinkLine className="size-3.5" aria-hidden="true" />
-            </a>
-          </Callout>
+        {!canEnable ? (
+          <Callout tone="warning">OpenRouter returned no selectable models. Refresh to try again.</Callout>
         ) : (
           <>
             <button
@@ -323,7 +301,6 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
   const [showConnectForm, setShowConnectForm] = useState(false);
   const [accountName, setAccountName] = useState("");
   const [apiKey, setApiKey] = useState("");
-  const [managementKey, setManagementKey] = useState("");
   const [providerSearch, setProviderSearch] = useState("");
   const [modelSearch, setModelSearch] = useState<Record<string, string>>({});
   const [openModelPicker, setOpenModelPicker] = useState<string | null>(null);
@@ -405,8 +382,22 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
     setSuccess(null);
   }
 
+  function selectCatalogue() {
+    return {
+      providers: [OPENROUTER_MANAGED_PROVIDER],
+      modelsByProvider: { [OPENROUTER_MANAGED_PROVIDER]: settings.modelsByProvider[OPENROUTER_MANAGED_PROVIDER] ?? [] },
+      defaultModel: settings.defaultModel?.provider === OPENROUTER_MANAGED_PROVIDER ? settings.defaultModel : null,
+      transcriptionModel: settings.transcriptionModel?.provider === OPENROUTER_MANAGED_PROVIDER ? settings.transcriptionModel : null,
+      byokOnlyConfirmed: false,
+    };
+  }
+
   function toggleProvider(slug: string) {
     const enabled = settings.providers.includes(slug);
+    if (!enabled && slug === OPENROUTER_MANAGED_PROVIDER) {
+      updateSettings(selectCatalogue());
+      return;
+    }
     const providers = enabled ? settings.providers.filter((provider) => provider !== slug) : [...settings.providers, slug];
     updateSettings({
       providers,
@@ -418,6 +409,10 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
     const current = settings.modelsByProvider[provider] ?? [];
     const selected = current.includes(modelId);
     const nextModels = selected ? current.filter((id) => id !== modelId) : [...current, modelId];
+    if (provider === OPENROUTER_MANAGED_PROVIDER && !settings.providers.includes(OPENROUTER_MANAGED_PROVIDER)) {
+      updateSettings({ ...selectCatalogue(), modelsByProvider: { [OPENROUTER_MANAGED_PROVIDER]: nextModels } });
+      return;
+    }
     updateSettings({
       providers: selected || settings.providers.includes(provider) ? settings.providers : [...settings.providers, provider],
       modelsByProvider: { ...settings.modelsByProvider, [provider]: nextModels },
@@ -431,6 +426,10 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
     const nextModels = allSelected
       ? current.filter((id) => !models.some((model) => model.id === id))
       : [...new Set([...current, ...models.map((model) => model.id)])];
+    if (provider.slug === OPENROUTER_MANAGED_PROVIDER && !settings.providers.includes(OPENROUTER_MANAGED_PROVIDER)) {
+      updateSettings({ ...selectCatalogue(), modelsByProvider: { [OPENROUTER_MANAGED_PROVIDER]: nextModels } });
+      return;
+    }
     updateSettings({
       providers: settings.providers.includes(provider.slug) ? settings.providers : [...settings.providers, provider.slug],
       modelsByProvider: { ...settings.modelsByProvider, [provider.slug]: nextModels },
@@ -455,9 +454,9 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
     setError(null);
     try {
       await loadCatalog();
-      setSuccess("BYOK providers refreshed.");
+      setSuccess("OpenRouter models refreshed.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not refresh BYOK providers.");
+      setError(cause instanceof Error ? cause.message : "Could not refresh OpenRouter models.");
     } finally {
       setRefreshing(false);
     }
@@ -477,13 +476,13 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
     setError(null);
     setSuccess(null);
     void loadCatalog(connectionId)
-      .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not refresh BYOK providers."))
+      .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not refresh OpenRouter models."))
       .finally(() => setRefreshing(false));
   }
 
   async function connectAccount() {
-    if (!apiKey.trim() || !managementKey.trim()) {
-      setError("Enter both the inference API key and management API key.");
+    if (!apiKey.trim()) {
+      setError("Enter the OpenRouter inference API key.");
       return;
     }
     setConnecting(true);
@@ -495,7 +494,7 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: accountName.trim() || "OpenRouter account",
-          credentials: { apiKey: apiKey.trim(), managementKey: managementKey.trim() },
+          credentials: { apiKey: apiKey.trim() },
         }),
       });
       const data = await readJson<{ connection?: Connection }>(response);
@@ -503,7 +502,6 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
       setConnections((current) => [data.connection!, ...current.filter((item) => item.id !== data.connection!.id)]);
       updateSettings({ connectionId: data.connection.id });
       setApiKey("");
-      setManagementKey("");
       setAccountName("");
       setShowConnectForm(false);
       await loadCatalog(data.connection.id);
@@ -517,10 +515,8 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
 
   async function save() {
     if (!settings.connectionId) return setError("Connect an OpenRouter account before saving.");
-    if (!settings.providers.length) return setError("Select at least one BYOK provider.");
     if (!selectedPairs.length) return setError("Select at least one model.");
     if (!settings.defaultModel) return setError("Choose a default model.");
-    if (!settings.byokOnlyConfirmed) return setError("Confirm that OpenRouter shared capacity fallback is set to Never use shared capacity.");
     setSaving(true);
     setError(null);
     setSuccess(null);
@@ -543,7 +539,7 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
   if (loading) return <FormSkeleton frames={3} />;
 
   const selectedConnection = connections.find((connection) => connection.id === settings.connectionId);
-  const stepsDone = [Boolean(selectedConnection), selectedPairs.length > 0, Boolean(settings.defaultModel), settings.byokOnlyConfirmed];
+  const stepsDone = [Boolean(selectedConnection), selectedPairs.length > 0, Boolean(settings.defaultModel)];
   const transcriptionValue = settings.transcriptionModel ? pairKey(settings.transcriptionModel.provider, settings.transcriptionModel.modelId) : "";
   const defaultValue = settings.defaultModel ? pairKey(settings.defaultModel.provider, settings.defaultModel.modelId) : "";
 
@@ -556,11 +552,10 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
         step={1}
         done={stepsDone[0]}
         title="OpenRouter account"
-        description="Your inference and management keys are encrypted before they are stored."
+        description="Your OpenRouter API key is verified and encrypted before it is stored."
         actions={
           <>
             <a href={KEYS_URL} target="_blank" rel="noreferrer" className={linkClass}>Inference keys<RiExternalLinkLine className="size-3.5" aria-hidden="true" /></a>
-            <a href={MANAGEMENT_KEYS_URL} target="_blank" rel="noreferrer" className={linkClass}>Management keys<RiExternalLinkLine className="size-3.5" aria-hidden="true" /></a>
           </>
         }
       >
@@ -601,21 +596,21 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
               {connections.length ? "Connect another account" : "Connect OpenRouter"}
             </Button.Root>
             {!connections.length && <DocsLink page="integrations/openrouter#set-it-up" />}
-            {!selectedConnection && <p className="text-paragraph-xs text-text-sub-600">Connect an account to choose providers and models.</p>}
+            {!selectedConnection && <p className="text-paragraph-xs text-text-sub-600">Connect an account to choose models.</p>}
           </div>
         ) : (
           <div className={cn("rounded-xl bg-bg-weak-50 p-4 ring-1 ring-inset ring-stroke-soft-200", connections.length > 0 && "mt-4")}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h4 className="text-label-sm text-text-strong-950">Connect OpenRouter</h4>
-                <p className="mt-0.5 text-paragraph-xs text-text-sub-600">Create or copy both keys from the OpenRouter dashboard. They are verified before they are saved.</p>
+                <p className="mt-0.5 text-paragraph-xs text-text-sub-600">Create or copy an inference API key from your OpenRouter account.</p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 <DocsLink page="integrations/openrouter#set-it-up" appearance="inline" className={linkClass} />
                 <a href={KEYS_URL} target="_blank" rel="noreferrer" className={linkClass}>Open dashboard<RiExternalLinkLine className="size-3.5" aria-hidden="true" /></a>
               </div>
             </div>
-            <div className="mt-4 grid gap-4 md:grid-cols-3">
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
               <Field label="Account name" htmlFor="or-name" optional>
                 <Input.Root size="small">
                   <Input.Wrapper>
@@ -630,19 +625,12 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
                   </Input.Wrapper>
                 </Input.Root>
               </Field>
-              <Field label="Management API key" htmlFor="or-mgmt" required>
-                <Input.Root size="small">
-                  <Input.Wrapper>
-                    <Input.Input id="or-mgmt" type="password" autoComplete="new-password" value={managementKey} onChange={(event) => setManagementKey(event.target.value)} placeholder="sk-or-mgmt-…" />
-                  </Input.Wrapper>
-                </Input.Root>
-              </Field>
             </div>
             <div className="mt-4 flex justify-end gap-2">
               <Button.Root type="button" variant="neutral" mode="stroke" size="small" onClick={() => setShowConnectForm(false)} disabled={connecting}>
                 Cancel
               </Button.Root>
-              <Button.Root type="button" variant="primary" mode="filled" size="small" onClick={() => void connectAccount()} disabled={connecting || !apiKey.trim() || !managementKey.trim()}>
+              <Button.Root type="button" variant="primary" mode="filled" size="small" onClick={() => void connectAccount()} disabled={connecting || !apiKey.trim()}>
                 {connecting && <Button.Icon as={RiLoader4Line} className="animate-spin" />}
                 {connecting ? "Verifying…" : "Verify & connect"}
               </Button.Root>
@@ -654,15 +642,18 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
       <StepFrame
         step={2}
         done={stepsDone[1]}
-        title="Providers and models"
-        description="The providers OpenRouter may route requests to. Only the models you select are available in AI columns."
+        title="Model catalogue"
+        description="Selected models are available to AgentSDR. Billing follows the connected account’s OpenRouter settings."
         actions={
           <Button.Root type="button" variant="neutral" mode="stroke" size="xsmall" onClick={() => void refreshDiscovery()} disabled={refreshing || !settings.connectionId}>
             <Button.Icon as={refreshing ? RiLoader4Line : RiRefreshLine} className={cn(refreshing && "animate-spin")} />
-            {refreshing ? "Refreshing…" : "Refresh providers"}
+            {refreshing ? "Refreshing…" : "Refresh models"}
           </Button.Root>
         }
       >
+        {settings.providers.some((provider) => provider !== OPENROUTER_MANAGED_PROVIDER) && (
+          <Callout className="mb-3" tone="info">Select a model from the OpenRouter catalogue and save to switch this workspace to standard OpenRouter routing.</Callout>
+        )}
         <Input.Root size="small">
           <Input.Wrapper>
             <Input.Icon as={RiSearchLine} />
@@ -691,8 +682,8 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
           <EmptyState
             compact
             icon={RiSearchLine}
-            title={providerSearch.trim() ? "No providers match" : "No BYOK providers found"}
-            description={providerSearch.trim() ? "Try another search." : settings.connectionId ? "Add a key in OpenRouter's BYOK settings, then refresh." : "Connect an OpenRouter account first."}
+            title={providerSearch.trim() ? "No providers match" : "No models available"}
+            description={providerSearch.trim() ? "Try another search." : settings.connectionId ? "Refresh the OpenRouter model catalogue." : "Connect an OpenRouter account first."}
           />
         )}
       </StepFrame>
@@ -737,7 +728,8 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
             </Select.Trigger>
             <Select.Content>
               <Select.Item value="">Off</Select.Item>
-              {selectedPairs.map((item) => {
+              {selectedPairs.filter((item) => catalog.find((provider) => provider.slug === item.provider)
+                ?.models.find((model) => model.id === item.modelId)?.inputModalities?.includes("audio")).map((item) => {
                 const provider = catalog.find((candidate) => candidate.slug === item.provider);
                 const model = provider?.models.find((candidate) => candidate.id === item.modelId);
                 return (
@@ -751,39 +743,19 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
         </Field>
       </StepFrame>
 
-      <StepFrame
-        step={4}
-        done={stepsDone[3]}
-        title="Shared capacity"
-        description="AgentSDR only sends requests on your own provider keys."
-      >
-        <label className={cn("flex cursor-pointer items-start gap-3 rounded-xl p-3.5 ring-1 ring-inset transition", settings.byokOnlyConfirmed ? "ring-stroke-soft-200" : "bg-warning-lighter ring-warning-light")}>
-          <Checkbox.Root className="mt-0.5" checked={settings.byokOnlyConfirmed} onCheckedChange={(checked) => updateSettings({ byokOnlyConfirmed: checked === true })} />
-          <span className="min-w-0">
-            <span className="block text-label-sm text-text-strong-950">Never use shared capacity</span>
-            <span className="mt-1 block text-paragraph-xs text-text-sub-600">
-              In every enabled provider&apos;s OpenRouter BYOK settings, set Shared capacity fallback to <strong className="font-medium text-text-strong-950">Never use shared capacity on this provider</strong>. OpenRouter does not expose this setting through its public API, so this confirmation is required before AgentSDR will send requests.
-            </span>
-            <a href={BYOK_URL} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} className={cn(linkClass, "mt-2")}>
-              Review OpenRouter BYOK settings<RiExternalLinkLine className="size-3.5" aria-hidden="true" />
-            </a>
-          </span>
-        </label>
-      </StepFrame>
-
       {children}
 
       <div className="sticky bottom-0 z-10 -mx-4 -mb-5 flex flex-wrap items-center justify-between gap-3 border-t border-stroke-soft-200 bg-bg-white-0/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:-mb-6 sm:px-6 lg:-mx-8 lg:-mb-7 lg:px-8">
         <p className="text-paragraph-xs text-text-sub-600">
           {selectedConnection ? (
             <>
-              Using <span className="text-text-strong-950">{selectedConnection.name}</span> · {stepsDone.filter(Boolean).length} of 4 steps done
+              Using <span className="text-text-strong-950">{selectedConnection.name}</span> · {stepsDone.filter(Boolean).length} of 3 steps done
             </>
           ) : (
             "Connect an OpenRouter account to continue"
           )}
         </p>
-        <Button.Root type="button" variant="primary" mode="filled" size="small" onClick={() => void save()} disabled={saving || !settings.connectionId || !settings.byokOnlyConfirmed}>
+        <Button.Root type="button" variant="primary" mode="filled" size="small" onClick={() => void save()} disabled={saving || !settings.connectionId || !settings.defaultModel}>
           {saving && <Button.Icon as={RiLoader4Line} className="animate-spin" />}
           {saving ? "Saving…" : "Save AI settings"}
         </Button.Root>

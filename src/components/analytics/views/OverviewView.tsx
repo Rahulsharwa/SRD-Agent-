@@ -143,7 +143,7 @@ const ATTENTION: AttentionItem[] = [
   { key: "actionRequired", label: "Action required", hint: "Conversations waiting on you", href: "/crm/actions", icon: RiInboxLine, tone: "serious" },
   { key: "overdue", label: "Follow-ups due", hint: "Follow-ups drafted or past their time", href: "/crm/actions", icon: RiAlarmWarningLine, tone: "critical" },
   { key: "draftsAwaitingReview", label: "Drafts to review", hint: "AI replies waiting for approval", href: "/crm/actions", icon: RiDraftLine, tone: "warning" },
-  { key: "mailboxesFailing", label: "Failing mailboxes", hint: "Email accounts that can't send", href: "/settings/email-accounts", icon: RiMailForbidLine, tone: "critical" },
+  { key: "mailboxesFailing", label: "Failing mailboxes", hint: "Email accounts that can't send", href: "/outreach/emailit", icon: RiMailForbidLine, tone: "critical" },
   { key: "linkedinDisconnected", label: "LinkedIn disconnected", hint: "Accounts that need reconnecting", href: "/settings/linkedin-accounts", icon: RiLinkedinBoxLine, tone: "critical" },
   { key: "whatsappDisconnected", label: "WhatsApp disconnected", hint: "Numbers that need relinking", href: "/settings/whatsapp-accounts", icon: RiWhatsappLine, tone: "critical" },
 ];

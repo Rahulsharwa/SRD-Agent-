@@ -1,6 +1,6 @@
 "use client";
 
-import { RiExternalLinkLine, RiFileCopyLine, RiGlobalLine, RiLinkedinBoxFill, RiMore2Line, RiTeamLine } from "@remixicon/react";
+import { RiDeleteBinLine, RiExternalLinkLine, RiFileCopyLine, RiGlobalLine, RiLinkedinBoxFill, RiMore2Line, RiTeamLine } from "@remixicon/react";
 import * as Button from "@/components/alignui/button";
 import * as Dropdown from "@/components/alignui/dropdown";
 import * as Table from "@/components/alignui/table";
@@ -8,15 +8,17 @@ import * as Tooltip from "@/components/alignui/tooltip";
 import { CHANNEL_META } from "@/components/analytics/theme";
 import { cn } from "@/utils/cn";
 import { Bar, Blob, CampaignSummary, CompanyFavicon, LinkIcon, stop, TwoLine } from "./LeadCells";
+import { SelectLead, SelectPage, type LeadSelection } from "./LeadSelection";
 import { cellClass, fixedTableStyle, SortableHead } from "./SortableHead";
 import { linkedInCompanyHref, shortDate, type CompanyRow, type Direction } from "./leadTypes";
 
 const rowCell = cn(cellClass, "h-14");
 
-function SkeletonRow({ index }: { index: number }) {
+function SkeletonRow({ index, selectable }: { index: number; selectable: boolean }) {
   const wide = ["w-28", "w-36", "w-24", "w-32"][index % 4];
   return (
     <Table.Row aria-hidden="true">
+      {selectable && <Table.Cell />}
       <Table.Cell className={rowCell}><div className="flex items-center gap-3"><Blob className="size-8 rounded-lg" /><div className="space-y-2"><Bar className={wide} /><Bar className="h-2 w-20" /></div></div></Table.Cell>
       <Table.Cell className={rowCell}><Bar className="ml-auto w-6" /></Table.Cell>
       <Table.Cell className={rowCell}><div className="flex items-center gap-2"><Blob className="size-5 rounded-full" /><Bar className={wide} /></div></Table.Cell>
@@ -27,7 +29,7 @@ function SkeletonRow({ index }: { index: number }) {
   );
 }
 
-function CompanyTableRow({ row, onOpen }: { row: CompanyRow; onOpen: (row: CompanyRow) => void }) {
+function CompanyTableRow({ row, onOpen, onDelete, selection }: { row: CompanyRow; onOpen: (row: CompanyRow) => void; onDelete?: (row: CompanyRow) => void; selection?: LeadSelection }) {
   const { company, peopleCount, campaigns } = row;
   const name = company.name || company.domain;
   const linkedin = company.linkedinUrl ? linkedInCompanyHref(company.linkedinUrl) : null;
@@ -40,6 +42,7 @@ function CompanyTableRow({ row, onOpen }: { row: CompanyRow; onOpen: (row: Compa
       onKeyDown={(event) => { if (event.target === event.currentTarget && event.key === "Enter") open(); }}
       className="cursor-pointer outline-none focus-visible:[&>td]:bg-bg-weak-50"
     >
+      {selection && <SelectLead id={company.id} name={name} selection={selection} />}
       <Table.Cell className={rowCell}>
         <div className="flex min-w-0 items-center gap-3">
           <CompanyFavicon domain={company.domain} />
@@ -66,6 +69,7 @@ function CompanyTableRow({ row, onOpen }: { row: CompanyRow; onOpen: (row: Compa
               <Dropdown.Item onSelect={() => window.open(`https://${company.domain}`, "_blank", "noopener,noreferrer")}><Dropdown.ItemIcon as={RiExternalLinkLine} />Open website</Dropdown.Item>
               {linkedin && <Dropdown.Item onSelect={() => window.open(linkedin, "_blank", "noopener,noreferrer")}><Dropdown.ItemIcon as={RiLinkedinBoxFill} />Open LinkedIn page</Dropdown.Item>}
               <Dropdown.Item onSelect={() => void navigator.clipboard?.writeText(company.domain)}><Dropdown.ItemIcon as={RiFileCopyLine} />Copy domain</Dropdown.Item>
+              {onDelete && <Dropdown.Item destructive onSelect={() => onDelete(row)}><Dropdown.ItemIcon as={RiDeleteBinLine} />Delete company</Dropdown.Item>}
             </Dropdown.Content>
           </Dropdown.Root>
         </div>
@@ -74,12 +78,14 @@ function CompanyTableRow({ row, onOpen }: { row: CompanyRow; onOpen: (row: Compa
   );
 }
 
-export function CompaniesTable({ rows, sort, direction, onSort, loading, onOpen }: {
+export function CompaniesTable({ rows, sort, direction, onSort, loading, onOpen, onDelete, selection }: {
   rows: CompanyRow[] | null;
   sort: string;
   direction: Direction;
   onSort: (key: string) => void;
   loading: boolean;
+  onDelete?: (row: CompanyRow) => void;
+  selection?: LeadSelection;
   /** A row click: the People tab, searched to this company. */
   onOpen: (row: CompanyRow) => void;
 }) {
@@ -89,6 +95,7 @@ export function CompaniesTable({ rows, sort, direction, onSort, loading, onOpen 
       <Table.Root style={fixedTableStyle}>
         <Table.Header>
           <tr>
+            {selection && <SelectPage ids={rows?.map((row) => row.company.id) ?? []} selection={selection} />}
             <SortableHead label="Company" sortKey="name" className="w-[26%]" {...head} />
             <SortableHead label="People" sortKey="people" className="w-24 text-right" {...head} />
             <SortableHead label="Outreach" />
@@ -98,7 +105,7 @@ export function CompaniesTable({ rows, sort, direction, onSort, loading, onOpen 
           </tr>
         </Table.Header>
         <Table.Body spacing={4} className={cn("transition-opacity", loading && rows && "opacity-60")} aria-busy={loading}>
-          {rows === null ? Array.from({ length: 10 }, (_, index) => <SkeletonRow key={index} index={index} />) : rows.map((row) => <CompanyTableRow key={row.company.id} row={row} onOpen={onOpen} />)}
+          {rows === null ? Array.from({ length: 10 }, (_, index) => <SkeletonRow key={index} index={index} selectable={Boolean(selection)} />) : rows.map((row) => <CompanyTableRow key={row.company.id} row={row} onOpen={onOpen} onDelete={onDelete} selection={selection} />)}
         </Table.Body>
       </Table.Root>
     </Tooltip.Provider>

@@ -30,20 +30,28 @@ export async function suppressEmailOutreach(
   note?: string | null,
   sequenceStatus: Extract<OutreachLeadStatus, "bounced" | "suppressed"> = "suppressed",
 ) {
+  await db.transaction((tx) => suppressEmailOutreachInTransaction(tx, email, reason, note, sequenceStatus));
+}
+
+export async function suppressEmailOutreachInTransaction(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  email: string,
+  reason: SuppressionReason,
+  note?: string | null,
+  sequenceStatus: Extract<OutreachLeadStatus, "bounced" | "suppressed"> = "suppressed",
+) {
   const normalized = email.trim().toLowerCase();
-  await db.transaction(async (tx) => {
-    await tx.insert(suppressionList)
-      .values({ organizationId: currentOrganizationId(), email: normalized, reason, note: note ?? null })
-      .onConflictDoNothing({ target: [suppressionList.organizationId, suppressionList.email] });
-    const leadIds = tx.select({ id: outreachLeads.id })
-      .from(outreachLeads)
-      .innerJoin(people, eq(outreachLeads.personId, people.id))
-      .where(and(leadsInOrg(), inOrg(people), eq(people.email, normalized)));
-    await tx.delete(outreachMailboxQueue).where(inArray(outreachMailboxQueue.leadId, leadIds));
-    await tx.update(outreachLeads)
-      .set({ sequenceStatus, nextSendAt: null, updatedAt: new Date() })
-      .where(and(leadsInOrg(), inArray(outreachLeads.id, leadIds)));
-  });
+  await tx.insert(suppressionList)
+    .values({ organizationId: currentOrganizationId(), email: normalized, reason, note: note ?? null })
+    .onConflictDoNothing({ target: [suppressionList.organizationId, suppressionList.email] });
+  const leadIds = tx.select({ id: outreachLeads.id })
+    .from(outreachLeads)
+    .innerJoin(people, eq(outreachLeads.personId, people.id))
+    .where(and(leadsInOrg(), inOrg(people), eq(people.email, normalized)));
+  await tx.delete(outreachMailboxQueue).where(inArray(outreachMailboxQueue.leadId, leadIds));
+  await tx.update(outreachLeads)
+    .set({ sequenceStatus, nextSendAt: null, updatedAt: new Date() })
+    .where(and(leadsInOrg(), inArray(outreachLeads.id, leadIds)));
 }
 
 /**

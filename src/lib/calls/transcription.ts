@@ -15,7 +15,7 @@ import { inOrg } from "@/lib/tenancy/scope";
 
 /**
  * Turns a finished call's recording into a CallTranscript, through the app's
- * mandatory BYOK-only OpenRouter entry point (src/lib/ai/server/runtime.ts —
+ * shared OpenRouter entry point (src/lib/ai/server/runtime.ts —
  * see src/lib/ai/README.md). Never call OpenRouter any other way from here.
  *
  * Two callers, two ways in:

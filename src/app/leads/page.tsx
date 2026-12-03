@@ -1,6 +1,6 @@
 import LeadsClient from "@/components/leads/LeadsClient";
 import { PAGE_SIZE, type LeadsTab } from "@/components/leads/leadTypes";
-import { requirePageOrgContext } from "@/lib/auth/context";
+import { can, requirePageOrgContext } from "@/lib/auth/context";
 import { runInOrganization } from "@/lib/tenancy/scope";
 import { listCompanies, listPeoplePage } from "@/lib/leads/records";
 
@@ -14,5 +14,5 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const result = await runInOrganization(ctx.organizationId, () =>
     initialTab === "companies" ? listCompanies({ limit: PAGE_SIZE }) : listPeoplePage({ limit: PAGE_SIZE }),
   );
-  return <LeadsClient initialTab={initialTab} initialRows={result.rows} initialTotal={result.total} />;
+  return <LeadsClient initialTab={initialTab} initialRows={result.rows} initialTotal={result.total} canDelete={can(ctx, { integrations: ["manage"] })} />;
 }

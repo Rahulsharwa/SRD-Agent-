@@ -152,7 +152,7 @@ function MailboxCapacity({ mailboxes, loading }: { mailboxes: EmailAnalytics["ma
           </>
         )}
       </FramePanel>
-      <FrameFooterLink href="/settings/email-accounts">Manage mailboxes</FrameFooterLink>
+      <FrameFooterLink href="/outreach/emailit">Manage email connections</FrameFooterLink>
     </Frame>
   );
 }

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { mailboxes } from "@/lib/outreach/schema";
 import { syncMailboxInbox } from "@/lib/outreach/gmailSync";
@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
   const emailAddress = decoded.emailAddress?.trim().toLowerCase();
   if (!emailAddress) return NextResponse.json({ ok: true });
 
-  const [mailbox] = await db.select().from(mailboxes).where(eq(mailboxes.emailAddress, emailAddress)).limit(1);
+  const [mailbox] = await db.select().from(mailboxes).where(and(eq(mailboxes.emailAddress, emailAddress), eq(mailboxes.provider, "gmail"))).limit(1);
   if (!mailbox) return NextResponse.json({ ok: true }); // not one of ours — ignore
 
   try {

@@ -1,3 +1,4 @@
+import { proposeMeeting } from "@/lib/scheduling/gateway";
 import { and, asc, eq } from "drizzle-orm";
 import { messageParticipants } from "./participants";
 import { formatAiInstructions } from "./ai/instructions";
@@ -38,6 +39,8 @@ import {
 import { startFollowUpsInTransaction, startSequenceRunInTransaction } from "./sequences";
 import { PermanentCrmJobError, registerCrmJobHandlers } from "./worker";
 import { extractReferralsForMessage } from "./referralExtract";
+import { emailitEnrollmentFromThread, emailitReplyContext } from "@/lib/outreach/emailit/replyContext";
+import { outreachLeads } from "@/lib/outreach/schema";
 import { inOrg } from "@/lib/tenancy/scope";
 
 /** Deliberately conservative: only direct first-person suppression commands match. */
@@ -90,6 +93,7 @@ async function classificationContext(messageId: string): Promise<{
   conversationId: string;
   expectedContextVersion: number;
   personId: string;
+  emailitEnrollmentId: string | null;
   dncIntent: boolean;
   timeZone: string;
   input: Parameters<typeof classifyCrmReply>[0];
@@ -104,7 +108,7 @@ async function classificationContext(messageId: string): Promise<{
   if (scope.record.latestInboundMessageId !== messageId) {
     throw new PermanentCrmJobError("Classification job was superseded by a newer inbound message");
   }
-  const [profile, categories, subcategories, messages, settings, currentSubcategory, knowledgeDocuments, calls, now] = await Promise.all([
+  const [profile, categories, subcategories, messages, settings, currentSubcategory, knowledgeDocuments, calls, now, campaignSummary] = await Promise.all([
     db.select({ person: people, company: companies }).from(people)
       .leftJoin(companies, eq(companies.id, people.companyId))
       .where(and(inOrg(people), eq(people.id, scope.record.personId))).limit(1),
@@ -142,6 +146,7 @@ async function classificationContext(messageId: string): Promise<{
       : Promise.resolve([]),
     // Without it "back on Monday" has no date. Never fails the classification.
     loadDraftNow().catch(() => draftNow(new Date(), "UTC")),
+    emailitReplyContext(scope.conversation.providerThreadId),
   ]);
   if (!profile[0]) throw new PermanentCrmJobError(`Person ${scope.record.personId} was not found`);
   const person = profile[0].person;
@@ -202,6 +207,7 @@ async function classificationContext(messageId: string): Promise<{
       })),
       ...calls,
     ],
+    campaignSummary,
     knowledge: knowledgeDocuments.map((document) => ({
       documentId: document.documentId,
       title: document.title,
@@ -215,6 +221,7 @@ async function classificationContext(messageId: string): Promise<{
     conversationId: scope.conversation.id,
     expectedContextVersion: scope.record.contextVersion,
     personId: scope.record.personId,
+    emailitEnrollmentId: emailitEnrollmentFromThread(scope.conversation.providerThreadId),
     dncIntent: detectsExplicitDncIntent(scope.message.bodyText),
     timeZone: now.timeZone,
     input: {
@@ -333,6 +340,13 @@ export async function handleClassificationJob(
         return;
       }
       if (!appliedResult.applied || appliedResult.stale || context.dncIntent) return;
+      if (context.emailitEnrollmentId && (result.categoryKey === "not_interested" || isOutOfOfficeReading(result.subcategoryId, context.input.subcategories))) {
+        const outOfOffice = isOutOfOfficeReading(result.subcategoryId, context.input.subcategories);
+        await tx.update(outreachLeads).set({
+          emailitReplyCategory: outOfOffice ? "out_of_office" : "not_interested", nextSendAt: null, updatedAt: new Date(),
+        }).where(eq(outreachLeads.id, context.emailitEnrollmentId));
+        return;
+      }
       const current = await lockCrmRecord(tx, context.recordId);
       // The rep answered from AgentSDR while this ran: that was the immediate
       // reply, so the stage's follow-ups take it from here.
@@ -390,7 +404,11 @@ export async function handleClassificationJob(
       await enqueueCrmJobInTransaction(tx, {
         kind: "initial_draft",
         entityId: appliedResult.classification.id,
-        payload: firstStep ? { stepRunId: firstStep.id } : { recordId: current.id },
+        payload: {
+          ...(firstStep ? { stepRunId: firstStep.id } : { recordId: current.id }),
+          ...(context.input.subcategories.some((stage) => stage.id === appliedResult.classification.appliedSubcategoryId
+            && stage.key === "meeting_requested") ? { meetingRecordId: current.id, meetingEnrollmentId: context.emailitEnrollmentId } : {}),
+        },
       });
     });
     // Whether the classification applied or is held for review, the contact
@@ -408,6 +426,21 @@ export async function handleClassificationJob(
 }
 
 export async function handleInitialDraftJob(job: CrmJob): Promise<void> {
+  if (typeof job.payload.meetingRecordId === "string") {
+    const recordId = job.payload.meetingRecordId;
+    const [current] = await db.select({ id: crmRecords.id }).from(crmRecords)
+      .innerJoin(crmClassifications, eq(crmRecords.id, crmClassifications.crmRecordId))
+      .where(and(inOrg(crmRecords), eq(crmRecords.id, recordId), eq(crmClassifications.id, job.entityId),
+        eq(crmRecords.latestInboundMessageId, crmClassifications.messageId)));
+    if (current) {
+      const { timeZone } = await loadDraftNow();
+      const start = new Date(Date.now() + 86400000);
+      const end = new Date(start.getTime() + 5 * 86400000);
+      await proposeMeeting({ recordId, start: start.toISOString(), end: end.toISOString(), timezone: timeZone,
+        enrollmentId: typeof job.payload.meetingEnrollmentId === "string" ? job.payload.meetingEnrollmentId : undefined,
+      }).catch(() => undefined);
+    }
+  }
   const stepRunId = typeof job.payload.stepRunId === "string" ? job.payload.stepRunId : null;
   if (stepRunId) {
     await generateDraftForStep(stepRunId);

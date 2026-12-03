@@ -14,7 +14,7 @@
  * Every write is conditional on the row still being `scheduled`, so two runs
  * (a rolling deploy) settle a row once.
  */
-import { and, asc, eq, lt } from "drizzle-orm";
+import { and, asc, eq, lt, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { people } from "@/lib/leads/schema";
 import { isPlatformConnected } from "@/lib/platform/credentials";
@@ -49,7 +49,7 @@ export async function reconcileUnsettledSends(options: { now?: Date; find?: type
     .from(outreachEmails)
     .innerJoin(outreachLeads, eq(outreachEmails.leadId, outreachLeads.id))
     .innerJoin(outreachCampaigns, eq(outreachLeads.campaignId, outreachCampaigns.id))
-    .where(and(eq(outreachEmails.status, "scheduled"), lt(outreachEmails.createdAt, new Date(now.getTime() - SETTLE_AFTER_MS))))
+    .where(and(sql`${outreachCampaigns.emailitMailboxId} is null`, eq(outreachEmails.status, "scheduled"), lt(outreachEmails.createdAt, new Date(now.getTime() - SETTLE_AFTER_MS))))
     .orderBy(asc(outreachEmails.createdAt))
     .limit(BATCH);
 

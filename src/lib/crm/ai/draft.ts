@@ -97,6 +97,7 @@ export type DraftPromptInput = {
   channel: CrmChannel;
   sequenceStep: DraftSequenceStep;
   knowledge: readonly DraftKnowledgeExcerpt[];
+  campaignSummary?: import("./types").ClassificationCampaignSummary | null;
   person: ClassificationPersonProfile;
   company?: ClassificationCompanyProfile | null;
   recentConversation: readonly ClassificationMessage[];
@@ -409,6 +410,7 @@ export function buildDraftPrompt(input: DraftPromptInput, templates: DraftTempla
         .sort((left, right) => left.localeCompare(right)),
     },
     knowledge: normalizeKnowledge(input.knowledge),
+    ...(input.campaignSummary ? { campaignSummary: input.campaignSummary } : {}),
     person: profileSnapshot(input.person),
     company: input.company ? profileSnapshot(input.company) : null,
     recentConversation: normalizeConversation(input.recentConversation),

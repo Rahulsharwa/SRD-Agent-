@@ -6,7 +6,7 @@ import { withOrgContext, authContextErrorResponse } from "@/lib/auth/context";
 export async function GET(request: NextRequest) {
   try {
     return await withOrgContext(request, async () => {
-      const rows = await listMailboxes();
+      const rows = (await listMailboxes()).filter((row) => row.provider === "gmail");
       return NextResponse.json({ mailboxes: rows });
     });
   } catch (error) {

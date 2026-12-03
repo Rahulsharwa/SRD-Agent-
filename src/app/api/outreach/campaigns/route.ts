@@ -1,6 +1,9 @@
+import { z } from "zod";
+import { EmailitError } from "@/lib/outreach/emailit/api";
+import { emailitConnection } from "@/lib/outreach/emailit/connections";
 import { NextRequest, NextResponse } from "next/server";
 import { listCampaigns, createCampaign } from "@/lib/outreach/campaigns";
-import { withOrgContext, authContextErrorResponse } from "@/lib/auth/context";
+import { withOrgContext, authContextErrorResponse, requirePermission } from "@/lib/auth/context";
 import { parseCampaignPriority, type CampaignPriority } from "@/lib/campaigns/priority";
 
 // GET /api/outreach/campaigns — list campaigns with lead counts.
@@ -17,17 +20,17 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST /api/outreach/campaigns — { name, priority? }
+// POST /api/outreach/campaigns — { name, priority?, emailitMailboxId? }
 export async function POST(req: NextRequest) {
   try {
-    return await withOrgContext(req, async () => {
-      let body: { name?: string; priority?: unknown };
+    return await withOrgContext(req, async (org) => {
+      let body: { name?: string; priority?: unknown; emailitMailboxId?: unknown } | null;
       try {
         body = await req.json();
       } catch {
         return NextResponse.json({ error: "invalid JSON body" }, { status: 400 });
       }
-      if (!body.name?.trim()) {
+      if (typeof body?.name !== "string" || !body.name.trim()) {
         return NextResponse.json({ error: "name is required" }, { status: 400 });
       }
       let priority: CampaignPriority | undefined;
@@ -36,12 +39,24 @@ export async function POST(req: NextRequest) {
         if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
         priority = parsed.priority;
       }
-      const campaign = await createCampaign({ name: body.name, priority });
+      let emailitMailboxId: string | undefined;
+      if (body.emailitMailboxId !== undefined) {
+        requirePermission(org, { integrations: ["manage"] });
+        const parsed = z.uuid().safeParse(body.emailitMailboxId);
+        if (!parsed.success) return NextResponse.json({ error: "Choose a valid Emailit connection." }, { status: 400 });
+        const connection = await emailitConnection(parsed.data);
+        if (connection.mailbox.status === "disabled") {
+          return NextResponse.json({ error: "Reconnect this Emailit connection first." }, { status: 409 });
+        }
+        emailitMailboxId = parsed.data;
+      }
+      const campaign = await createCampaign({ name: body.name, priority, emailitMailboxId });
       return NextResponse.json({ campaign }, { status: 201 });
     });
   } catch (error) {
     const response = authContextErrorResponse(error);
     if (response) return response;
+    if (error instanceof EmailitError) return NextResponse.json({ error: error.message }, { status: error.status });
     throw error;
   }
 }

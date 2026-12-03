@@ -12,7 +12,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   try {
     return await withOrgContext(_req, async () => {
       const contactId = parseUuid((await params).id, "contact id");
-      const context = await loadInboxEmailCrmContext(contactId);
+      const thread = _req.nextUrl.searchParams.get("emailitThread");
+      const context = thread === "unassigned" ? null : await loadInboxEmailCrmContext(contactId, thread === "gmail" ? thread : thread ? parseUuid(thread, "Emailit enrollment") : undefined);
       return NextResponse.json({ context });
     });
   } catch (error) {

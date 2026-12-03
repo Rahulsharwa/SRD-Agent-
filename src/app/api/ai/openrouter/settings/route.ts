@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getByokSettings, saveByokSettings } from "@/lib/ai/byok";
-import { normalizeByokSettings } from "@/lib/ai/openrouter-types";
+import { normalizeByokSettings, OPENROUTER_MANAGED_PROVIDER } from "@/lib/ai/openrouter-types";
 import { getAiConnection, getAiCredentials } from "@/lib/ai/connections";
-import { listOpenRouterByokCatalog } from "@/lib/ai/server/openrouter";
+import { listOpenRouterByokCatalog, listOpenRouterManagedCatalog } from "@/lib/ai/server/openrouter";
 import { authContextErrorResponse, requirePermission, withOrgContext } from "@/lib/auth/context";
 
 export async function GET(request: NextRequest) {
@@ -28,7 +28,11 @@ export async function PUT(req: NextRequest) {
       if (settings.providers.length && !settings.connectionId) {
         return NextResponse.json({ error: "Connect OpenRouter before selecting providers" }, { status: 400 });
       }
-      if (settings.providers.length && !settings.byokOnlyConfirmed) {
+      const managed = settings.providers.includes(OPENROUTER_MANAGED_PROVIDER);
+      if (managed && settings.providers.length !== 1) {
+        return NextResponse.json({ error: "Select one OpenRouter routing mode" }, { status: 400 });
+      }
+      if (!managed && settings.providers.length && !settings.byokOnlyConfirmed) {
         return NextResponse.json({ error: "Confirm BYOK-only routing before saving" }, { status: 400 });
       }
       if (settings.connectionId) {
@@ -38,18 +42,23 @@ export async function PUT(req: NextRequest) {
         }
         if (settings.providers.length) {
           const credentials = await getAiCredentials(connection.id);
-          if (!credentials?.apiKey || !credentials.managementKey) {
+          if (!credentials?.apiKey || (!managed && !credentials.managementKey)) {
             return NextResponse.json({ error: "Reconnect OpenRouter before saving" }, { status: 400 });
           }
           try {
-            const catalog = await listOpenRouterByokCatalog(credentials.managementKey);
+            const catalog = managed ? await listOpenRouterManagedCatalog() : await listOpenRouterByokCatalog(credentials.managementKey);
             const available = new Map(catalog.map((provider) => [provider.slug, new Set(provider.models.map((model) => model.id))]));
             for (const provider of settings.providers) {
               const models = available.get(provider);
               if (!models) return NextResponse.json({ error: `${provider} has no active BYOK credential` }, { status: 400 });
               if (settings.modelsByProvider[provider].some((model) => !models.has(model))) {
-                return NextResponse.json({ error: `One or more selected ${provider} models are no longer available through BYOK` }, { status: 400 });
+                return NextResponse.json({ error: `One or more selected ${provider} models are no longer available` }, { status: 400 });
               }
+            }
+            if (managed && settings.transcriptionModel && !catalog[0]?.models.find(
+              (model) => model.id === settings.transcriptionModel?.modelId,
+            )?.inputModalities?.includes("audio")) {
+              return NextResponse.json({ error: "Choose an audio-capable transcription model" }, { status: 400 });
             }
             if (settings.defaultModel) {
               const defaultProvider = catalog.find((provider) => provider.slug === settings.defaultModel?.provider);
@@ -62,7 +71,7 @@ export async function PUT(req: NextRequest) {
               }
             }
           } catch (error) {
-            return NextResponse.json({ error: error instanceof Error ? error.message : "Could not validate OpenRouter BYOK settings" }, { status: 502 });
+            return NextResponse.json({ error: error instanceof Error ? error.message : "Could not validate OpenRouter settings" }, { status: 502 });
           }
         }
       }

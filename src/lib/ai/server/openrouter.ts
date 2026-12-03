@@ -2,13 +2,56 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import OpenAI from "openai";
+import { openRouterUsage, trackApiRequest } from "@/lib/api-usage/track";
 import {
+  OPENROUTER_MANAGED_PROVIDER,
   resolveByokAllowedModelIds,
   type OpenRouterModelSummary,
   type OpenRouterProviderModels,
 } from "../openrouter-types";
 
 export const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
+
+function openRouterFetch(input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) {
+  const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+  const path = url.pathname.replace(/^\/api\/v1\//, "");
+  const inference = ["chat/completions", "responses", "images", "audio/transcriptions"].includes(path);
+  const action = path.startsWith("models/") ? "model_endpoints" : path;
+  let model: string | undefined;
+  if (inference && typeof init?.body === "string" && init.body.length <= 256_000) {
+    try {
+      const value: unknown = JSON.parse(init.body)?.model;
+      if (typeof value === "string") model = value.slice(0, 200);
+    } catch { /* Request metadata is optional. */ }
+  }
+  return trackApiRequest("openrouter", action, () => fetch(input, init), inference ? async (response) => {
+    if (!response.headers.get("content-type")?.includes("json")) return {};
+    const usage = openRouterUsage(await response.clone().json());
+    if (usage.actualCost != null || usage.providerError || !usage.requestId?.startsWith("gen-")) return usage;
+    const authorization = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get("Authorization");
+    if (!authorization) return usage;
+
+    // The generation endpoint can supply billing data omitted by inference.
+    // A recently completed generation can still be unavailable. Keep the
+    // original usage and avoid delaying the completion with retries.
+    const metadata = await openRouterJson<{ data?: {
+      total_cost?: number; tokens_prompt?: number; tokens_completion?: number;
+      native_tokens_reasoning?: number; native_tokens_cached?: number;
+    } }>(`/generation?id=${encodeURIComponent(usage.requestId)}`, authorization.replace(/^Bearer\s+/i, ""), 2_000)
+      .then(({ data }) => data).catch(() => undefined);
+    if (!metadata) return usage;
+    const recovered = openRouterUsage({ usage: {
+      cost: metadata.total_cost, prompt_tokens: metadata.tokens_prompt, completion_tokens: metadata.tokens_completion,
+      prompt_tokens_details: { cached_tokens: metadata.native_tokens_cached },
+      completion_tokens_details: { reasoning_tokens: metadata.native_tokens_reasoning },
+    } });
+    return {
+      ...usage, actualCost: recovered.actualCost, currency: recovered.currency,
+      inputTokens: usage.inputTokens ?? recovered.inputTokens, outputTokens: usage.outputTokens ?? recovered.outputTokens,
+      reasoningTokens: usage.reasoningTokens ?? recovered.reasoningTokens, cachedTokens: usage.cachedTokens ?? recovered.cachedTokens,
+    };
+  } : undefined, { inference, model });
+}
 
 /** One OpenAI-compatible client for every server-side model call. */
 export function createOpenRouterClient(apiKey: string, timeout = 30_000) {
@@ -18,6 +61,7 @@ export function createOpenRouterClient(apiKey: string, timeout = 30_000) {
     baseURL: OPENROUTER_BASE_URL,
     timeout,
     maxRetries: 0,
+    fetch: openRouterFetch,
     defaultHeaders: {
       "HTTP-Referer": process.env.OPENROUTER_SITE_URL ?? "http://localhost:3000",
       "X-Title": "AgentSDR",
@@ -25,7 +69,7 @@ export function createOpenRouterClient(apiKey: string, timeout = 30_000) {
   });
 }
 
-export type OpenRouterModel = { id: string; canonical_slug?: string; name: string; description?: string; context_length?: number; architecture?: { output_modalities?: string[] }; pricing?: { prompt?: string; completion?: string }; supported_parameters?: string[] };
+export type OpenRouterModel = { id: string; canonical_slug?: string; name: string; description?: string; context_length?: number; architecture?: { input_modalities?: string[]; output_modalities?: string[] }; pricing?: { prompt?: string; completion?: string }; supported_parameters?: string[] };
 export type OpenRouterByokCredential = {
   id: string;
   provider: string;
@@ -38,11 +82,11 @@ export type OpenRouterByokCredential = {
 };
 type OpenRouterProvider = { slug: string; name: string };
 
-async function openRouterJson<T>(path: string, apiKey?: string): Promise<T> {
-  const response = await fetch(`${OPENROUTER_BASE_URL}${path}`, {
+async function openRouterJson<T>(path: string, apiKey?: string, timeout = 30_000): Promise<T> {
+  const response = await openRouterFetch(`${OPENROUTER_BASE_URL}${path}`, {
     headers: apiKey?.trim() ? { Authorization: `Bearer ${apiKey.trim()}` } : undefined,
     cache: "no-store",
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(timeout),
   });
   const body = await response.json().catch(() => null) as ({ error?: { message?: string } } & T) | null;
   if (!response.ok) {
@@ -54,9 +98,35 @@ async function openRouterJson<T>(path: string, apiKey?: string): Promise<T> {
 
 export async function verifyOpenRouterInferenceKey(apiKey: string): Promise<void> {
   const body = await openRouterJson<{ data?: { is_management_key?: boolean } }>("/key", apiKey);
-  if (body.data?.is_management_key) {
+  if (!body.data || typeof body.data !== "object") throw new Error("OpenRouter did not verify the key");
+  if (body.data.is_management_key) {
     throw new Error("Use an OpenRouter inference key here; management keys cannot run models");
   }
+}
+
+let managedCatalog: { expiresAt: number; result: Promise<OpenRouterProviderModels[]> } | undefined;
+
+/** Public catalogue for accounts that use standard OpenRouter routing. */
+export function listOpenRouterManagedCatalog(refresh = false): Promise<OpenRouterProviderModels[]> {
+  if (!refresh && managedCatalog && managedCatalog.expiresAt > Date.now()) return managedCatalog.result;
+  const result = openRouterJson<{ data: OpenRouterModel[] }>("/models?output_modalities=all").then(({ data }) => {
+    if (!Array.isArray(data)) throw new Error("OpenRouter returned an invalid model catalogue");
+    const models = data.filter((model) => model.architecture?.output_modalities?.some((value) => value === "text" || value === "image"))
+      .map((model): OpenRouterModelSummary => ({
+        id: model.id, canonicalSlug: model.canonical_slug, name: model.name, description: model.description,
+        context_length: model.context_length, pricing: model.pricing, supportedParameters: model.supported_parameters,
+        inputModalities: model.architecture?.input_modalities, outputModalities: model.architecture?.output_modalities,
+      }));
+    return [{
+      slug: OPENROUTER_MANAGED_PROVIDER, name: "OpenRouter catalogue",
+      credentialCount: 0, prioritizedCredentialCount: 0, fallbackCredentialCount: 0,
+      discoveredModelCount: models.length, modelFilterRestricted: false, allowedModelCount: models.length,
+      unmatchedAllowedModels: [], models,
+    }];
+  });
+  managedCatalog = { expiresAt: Date.now() + 5 * 60_000, result };
+  void result.catch(() => { if (managedCatalog?.result === result) managedCatalog = undefined; });
+  return result;
 }
 
 export async function listOpenRouterByokCredentials(managementKey: string): Promise<OpenRouterByokCredential[]> {
@@ -200,13 +270,13 @@ export async function generateOpenRouterImage(input: {
   apiKey: string;
   model: string;
   prompt: string;
-  provider: { only: string[]; order: string[]; allow_fallbacks: false };
+  provider?: { only: string[]; order: string[]; allow_fallbacks: false };
   timeoutMs: number;
   signal?: AbortSignal;
 }): Promise<OpenRouterImageResponse> {
   const timeoutSignal = AbortSignal.timeout(input.timeoutMs);
   const signal = input.signal ? AbortSignal.any([input.signal, timeoutSignal]) : timeoutSignal;
-  const response = await fetch(`${OPENROUTER_BASE_URL}/images`, {
+  const response = await openRouterFetch(`${OPENROUTER_BASE_URL}/images`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${input.apiKey.trim()}`,

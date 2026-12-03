@@ -6,6 +6,7 @@ import {
   timestamp,
   uuid,
   index,
+  integer,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { organizations } from "@/lib/auth/schema";
@@ -75,10 +76,13 @@ export const inboundEvents = pgTable("crm_webhook_events", {
   steps: jsonb("steps").notNull().default([]).$type<InboundEventLogStep[]>(),
   payload: jsonb("payload").notNull(),
   processed: boolean("processed").notNull().default(false),
+  providerEventKey: text("provider_event_key"),
+  attempts: integer("attempts").notNull().default(0),
+  retryAt: timestamp("retry_at", { withTimezone: true }),
   error: text("error"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 },
-  (t) => [index("crm_webhook_events_organization_idx").on(t.organizationId)],
+  (t) => [index("crm_webhook_events_organization_idx").on(t.organizationId), uniqueIndex("crm_webhook_events_provider_key_uq").on(t.organizationId, t.providerEventKey)],
 );
 
 export const inboxContactCcs = pgTable("crm_lead_ccs", {

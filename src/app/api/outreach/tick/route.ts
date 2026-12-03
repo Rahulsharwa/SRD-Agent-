@@ -1,3 +1,4 @@
+import { drainEmailitJobs } from "@/lib/outreach/emailit/worker";
 import { NextRequest, NextResponse } from "next/server";
 import { runSchedulerTick } from "@/lib/outreach/scheduler";
 
@@ -17,6 +18,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
+  await drainEmailitJobs();
   const result = await runSchedulerTick();
   return NextResponse.json(result);
 }

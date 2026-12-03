@@ -1415,6 +1415,8 @@ export default function GridClient({
       setHistoryCounts({ undo: 0, redo: 0 });
       setNotice(`Deleted ${data.deleted} row${data.deleted === 1 ? "" : "s"}.`);
       await refetch();
+    } catch {
+      setError("Could not delete rows. Reload the table before trying again.");
     } finally {
       setBusy(false);
     }
@@ -2720,6 +2722,10 @@ export default function GridClient({
               className="font-medium text-text-soft-400 hover:text-text-strong-950"
             >
               Clear selection
+            </button>
+            <button type="button" disabled={busy} onClick={() => void deleteSelectedRows()}
+              className="font-semibold text-error-base hover:underline disabled:opacity-50">
+              Delete selected
             </button>
           </div>
         </div>

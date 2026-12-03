@@ -193,7 +193,7 @@ function RowActions({ campaign }: { campaign: Campaign }) {
   );
 }
 
-export default function CampaignListClient({ campaigns }: { campaigns: Campaign[] }) {
+export default function CampaignListClient({ campaigns, canManageInitialOutreach }: { campaigns: Campaign[]; canManageInitialOutreach: boolean }) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("all");
   const [search, setSearch] = useState("");
@@ -236,12 +236,24 @@ export default function CampaignListClient({ campaigns }: { campaigns: Campaign[
         title="Send campaigns"
         description="Email sequences sent from your mailboxes, and how each one is landing."
         actions={
+          <div className="flex flex-wrap gap-2">
+          {canManageInitialOutreach && (
+            <>
+              <Button.Root variant="neutral" mode="stroke" size="small" asChild>
+                <Link href="/settings/email-connection">Connect Google Workspace</Link>
+              </Button.Root>
+              <Button.Root variant="neutral" mode="stroke" size="small" asChild>
+                <Link href="/outreach/emailit">Connect Emailit</Link>
+              </Button.Root>
+            </>
+          )}
           <Button.Root variant="primary" mode="filled" size="small" asChild>
             <Link href="/outreach/campaigns/new">
               <Button.Icon as={RiAddLine} />
               Create campaign
             </Link>
           </Button.Root>
+          </div>
         }
       />
 
@@ -315,6 +327,7 @@ export default function CampaignListClient({ campaigns }: { campaigns: Campaign[
                               {STATUS_LABEL[c.status] ?? c.status}
                             </Badge.Root>
                             <CampaignPriorityBadge priority={c.priority} className="shrink-0" />
+                            {c.emailitMailboxId && <Badge.Root size="small" variant="lighter" color="gray" className="shrink-0">Emailit</Badge.Root>}
                           </div>
                           <p className="mt-0.5 truncate text-paragraph-xs text-text-sub-600">
                             {c.sequence.length} {c.sequence.length === 1 ? "step" : "steps"} · Created <ShortDate value={c.createdAt} />

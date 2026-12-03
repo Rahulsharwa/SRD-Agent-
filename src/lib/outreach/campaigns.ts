@@ -124,10 +124,10 @@ export async function getCampaign(id: string) {
   return row ?? null;
 }
 
-export async function createCampaign(input: { name: string; priority?: CampaignPriority }) {
+export async function createCampaign(input: { name: string; priority?: CampaignPriority; emailitMailboxId?: string }) {
   const [row] = await db
     .insert(outreachCampaigns)
-    .values({ organizationId: currentOrganizationId(), name: input.name.trim(), status: "draft", sequence: [], priority: input.priority ?? DEFAULT_CAMPAIGN_PRIORITY })
+    .values({ organizationId: currentOrganizationId(), name: input.name.trim(), status: "draft", sequence: [], priority: input.priority ?? DEFAULT_CAMPAIGN_PRIORITY, emailitMailboxId: input.emailitMailboxId })
     .returning();
   return row;
 }
@@ -156,7 +156,7 @@ export async function updateCampaignMailboxes(id: string, mailboxIds: string[] |
     const owned = await db
       .select({ id: mailboxes.id })
       .from(mailboxes)
-      .where(and(inOrg(mailboxes), inArray(mailboxes.id, mailboxIds)));
+      .where(and(inOrg(mailboxes), inArray(mailboxes.id, mailboxIds), eq(mailboxes.provider, "gmail")));
     if (owned.length !== mailboxIds.length) return false;
   }
   await db
@@ -173,8 +173,20 @@ export async function updateCampaignPriority(id: string, priority: CampaignPrior
     .where(and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, id)));
 }
 
-export async function setCampaignStatus(id: string, status: CampaignStatus) {
-  await db.update(outreachCampaigns).set({ status, updatedAt: new Date() }).where(and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, id)));
+export async function setCampaignStatus(
+  id: string,
+  status: CampaignStatus,
+  expected?: Pick<typeof outreachCampaigns.$inferSelect, "emailitMailboxId" | "emailitApproval"> & Partial<Pick<typeof outreachCampaigns.$inferSelect, "intelligence" | "updatedAt">>,
+) {
+  const rows = await db.update(outreachCampaigns).set({ status, updatedAt: new Date() }).where(and(
+    inOrg(outreachCampaigns),
+    eq(outreachCampaigns.id, id),
+    expected ? sql`${outreachCampaigns.emailitMailboxId} is not distinct from ${expected.emailitMailboxId}::uuid
+      and ${outreachCampaigns.emailitApproval} is not distinct from ${expected.emailitApproval}::text
+      and ${outreachCampaigns.intelligence}->>'revision' is not distinct from ${expected.intelligence ? String(expected.intelligence.revision) : null}::text` : undefined,
+    expected?.intelligence && expected.updatedAt ? eq(outreachCampaigns.updatedAt, expected.updatedAt) : undefined,
+  )).returning({ id: outreachCampaigns.id });
+  return rows.length > 0;
 }
 
 export async function deleteCampaign(id: string) {
@@ -196,6 +208,7 @@ function resolveLeadProfile(lead: typeof outreachLeads.$inferSelect, person: typ
   const variables = personVariables(person, company);
   return {
     ...lead,
+    personalizedDrafts: undefined,
     email: person.email ?? "",
     firstName: variableValue(variables, "firstName"),
     lastName: variableValue(variables, "lastName"),

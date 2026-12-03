@@ -23,7 +23,7 @@ import "server-only";
  * "Did they show up?" is asked in Action required once a meeting's end time
  * passes (actionGroups.server.ts); answering it is answerMeetingOutcome.
  */
-import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { people } from "@/lib/leads/schema";
 import { callCampaignContacts, callCampaigns } from "@/lib/calls/schema";
@@ -34,7 +34,6 @@ import {
   bookingMovesStage,
   bookingNote,
   cancelledMeetingId,
-  isOpenMeeting,
   MEETING_STAGE_KEYS,
   outcomeStageKey,
   type MeetingOutcomeAnswer,
@@ -182,7 +181,9 @@ async function tryMoveStage(
 
 // --- Cal.com events --------------------------------------------------------------
 
-async function meetingsOf(tx: CrmTransaction, recordId: string): Promise<MeetingRow[]> {
+type MeetingProvider = typeof crmMeetings.$inferSelect["provider"];
+
+async function meetingsOf(tx: CrmTransaction, recordId: string, provider: MeetingProvider = "calcom"): Promise<MeetingRow[]> {
   return tx
     .select({
       id: crmMeetings.id,
@@ -193,18 +194,18 @@ async function meetingsOf(tx: CrmTransaction, recordId: string): Promise<Meeting
       outcome: crmMeetings.outcome,
     })
     .from(crmMeetings)
-    .where(and(inOrg(crmMeetings), eq(crmMeetings.crmRecordId, recordId)))
+    .where(and(inOrg(crmMeetings), eq(crmMeetings.crmRecordId, recordId), eq(crmMeetings.provider, provider)))
     .orderBy(desc(crmMeetings.startAt))
     .for("update");
 }
 
-async function applyBooked(tx: CrmTransaction, record: CrmRecord, event: CalcomBookingEvent): Promise<CrmMeetingEventResult> {
+async function applyBooked(tx: CrmTransaction, record: CrmRecord, event: CalcomBookingEvent, provider: MeetingProvider = "calcom", allowExistingSlotMatch = true): Promise<CrmMeetingEventResult> {
   const result = (action: CrmMeetingEventResult["action"], stageMoved = false): CrmMeetingEventResult => ({ recordId: record.id, action, stageMoved });
   if (!event.startTime) return result("ignored");
   const startAt = event.startTime;
   const endAt = event.endTime && event.endTime.getTime() > startAt.getTime() ? event.endTime : new Date(startAt.getTime() + DEFAULT_MEETING_MS);
   const now = new Date();
-  const decision = bookedDecision({ uid: event.uid, rescheduleUid: event.rescheduleUid, startAt, endAt }, await meetingsOf(tx, record.id), now);
+  const decision = bookedDecision({ uid: event.uid, rescheduleUid: event.rescheduleUid, startAt, endAt }, (await meetingsOf(tx, record.id, provider)).filter((meeting) => allowExistingSlotMatch || meeting.providerBookingUid === event.uid || meeting.providerBookingUid === event.rescheduleUid), now);
 
   if (decision.action === "none") return result("ignored");
   if (decision.action === "update") {
@@ -222,7 +223,7 @@ async function applyBooked(tx: CrmTransaction, record: CrmRecord, event: CalcomB
       organizationId: currentOrganizationId(),
       crmRecordId: record.id,
       personId: record.personId,
-      provider: "calcom",
+      provider,
       providerBookingUid: event.uid,
       status: "booked",
       startAt,
@@ -237,7 +238,7 @@ async function applyBooked(tx: CrmTransaction, record: CrmRecord, event: CalcomB
   const target = await stageByKey(tx, record.pipelineId, MEETING_STAGE_KEYS.booked);
   const current = { categoryKey: record.categoryKey, subcategoryId: record.subcategoryId, stageRank: await stageRankOf(tx, record.subcategoryId) };
   if (target && bookingMovesStage(current, target)) {
-    const move = await tryMoveStage(tx, record, target, { note: bookingNote("booked", startAt), source: "integration", actorRef: "Cal.com" });
+    const move = await tryMoveStage(tx, record, target, { note: provider === "calcom" ? bookingNote("booked", startAt) : `Booked a meeting for ${startAt.toISOString()} (${provider})`, source: "integration", actorRef: provider === "calcom" ? "Cal.com" : provider });
     if (move.moved) return result("booked", true);
   }
   // Not moved: the record's current sequence still learns when the meeting is.
@@ -245,8 +246,8 @@ async function applyBooked(tx: CrmTransaction, record: CrmRecord, event: CalcomB
   return result("booked");
 }
 
-async function applyCancelled(tx: CrmTransaction, record: CrmRecord, event: CalcomBookingEvent): Promise<CrmMeetingEventResult> {
-  const meetings = await meetingsOf(tx, record.id);
+async function applyCancelled(tx: CrmTransaction, record: CrmRecord, event: CalcomBookingEvent, provider: MeetingProvider = "calcom"): Promise<CrmMeetingEventResult> {
+  const meetings = await meetingsOf(tx, record.id, provider);
   const meetingId = cancelledMeetingId({ uid: event.uid, startAt: event.startTime }, meetings);
   if (!meetingId) return { recordId: record.id, action: "ignored", stageMoved: false };
   const now = new Date();
@@ -256,13 +257,16 @@ async function applyCancelled(tx: CrmTransaction, record: CrmRecord, event: Calc
     .where(and(inOrg(crmMeetings), eq(crmMeetings.id, meetingId)));
   await rescheduleMeetingStepsInTransaction(tx, record.id, null);
 
-  const stillBooked = meetings.some((meeting) => meeting.id !== meetingId && isOpenMeeting(meeting) && meeting.endAt.getTime() > now.getTime());
+  const [stillBooked] = await tx.select({ id: crmMeetings.id }).from(crmMeetings).where(and(
+    inOrg(crmMeetings), eq(crmMeetings.crmRecordId, record.id), eq(crmMeetings.status, "booked"),
+    isNull(crmMeetings.outcome), sql`${crmMeetings.endAt} > ${now.toISOString()}::timestamptz`,
+  )).limit(1);
   const booked = await stageByKey(tx, record.pipelineId, MEETING_STAGE_KEYS.booked);
   if (stillBooked || !booked || record.subcategoryId !== booked.id) return { recordId: record.id, action: "cancelled", stageMoved: false };
   const requested = await stageByKey(tx, record.pipelineId, MEETING_STAGE_KEYS.requested);
   if (!requested) return { recordId: record.id, action: "cancelled", stageMoved: false };
   const cancelledAt = meetings.find((meeting) => meeting.id === meetingId)?.startAt ?? null;
-  const move = await tryMoveStage(tx, record, requested, { note: bookingNote("cancelled", cancelledAt), source: "integration", actorRef: "Cal.com" });
+  const move = await tryMoveStage(tx, record, requested, { note: provider === "calcom" ? bookingNote("cancelled", cancelledAt) : `Cancelled the meeting (${provider})`, source: "integration", actorRef: provider === "calcom" ? "Cal.com" : provider });
   return { recordId: record.id, action: "cancelled", stageMoved: move.moved };
 }
 
@@ -278,6 +282,18 @@ export async function handleCrmMeetingEvent(event: CalcomBookingEvent): Promise<
     const record = await lockCrmRecord(tx, recordId);
     return event.kind === "booked" ? applyBooked(tx, record, event) : applyCancelled(tx, record, event);
   });
+}
+
+/** Apply a gateway event to the record already matched by the proposal or meeting ID. */
+export async function applySchedulingMeeting(
+  tx: CrmTransaction,
+  recordId: string,
+  provider: Exclude<MeetingProvider, "calcom">,
+  event: Pick<CalcomBookingEvent, "kind" | "startTime" | "endTime"> & { uid: string; rescheduleUid?: string },
+) {
+  const record = await lockCrmRecord(tx, recordId);
+  const crmEvent = { ...event, rescheduleUid: event.rescheduleUid ?? null, bookingCode: null, contactId: null, emails: [], phones: [] };
+  return event.kind === "booked" ? applyBooked(tx, record, crmEvent, provider, false) : applyCancelled(tx, record, crmEvent, provider);
 }
 
 // --- "Did they show up?" ---------------------------------------------------------

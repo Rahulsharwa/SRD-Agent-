@@ -21,7 +21,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }
 
       const mailbox = await getMailbox(id);
-      if (!mailbox) return NextResponse.json({ error: "mailbox not found" }, { status: 404 });
+      if (!mailbox || mailbox.provider !== "gmail") return NextResponse.json({ error: "mailbox not found" }, { status: 404 });
 
       try {
         const result = await sendEmail({

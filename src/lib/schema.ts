@@ -29,6 +29,13 @@ export * from "./scheduler/schema";
 
 // API keys for the public API (/api/v1/*, src/lib/publicApi/).
 export * from "./publicApi/schema";
+export * from "./v2/schema";
+export * from "./organization-intelligence/schema";
+export * from "./api-usage/schema";
+export * from "./agent-models/schema";
+export * from "./agent-prompts/schema";
+export * from "./imported-leads/schema";
+export * from "./initial-outreach/schema";
 
 // Better Auth: users, sessions, accounts, verifications, organizations,
 // members, invitations, teams, team_members.
@@ -89,3 +96,7 @@ export const cleanDomains = pgTable("clean_domains", {
   emails: text("emails"),
   phones: text("phones"),
 });
+
+export * from "./outreach/emailit/schema";
+
+export * from "./scheduling/schema";

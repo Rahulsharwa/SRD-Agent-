@@ -450,10 +450,12 @@ export default function LeadActivityPanel({
   campaignId,
   leadId,
   onClose,
+  onEmailitPermission,
 }: {
   campaignId: string;
   leadId: string;
   onClose: () => void;
+  onEmailitPermission?: () => void;
 }) {
   const [lead, setLead] = useState<Lead | null>(null);
   const [emails, setEmails] = useState<Email[]>([]);
@@ -540,6 +542,9 @@ export default function LeadActivityPanel({
                 </div>
               </div>
 
+              {onEmailitPermission && <button type="button" className="mt-3 rounded-lg border border-stroke-soft-200 px-3 py-2 text-label-sm"
+                onClick={onEmailitPermission}>Manage Emailit recipient permission</button>}
+              {onEmailitPermission && <button type="button" className="ml-2 text-paragraph-xs underline" onClick={() => void navigator.clipboard.writeText(leadId)}>Copy enrollment ID</button>}
               {/* Tabs */}
               <nav className="mt-5 flex items-center gap-6 border-b border-stroke-soft-200">
                 {TABS.map((t) => {

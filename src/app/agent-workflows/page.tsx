@@ -1,0 +1,32 @@
+import Link from "next/link";
+import { AgentPromptEditor } from "@/components/settings/AgentPromptEditor";
+import { SettingsPage } from "@/components/settings/SettingsPage";
+import { buttonClass } from "@/components/v2/controls";
+import { agentIdSchema } from "@/lib/agent-prompts/config";
+import { promptWorkspace } from "@/lib/agent-prompts/store";
+import { agentModelSettings } from "@/lib/agent-models/store";
+import { getByokSettings } from "@/lib/ai/byok";
+import { can, requirePageOrgContext } from "@/lib/auth/context";
+import { runInOrganization } from "@/lib/tenancy/scope";
+import { approvedOrganizationProfile } from "@/lib/organization-intelligence/store";
+
+export const metadata = { title: "Agent Workflows" };
+
+export default async function Page({ searchParams }: { searchParams: Promise<{ agent?: string }> }) {
+  const ctx = await requirePageOrgContext();
+  const parsed = agentIdSchema.safeParse((await searchParams).agent);
+  const agent = parsed.success ? parsed.data : "research";
+  const allowed = can(ctx, { aiSettings: ["manage"] });
+  const data = allowed ? await runInOrganization(ctx.organizationId, () =>
+    Promise.all([promptWorkspace(agent), agentModelSettings(agent), agentModelSettings("configurator"), getByokSettings(), approvedOrganizationProfile()]),
+  ) : null;
+  return (
+    <SettingsPage title="Agent Workflows" description="Configure prompts and test results in the sandbox before publishing."
+      actions={<Link href="/settings/agent-models" className={buttonClass}>AI Models</Link>}>
+      {data ? <AgentPromptEditor key={`${ctx.organizationId}-${agent}`} agent={agent} initial={data[0]}
+        agentModel={(data[1].primary ?? data[3].defaultModel)?.modelId ?? null}
+        configuratorModel={(data[2].primary ?? data[3].defaultModel)?.modelId ?? null} profileVersion={data[4]?.version ?? null} />
+        : <p>Only an organization owner or admin can configure agent prompts.</p>}
+    </SettingsPage>
+  );
+}

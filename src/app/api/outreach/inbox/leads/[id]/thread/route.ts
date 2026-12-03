@@ -7,7 +7,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   try {
     return await withOrgContext(_req, async () => {
       const { id } = await params;
-      const result = await getThreadForLead(id);
+      const query = _req.nextUrl.searchParams.get("emailitThread");
+      if (query && query !== "unassigned" && query !== "gmail" && !/^[a-f0-9-]{36}$/.test(query)) return NextResponse.json({ error: "Invalid conversation" }, { status: 400 });
+      const result = await getThreadForLead(id, query ?? undefined);
       if (!result) return NextResponse.json({ error: "not found" }, { status: 404 });
       return NextResponse.json(result);
     });

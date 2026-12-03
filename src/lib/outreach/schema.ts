@@ -1,3 +1,5 @@
+import type { CampaignIntelligence, PersonalizedDraft } from "./intelligence/types";
+import type { CampaignScheduling } from "@/lib/scheduling/policy";
 import type { CampaignPriority } from "@/lib/campaigns/priority";
 import {
   pgTable,
@@ -56,6 +58,7 @@ export const mailboxes = pgTable("outreach_mailboxes", {
     .references(() => organizations.id),
   id: uuid("id").primaryKey().defaultRandom(),
   emailAddress: text("email_address").notNull().unique(),
+  provider: text("provider").notNull().default("gmail").$type<"gmail" | "emailit">(),
   displayName: text("display_name"),
   status: text("status").notNull().default("connecting").$type<MailboxStatus>(),
   lastError: text("last_error"),
@@ -120,6 +123,10 @@ export const outreachCampaigns = pgTable("outreach_campaigns", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   status: text("status").notNull().default("draft").$type<CampaignStatus>(),
+  emailitMailboxId: uuid("emailit_mailbox_id").references(() => mailboxes.id, { onDelete: "restrict" }),
+  emailitApproval: text("emailit_approval"),
+  intelligence: jsonb("intelligence").$type<CampaignIntelligence>(),
+  scheduling: jsonb("scheduling").$type<CampaignScheduling>(),
   sequence: jsonb("sequence").notNull().default([]).$type<SequenceStep[]>(),
   /** The mailboxes this campaign may send from; null = all connected (scripts/add-campaign-mailboxes.ts). */
   mailboxIds: uuid("mailbox_ids").array(),
@@ -178,12 +185,16 @@ export const outreachLeads = pgTable("outreach_leads", {
     .references(() => outreachCampaigns.id, { onDelete: "cascade" }),
   mailboxId: uuid("mailbox_id").references(() => mailboxes.id),
   /** @deprecated Legacy pre-migration snapshot. New sends resolve through personId. */
+  emailitConsent: jsonb("emailit_consent").$type<{ email: string; evidence: string; recordedAt: string; actorId: string }>(),
+  emailitRoute: uuid("emailit_route"),
+  emailitReplyCategory: text("emailit_reply_category"),
   email: text("email"),
   firstName: text("first_name"),
   lastName: text("last_name"),
   company: text("company"),
   /** Extra per-lead fields beyond the standard ones — any CSV column not recognized as email/name/company, keyed by its lowercased header. Usable in a sequence as {{columnHeader}}. */
   customFields: jsonb("custom_fields").$type<Record<string, string>>().default({}),
+  personalizedDrafts: jsonb("personalized_drafts").$type<PersonalizedDraft[]>(),
   sequenceStatus: text("sequence_status").notNull().default("pending").$type<OutreachLeadStatus>(),
   currentStep: integer("current_step").notNull().default(0),
   nextSendAt: timestamp("next_send_at", { withTimezone: true }),
@@ -195,7 +206,7 @@ export const outreachLeads = pgTable("outreach_leads", {
   bccEmails: text("bcc_emails").array(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
-}, (t) => [uniqueIndex("outreach_leads_person_campaign_uq").on(t.personId, t.campaignId)]);
+}, (t) => [uniqueIndex("outreach_leads_person_campaign_uq").on(t.personId, t.campaignId), uniqueIndex("outreach_leads_emailit_route_uq").on(t.emailitRoute)]);
 
 /**
  * The Postgres equivalent of AgentSDR-app's per-mailbox Redis send queue.
@@ -230,6 +241,11 @@ export const outreachEmails = pgTable("outreach_emails", {
   status: text("status").notNull().default("scheduled").$type<OutreachEmailStatus>(),
   sentAt: timestamp("sent_at", { withTimezone: true }),
   gmailMessageId: text("gmail_message_id"),
+  emailitMessageId: text("emailit_message_id"),
+  emailitStatus: text("emailit_status"),
+  emailitOpenedAt: timestamp("emailit_opened_at", { withTimezone: true }),
+  emailitClickedAt: timestamp("emailit_clicked_at", { withTimezone: true }),
+  bodyHtml: text("body_html"),
   messageId: text("message_id"),
   threadId: text("thread_id"),
   inReplyTo: text("in_reply_to"),

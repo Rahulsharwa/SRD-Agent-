@@ -1,3 +1,4 @@
+import { drainEmailitJobs, reconcileEmailitCampaignSends } from "./emailit/worker";
 /**
  * In-process replacement for external cron hitting /api/outreach/tick.
  * Safe ONLY because this app always runs as a single long-lived instance
@@ -34,6 +35,7 @@ async function safeTick() {
   }
   tickRunning = true;
   try {
+    await drainEmailitJobs();
     const result = await runSchedulerTick();
     tickCount += 1;
     // One-line heartbeat every 10 ticks (~10 min at the default interval)
@@ -42,6 +44,7 @@ async function safeTick() {
       console.log(`[outreach/internalScheduler] tick #${tickCount}:`, result);
     }
     if (tickCount % RECONCILE_EVERY_TICKS === 1) {
+      await reconcileEmailitCampaignSends();
       const settled = await reconcileUnsettledSends();
       if (settled.checked > 0) console.log("[outreach/internalScheduler] unsettled sends:", settled);
     }

@@ -134,8 +134,9 @@ export type ReplyComposerProps = {
   /** Who the reply goes to, for the collapsed "Reply to …" prompt. */
   replyToName?: string;
   /** Rejecting keeps the composer open with its text so the caller's error can be acted on. */
-  onSend: (payload: { to: string[]; cc: string[]; bcc: string[]; subject: string; html: string; text: string }) => Promise<void>;
+  onSend: (payload: { to: string[]; cc: string[]; bcc: string[]; subject: string; html: string; text: string; scheduleAt?: string }) => Promise<void>;
   onCancel?: () => void;
+  allowSchedule?: boolean;
 };
 
 export default function ReplyComposer({
@@ -152,6 +153,7 @@ export default function ReplyComposer({
   replyToName,
   onSend,
   onCancel,
+  allowSchedule,
 }: ReplyComposerProps) {
   const [expanded, setExpanded] = useState(isDraftApproval);
   const [to, setTo] = useState<Recipient[]>(initialTo);
@@ -160,6 +162,7 @@ export default function ReplyComposer({
   const [showCc, setShowCc] = useState((initialCc?.length ?? 0) > 0);
   const [showBcc, setShowBcc] = useState((initialBcc?.length ?? 0) > 0);
   const [subject, setSubject] = useState(initialSubject);
+  const [scheduleAt, setScheduleAt] = useState("");
   const [sending, setSending] = useState(false);
   const [linkPromptOpen, setLinkPromptOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
@@ -217,18 +220,19 @@ export default function ReplyComposer({
 
   const canSend = !sending && to.length > 0;
 
-  async function handleSend() {
+  async function handleSend(scheduled?: string) {
     if (!editor || !canSend) return;
     setSending(true);
     try {
       const html = `${editor.getHTML()}${quoteHtml}`;
       const text = `${editor.getText()}${quoteText}`;
       try {
-        await onSend({ to, cc, bcc, subject, html, text });
+        await onSend({ to, cc, bcc, subject, html, text, scheduleAt: scheduled });
       } catch {
         return; // the caller surfaced the error; keep the text for a retry
       }
       editor.commands.clearContent();
+      setScheduleAt("");
       setExpanded(false);
     } finally {
       setSending(false);
@@ -423,6 +427,14 @@ export default function ReplyComposer({
         )}
       </div>
 
+      {allowSchedule && <div className="flex flex-wrap items-center gap-2 border-t border-stroke-soft-200 px-3 py-2 text-paragraph-xs">
+        <label className="flex items-center gap-2">Schedule reply
+          <input className="rounded-md border border-stroke-soft-200 bg-bg-white-0 px-2 py-1" type="datetime-local"
+            value={scheduleAt} onChange={(event) => setScheduleAt(event.target.value)} />
+        </label>
+        <Button.Root variant="neutral" mode="stroke" size="xsmall" type="button" disabled={!canSend || !scheduleAt || Number.isNaN(new Date(scheduleAt).getTime())}
+          onClick={() => void handleSend(new Date(scheduleAt).toISOString())}>Approve &amp; schedule</Button.Root>
+      </div>}
       <div className="flex shrink-0 items-center justify-between gap-3 rounded-b-2xl border-t border-stroke-soft-200 bg-bg-weak-50 px-3 py-2">
         <Button.Root variant="neutral" mode="ghost" size="xsmall" onClick={onCancel ?? (() => setExpanded(false))}>
           {isDraftApproval ? "Don't use draft" : "Close"}

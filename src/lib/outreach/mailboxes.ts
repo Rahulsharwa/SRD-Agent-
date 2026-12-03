@@ -56,6 +56,7 @@ export async function connectMailbox(input: {
     .from(mailboxes)
     .where(and(inOrg(mailboxes), eq(mailboxes.emailAddress, emailAddress)))
     .limit(1);
+  if (existing?.provider === "emailit") return { ok: false, error: "This address is connected through Emailit." };
   if (!existing) {
     // A Gmail mailbox belongs to exactly one organization (email_address is
     // globally unique), so one already connected elsewhere cannot be added.

@@ -1,5 +1,7 @@
 "use client";
 
+import { useDialogs } from "@/components/DialogProvider";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RiAddLine, RiSearchLine, RiUploadCloud2Line } from "@remixicon/react";
 
@@ -86,10 +88,12 @@ function nextSend(date: Date | string | null): string {
 }
 
 export default function LeadsTab({
+  emailitConsent,
   campaignId,
   initialPage,
   onImported,
 }: {
+  emailitConsent?: boolean;
   campaignId: string;
   initialPage: LeadPage;
   onImported: () => void;
@@ -98,6 +102,24 @@ export default function LeadsTab({
   const [search, setSearch] = useState("");
   const [showImport, setShowImport] = useState(false);
   const [showPeople, setShowPeople] = useState(false);
+  const dialogs = useDialogs();
+  async function editEmailitPermission(leadId: string) {
+          const evidence = await dialogs.prompt({
+            title: "Record Emailit recipient permission",
+            description: "Enter the source and date of the recipient’s permission. Leave it empty to revoke permission.",
+            label: "Permission evidence", allowEmpty: true, confirmLabel: "Save permission",
+          });
+          if (evidence === null) return;
+          try {
+            const response = await fetch(`/api/outreach/campaigns/${campaignId}/emailit`, {
+              method: "PUT", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "consent", leadId: leadId, evidence }),
+            });
+            const result = await response.json().catch(() => null);
+            if (!response.ok) throw new Error(result?.error ?? "Could not save permission.");
+            await dialogs.alert({ title: evidence.trim() ? "Recipient permission saved" : "Recipient permission revoked" });
+          } catch (cause) { await dialogs.alert({ title: cause instanceof Error ? cause.message : "Could not save permission.", variant: "error" }); }
+  }
   const [activeLeadId, setActiveLeadId] = useState<string | null>(null);
 
   // Rows accumulate across pages rather than being replaced, so the table grows
@@ -348,6 +370,7 @@ export default function LeadsTab({
         <LeadActivityPanel
           campaignId={campaignId}
           leadId={activeLeadId}
+          onEmailitPermission={emailitConsent ? () => void editEmailitPermission(activeLeadId) : undefined}
           onClose={() => setActiveLeadId(null)}
         />
       )}

@@ -37,6 +37,7 @@ function sequenceError(steps: SequenceStep[]): string | null {
 export default function SequenceComposer({
   campaignId,
   initialSequence,
+  emailitDrafting,
   onBack,
   onSaved,
   saveLabel = "Save",
@@ -44,6 +45,7 @@ export default function SequenceComposer({
 }: {
   campaignId: string;
   initialSequence: SequenceStep[];
+  emailitDrafting?: boolean;
   onBack?: () => void;
   onSaved?: (sequence: SequenceStep[]) => void;
   saveLabel?: string;
@@ -61,6 +63,9 @@ export default function SequenceComposer({
   const [previewStep, setPreviewStep] = useState<SequenceStep | null>(null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [brief, setBrief] = useState("");
+  const [generating, setGenerating] = useState(false);
+  const [suggestion, setSuggestion] = useState<Pick<SequenceStep, "subject" | "body"> | null>(null);
   const bodyRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
@@ -96,6 +101,26 @@ export default function SequenceComposer({
     setSelected((prev) => Math.max(0, prev > i ? prev - 1 : prev));
   }
 
+  async function generateOpener() {
+    setGenerating(true);
+    setError(null);
+    setSuggestion(null);
+    try {
+      const response = await fetch(`/api/outreach/campaigns/${campaignId}/emailit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ brief }),
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.draft) throw new Error(payload.error ?? "Could not draft the initial email.");
+      setSuggestion(payload.draft);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not draft the initial email.");
+    } finally {
+      setGenerating(false);
+    }
+  }
+
   async function handleSave() {
     const validationError = sequenceError(steps);
     if (validationError) {
@@ -128,6 +153,29 @@ export default function SequenceComposer({
 
   return (
     <div>
+      {emailitDrafting && index === 0 && (
+        <div className="mb-4 grid gap-2 rounded-xl border border-stroke-soft-200 p-4">
+          <label className="text-label-sm" htmlFor="campaign-opener-brief">Outreach Agent brief</label>
+          <textarea id="campaign-opener-brief" maxLength={1500} rows={2} value={brief}
+            onChange={(event) => setBrief(event.target.value)}
+            placeholder="Describe what these recipients signed up to hear about."
+            className="rounded-lg bg-bg-weak-50 p-2 text-paragraph-sm" />
+          <div>
+            <Button.Root type="button" variant="neutral" mode="stroke" size="xsmall"
+              disabled={generating || !brief.trim()} onClick={generateOpener}>
+              {generating ? "Generating…" : "Generate initial email"}
+            </Button.Root>
+          </div>
+          {suggestion && (
+            <div className="grid gap-2 rounded-lg bg-bg-weak-50 p-3 text-paragraph-sm">
+              <p className="font-medium">{suggestion.subject}</p>
+              <p className="whitespace-pre-wrap">{suggestion.body}</p>
+              <div><Button.Root type="button" variant="neutral" mode="stroke" size="xsmall"
+                onClick={() => { updateStep(0, suggestion); setSuggestion(null); }}>Use in editor</Button.Root></div>
+            </div>
+          )}
+        </div>
+      )}
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
         <Frame>
           <FrameHeader

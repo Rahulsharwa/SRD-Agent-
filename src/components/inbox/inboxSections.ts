@@ -1,6 +1,14 @@
-export type InboxSectionKey = "inbox" | "sent" | "replied" | "scheduled" | "important" | "outOfOffice" | "pendingApproval";
+export type InboxSectionKey = "inbox" | "sent" | "replied" | "scheduled" | "important" | "outOfOffice" | "pendingApproval" | "all" | "unread" | "interested" | "meetings" | "notInterested" | "unassigned" | "failed" | "archived";
 
 export const INBOX_SECTIONS: { key: InboxSectionKey; label: string; parent?: InboxSectionKey }[] = [
+  { key: "all", label: "All conversations" },
+  { key: "unread", label: "Unread" },
+  { key: "interested", label: "Interested" },
+  { key: "meetings", label: "Meeting requests" },
+  { key: "notInterested", label: "Not interested" },
+  { key: "unassigned", label: "Unassigned" },
+  { key: "failed", label: "Failed" },
+  { key: "archived", label: "Archived" },
   { key: "inbox", label: "Inbox" },
   { key: "replied", label: "Replied", parent: "inbox" },
   { key: "outOfOffice", label: "Out of office", parent: "inbox" },

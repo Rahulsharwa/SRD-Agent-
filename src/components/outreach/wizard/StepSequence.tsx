@@ -6,11 +6,13 @@ import SequenceComposer from "../SequenceComposer";
 export default function StepSequence({
   campaignId,
   initialSequence,
+  emailitDrafting,
   onBack,
   onContinue,
 }: {
   campaignId: string;
   initialSequence: SequenceStep[];
+  emailitDrafting: boolean;
   onBack: () => void;
   onContinue: (sequence: SequenceStep[]) => void;
 }) {
@@ -25,6 +27,7 @@ export default function StepSequence({
       <SequenceComposer
         campaignId={campaignId}
         initialSequence={initialSequence}
+        emailitDrafting={emailitDrafting}
         onBack={onBack}
         onSaved={onContinue}
         saveLabel="Save & continue"

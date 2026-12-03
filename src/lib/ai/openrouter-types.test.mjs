@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
+  OPENROUTER_MANAGED_PROVIDER,
+  openRouterTextRouting,
   isRetryableOpenRouterError,
   toolCallSystemPrompt,
   normalizeByokSettings,
@@ -11,6 +13,22 @@ import {
 } from "./openrouter-types.ts";
 
 describe("OpenRouter BYOK settings", () => {
+  test("standard routing preserves catalogue selections without a provider pin or BYOK confirmation", () => {
+    const provider = OPENROUTER_MANAGED_PROVIDER;
+    const modelId = "vendor/model";
+    const settings = normalizeByokSettings({
+      connectionId: "connection-1",
+      providers: [provider],
+      modelsByProvider: { [provider]: [modelId] },
+      defaultModel: { provider, modelId },
+      byokOnlyConfirmed: true,
+    });
+    expect(settings.defaultModel).toEqual({ provider, modelId });
+    expect(settings.byokOnlyConfirmed).toBeFalse();
+    expect(openRouterTextRouting(provider)).toEqual({ require_parameters: true });
+    expect(openRouterTextRouting("anthropic")).toEqual(strictProviderRouting("anthropic"));
+  });
+
   test("normalizes and deduplicates provider-specific model selections", () => {
     expect(normalizeByokSettings({
       connectionId: " connection-1 ",

@@ -10,9 +10,8 @@ export const OPENROUTER_PROVIDER: AiProviderDefinition = {
   auth: {
     fields: [
       { key: "apiKey", label: "OpenRouter inference API key", placeholder: "sk-or-v1-...", inputType: "password", required: true },
-      { key: "managementKey", label: "OpenRouter management key", placeholder: "sk-or-v1-...", inputType: "password", required: true },
     ],
-    helpUrl: "https://openrouter.ai/settings/management-keys",
+    helpUrl: "https://openrouter.ai/settings/keys",
   },
   models: [],
 };
