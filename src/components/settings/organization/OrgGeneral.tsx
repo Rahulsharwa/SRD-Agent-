@@ -16,7 +16,7 @@ function slugify(s: string) {
 }
 
 export function OrgGeneral() {
-  const { org, role, loading, error: loadError, can, reload } = useOrgAccess();
+  const { org, role, userId, loading, error: loadError, can, reload } = useOrgAccess();
   const dialogs = useDialogs();
   const { busy, error, setError, run } = useAsyncAction();
   const [name, setName] = useState("");
@@ -33,7 +33,8 @@ export function OrgGeneral() {
     setLogo(org.logo ?? "");
   }, [org]);
 
-  if (loading) return <OrgGeneralSkeleton />;
+  // The organization can arrive before the session; without the user there is no role yet.
+  if (loading || (org && !userId)) return <OrgGeneralSkeleton />;
   if (!org || !role) return <Callout tone="error">{loadError || "No active organization."}</Callout>;
 
   const canEdit = can({ organization: ["update"] });
