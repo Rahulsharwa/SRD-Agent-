@@ -14,7 +14,7 @@ import {
   RiRefreshLine,
   RiSaveLine,
   RiSendPlaneLine,
-  RiSparklingLine,
+  RiSparkling2Line,
   RiTimerLine,
 } from "@remixicon/react";
 import * as Dropdown from "@/components/alignui/dropdown";
@@ -192,8 +192,8 @@ function StageChangeConfirm({ stage, inboundAnswered, onCancel, onApply }: {
   const [note, setNote] = useState("");
   const [working, setWorking] = useState(false);
   useEffect(() => { if (open) { setNext(defaultStageChangeNext(inboundAnswered)); setNote(""); setWorking(false); } }, [open, inboundAnswered]);
-  const choices: { value: StageChangeNext; label: string; detail: string; icon: typeof RiSparklingLine }[] = [
-    { value: "reply", label: "Draft a reply now", detail: "Writes this stage's reply for you to send.", icon: RiSparklingLine },
+  const choices: { value: StageChangeNext; label: string; detail: string; icon: typeof RiSparkling2Line }[] = [
+    { value: "reply", label: "Draft a reply now", detail: "Writes this stage's reply for you to send.", icon: RiSparkling2Line },
     { value: "follow_up", label: "Just schedule follow-ups", detail: "No reply now; this stage's follow-ups start.", icon: RiTimerLine },
   ];
   const tooLong = note.length > STAGE_CHANGE_NOTE_MAX;

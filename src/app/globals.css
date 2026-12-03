@@ -299,7 +299,8 @@
 
   --color-text-strong-950: var(--color-neutral-950);
   --color-text-sub-600: var(--color-neutral-600);
-  --color-text-soft-400: var(--color-neutral-400);
+  /* neutral-500, not AlignUI's 400: 400 is 2.6:1 on white and fails WCAG AA. */
+  --color-text-soft-400: var(--color-neutral-500);
   --color-text-disabled-300: var(--color-neutral-300);
   --color-text-white-0: var(--color-neutral-0);
 

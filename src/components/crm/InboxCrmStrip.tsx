@@ -149,11 +149,11 @@ export function CrmDraftCard({
       aria-label="AI-drafted reply"
       className={cn(
         "rounded-xl px-3.5 py-2.5 ring-1 ring-inset",
-        draft.status === "failed" ? "bg-bg-weak-50 ring-stroke-soft-200" : "bg-primary-alpha-10 ring-primary-alpha-16",
+        draft.status === "failed" ? "bg-bg-weak-50 ring-stroke-soft-200" : "bg-ai-lighter ring-ai-light",
       )}
     >
       <div className="flex min-w-0 items-center gap-2">
-        <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-primary-base text-static-white">
+        <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-ai-base text-static-white">
           <RiSparkling2Fill className="size-3" aria-hidden="true" />
         </span>
         <p className="min-w-0 flex-1 truncate text-label-xs text-text-strong-950" title={stepLabel ?? undefined}>

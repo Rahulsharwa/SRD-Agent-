@@ -35,7 +35,7 @@ import {
   RiReplyLine,
   RiSendPlaneFill,
   RiSendPlaneLine,
-  RiSparklingFill,
+  RiSparkling2Fill,
   RiHistoryLine,
   RiTimeLine,
   RiTimerLine,
@@ -774,7 +774,7 @@ export function ProposalInline({ label, busy, onAccept, onKeep, className }: { l
   const button = "flex h-full w-6 shrink-0 items-center justify-center transition hover:bg-bg-white-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-stroke-strong-950 disabled:opacity-60";
   return <div className={cn("inline-flex h-6 max-w-full items-stretch overflow-hidden rounded-md bg-warning-lighter text-warning-dark ring-1 ring-inset ring-warning-light", className)}>
     <span className="flex min-w-0 items-center gap-1 pl-1.5 pr-1.5 text-label-xs" title={`AI suggests: ${label}`}>
-      <RiSparklingFill className="size-3 shrink-0" aria-hidden="true" />
+      <RiSparkling2Fill className="size-3 shrink-0" aria-hidden="true" />
       <span className="truncate"><span className="sr-only">AI suggests </span>{label}</span>
     </span>
     <button type="button" disabled={busy} onClick={onAccept} aria-label={`Accept AI suggestion: ${label}`} title={`Accept: move to ${label}`} className={cn(button, "border-l border-warning-light")}>

@@ -55,21 +55,27 @@ export const statusBadgeVariants = tv({
       variant: 'light',
       status: 'completed',
       class: {
-        root: 'bg-success-lighter text-success-base',
+        root: 'bg-success-lighter text-success-dark',
+        icon: 'text-success-base',
+        dot: 'text-success-base',
       },
     },
     {
       variant: 'light',
       status: 'pending',
       class: {
-        root: 'bg-warning-lighter text-warning-base',
+        root: 'bg-warning-lighter text-warning-dark',
+        icon: 'text-warning-base',
+        dot: 'text-warning-base',
       },
     },
     {
       variant: 'light',
       status: 'failed',
       class: {
-        root: 'bg-error-lighter text-error-base',
+        root: 'bg-error-lighter text-error-dark',
+        icon: 'text-error-base',
+        dot: 'text-error-base',
       },
     },
     {

@@ -280,7 +280,7 @@ export default function ReplyComposer({
         <div className={cn("flex items-center gap-2 rounded-t-2xl border-b px-3 py-1.5", isDraftApproval ? "border-primary-alpha-16 bg-primary-alpha-10" : "border-stroke-soft-200 bg-bg-weak-50")}>
           {isDraftApproval && (
             <>
-              <RiSparkling2Line className="size-4 shrink-0 text-primary-base" aria-hidden="true" />
+              <RiSparkling2Line className="size-4 shrink-0 text-ai-base" aria-hidden="true" />
               <span className="text-label-xs text-text-strong-950">AI-generated draft</span>
               <span className="truncate text-paragraph-xs text-text-sub-600">Review, edit and approve to send</span>
             </>

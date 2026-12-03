@@ -11,6 +11,8 @@ const BADGE_ROOT_NAME = 'BadgeRoot';
 const BADGE_ICON_NAME = 'BadgeIcon';
 const BADGE_DOT_NAME = 'BadgeDot';
 
+// Lighter badges: the label uses the colour's -dark step (WCAG AA on the tint),
+// the dot and icon keep the brighter -base so the state still reads at a glance.
 export const badgeVariants = tv({
   slots: {
     root: 'inline-flex items-center justify-center rounded-full leading-none transition duration-200 ease-out',
@@ -91,16 +93,16 @@ export const badgeVariants = tv({
     { variant: 'light', color: 'teal', class: { root: 'bg-stable-light text-stable-dark' } },
 
     // Lighter variants
-    { variant: 'lighter', color: 'gray', class: { root: 'bg-faded-lighter text-faded-base' } },
-    { variant: 'lighter', color: 'blue', class: { root: 'bg-information-lighter text-information-base' } },
-    { variant: 'lighter', color: 'orange', class: { root: 'bg-warning-lighter text-warning-base' } },
-    { variant: 'lighter', color: 'red', class: { root: 'bg-error-lighter text-error-base' } },
-    { variant: 'lighter', color: 'green', class: { root: 'bg-success-lighter text-success-base' } },
-    { variant: 'lighter', color: 'yellow', class: { root: 'bg-away-lighter text-away-base' } },
-    { variant: 'lighter', color: 'purple', class: { root: 'bg-feature-lighter text-feature-base' } },
-    { variant: 'lighter', color: 'sky', class: { root: 'bg-verified-lighter text-verified-base' } },
-    { variant: 'lighter', color: 'pink', class: { root: 'bg-highlighted-lighter text-highlighted-base' } },
-    { variant: 'lighter', color: 'teal', class: { root: 'bg-stable-lighter text-stable-base' } },
+    { variant: 'lighter', color: 'gray', class: { root: 'bg-faded-lighter text-faded-dark', dot: 'text-faded-base', icon: 'text-faded-base' } },
+    { variant: 'lighter', color: 'blue', class: { root: 'bg-information-lighter text-information-dark', dot: 'text-information-base', icon: 'text-information-base' } },
+    { variant: 'lighter', color: 'orange', class: { root: 'bg-warning-lighter text-warning-dark', dot: 'text-warning-base', icon: 'text-warning-base' } },
+    { variant: 'lighter', color: 'red', class: { root: 'bg-error-lighter text-error-dark', dot: 'text-error-base', icon: 'text-error-base' } },
+    { variant: 'lighter', color: 'green', class: { root: 'bg-success-lighter text-success-dark', dot: 'text-success-base', icon: 'text-success-base' } },
+    { variant: 'lighter', color: 'yellow', class: { root: 'bg-away-lighter text-away-dark', dot: 'text-away-base', icon: 'text-away-base' } },
+    { variant: 'lighter', color: 'purple', class: { root: 'bg-feature-lighter text-feature-dark', dot: 'text-feature-base', icon: 'text-feature-base' } },
+    { variant: 'lighter', color: 'sky', class: { root: 'bg-verified-lighter text-verified-dark', dot: 'text-verified-base', icon: 'text-verified-base' } },
+    { variant: 'lighter', color: 'pink', class: { root: 'bg-highlighted-lighter text-highlighted-dark', dot: 'text-highlighted-base', icon: 'text-highlighted-base' } },
+    { variant: 'lighter', color: 'teal', class: { root: 'bg-stable-lighter text-stable-dark', dot: 'text-stable-base', icon: 'text-stable-base' } },
 
     // Stroke variants
     { variant: 'stroke', color: 'gray', class: { root: 'text-faded-base' } },

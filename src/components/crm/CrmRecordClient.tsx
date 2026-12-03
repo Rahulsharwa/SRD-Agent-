@@ -24,7 +24,7 @@ import {
   RiSaveLine,
   RiSendPlaneLine,
   RiSkipForwardLine,
-  RiSparklingLine,
+  RiSparkling2Line,
   RiUserLine,
 } from "@remixicon/react";
 import { DraftRecipients } from "./DraftRecipients";
@@ -966,7 +966,7 @@ function ClassificationSelect({ record, categories, onAction }: { record: Data; 
 
   return (
     <div className="flex items-center gap-2">
-      {confidence != null && <span title={reason || undefined} className="inline-flex items-center gap-1 text-paragraph-xs text-text-soft-400"><RiSparklingLine className="size-3.5" aria-hidden="true" />{confidence}%</span>}
+      {confidence != null && <span title={reason || undefined} className="inline-flex items-center gap-1 text-paragraph-xs text-text-soft-400"><RiSparkling2Line className="size-3.5" aria-hidden="true" />{confidence}%</span>}
       <ClassificationPicker
         compact
         quiet
@@ -1013,7 +1013,7 @@ function ProposedClassificationNotice({ record, categories, onAction }: { record
 
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg bg-warning-lighter px-3 py-2 text-paragraph-xs text-warning-dark ring-1 ring-inset ring-warning-light">
-      <RiSparklingLine className="size-3.5 shrink-0" aria-hidden="true" />
+      <RiSparkling2Line className="size-3.5 shrink-0" aria-hidden="true" />
       <span className="min-w-0 flex-1">AI suggests: <strong className="font-medium">{proposedLabel}</strong> — held for review, since it isn&apos;t a forward move.</span>
       <div className="flex shrink-0 gap-1.5">
         <button type="button" className="rounded-md bg-bg-white-0 px-2 py-1 text-label-xs text-warning-dark ring-1 ring-inset ring-warning-light transition hover:brightness-95" onClick={() => respond(proposedCategoryKey ? { categoryKey: proposedCategoryKey, subcategoryId: proposedSubcategoryId } : { categoryKey: currentCategoryKey, subcategoryId: currentSubcategoryId })}>Accept</button>
