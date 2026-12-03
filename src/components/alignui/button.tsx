@@ -63,7 +63,7 @@ export const buttonVariants = tv({
       mode: 'filled',
       class: {
         root: [
-          'bg-primary-base text-static-white',
+          'bg-primary-fill text-static-white',
           'hover:bg-primary-darker',
           'focus-visible:shadow-button-primary-focus',
         ],

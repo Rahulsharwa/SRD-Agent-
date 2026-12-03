@@ -17,14 +17,15 @@ export function StatRow({ items, className = "" }: { items: StatRowItem[]; class
   return (
     <dl className={`grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-stroke-soft-200 ring-1 ring-inset ring-stroke-soft-200 lg:grid-flow-col lg:grid-cols-none lg:auto-cols-fr ${className}`}>
       {items.map(({ label, value, icon: Icon, hint }) => (
-        <div key={label} title={hint} className="flex min-w-0 items-center gap-3 bg-bg-white-0 px-4 py-3">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-bg-weak-50 ring-1 ring-inset ring-stroke-soft-200">
-            <Icon className="size-4 text-text-sub-600" />
-          </span>
-          <div className="min-w-0">
-            <dt className="truncate text-paragraph-xs text-text-sub-600">{label}</dt>
-            <dd className="truncate text-label-md tabular-nums text-text-strong-950">{value}</dd>
-          </div>
+        // Only dt + dd inside each group (valid <dl>); the dt's box is dropped so its icon and label sit in the grid.
+        <div key={label} title={hint} className="grid min-w-0 grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-3 bg-bg-white-0 px-4 py-3">
+          <dt className="contents">
+            <span aria-hidden className="row-span-2 flex size-8 items-center justify-center rounded-lg bg-bg-weak-50 ring-1 ring-inset ring-stroke-soft-200">
+              <Icon className="size-4 text-text-sub-600" />
+            </span>
+            <span className="col-start-2 truncate text-paragraph-xs text-text-sub-600">{label}</span>
+          </dt>
+          <dd className="col-start-2 truncate text-label-md tabular-nums text-text-strong-950">{value}</dd>
         </div>
       ))}
     </dl>

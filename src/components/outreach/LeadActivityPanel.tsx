@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   RiBuilding2Line,
@@ -481,6 +481,14 @@ export default function LeadActivityPanel({
     };
   }, [campaignId, leadId]);
 
+  // A modal dialog for keyboard and screen-reader users: focus moves in on open and back to the opener on close.
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialogRef.current?.focus();
+    return () => opener?.focus();
+  }, []);
+
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
@@ -502,7 +510,8 @@ export default function LeadActivityPanel({
         onClick={onClose}
         aria-hidden="true"
       />
-      <div className="relative flex h-full w-135 max-w-full flex-col bg-bg-white-0 shadow-regular-md">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={name ? `Activity for ${name}` : "Lead activity"} tabIndex={-1}
+        className="relative flex h-full w-135 max-w-full flex-col bg-bg-white-0 shadow-regular-md outline-none">
         {loading || !lead ? (
           <div className="p-6 text-paragraph-sm text-text-soft-400">Loading…</div>
         ) : (

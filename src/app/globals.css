@@ -265,6 +265,8 @@
   --color-primary-dark: var(--color-blue-800);
   --color-primary-darker: var(--color-blue-700);
   --color-primary-base: var(--color-blue-500);
+  /* Filled primary surfaces under white text (buttons). Same as base in light; held at blue-500 in dark, where base lightens for text. */
+  --color-primary-fill: var(--color-primary-base);
   --color-primary-light: var(--color-blue-100);
   --color-primary-lighter: var(--color-blue-50);
   --color-primary-alpha-24: var(--color-blue-alpha-24);
@@ -620,7 +622,8 @@
 
     --color-text-strong-950: var(--color-neutral-0);
     --color-text-sub-600: var(--color-neutral-400);
-    --color-text-soft-400: var(--color-neutral-500);
+    /* Dark: lifted toward slate-400 so soft text keeps ≥ 4.5:1 on bg-weak (Phase 4 dark-mode axe). */
+    --color-text-soft-400: color-mix(in srgb, var(--color-neutral-500) 40%, var(--color-neutral-400));
     --color-text-disabled-300: var(--color-neutral-600);
     --color-text-white-0: var(--color-neutral-950);
 
@@ -680,6 +683,7 @@
     --color-stable-lighter: var(--color-teal-alpha-16);
 
     --color-primary-base: var(--color-blue-400);
+    --color-primary-fill: var(--color-blue-500);
     --color-primary-light: var(--color-blue-alpha-16);
     --color-primary-lighter: var(--color-blue-alpha-10);
 
@@ -749,7 +753,7 @@
 
   --color-text-strong-950: var(--color-neutral-0);
   --color-text-sub-600: var(--color-neutral-400);
-  --color-text-soft-400: var(--color-neutral-500);
+  --color-text-soft-400: color-mix(in srgb, var(--color-neutral-500) 40%, var(--color-neutral-400));
   --color-text-disabled-300: var(--color-neutral-600);
   --color-text-white-0: var(--color-neutral-950);
 
@@ -809,6 +813,7 @@
   --color-stable-lighter: var(--color-teal-alpha-16);
 
   --color-primary-base: var(--color-blue-400);
+  --color-primary-fill: var(--color-blue-500);
   --color-primary-light: var(--color-blue-alpha-16);
   --color-primary-lighter: var(--color-blue-alpha-10);
 
