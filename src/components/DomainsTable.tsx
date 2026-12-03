@@ -58,9 +58,9 @@ export default function DomainsTable({ data, total, page, pageSize, totalPages }
         </p>
         <button
           onClick={() => setShowExport(true)}
-          className="flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition-colors shadow-sm"
+          className="flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-primary-base hover:bg-primary-base rounded-lg transition-colors shadow-sm"
         >
-          <svg className="w-4 h-4 text-indigo-200" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <svg className="w-4 h-4 text-primary-base" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
           </svg>
           Export CSV
@@ -75,7 +75,7 @@ export default function DomainsTable({ data, total, page, pageSize, totalPages }
       <div className="flex-1 overflow-auto rounded-xl border border-stroke-soft-200 shadow-sm min-h-0">
         <table className="min-w-full text-sm border-collapse">
           <thead className="sticky top-0 z-10">
-            <tr className="bg-slate-900 text-slate-300">
+            <tr className="bg-bg-strong-950 text-text-disabled-300">
               <th className="text-left px-4 py-3 font-medium text-xs tracking-wide whitespace-nowrap w-8">#</th>
               <th className="text-left px-4 py-3 font-medium text-xs tracking-wide whitespace-nowrap">Company</th>
               <th className="text-left px-4 py-3 font-medium text-xs tracking-wide whitespace-nowrap">Domain</th>
@@ -96,7 +96,7 @@ export default function DomainsTable({ data, total, page, pageSize, totalPages }
               data.map((row, i) => (
                 <tr
                   key={row.domain}
-                  className="border-t border-stroke-soft-200 hover:bg-indigo-50/40 dark:hover:bg-indigo-500/10 transition-colors"
+                  className="border-t border-stroke-soft-200 hover:bg-primary-alpha-24 transition-colors"
                 >
                   {/* # */}
                   <td className="px-4 py-3.5 text-text-strong-950/50 text-xs tabular-nums">{start + i}</td>
@@ -115,7 +115,7 @@ export default function DomainsTable({ data, total, page, pageSize, totalPages }
                         href={row.domainUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-indigo-500 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:underline truncate block text-xs max-w-48"
+                        className="text-primary-base hover:text-primary-darker hover:underline truncate block text-xs max-w-48"
                         title={row.domain}
                       >
                         {row.domain}
@@ -129,11 +129,11 @@ export default function DomainsTable({ data, total, page, pageSize, totalPages }
                   <td className="px-4 py-3.5">
                     {row.c1 ? (
                       <span
-                        className="inline-flex items-center gap-1 bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-xs px-2.5 py-1 rounded-full ring-1 ring-indigo-100 dark:ring-indigo-500/20 truncate max-w-48"
+                        className="inline-flex items-center gap-1 bg-primary-lighter text-primary-darker text-xs px-2.5 py-1 rounded-full ring-1 ring-primary-light truncate max-w-48"
                         title={[row.c1, row.c2, row.c3].filter(Boolean).join(" › ")}
                       >
                         {row.c1}
-                        {row.c2 && <><span className="text-indigo-300">›</span>{row.c2}</>}
+                        {row.c2 && <><span className="text-primary-base">›</span>{row.c2}</>}
                       </span>
                     ) : <span className="text-text-strong-950/30">—</span>}
                   </td>
@@ -147,7 +147,7 @@ export default function DomainsTable({ data, total, page, pageSize, totalPages }
 
                   {/* Annual Revenue */}
                   <td className="px-4 py-3.5 text-right">
-                    <span className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums text-sm">{fmt(row.annualSales)}</span>
+                    <span className="font-bold text-success-dark tabular-nums text-sm">{fmt(row.annualSales)}</span>
                   </td>
 
                   {/* Status */}
@@ -155,7 +155,7 @@ export default function DomainsTable({ data, total, page, pageSize, totalPages }
                     {row.status ? (
                       <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${
                         row.status === "Active"
-                          ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 ring-1 ring-emerald-200 dark:ring-emerald-500/30"
+                          ? "bg-success-lighter text-success-dark ring-1 ring-success-light"
                           : "bg-bg-weak-50 text-text-strong-950/60 ring-1 ring-stroke-soft-200"
                       }`}>
                         {row.status}
@@ -217,7 +217,7 @@ function PageBtn({ p, current, onClick }: { p: number; current: number; onClick:
       onClick={() => onClick(p)}
       className={`w-8 h-8 text-sm rounded-lg transition-colors ${
         p === current
-          ? "bg-indigo-600 text-white font-semibold shadow-sm"
+          ? "bg-primary-base text-white font-semibold shadow-sm"
           : "text-text-strong-950/70 hover:bg-bg-weak-50 border border-stroke-soft-200"
       }`}
     >

@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-syntax -- Each AI vendor's mark keeps its brand colour; the chip behind it uses tokens. */
 import {
   RiAmazonFill,
   RiAnthropicFill,
@@ -50,15 +51,15 @@ function AzureMark({ className }: { className?: string }) {
 }
 
 const brandStyles: Record<Brand, string> = {
-  azure: "bg-sky-50 dark:bg-sky-500/10 text-[#0078D4] ring-sky-100 dark:ring-sky-500/20",
+  azure: "bg-information-lighter text-[#0078D4] ring-information-light",
   openai: "bg-bg-weak-50 text-text-strong-950 ring-stroke-soft-200",
   anthropic: "bg-[#F7EEE9] text-[#C15F3C] ring-[#EAD7CC] dark:bg-[#C15F3C]/15 dark:text-[#E08A66] dark:ring-[#C15F3C]/30",
-  google: "bg-blue-50 dark:bg-blue-500/10 text-[#4285F4] ring-blue-100 dark:ring-blue-500/20",
-  deepseek: "bg-blue-50 dark:bg-blue-500/10 text-[#4D6BFE] ring-blue-100 dark:ring-blue-500/20",
-  qwen: "bg-violet-50 dark:bg-violet-500/10 text-[#615CED] ring-violet-100 dark:ring-violet-500/20",
-  meta: "bg-blue-50 dark:bg-blue-500/10 text-[#0866FF] ring-blue-100 dark:ring-blue-500/20",
-  amazon: "bg-amber-50 dark:bg-amber-500/10 text-[#FF9900] ring-amber-100 dark:ring-amber-500/20",
-  microsoft: "bg-sky-50 dark:bg-sky-500/10 text-[#00A4EF] ring-sky-100 dark:ring-sky-500/20",
+  google: "bg-primary-lighter text-[#4285F4] ring-primary-light",
+  deepseek: "bg-primary-lighter text-[#4D6BFE] ring-primary-light",
+  qwen: "bg-ai-lighter text-[#615CED] ring-ai-light",
+  meta: "bg-primary-lighter text-[#0866FF] ring-primary-light",
+  amazon: "bg-warning-lighter text-[#FF9900] ring-warning-light",
+  microsoft: "bg-information-lighter text-[#00A4EF] ring-information-light",
   xai: "bg-bg-weak-50 text-text-strong-950 ring-stroke-soft-200",
   fallback: "bg-bg-weak-50 text-text-sub-600 ring-stroke-soft-200",
 };

@@ -81,7 +81,7 @@ export default function AcceptInvitationPage({ params }: { params: Promise<{ id:
   if (state === "loading" || isPending) {
     return (
       <AuthShell title="Loading invitation">
-        <div className="flex justify-center text-slate-400">
+        <div className="flex justify-center text-text-sub-600">
           <Spinner />
         </div>
       </AuthShell>
@@ -127,10 +127,10 @@ export default function AcceptInvitationPage({ params }: { params: Promise<{ id:
     return (
       <AuthShell title="You're invited" subtitle={`${who} Sign in or create an account to accept.`}>
         <div className="flex flex-col gap-3">
-          <Link href={`/sign-in?from=${from}`} className="w-full rounded-lg bg-indigo-600 py-3 text-center text-sm font-medium text-white transition-colors hover:bg-indigo-500">
+          <Link href={`/sign-in?from=${from}`} className="w-full rounded-lg bg-primary-base py-3 text-center text-sm font-medium text-white transition-colors hover:bg-primary-darker">
             Sign in to accept
           </Link>
-          <Link href={`/sign-up?from=${from}`} className="w-full rounded-lg border border-slate-700 bg-slate-800 py-3 text-center text-sm font-medium text-white transition-colors hover:bg-slate-700">
+          <Link href={`/sign-up?from=${from}`} className="w-full rounded-lg border border-stroke-soft-200 bg-bg-weak-50 py-3 text-center text-sm font-medium text-white transition-colors hover:bg-bg-soft-200">
             Create account
           </Link>
         </div>
@@ -146,7 +146,7 @@ export default function AcceptInvitationPage({ params }: { params: Promise<{ id:
           type="button"
           onClick={accept}
           disabled={!!busy}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 py-3 text-sm font-medium text-white shadow-lg shadow-indigo-500/20 transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary-base py-3 text-sm font-medium text-white shadow-lg shadow-primary-alpha-24 transition-colors hover:bg-primary-darker disabled:cursor-not-allowed disabled:opacity-50"
         >
           {busy === "accept" && <Spinner />}
           Accept

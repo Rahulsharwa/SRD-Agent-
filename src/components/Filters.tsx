@@ -154,7 +154,7 @@ export default function Filters() {
             onKeyDown={handleTextInput("minRevenue", minRef)}
             // eslint-disable-next-line react-hooks/refs -- intentional: ref read/written during render to expose the latest value to event handlers
             onBlur={handleTextInput("minRevenue", minRef)}
-            className="w-full h-10 border border-stroke-soft-200 rounded-lg px-3 text-sm text-text-strong-950 placeholder-text-soft-400 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+            className="w-full h-10 border border-stroke-soft-200 rounded-lg px-3 text-sm text-text-strong-950 placeholder-text-soft-400 focus:outline-none focus:ring-2 focus:ring-primary-base focus:border-transparent"
           />
           <span className="text-text-strong-950/30 text-sm shrink-0">–</span>
           <input
@@ -166,7 +166,7 @@ export default function Filters() {
             onKeyDown={handleTextInput("maxRevenue", maxRef)}
             // eslint-disable-next-line react-hooks/refs -- intentional: ref read/written during render to expose the latest value to event handlers
             onBlur={handleTextInput("maxRevenue", maxRef)}
-            className="w-full h-10 border border-stroke-soft-200 rounded-lg px-3 text-sm text-text-strong-950 placeholder-text-soft-400 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+            className="w-full h-10 border border-stroke-soft-200 rounded-lg px-3 text-sm text-text-strong-950 placeholder-text-soft-400 focus:outline-none focus:ring-2 focus:ring-primary-base focus:border-transparent"
           />
         </div>
       </Section>
@@ -204,7 +204,7 @@ export default function Filters() {
           Reset
         </button>
         {isPending && (
-          <div className="w-4 h-4 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin shrink-0" />
+          <div className="w-4 h-4 border-2 border-primary-base border-t-transparent rounded-full animate-spin shrink-0" />
         )}
       </div>
 

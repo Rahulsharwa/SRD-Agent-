@@ -13,9 +13,9 @@ import { ACCENT, STATUS } from "../theme";
  * text under the label, e.g. an email address).
  */
 const TONES = {
-  ok: { fill: ACCENT, track: "bg-[#dbe8fa] dark:bg-[#335cff]/25" },
-  warning: { fill: STATUS.warning, track: "bg-[#feefc9] dark:bg-[#e5930a]/25" },
-  critical: { fill: STATUS.critical, track: "bg-[#f5d5d5] dark:bg-[#fb3748]/25" },
+  ok: { fill: ACCENT, track: "bg-primary-alpha-16" },
+  warning: { fill: STATUS.warning, track: "bg-away-light" },
+  critical: { fill: STATUS.critical, track: "bg-error-light" },
 } as const;
 
 export function CapacityMeter({ label, used, limit, segments = 20, detail }: { label: string; used: number; limit: number; segments?: number; detail?: string }) {

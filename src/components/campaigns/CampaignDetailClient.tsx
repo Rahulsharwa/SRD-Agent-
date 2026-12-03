@@ -50,10 +50,10 @@ interface LiveStats {
 }
 
 const STATUS_TONE: Record<string, string> = {
-  qualified: "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
-  apollo_no_data: "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400",
-  apollo_has_data: "bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-400",
-  not_live: "bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-400",
+  qualified: "bg-success-lighter text-success-dark",
+  apollo_no_data: "bg-warning-lighter text-warning-dark",
+  apollo_has_data: "bg-information-lighter text-information-dark",
+  not_live: "bg-error-lighter text-error-dark",
   no_ads: "bg-bg-weak-50 text-text-strong-950/60",
   pending: "bg-bg-weak-50 text-text-strong-950/50",
 };
@@ -109,7 +109,7 @@ function ParentCell({ domain, campaignId }: { domain: DomainRow; campaignId: str
           <Link
             href={`/campaigns/${domain.parentCampaignId}`}
             onClick={(event) => event.stopPropagation()}
-            className="text-[10px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+            className="text-[10px] font-medium text-primary-darker hover:underline"
           >
             (previously added)
           </Link>
@@ -120,7 +120,7 @@ function ParentCell({ domain, campaignId }: { domain: DomainRow; campaignId: str
     );
   }
   if (domain.parentPending) {
-    return <span className="text-amber-700 dark:text-amber-400">Needs research</span>;
+    return <span className="text-warning-dark">Needs research</span>;
   }
   return <span className="text-text-strong-950/35">No parent found</span>;
 }
@@ -138,7 +138,7 @@ function Stat({ label, value, pulse }: { label: string; value: string; pulse?: b
 
 function JsonBlock({ value }: { value: unknown }) {
   return (
-    <pre className="max-h-80 overflow-auto rounded-lg bg-slate-950 px-3 py-2 text-[11px] leading-relaxed text-slate-100">
+    <pre className="max-h-80 overflow-auto rounded-lg bg-bg-strong-950 px-3 py-2 text-[11px] leading-relaxed text-text-white-0">
       {JSON.stringify(value ?? null, null, 2)}
     </pre>
   );
@@ -440,7 +440,7 @@ export default function CampaignDetailClient({
               value={limit}
               onChange={(e) => setLimit(e.target.value)}
               disabled={running}
-              className="w-24 h-9 border border-stroke-soft-200 rounded-lg px-3 text-sm text-text-strong-950 focus:outline-none focus:ring-2 focus:ring-indigo-400 disabled:opacity-50"
+              className="w-24 h-9 border border-stroke-soft-200 rounded-lg px-3 text-sm text-text-strong-950 focus:outline-none focus:ring-2 focus:ring-primary-base disabled:opacity-50"
             />
             <span className="text-sm text-text-strong-950/60">candidates</span>
           </>
@@ -463,7 +463,7 @@ export default function CampaignDetailClient({
         <button
           onClick={startStream}
           disabled={running}
-          className="h-9 px-4 bg-indigo-600 text-white text-sm font-semibold rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-60 flex items-center gap-2"
+          className="h-9 px-4 bg-primary-base text-white text-sm font-semibold rounded-lg hover:bg-primary-darker transition-colors disabled:opacity-60 flex items-center gap-2"
         >
           {running && (
             <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
@@ -474,13 +474,13 @@ export default function CampaignDetailClient({
           <button
             onClick={stopStream}
             disabled={stopping}
-            className="h-9 px-4 border border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-500/10 text-sm font-semibold rounded-lg hover:bg-red-100 dark:hover:bg-red-500/15 transition-colors disabled:opacity-60"
+            className="h-9 px-4 border border-error-light text-error-dark bg-error-lighter text-sm font-semibold rounded-lg hover:bg-error-lighter transition-colors disabled:opacity-60"
           >
             {stopping ? "Stopping…" : "Stop job"}
           </button>
         )}
       </div>
-      {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
+      {error && <p className="text-xs text-error-dark">{error}</p>}
       {notice && <p className="text-xs text-text-strong-950/50">{notice}</p>}
 
       {/* Apollo link */}
@@ -494,7 +494,7 @@ export default function CampaignDetailClient({
               href={apolloLink}
               target="_blank"
               rel="noreferrer"
-              className="text-sm text-indigo-600 dark:text-indigo-400 hover:underline truncate flex-1"
+              className="text-sm text-primary-darker hover:underline truncate flex-1"
             >
               {apolloLink}
             </a>
@@ -510,8 +510,8 @@ export default function CampaignDetailClient({
 
       {/* Parent research queue */}
       {pendingParents.length > 0 && (
-        <div className="bg-amber-50/50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-xl px-4 py-3">
-          <p className="text-sm font-semibold text-amber-800 dark:text-amber-400 mb-2">
+        <div className="bg-warning-light border border-warning-light rounded-xl px-4 py-3">
+          <p className="text-sm font-semibold text-warning-dark mb-2">
             Parent research needed ({pendingParents.length})
           </p>
           <div className="flex flex-col gap-2">
@@ -549,7 +549,7 @@ export default function CampaignDetailClient({
               <tr>
                 <td colSpan={9} className="px-4 py-6 text-center text-text-strong-950/40 text-sm">
                   <div className="flex items-center justify-center gap-2">
-                    <div className="w-3 h-3 border-2 border-stroke-sub-300 border-t-indigo-400 rounded-full animate-spin" />
+                    <div className="w-3 h-3 border-2 border-stroke-sub-300 border-t-primary-base rounded-full animate-spin" />
                     Processing…
                   </div>
                 </td>
@@ -560,7 +560,7 @@ export default function CampaignDetailClient({
                   key={d.domain}
                   onClick={() => setSelectedDomain(d)}
                   className={`border-t border-stroke-soft-200 transition-colors ${
-                    currentDomain === d.domain ? "bg-indigo-50/40 dark:bg-indigo-500/10" : ""
+                    currentDomain === d.domain ? "bg-primary-alpha-24" : ""
                   } cursor-pointer hover:bg-bg-weak-50`}
                 >
                   <td className="px-4 py-2.5 text-text-strong-950 font-medium font-mono text-xs">
@@ -617,11 +617,11 @@ function ParentResearchRow({
         value={value}
         onChange={(e) => setValue(e.target.value)}
         placeholder="parent-domain.com"
-        className="flex-1 h-9 border border-amber-200 dark:border-amber-500/30 rounded-lg px-3 text-sm text-text-strong-950 bg-bg-white-0 focus:outline-none focus:ring-2 focus:ring-amber-400"
+        className="flex-1 h-9 border border-warning-light rounded-lg px-3 text-sm text-text-strong-950 bg-bg-white-0 focus:outline-none focus:ring-2 focus:ring-warning-base"
       />
       <button
         onClick={() => onSubmit(domain, value)}
-        className="h-9 px-3 text-xs font-medium text-white bg-amber-600 rounded-lg hover:bg-amber-700"
+        className="h-9 px-3 text-xs font-medium text-white bg-warning-base rounded-lg hover:bg-warning-dark"
       >
         Set parent
       </button>

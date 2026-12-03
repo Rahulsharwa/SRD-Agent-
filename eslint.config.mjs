@@ -29,7 +29,7 @@ const eslintConfig = defineConfig([
     ignores: ["src/components/alignui/**"],
     rules: {
       "no-restricted-syntax": [
-        "warn",
+        "error",
         { selector: `Literal[value=/${RAW}/]`, message: TOKEN_MESSAGE },
         { selector: `TemplateElement[value.raw=/${RAW}/]`, message: TOKEN_MESSAGE },
         { selector: `Literal[value=/${HEX}/]`, message: TOKEN_MESSAGE },

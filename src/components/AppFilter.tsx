@@ -47,8 +47,8 @@ export default function AppFilter({ value, onChange }: Props) {
           className={`
             w-full flex items-center justify-between gap-2 rounded-lg border text-left
             px-3 py-2.5 text-sm transition-all duration-150 focus:outline-none
-            ${value ? "border-violet-400 bg-violet-50 dark:bg-violet-500/10 text-violet-700 dark:text-violet-400 font-medium" : "border-stroke-soft-200 bg-bg-white-0 text-text-strong-950/50 hover:border-stroke-sub-300"}
-            ${open ? "ring-2 ring-violet-300 dark:ring-violet-500/30 border-violet-400" : ""}
+            ${value ? "border-feature-base bg-feature-lighter text-feature-dark font-medium" : "border-stroke-soft-200 bg-bg-white-0 text-text-strong-950/50 hover:border-stroke-sub-300"}
+            ${open ? "ring-2 ring-feature-light border-feature-base" : ""}
           `}
         >
           <span className="truncate">{value || "All Apps"}</span>
@@ -57,7 +57,7 @@ export default function AppFilter({ value, onChange }: Props) {
               <span
                 role="button"
                 onClick={(e) => { e.stopPropagation(); onChange(""); setOpen(false); }}
-                className="w-4 h-4 flex items-center justify-center rounded-full text-violet-400 hover:bg-violet-200 dark:hover:bg-violet-500/25 hover:text-violet-700 dark:hover:text-violet-400 transition-colors text-xs"
+                className="w-4 h-4 flex items-center justify-center rounded-full text-feature-base hover:bg-feature-light hover:text-feature-dark transition-colors text-xs"
               >
                 ×
               </span>
@@ -82,7 +82,7 @@ export default function AppFilter({ value, onChange }: Props) {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search apps..."
-                  className="w-full pl-7 pr-3 py-1.5 text-sm border border-stroke-soft-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-300 dark:focus:ring-violet-500/30 focus:border-transparent placeholder-text-disabled-300"
+                  className="w-full pl-7 pr-3 py-1.5 text-sm border border-stroke-soft-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-feature-light focus:border-transparent placeholder-text-disabled-300"
                 />
               </div>
             </div>
@@ -93,7 +93,7 @@ export default function AppFilter({ value, onChange }: Props) {
                 type="button"
                 onClick={() => { onChange(""); setOpen(false); setSearch(""); }}
                 className={`w-full text-left px-3 py-2.5 text-sm border-b border-stroke-soft-200 transition-colors ${
-                  !value ? "bg-violet-50 dark:bg-violet-500/10 text-violet-700 dark:text-violet-400 font-medium" : "text-text-strong-950/50 hover:bg-bg-weak-50"
+                  !value ? "bg-feature-lighter text-feature-dark font-medium" : "text-text-strong-950/50 hover:bg-bg-weak-50"
                 }`}
               >
                 All Apps
@@ -109,11 +109,11 @@ export default function AppFilter({ value, onChange }: Props) {
                   type="button"
                   onClick={() => { onChange(name); setOpen(false); setSearch(""); }}
                   className={`w-full text-left flex items-center justify-between gap-2 px-3 py-2.5 text-sm transition-colors ${
-                    name === value ? "bg-violet-50 dark:bg-violet-500/10 text-violet-700 dark:text-violet-400 font-medium" : "text-text-strong-950 hover:bg-bg-weak-50"
+                    name === value ? "bg-feature-lighter text-feature-dark font-medium" : "text-text-strong-950 hover:bg-bg-weak-50"
                   }`}
                 >
                   <span className="truncate min-w-0 flex-1">{name}</span>
-                  <span className={`text-xs tabular-nums shrink-0 ${name === value ? "text-violet-400" : "text-text-strong-950/50"}`}>
+                  <span className={`text-xs tabular-nums shrink-0 ${name === value ? "text-feature-base" : "text-text-strong-950/50"}`}>
                     {fmt(count)}
                   </span>
                 </button>

@@ -67,7 +67,7 @@ function Avatar({ src, name }: { src: string | null; name: string }) {
     return <img src={src} alt={name} className="h-10 w-10 rounded-full object-cover shrink-0 bg-bg-weak-50" onError={() => setImgError(true)} />;
   }
   return (
-    <div className="h-10 w-10 rounded-full bg-blue-100 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center text-xs font-semibold shrink-0">
+    <div className="h-10 w-10 rounded-full bg-primary-light text-primary-darker flex items-center justify-center text-xs font-semibold shrink-0">
       {initials || "?"}
     </div>
   );
@@ -251,7 +251,7 @@ export function LeadsClient({ initialData }: { initialData: InitialData }) {
             value={search}
             onChange={(e) => handleSearchChange(e.target.value)}
             placeholder="Search by name or headline…"
-            className="h-9 w-full rounded-lg border border-stroke-soft-200 bg-bg-white-0 pl-9 pr-3 text-sm text-text-strong-950 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="h-9 w-full rounded-lg border border-stroke-soft-200 bg-bg-white-0 pl-9 pr-3 text-sm text-text-strong-950 shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-base"
           />
         </div>
 
@@ -338,7 +338,7 @@ export function LeadsClient({ initialData }: { initialData: InitialData }) {
                   key={lead.id}
                   onClick={() => setSelectedLeadId(lead.id)}
                   className={`hover:bg-bg-weak-50 transition-colors cursor-pointer ${
-                    selectedLeadId === lead.id ? "bg-blue-50/80 dark:bg-blue-500/10" : selectedIds.has(lead.id) ? "bg-blue-50/40 dark:bg-blue-500/10" : ""
+                    selectedLeadId === lead.id ? "bg-primary-alpha-24" : selectedIds.has(lead.id) ? "bg-primary-alpha-24" : ""
                   }`}
                 >
                   <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
@@ -360,7 +360,7 @@ export function LeadsClient({ initialData }: { initialData: InitialData }) {
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1 max-w-full font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                          className="inline-flex items-center gap-1 max-w-full font-medium text-primary-darker hover:underline"
                         >
                           <span className="truncate">{lead.name ?? lead.linkedinUrl}</span>
                         </a>
@@ -388,7 +388,7 @@ export function LeadsClient({ initialData }: { initialData: InitialData }) {
                     <button
                       onClick={() => handleDelete(lead.id)}
                       disabled={deletingId === lead.id}
-                      className="p-1.5 rounded-md text-text-disabled-300 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors disabled:opacity-50"
+                      className="p-1.5 rounded-md text-text-disabled-300 hover:text-error-base hover:bg-error-lighter transition-colors disabled:opacity-50"
                       title="Delete lead"
                     >
                       {deletingId === lead.id

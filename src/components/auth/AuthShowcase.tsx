@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-syntax -- An illustration of the product (a light app preview inside the dark auth panel, channel marks in their brand colours). Its colours are fixed artwork, not app UI, so they do not follow tokens or the theme. */
 import Image from "next/image";
 import {
   RiArrowRightSLine,

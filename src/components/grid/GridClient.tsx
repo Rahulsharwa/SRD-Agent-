@@ -384,7 +384,7 @@ function ColumnHeader(props: IHeaderParams & {
     <meta.icon className={`size-[15px] shrink-0 ${iconClass}`} />
   );
   return (
-    <div className={`-mx-3 flex h-full w-[calc(100%+24px)] items-center overflow-hidden transition ${props.active ? "bg-blue-600 text-white" : "hover:bg-bg-weak-50"}`}>
+    <div className={`-mx-3 flex h-full w-[calc(100%+24px)] items-center overflow-hidden transition ${props.active ? "bg-primary-base text-white" : "hover:bg-bg-weak-50"}`}>
       <button
         type="button"
         title="Select column (Shift-click to extend)"
@@ -406,12 +406,12 @@ function ColumnHeader(props: IHeaderParams & {
           event.stopPropagation();
           props.onOpen(event.currentTarget.getBoundingClientRect());
         }}
-        className={`rounded-md p-1 ${props.active ? "text-white hover:bg-blue-500" : "text-text-soft-400 hover:bg-bg-weak-50 hover:text-text-strong-950"}`}
+        className={`rounded-md p-1 ${props.active ? "text-white hover:bg-primary-base" : "text-text-soft-400 hover:bg-bg-weak-50 hover:text-text-strong-950"}`}
       >
         <RiArrowDownSLine className="size-4" />
       </button>
       {props.onRun && (
-        <button type="button" title="Run column" aria-label={`Run ${props.displayName}`} onClick={(event) => { event.stopPropagation(); props.onRun?.(event.currentTarget.getBoundingClientRect()); }} className={`mr-1 rounded-md border p-1.5 ${props.active ? "border-blue-400 text-white hover:bg-blue-500" : "border-stroke-soft-200 bg-bg-white-0 text-text-strong-950 hover:bg-bg-weak-50"}`}>
+        <button type="button" title="Run column" aria-label={`Run ${props.displayName}`} onClick={(event) => { event.stopPropagation(); props.onRun?.(event.currentTarget.getBoundingClientRect()); }} className={`mr-1 rounded-md border p-1.5 ${props.active ? "border-primary-base text-white hover:bg-primary-base" : "border-stroke-soft-200 bg-bg-white-0 text-text-strong-950 hover:bg-bg-weak-50"}`}>
           <RiPlayLine className="size-4" />
         </button>
       )}
@@ -492,13 +492,13 @@ function IntegrationActionCell(props: ICellRendererParams<RowData> & { onRun?: (
   } else if (meta?.status === "running") {
     content = <span className="flex items-center gap-1.5 text-text-sub-600"><RiLoader4Line className="size-4 animate-spin" />Running…</span>;
   } else if (meta?.status === "processing") {
-    content = <span className="flex items-center gap-1.5 text-blue-600 dark:text-blue-400"><RiLoader4Line className="size-4 animate-spin" />Waiting for provider…</span>;
+    content = <span className="flex items-center gap-1.5 text-primary-darker"><RiLoader4Line className="size-4 animate-spin" />Waiting for provider…</span>;
   } else if (meta?.status === "error") {
-    content = <span title={meta.error} className="flex items-center gap-1.5 truncate font-medium text-red-700 dark:text-red-400"><RiCloseCircleLine className="size-4 shrink-0" /><span className="truncate">{meta.error || "API call failed"}</span></span>;
+    content = <span title={meta.error} className="flex items-center gap-1.5 truncate font-medium text-error-dark"><RiCloseCircleLine className="size-4 shrink-0" /><span className="truncate">{meta.error || "API call failed"}</span></span>;
   } else if (meta?.status === "success" && isMiss(meta) && (props.value === undefined || props.value === null || props.value === "")) {
     content = NO_RESULT;
   } else if (meta?.status === "success") {
-    content = <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400"><RiCheckboxCircleLine className="size-4" />{String(props.value ?? "Completed")}</span>;
+    content = <span className="flex items-center gap-1.5 text-success-dark"><RiCheckboxCircleLine className="size-4" />{String(props.value ?? "Completed")}</span>;
   } else {
     content = <span className="text-text-soft-400">Not run</span>;
   }
@@ -517,7 +517,7 @@ function IntegrationActionCell(props: ICellRendererParams<RowData> & { onRun?: (
             event.stopPropagation();
             props.onRun?.(props.data!.__id);
           }}
-          className="shrink-0 rounded-md bg-blue-600 p-1 text-white opacity-0 shadow-sm transition hover:bg-blue-700 focus:opacity-100 disabled:cursor-not-allowed disabled:bg-blue-300 group-hover/action:opacity-100"
+          className="shrink-0 rounded-md bg-primary-base p-1 text-white opacity-0 shadow-sm transition hover:bg-primary-darker focus:opacity-100 disabled:cursor-not-allowed disabled:bg-primary-alpha-24 group-hover/action:opacity-100"
         >
           <RiPlayLine className="size-3.5" />
         </button>
@@ -539,7 +539,7 @@ function RunnerValueCell(props: ICellRendererParams<RowData> & { onRun?: (rowId:
   } else if (meta?.status === "running" || meta?.status === "processing") {
     content = <span className="flex items-center gap-1.5 text-text-sub-600"><RiLoader4Line className="size-4 animate-spin" />Running…</span>;
   } else if (meta?.status === "error") {
-    content = <span title={meta.error} className="flex items-center gap-1.5 truncate font-medium text-red-700 dark:text-red-400"><RiCloseCircleLine className="size-4 shrink-0" /><span className="truncate">{meta.error || "Run failed"}</span></span>;
+    content = <span title={meta.error} className="flex items-center gap-1.5 truncate font-medium text-error-dark"><RiCloseCircleLine className="size-4 shrink-0" /><span className="truncate">{meta.error || "Run failed"}</span></span>;
   } else if (isMiss(meta) && text === "") {
     content = NO_RESULT;
   } else {
@@ -560,7 +560,7 @@ function RunnerValueCell(props: ICellRendererParams<RowData> & { onRun?: (rowId:
             event.stopPropagation();
             props.onRun?.(props.data!.__id);
           }}
-          className="shrink-0 rounded-md bg-blue-600 p-1 text-white opacity-0 shadow-sm transition hover:bg-blue-700 focus:opacity-100 disabled:cursor-not-allowed disabled:bg-blue-300 group-hover/action:opacity-100"
+          className="shrink-0 rounded-md bg-primary-base p-1 text-white opacity-0 shadow-sm transition hover:bg-primary-darker focus:opacity-100 disabled:cursor-not-allowed disabled:bg-primary-alpha-24 group-hover/action:opacity-100"
         >
           <RiPlayLine className="size-3.5" />
         </button>
@@ -582,7 +582,7 @@ function IntegrationOutputCell(props: ICellRendererParams<RowData> & { sourceCol
     }
     const href = displayHref(props.value, type);
     if (href) {
-      return <a href={href} target={type === "email" ? undefined : "_blank"} rel={type === "email" ? undefined : "noreferrer"} onClick={(event) => event.stopPropagation()} className="truncate text-blue-600 dark:text-blue-400 hover:underline">{String(props.value)}</a>;
+      return <a href={href} target={type === "email" ? undefined : "_blank"} rel={type === "email" ? undefined : "noreferrer"} onClick={(event) => event.stopPropagation()} className="truncate text-primary-darker hover:underline">{String(props.value)}</a>;
     }
     if (type === "date") {
       const raw = String(props.value);
@@ -593,7 +593,7 @@ function IntegrationOutputCell(props: ICellRendererParams<RowData> & { sourceCol
     if (type === "number" && Number.isFinite(Number(props.value))) return Number(props.value).toLocaleString(undefined, props.ungrouped ? { useGrouping: false } : undefined);
     if (type === "boolean") {
       const checked = props.value === true || props.value === 1 || String(props.value).toLowerCase() === "true";
-      return <span className="flex items-center gap-1.5"><RiCheckboxCircleLine className={`size-4 ${checked ? "text-emerald-600 dark:text-emerald-400" : "text-text-disabled-300"}`} />{checked ? "True" : "False"}</span>;
+      return <span className="flex items-center gap-1.5"><RiCheckboxCircleLine className={`size-4 ${checked ? "text-success-dark" : "text-text-disabled-300"}`} />{checked ? "True" : "False"}</span>;
     }
     if (type === "json" || typeof props.value === "object") {
       const json = JSON.stringify(props.value);
@@ -639,7 +639,7 @@ function AddRowsControl(props: {
         onChange={(event) =>
           props.onCountChange(Math.max(1, Math.min(1000, Number(event.target.value) || 1)))
         }
-        className="w-[68px] rounded-lg border border-stroke-soft-200 px-2 py-[7px] text-[13px] text-text-strong-950 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+        className="w-[68px] rounded-lg border border-stroke-soft-200 px-2 py-[7px] text-[13px] text-text-strong-950 outline-none focus:border-primary-base focus:ring-1 focus:ring-primary-base"
       />
       <span className="text-[13px] text-text-sub-600">more rows at the bottom</span>
     </div>
@@ -2556,7 +2556,7 @@ export default function GridClient({
               autoRun ? "text-text-strong-950 hover:bg-bg-weak-50" : "text-text-soft-400 hover:bg-bg-weak-50"
             }`}
           >
-            <RiRefreshLine className={`size-4 ${autoRun ? "text-emerald-500" : "text-text-disabled-300"}`} />
+            <RiRefreshLine className={`size-4 ${autoRun ? "text-success-base" : "text-text-disabled-300"}`} />
             Auto-run
           </button>
           <div className="h-5 w-px bg-bg-soft-200" />
@@ -2567,7 +2567,7 @@ export default function GridClient({
         </div>
 
         {(activeJobs > 0 || pendingCells) && (
-          <div className="flex items-center gap-1.5 rounded-lg border border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/10 py-[3px] pl-2.5 pr-[3px] text-[13px] font-medium text-blue-700 dark:text-blue-400">
+          <div className="flex items-center gap-1.5 rounded-lg border border-primary-light bg-primary-lighter py-[3px] pl-2.5 pr-[3px] text-[13px] font-medium text-primary-darker">
             <RiLoader4Line className="size-4 animate-spin" />
             <span>
               Running{activeJobs > 0 ? ` · ${activeJobs.toLocaleString()} left` : ""}
@@ -2576,7 +2576,7 @@ export default function GridClient({
               type="button"
               disabled={stopping}
               onClick={() => void stopRun()}
-              className="flex items-center gap-1 rounded-md bg-bg-white-0 px-2 py-1 text-[12px] font-semibold text-red-600 dark:text-red-400 shadow-sm ring-1 ring-inset ring-stroke-soft-200 transition hover:bg-red-50 dark:hover:bg-red-500/10 disabled:opacity-50"
+              className="flex items-center gap-1 rounded-md bg-bg-white-0 px-2 py-1 text-[12px] font-semibold text-error-dark shadow-sm ring-1 ring-inset ring-stroke-soft-200 transition hover:bg-error-lighter disabled:opacity-50"
             >
               <RiStopCircleLine className="size-3.5" />
               {stopping ? "Stopping…" : "Stop"}
@@ -2660,7 +2660,7 @@ export default function GridClient({
               setSearch("");
               void runSearch("");
             }}
-            className="flex items-center gap-1 rounded-md bg-blue-50 dark:bg-blue-500/10 px-2 py-1 text-[12px] font-medium text-blue-700 dark:text-blue-400"
+            className="flex items-center gap-1 rounded-md bg-primary-lighter px-2 py-1 text-[12px] font-medium text-primary-darker"
           >
             “{appliedSearch}”
             <RiCloseLine className="size-3.5" />
@@ -2671,7 +2671,7 @@ export default function GridClient({
 
         <div className="ml-auto flex items-center gap-1.5">
           {selectedRowIds.length > 0 && (
-            <span className="rounded-md bg-blue-50 dark:bg-blue-500/10 px-2.5 py-[7px] text-[13px] font-medium text-blue-700 dark:text-blue-400">
+            <span className="rounded-md bg-primary-lighter px-2.5 py-[7px] text-[13px] font-medium text-primary-darker">
               {selectedRowIds.length} selected
             </span>
           )}
@@ -2686,7 +2686,7 @@ export default function GridClient({
           <button
             type="button"
             onClick={(event) => setRowActionsRect(event.currentTarget.getBoundingClientRect())}
-            className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-[7px] text-[13px] font-medium text-white transition hover:bg-blue-700"
+            className="flex items-center gap-1.5 rounded-lg bg-primary-base px-3 py-[7px] text-[13px] font-medium text-white transition hover:bg-primary-darker"
           >
             {selectedRowIds.length ? <RiMore2Line className="size-4" /> : <RiToolsLine className="size-4" />}
             Actions
@@ -2790,7 +2790,7 @@ export default function GridClient({
             </div>
           )}
           {cellSavingLabel && (
-            <div className="pointer-events-none absolute right-3 top-3 z-20 flex items-center gap-1.5 rounded-md border border-blue-200 dark:border-blue-500/30 bg-bg-white-0/95 px-2.5 py-1.5 text-[12px] font-medium text-blue-700 dark:text-blue-400 shadow-sm">
+            <div className="pointer-events-none absolute right-3 top-3 z-20 flex items-center gap-1.5 rounded-md border border-primary-light bg-bg-white-0/95 px-2.5 py-1.5 text-[12px] font-medium text-primary-darker shadow-sm">
               <RiLoader4Line className="size-3.5 animate-spin" />
               {cellSavingLabel}
             </div>
@@ -2828,7 +2828,7 @@ export default function GridClient({
                   void goToPage(target);
                 }
               }}
-              className="w-16 rounded-lg border border-stroke-soft-200 px-2 py-1.5 text-center text-text-strong-950 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              className="w-16 rounded-lg border border-stroke-soft-200 px-2 py-1.5 text-center text-text-strong-950 outline-none focus:border-primary-base focus:ring-1 focus:ring-primary-base"
             />
             <span>of {totalPages}</span>
           </label>
@@ -3078,7 +3078,7 @@ export default function GridClient({
                     setRowActionsRect(null);
                     setCreateCampaignOpen(true);
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium text-blue-700 dark:text-blue-400 transition hover:bg-blue-50 dark:hover:bg-blue-500/10 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium text-primary-darker transition hover:bg-primary-lighter disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <RiMegaphoneLine className="size-[17px]" />
                   Create campaign
@@ -3089,7 +3089,7 @@ export default function GridClient({
                     setRowActionsRect(null);
                     void deleteSelectedRows();
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium text-red-600 dark:text-red-400 transition hover:bg-red-50 dark:hover:bg-red-500/10"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium text-error-dark transition hover:bg-error-lighter"
                 >
                   <RiDeleteBin6Line className="size-[17px]" />
                   Delete {selectedRowIds.length} row{selectedRowIds.length === 1 ? "" : "s"}
@@ -3224,8 +3224,8 @@ function Toast({ tone, onClose, children }: { tone: "error" | "success"; onClose
     <div
       className={`pointer-events-auto flex max-w-xl items-start gap-2 rounded-lg border px-3 py-2 text-[13px] shadow-lg ${
         tone === "error"
-          ? "border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-950 text-red-700 dark:text-red-400"
-          : "border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-400"
+          ? "border-error-light bg-error-lighter text-error-dark"
+          : "border-success-light bg-success-lighter text-success-dark"
       }`}
     >
       <span className="min-w-0 flex-1 break-words">{children}</span>
@@ -3260,11 +3260,11 @@ function ToolbarToggle({
         active
           ? "bg-bg-weak-50 text-text-strong-950"
           : highlight
-            ? "bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-500/15"
+            ? "bg-primary-lighter text-primary-darker hover:bg-primary-light"
             : "text-text-strong-950 hover:bg-bg-weak-50"
       }`}
     >
-      <Icon className={`size-4 ${highlight && !active ? "text-blue-500" : "text-text-soft-400"}`} />
+      <Icon className={`size-4 ${highlight && !active ? "text-primary-base" : "text-text-soft-400"}`} />
       {label}
     </button>
   );

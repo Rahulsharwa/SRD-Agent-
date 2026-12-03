@@ -128,8 +128,8 @@ function CategorySelect({ placeholder, value, options, counts, showNull, onSelec
         className={`
           w-full flex items-center justify-between gap-2 rounded-lg border text-left
           px-3 py-2.5 text-sm transition-all duration-150 focus:outline-none
-          ${value ? "border-indigo-400 bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 font-medium" : "border-stroke-soft-200 bg-bg-white-0 text-text-strong-950/50 hover:border-stroke-sub-300"}
-          ${open ? "ring-2 ring-indigo-300 dark:ring-indigo-500/30 border-indigo-400" : ""}
+          ${value ? "border-primary-base bg-primary-lighter text-primary-darker font-medium" : "border-stroke-soft-200 bg-bg-white-0 text-text-strong-950/50 hover:border-stroke-sub-300"}
+          ${open ? "ring-2 ring-primary-alpha-24 border-primary-base" : ""}
         `}
       >
         <span className="truncate">{value ? displayLabel : placeholder}</span>
@@ -138,7 +138,7 @@ function CategorySelect({ placeholder, value, options, counts, showNull, onSelec
             <span
               role="button"
               onClick={(e) => { e.stopPropagation(); onClear(); setOpen(false); }}
-              className="w-4 h-4 flex items-center justify-center rounded-full text-indigo-400 hover:bg-indigo-200 dark:hover:bg-indigo-500/25 hover:text-indigo-700 dark:hover:text-indigo-400 transition-colors text-xs"
+              className="w-4 h-4 flex items-center justify-center rounded-full text-primary-base hover:bg-primary-light hover:text-primary-darker transition-colors text-xs"
             >
               ×
             </span>
@@ -156,7 +156,7 @@ function CategorySelect({ placeholder, value, options, counts, showNull, onSelec
             type="button"
             onClick={() => { onClear(); setOpen(false); }}
             className={`w-full text-left px-3 py-2.5 text-sm border-b border-stroke-soft-200 transition-colors ${
-              !value ? "bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 font-medium" : "text-text-strong-950/50 hover:bg-bg-weak-50"
+              !value ? "bg-primary-lighter text-primary-darker font-medium" : "text-text-strong-950/50 hover:bg-bg-weak-50"
             }`}
           >
             {placeholder}
@@ -171,12 +171,12 @@ function CategorySelect({ placeholder, value, options, counts, showNull, onSelec
                 type="button"
                 onClick={() => { onSelect(opt); setOpen(false); }}
                 className={`w-full text-left flex items-center justify-between gap-2 px-3 py-2.5 text-sm transition-colors ${
-                  opt === value ? "bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 font-medium" : "text-text-strong-950 hover:bg-bg-weak-50"
+                  opt === value ? "bg-primary-lighter text-primary-darker font-medium" : "text-text-strong-950 hover:bg-bg-weak-50"
                 }`}
               >
                 <span className="truncate min-w-0 flex-1">{opt}</span>
                 {cnt !== undefined && (
-                  <span className={`text-xs tabular-nums shrink-0 ${opt === value ? "text-indigo-400" : "text-text-strong-950/50"}`}>
+                  <span className={`text-xs tabular-nums shrink-0 ${opt === value ? "text-primary-base" : "text-text-strong-950/50"}`}>
                     {fmt(cnt)}
                   </span>
                 )}
@@ -192,7 +192,7 @@ function CategorySelect({ placeholder, value, options, counts, showNull, onSelec
                 type="button"
                 onClick={() => { onSelect(NULL_CATEGORY); setOpen(false); }}
                 className={`w-full text-left px-3 py-2.5 text-sm italic transition-colors ${
-                  value === NULL_CATEGORY ? "bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 font-medium not-italic" : "text-text-strong-950/50 hover:bg-bg-weak-50"
+                  value === NULL_CATEGORY ? "bg-primary-lighter text-primary-darker font-medium not-italic" : "text-text-strong-950/50 hover:bg-bg-weak-50"
                 }`}
               >
                 Uncategorized

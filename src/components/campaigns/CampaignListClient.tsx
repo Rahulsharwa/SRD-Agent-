@@ -19,10 +19,10 @@ interface CampaignRow {
 function StatusBadge({ status }: { status: string }) {
   const tone =
     status === "ready"
-      ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+      ? "bg-success-lighter text-success-dark"
       : status === "done"
       ? "bg-bg-weak-50 text-text-strong-950/60"
-      : "bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-400";
+      : "bg-primary-lighter text-primary-darker";
   return (
     <span className={`text-[10px] px-2 py-0.5 rounded font-medium uppercase tracking-wide ${tone}`}>
       {status}
@@ -79,7 +79,7 @@ export default function CampaignListClient({ campaigns }: { campaigns: CampaignR
             <span className="text-xs text-text-strong-950/40">{selected.size} selected</span>
             <a
               href={downloadHref ?? undefined}
-              className="ml-auto h-8 px-3 flex items-center bg-indigo-600 text-white text-xs font-semibold rounded-lg hover:bg-indigo-700 transition-colors"
+              className="ml-auto h-8 px-3 flex items-center bg-primary-base text-white text-xs font-semibold rounded-lg hover:bg-primary-darker transition-colors"
             >
               Download selected ({selected.size}) as CSV
             </a>
@@ -91,7 +91,7 @@ export default function CampaignListClient({ campaigns }: { campaigns: CampaignR
         {campaigns.map((c) => (
           <div
             key={c.id}
-            className="flex items-center justify-between gap-4 px-4 py-3 bg-bg-white-0 border border-stroke-soft-200 rounded-xl hover:border-indigo-300 dark:hover:border-indigo-500/30 hover:shadow-sm transition-all"
+            className="flex items-center justify-between gap-4 px-4 py-3 bg-bg-white-0 border border-stroke-soft-200 rounded-xl hover:border-primary-alpha-24 hover:shadow-sm transition-all"
           >
             <input
               type="checkbox"

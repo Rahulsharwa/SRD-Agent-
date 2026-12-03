@@ -37,7 +37,7 @@ export function OrganizationPicker({ clientId }: { clientId: string | null }) {
     <AuthShell title={`Which organization should ${assistant} work in?`} subtitle="You can connect another one later.">
       <div className="flex flex-col gap-3">
         {isPending && (
-          <div className="flex justify-center py-4 text-zinc-400">
+          <div className="flex justify-center py-4 text-text-sub-600">
             <Spinner />
           </div>
         )}
@@ -48,13 +48,13 @@ export function OrganizationPicker({ clientId }: { clientId: string | null }) {
             type="button"
             disabled={choosing !== null}
             onClick={() => void choose(org.id)}
-            className="flex h-12 w-full items-center justify-between gap-3 rounded-lg border border-white/12 bg-white/[0.03] px-4 text-left text-sm font-medium text-zinc-100 transition-colors hover:border-white/20 hover:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#335cff]/50 disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex h-12 w-full items-center justify-between gap-3 rounded-lg border border-white/12 bg-white/[0.03] px-4 text-left text-sm font-medium text-text-strong-950 transition-colors hover:border-white/20 hover:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-base disabled:cursor-not-allowed disabled:opacity-60"
           >
             <span className="min-w-0 truncate">{org.name}</span>
             {choosing === org.id ? (
               <Spinner />
             ) : (
-              active?.id === org.id && <span className="shrink-0 text-xs font-normal text-zinc-400">Current</span>
+              active?.id === org.id && <span className="shrink-0 text-xs font-normal text-text-sub-600">Current</span>
             )}
           </button>
         ))}

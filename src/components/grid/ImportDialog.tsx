@@ -163,7 +163,7 @@ export default function ImportDialog({
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-slate-900/30 backdrop-blur-sm" onClick={busy ? undefined : onClose} />
+      <div className="absolute inset-0 bg-overlay backdrop-blur-sm" onClick={busy ? undefined : onClose} />
 
       <div className="relative z-10 flex max-h-[86vh] w-full max-w-4xl flex-col rounded-2xl bg-bg-white-0 shadow-xl ring-1 ring-inset ring-stroke-soft-200">
         <div className="flex shrink-0 items-start justify-between border-b border-stroke-soft-200 px-5 py-4">
@@ -200,7 +200,7 @@ export default function ImportDialog({
                 pick(e.dataTransfer.files?.[0]);
               }}
               className={`flex w-full flex-col items-center justify-center rounded-xl border-2 border-dashed py-16 transition ${
-                dragging ? "border-blue-500 bg-blue-50 dark:bg-blue-500/10" : "border-stroke-sub-300 hover:border-stroke-sub-300"
+                dragging ? "border-primary-base bg-primary-lighter" : "border-stroke-sub-300 hover:border-stroke-sub-300"
               }`}
             >
               {busy ? (
@@ -259,7 +259,7 @@ export default function ImportDialog({
               </div>
 
               {preview.truncated && (
-                <p className="mb-3 flex items-center gap-2 rounded-lg bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-[13px] text-amber-800 dark:text-amber-400">
+                <p className="mb-3 flex items-center gap-2 rounded-lg bg-warning-lighter px-3 py-2 text-[13px] text-warning-dark">
                   <RiAlertLine className="size-4 shrink-0" />
                   Only the first {preview.maxRows.toLocaleString()} rows will be imported.
                 </p>
@@ -350,7 +350,7 @@ export default function ImportDialog({
                                       return copy;
                                     })
                                   }
-                                  title={m.name} className="w-[200px] min-w-0 flex-1 rounded-lg border border-stroke-soft-200 bg-bg-white-0 px-2 py-1 text-[13px] text-text-strong-950 outline-none focus:border-blue-500"
+                                  title={m.name} className="w-[200px] min-w-0 flex-1 rounded-lg border border-stroke-soft-200 bg-bg-white-0 px-2 py-1 text-[13px] text-text-strong-950 outline-none focus:border-primary-base"
                                 />
                               )}
 
@@ -390,7 +390,7 @@ export default function ImportDialog({
           )}
 
           {error && (
-            <p className="mt-3 rounded-lg bg-red-50 dark:bg-red-500/10 px-3 py-2 text-[13px] text-red-700 dark:text-red-400">{error}</p>
+            <p className="mt-3 rounded-lg bg-error-lighter px-3 py-2 text-[13px] text-error-dark">{error}</p>
           )}
         </div>
 
@@ -422,7 +422,7 @@ export default function ImportDialog({
             type="button"
             onClick={runImport}
             disabled={!preview || busy || included === 0 || blankName}
-            className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-[13px] font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+            className="flex items-center gap-1.5 rounded-lg bg-primary-base px-3 py-2 text-[13px] font-medium text-white transition hover:bg-primary-darker disabled:opacity-50"
           >
             {busy && <RiLoader4Line className="size-4 animate-spin" />}
             {preview ? `Import ${preview.totalRows.toLocaleString()} rows` : "Import"}

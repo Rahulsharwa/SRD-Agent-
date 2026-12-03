@@ -35,7 +35,7 @@ export default function ColumnsMenu({
   return (
     <div className="py-1.5">
       <div className="px-2 pb-1.5">
-        <div className="flex items-center gap-2 rounded-lg border border-blue-500 px-2.5 py-2 ring-1 ring-blue-500">
+        <div className="flex items-center gap-2 rounded-lg border border-primary-base px-2.5 py-2 ring-1 ring-primary-base">
           <RiSearchLine className="size-4 shrink-0 text-text-soft-400" />
           <input
             autoFocus

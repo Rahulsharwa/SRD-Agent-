@@ -109,7 +109,7 @@ export default function PreviewModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-overlay backdrop-blur-sm" onClick={onClose} />
       <div className="relative bg-bg-white-0 rounded-2xl shadow-2xl w-full max-w-2xl z-10 flex flex-col max-h-[85vh]">
         <div className="p-5 border-b border-stroke-soft-200">
           <div className="flex items-center justify-between mb-3">
@@ -160,13 +160,13 @@ export default function PreviewModal({
         </div>
 
         <div className="p-5 overflow-y-auto">
-          {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+          {error && <p className="text-sm text-error-dark">{error}</p>}
 
           {!error && preview && (
             <>
               {preview.unresolved.length > 0 && (
-                <div className="mb-4 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 px-3 py-2">
-                  <p className="text-xs text-amber-800 dark:text-amber-400">
+                <div className="mb-4 rounded-lg bg-warning-lighter border border-warning-light px-3 py-2">
+                  <p className="text-xs text-warning-dark">
                     <span className="font-semibold">Empty for this lead:</span>{" "}
                     <span className="font-mono">{preview.unresolved.map((t) => `{{${t}}}`).join(", ")}</span>. These render as
                     blank. Add fallback text, check another lead or pick a different column.
@@ -207,7 +207,7 @@ export default function PreviewModal({
                   see — it is how you confirm links arrive clickable. The markup
                   is built by toHtmlBody(), which escapes the text first. */}
               <div
-                className="text-sm text-text-strong-950 bg-bg-weak-50 rounded-lg p-3 border border-stroke-soft-200 [&_a]:text-indigo-600 dark:[&_a]:text-indigo-400 [&_a]:underline break-words"
+                className="text-sm text-text-strong-950 bg-bg-weak-50 rounded-lg p-3 border border-stroke-soft-200 [&_a]:text-primary-darker [&_a]:underline break-words"
                 dangerouslySetInnerHTML={{ __html: preview.html }}
               />
             </>

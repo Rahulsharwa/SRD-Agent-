@@ -51,7 +51,7 @@ export default function ExportModal({ total, onClose }: Props) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
-      <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-overlay backdrop-blur-sm" onClick={onClose} />
 
       {/* Modal */}
       <div className="relative bg-bg-white-0 rounded-2xl shadow-2xl w-full max-w-md p-6 z-10">
@@ -88,8 +88,8 @@ export default function ExportModal({ total, onClose }: Props) {
                 onClick={() => setLimit(p)}
                 className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border ${
                   limit === p
-                    ? "bg-indigo-600 text-white border-indigo-600"
-                    : "bg-bg-white-0 text-text-strong-950/70 border-stroke-soft-200 hover:border-indigo-300 dark:hover:border-indigo-500/30 hover:text-indigo-600 dark:hover:text-indigo-400"
+                    ? "bg-primary-base text-white border-primary-base"
+                    : "bg-bg-white-0 text-text-strong-950/70 border-stroke-soft-200 hover:border-primary-alpha-24 hover:text-primary-darker"
                 }`}
               >
                 {p === total ? `All ${p.toLocaleString()}` : p.toLocaleString()}
@@ -109,11 +109,11 @@ export default function ExportModal({ total, onClose }: Props) {
                 const v = Math.min(Math.min(total, 50000), Math.max(1, parseInt(e.target.value) || 1));
                 setLimit(v);
               }}
-              className="w-full border border-stroke-soft-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+              className="w-full border border-stroke-soft-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-base focus:border-transparent"
             />
           </div>
           {total > 50000 && (
-            <p className="text-xs text-amber-600 dark:text-amber-400 mt-2">Max 50,000 rows per export</p>
+            <p className="text-xs text-warning-dark mt-2">Max 50,000 rows per export</p>
           )}
         </div>
 
@@ -136,7 +136,7 @@ export default function ExportModal({ total, onClose }: Props) {
           <button
             onClick={handleExport}
             disabled={loading || limit < 1}
-            className="flex-1 px-4 py-2.5 text-sm font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
+            className="flex-1 px-4 py-2.5 text-sm font-medium bg-primary-base text-white rounded-lg hover:bg-primary-base disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
           >
             {loading ? (
               <>

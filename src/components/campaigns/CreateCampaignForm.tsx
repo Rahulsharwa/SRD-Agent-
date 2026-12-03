@@ -41,7 +41,7 @@ function Label({ children }: { children: React.ReactNode }) {
 }
 
 const inputCls =
-  "w-full h-10 border border-stroke-soft-200 rounded-lg px-3 text-sm text-text-strong-950 placeholder-text-soft-400 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent";
+  "w-full h-10 border border-stroke-soft-200 rounded-lg px-3 text-sm text-text-strong-950 placeholder-text-soft-400 focus:outline-none focus:ring-2 focus:ring-primary-base focus:border-transparent";
 
 export default function CreateCampaignForm() {
   const router = useRouter();
@@ -226,17 +226,17 @@ export default function CreateCampaignForm() {
             onChange={(e) => setDomainsText(e.target.value)}
             placeholder={"brand-one.com\nbrand-two.com"}
             rows={6}
-            className="w-full border border-stroke-soft-200 rounded-lg px-3 py-2 text-sm text-text-strong-950 placeholder-text-soft-400 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent resize-y"
+            className="w-full border border-stroke-soft-200 rounded-lg px-3 py-2 text-sm text-text-strong-950 placeholder-text-soft-400 focus:outline-none focus:ring-2 focus:ring-primary-base focus:border-transparent resize-y"
           />
         </div>
       )}
 
-      {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
+      {error && <p className="text-xs text-error-dark">{error}</p>}
 
       <button
         onClick={handleSubmit}
         disabled={submitting}
-        className="h-10 bg-indigo-600 text-white text-sm font-semibold rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+        className="h-10 bg-primary-base text-white text-sm font-semibold rounded-lg hover:bg-primary-darker transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
       >
         {submitting && (
           <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />

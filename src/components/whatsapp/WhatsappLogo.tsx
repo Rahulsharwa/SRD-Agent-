@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-syntax -- WhatsApp's brand green is the logo's own colour. */
 import { RiWhatsappFill } from "@remixicon/react";
 import { cn } from "@/utils/cn";
 

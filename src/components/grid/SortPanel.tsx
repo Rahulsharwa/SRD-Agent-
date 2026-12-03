@@ -98,7 +98,7 @@ export default function SortPanel({
               <button
                 type="button"
                 onClick={() => onChange(value.filter((_, idx) => idx !== i))}
-                className="shrink-0 rounded p-1 text-red-500 transition hover:bg-red-50 dark:hover:bg-red-500/10"
+                className="shrink-0 rounded p-1 text-error-base transition hover:bg-error-lighter"
               >
                 <RiDeleteBin6Line className="size-4" />
               </button>

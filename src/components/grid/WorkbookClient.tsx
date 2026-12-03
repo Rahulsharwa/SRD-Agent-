@@ -655,7 +655,7 @@ export default function WorkbookClient({
           // what made a switch look like it had not happened.
           <div className="absolute inset-0 z-20 flex items-start justify-center bg-bg-white-0/70 pt-24">
             <span className="flex items-center gap-2 rounded-full border border-stroke-soft-200 bg-bg-white-0 px-3.5 py-2 text-[13px] font-medium text-text-sub-600 shadow-sm">
-              <RiLoader4Line className="size-4 animate-spin text-blue-600 dark:text-blue-400" />
+              <RiLoader4Line className="size-4 animate-spin text-primary-darker" />
               Loading {pendingTable?.name ?? "table"}…
             </span>
           </div>
@@ -703,7 +703,7 @@ export default function WorkbookClient({
                 title="Drag to reorder"
                 className={`flex shrink-0 cursor-grab items-center border-t-2 text-[13px] font-medium transition active:cursor-grabbing ${
                   active
-                    ? "border-blue-600 text-blue-600 dark:text-blue-400"
+                    ? "border-primary-base text-primary-darker"
                     : "border-transparent text-text-sub-600 hover:bg-bg-weak-50"
                 } ${dragging ? "opacity-40" : ""}`}
               >
@@ -722,7 +722,7 @@ export default function WorkbookClient({
                         if (event.key === "Enter") void finishInlineRename(t, true);
                         else if (event.key === "Escape") void finishInlineRename(t, false);
                       }}
-                      className="w-[140px] rounded border border-blue-500 bg-bg-white-0 px-1.5 py-0.5 text-[13px] font-medium text-text-strong-950 outline-none"
+                      className="w-[140px] rounded border border-primary-base bg-bg-white-0 px-1.5 py-0.5 text-[13px] font-medium text-text-strong-950 outline-none"
                     />
                   </span>
                 ) : (
@@ -762,7 +762,7 @@ export default function WorkbookClient({
                     aria-label={`Actions for ${t.name}`}
                     className="py-[7px] pl-1 pr-2.5"
                   >
-                    <RiArrowDownSLine className={`size-4 ${active ? "text-blue-500" : "text-text-soft-400"}`} />
+                    <RiArrowDownSLine className={`size-4 ${active ? "text-primary-base" : "text-text-soft-400"}`} />
                   </button>
                 </TableActionsMenu>
               </div>
@@ -782,7 +782,7 @@ export default function WorkbookClient({
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <span className="flex items-center gap-1.5 px-2 text-[13px] text-text-sub-600">
-            <RiCheckLine className="size-4 text-emerald-500" />
+            <RiCheckLine className="size-4 text-success-base" />
             Table up to date
           </span>
         </div>

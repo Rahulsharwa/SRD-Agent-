@@ -126,7 +126,7 @@ function Avatar({ src, name, size = "lg" }: { src: string | null; name: string; 
   }
   return (
     <div
-      className={`${cls} rounded-full bg-blue-100 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center font-semibold shrink-0 ring-2 ring-stroke-white-0 shadow-sm`}
+      className={`${cls} rounded-full bg-primary-light text-primary-darker flex items-center justify-center font-semibold shrink-0 ring-2 ring-stroke-white-0 shadow-sm`}
     >
       {initials || "?"}
     </div>
@@ -161,7 +161,7 @@ function MessageBubble({ type, text, createdAt }: { type: string; text: string; 
     <div className={`flex ${sent ? "justify-end" : "justify-start"}`}>
       <div
         className={`max-w-[90%] rounded-xl px-3 py-2 text-sm ${
-          sent ? "bg-blue-600 text-white" : "bg-bg-weak-50 text-text-strong-950"
+          sent ? "bg-primary-base text-white" : "bg-bg-weak-50 text-text-strong-950"
         }`}
       >
         <p className="text-[10px] font-medium opacity-80 mb-0.5">
@@ -280,19 +280,19 @@ function OutreachTemplatesEditor({
           <div
             key={key}
             className={`rounded-lg border p-3 ${
-              editable ? "border-blue-100 dark:border-blue-500/20 bg-blue-50/40 dark:bg-blue-500/10" : "border-stroke-soft-200 bg-bg-weak-50/80"
+              editable ? "border-primary-light bg-primary-alpha-24" : "border-stroke-soft-200 bg-bg-weak-50/80"
             }`}
           >
             <div className="flex items-center justify-between gap-2 mb-1.5">
               <p className="text-xs font-medium text-text-sub-600">{label}</p>
               {sent ? (
-                <span className="text-[10px] text-green-600 dark:text-green-400 font-medium">
+                <span className="text-[10px] text-success-dark font-medium">
                   Sent{sentAt !== "sent" ? ` ${fmt(sentAt)}` : ""}
                 </span>
               ) : editable ? (
                 <button
                   type="button"
-                  className="text-[10px] font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                  className="text-[10px] font-medium text-primary-darker hover:underline"
                   onClick={() => toggleFieldEditor(key)}
                 >
                   {editing ? "Cancel edit" : "Edit template"}
@@ -309,12 +309,12 @@ function OutreachTemplatesEditor({
                   rows={3}
                   maxLength={key === "invitationMessage" ? MAX_INVITATION_MESSAGE_LENGTH : undefined}
                   placeholder={`Write your ${label.toLowerCase()}…`}
-                  className="w-full resize-none rounded-lg border border-stroke-soft-200 bg-bg-white-0 px-3 py-2 text-sm text-text-strong-950 leading-relaxed placeholder:text-text-soft-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full resize-none rounded-lg border border-stroke-soft-200 bg-bg-white-0 px-3 py-2 text-sm text-text-strong-950 leading-relaxed placeholder:text-text-soft-400 focus:outline-none focus:ring-2 focus:ring-primary-base"
                 />
                 {key === "invitationMessage" && (
                   <p
                     className={`mt-1 text-[10px] text-right ${
-                      isInvitationMessageTooLong(value) ? "text-red-600 dark:text-red-400 font-medium" : "text-text-soft-400"
+                      isInvitationMessageTooLong(value) ? "text-error-dark font-medium" : "text-text-soft-400"
                     }`}
                   >
                     {invitationMessageLength(value)}/{MAX_INVITATION_MESSAGE_LENGTH}
@@ -331,7 +331,7 @@ function OutreachTemplatesEditor({
       })}
 
       {saveError && (
-        <div className="flex items-center gap-1.5 text-sm text-red-500">
+        <div className="flex items-center gap-1.5 text-sm text-error-base">
           <RiErrorWarningLine className="h-4 w-4 shrink-0" />
           {saveError}
         </div>
@@ -449,7 +449,7 @@ export function LeadDetailPanel({
             </div>
           )}
 
-          {error && !loading && <div className="p-6 text-sm text-red-600 dark:text-red-400">{error}</div>}
+          {error && !loading && <div className="p-6 text-sm text-error-dark">{error}</div>}
 
           {lead && !loading && (
             <div className="p-5 space-y-6">
@@ -462,7 +462,7 @@ export function LeadDetailPanel({
                       {LEAD_STATUS_LABELS[lead.status] ?? lead.status}
                     </Badge>
                     {lead.inviteRetryCount > 0 && lead.status !== "FAILED" && (
-                      <span className="text-xs text-amber-600 dark:text-amber-400">
+                      <span className="text-xs text-warning-dark">
                         Retries: {lead.inviteRetryCount}/{MAX_LEAD_RETRIES}
                       </span>
                     )}
@@ -481,7 +481,7 @@ export function LeadDetailPanel({
                       href={profileUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400 hover:underline mt-2"
+                      className="inline-flex items-center gap-1 text-xs text-primary-darker hover:underline mt-2"
                     >
                       View on LinkedIn
                       <RiExternalLinkLine className="h-3 w-3" />
@@ -539,7 +539,7 @@ export function LeadDetailPanel({
                   <h4 className="text-xs font-semibold uppercase tracking-wide text-text-soft-400">
                     Cross-campaign outreach
                   </h4>
-                  <div className="space-y-2 rounded-xl border border-amber-100 dark:border-amber-500/20 bg-amber-50/50 dark:bg-amber-500/10 p-3">
+                  <div className="space-y-2 rounded-xl border border-warning-light bg-warning-light p-3">
                     {lead.alsoInCampaigns.length > 0 && (
                       <DetailRow
                         label="Also in"

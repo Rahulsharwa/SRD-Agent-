@@ -39,7 +39,7 @@ export default function DeleteCampaignButton({ campaignId }: { campaignId: strin
       type="button"
       onClick={handleDelete}
       disabled={deleting}
-      className="h-8 px-3 text-xs font-semibold text-red-700 dark:text-red-400 border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 rounded-lg hover:bg-red-100 dark:hover:bg-red-500/15 disabled:opacity-60"
+      className="h-8 px-3 text-xs font-semibold text-error-dark border border-error-light bg-error-lighter rounded-lg hover:bg-error-lighter disabled:opacity-60"
     >
       {deleting ? "Deleting..." : "Delete"}
     </button>

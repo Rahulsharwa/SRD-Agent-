@@ -469,13 +469,13 @@ export default function AiDialog({
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="absolute inset-0 bg-slate-900/35 backdrop-blur-[1px]" onClick={busy ? undefined : onClose} />
+      <div className="absolute inset-0 bg-overlay backdrop-blur-[1px]" onClick={busy ? undefined : onClose} />
 
       <div className="relative z-10 flex h-full w-full max-w-[560px] flex-col bg-bg-white-0 shadow-2xl">
         {/* header */}
         <div className="flex shrink-0 items-center justify-between border-b border-stroke-soft-200 px-5 py-3.5">
           <div className="flex items-center gap-2">
-            <RiMagicLine className="size-5 text-violet-500" />
+            <RiMagicLine className="size-5 text-ai-base" />
             <h2 className="text-[15px] font-semibold text-text-strong-950">Use AI</h2>
           </div>
           <button type="button" onClick={onClose} disabled={busy} className="rounded-md p-1 text-text-soft-400 hover:bg-bg-weak-50 disabled:opacity-50">
@@ -505,7 +505,7 @@ export default function AiDialog({
                   }}
                   className={`flex w-full items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition ${
                     useCase === item.key
-                      ? "border-blue-400 bg-blue-50/60 dark:bg-blue-500/10"
+                      ? "border-primary-base bg-primary-alpha-24"
                       : "border-stroke-soft-200 hover:bg-bg-weak-50"
                   }`}
                 >
@@ -513,7 +513,7 @@ export default function AiDialog({
                     <span className="block text-[13px] font-medium text-text-strong-950">{item.name}</span>
                     <span className="mt-0.5 block text-[12px] leading-4 text-text-sub-600">{item.description}</span>
                   </span>
-                  {useCase === item.key && <RiCheckLine className="mt-0.5 size-4 shrink-0 text-blue-600 dark:text-blue-400" />}
+                  {useCase === item.key && <RiCheckLine className="mt-0.5 size-4 shrink-0 text-primary-darker" />}
                 </button>
               ))}
             </div>
@@ -582,7 +582,7 @@ export default function AiDialog({
           </div>
 
           {provider && !connectionId && (
-            <div className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 p-4 text-[13px] text-amber-900 dark:text-amber-400">
+            <div className="rounded-xl border border-warning-light bg-warning-lighter p-4 text-[13px] text-warning-dark">
               OpenRouter is not configured. Connect it and choose allowed models in <Link className="font-semibold underline" href="/settings/ai">AI Settings</Link>.{" "}
               <DocsLink page="integrations/openrouter#set-it-up" appearance="inline" className="ml-1 text-current underline" />
             </div>
@@ -618,7 +618,7 @@ export default function AiDialog({
                     }
                   }}
                   placeholder="For the person with linkedin url {{linkedin_url}}, find their current job title."
-                  className="w-full resize-y rounded-lg border border-stroke-soft-200 px-3 py-2.5 text-[13px] leading-5 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-500/20"
+                  className="w-full resize-y rounded-lg border border-stroke-soft-200 px-3 py-2.5 text-[13px] leading-5 outline-none focus:border-primary-base focus:ring-2 focus:ring-primary-light"
                 />
                 {picker && pickerAt && pickerColumns.length > 0 && createPortal(
                   <div
@@ -646,7 +646,7 @@ export default function AiDialog({
                 )}
               </div>
               {unknownTokens.length > 0 && (
-                <p className="mt-1.5 text-[12px] text-amber-700 dark:text-amber-400">
+                <p className="mt-1.5 text-[12px] text-warning-dark">
                   {unknownTokens.map((key) => `{{${key}}}`).join(", ")}{" "}
                   {unknownTokens.length === 1 ? "is not a column" : "are not columns"} in this table, so{" "}
                   {unknownTokens.length === 1 ? "it would be" : "they would be"} sent blank. Replace with a column below.
@@ -694,7 +694,7 @@ export default function AiDialog({
                           value={field.name}
                           onChange={(e) => setOutput(index, { name: e.target.value })}
                           placeholder="response"
-                          className="min-w-0 flex-1 rounded-lg border border-stroke-soft-200 px-3 py-2 text-[13px] outline-none focus:border-blue-400"
+                          className="min-w-0 flex-1 rounded-lg border border-stroke-soft-200 px-3 py-2 text-[13px] outline-none focus:border-primary-base"
                         />
                         <Select.Root size="small" value={field.type} onValueChange={(next) => setOutput(index, { type: next as StaticColumnType })}>
                           <Select.Trigger aria-label="Output type" className="w-[140px] shrink-0">
@@ -711,7 +711,7 @@ export default function AiDialog({
                           disabled={outputs.length === 1}
                           onClick={() => setOutputs((c) => c.filter((_, i) => i !== index))}
                           aria-label={`Remove ${field.name}`}
-                          className="shrink-0 rounded-md p-1.5 text-text-soft-400 transition hover:bg-bg-weak-50 hover:text-red-600 dark:hover:text-red-400 disabled:opacity-30"
+                          className="shrink-0 rounded-md p-1.5 text-text-soft-400 transition hover:bg-bg-weak-50 hover:text-error-dark disabled:opacity-30"
                         >
                           <RiDeleteBinLine className="size-4" />
                         </button>
@@ -736,7 +736,7 @@ export default function AiDialog({
                     rows={8}
                     onChange={(e) => setSchemaText(e.target.value)}
                     placeholder='{ "type": "object", "properties": { "name": { "type": "string" } } }'
-                    className="w-full resize-y rounded-lg border border-stroke-soft-200 px-3 py-2.5 font-mono text-[12px] outline-none focus:border-blue-400"
+                    className="w-full resize-y rounded-lg border border-stroke-soft-200 px-3 py-2.5 font-mono text-[12px] outline-none focus:border-primary-base"
                   />
                 )}
               </>
@@ -756,7 +756,7 @@ export default function AiDialog({
                     type="button"
                     onClick={() => setExamples((c) => c.filter((_, i) => i !== index))}
                     aria-label="Remove example"
-                    className="rounded-md p-1 text-text-soft-400 transition hover:bg-red-50 dark:hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
+                    className="rounded-md p-1 text-text-soft-400 transition hover:bg-error-lighter hover:text-error-dark"
                   >
                     <RiDeleteBinLine className="size-4" />
                   </button>
@@ -773,7 +773,7 @@ export default function AiDialog({
                           ),
                         )
                       }
-                      className="mt-1 w-full rounded-lg border border-stroke-soft-200 px-3 py-1.5 text-[13px] outline-none focus:border-blue-400"
+                      className="mt-1 w-full rounded-lg border border-stroke-soft-200 px-3 py-1.5 text-[13px] outline-none focus:border-primary-base"
                     />
                   </div>
                 ))}
@@ -784,7 +784,7 @@ export default function AiDialog({
                   onChange={(e) =>
                     setExamples((all) => all.map((item, i) => (i === index ? { ...item, response: e.target.value } : item)))
                   }
-                  className="mt-1 w-full resize-y rounded-lg border border-stroke-soft-200 px-3 py-1.5 text-[13px] outline-none focus:border-blue-400"
+                  className="mt-1 w-full resize-y rounded-lg border border-stroke-soft-200 px-3 py-1.5 text-[13px] outline-none focus:border-primary-base"
                 />
               </div>
             ))}
@@ -816,7 +816,7 @@ export default function AiDialog({
                 value={runCondition}
                 onChange={(e) => setRunCondition(e.target.value)}
                 placeholder="{{email}} != &quot;&quot;"
-                className="w-full rounded-lg border border-stroke-soft-200 px-3 py-2 font-mono text-[12px] outline-none focus:border-blue-400"
+                className="w-full rounded-lg border border-stroke-soft-200 px-3 py-2 font-mono text-[12px] outline-none focus:border-primary-base"
               />
             )}
 
@@ -838,7 +838,7 @@ export default function AiDialog({
                     max={600}
                     value={delaySeconds}
                     onChange={(e) => setDelaySeconds(Number(e.target.value))}
-                    className="w-[140px] rounded-lg border border-stroke-soft-200 px-3 py-1.5 text-[13px] outline-none focus:border-blue-400"
+                    className="w-[140px] rounded-lg border border-stroke-soft-200 px-3 py-1.5 text-[13px] outline-none focus:border-primary-base"
                   />
                 )}
               </div>
@@ -847,7 +847,7 @@ export default function AiDialog({
         </div>
 
         {/* footer */}
-        {error && <p role="alert" className="mx-5 mb-3 mt-3 shrink-0 rounded-lg bg-red-50 dark:bg-red-500/10 px-3 py-2 text-[13px] text-red-700 dark:text-red-400">{error}</p>}
+        {error && <p role="alert" className="mx-5 mb-3 mt-3 shrink-0 rounded-lg bg-error-lighter px-3 py-2 text-[13px] text-error-dark">{error}</p>}
         <div className="flex shrink-0 items-center justify-between gap-3 border-t border-stroke-soft-200 px-5 py-3.5">
           <span className="rounded-full border border-stroke-soft-200 px-2.5 py-1 text-[12px] text-text-sub-600">
             {model ? `${model.creditsPerRun} / row` : "—"}
@@ -865,7 +865,7 @@ export default function AiDialog({
               type="button"
               onClick={() => void save(true)}
               disabled={busy}
-              className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-[13px] font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-lg bg-primary-base px-3 py-2 text-[13px] font-medium text-white transition hover:bg-primary-darker disabled:opacity-50"
             >
               {busy && <RiLoader4Line className="size-4 animate-spin" />}
               Save and run 10 rows

@@ -7,9 +7,9 @@ import { getSearchRemainingTier } from "@/lib/linkedin/searchLeadLimit";
 
 function limitRingClass(remaining: number): string {
   const tier = getSearchRemainingTier(remaining);
-  if (tier === "green") return "ring-2 ring-emerald-500";
-  if (tier === "red") return "ring-2 ring-red-500";
-  return "ring-2 ring-amber-400";
+  if (tier === "green") return "ring-2 ring-success-base";
+  if (tier === "red") return "ring-2 ring-error-base";
+  return "ring-2 ring-warning-base";
 }
 
 export type FilterSelectOption = {
