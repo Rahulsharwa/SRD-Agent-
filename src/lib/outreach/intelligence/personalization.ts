@@ -18,7 +18,7 @@ import { reportFields } from "@/lib/imported-leads/config";
 import { isPersonDoNotContact } from "@/lib/crm/policies";
 import { isSuppressed } from "../suppression";
 import { outreachCampaigns, outreachEmailDrafts, outreachEmails, outreachLeads, type OutreachHoldReason } from "../schema";
-import { canSendPersonalized, checkedText, draftFingerprint, MAX_AUTOMATIC_ATTEMPTS, nextAttemptAt, sendDecision, updateDraftHistory } from "./policy";
+import { canSendPersonalized, checkedText, draftFingerprint, MAX_AUTOMATIC_ATTEMPTS, nextAttemptAt, sendDecision, updateDraftHistory, writtenDraftStatus } from "./policy";
 import { draftText, type DraftRecord, type PersonalizedDraft } from "./types";
 import { IntelligenceError } from "./errors";
 import { ImportedLeadError } from "@/lib/imported-leads/errors";
@@ -209,7 +209,8 @@ async function storeDraft(context: Context, content: { subject: string; body: st
     if (replace && live?.id !== context.draft?.id) throw new IntelligenceError("A newer draft is available. Reload before editing.");
     const now = new Date();
     if (live) await tx.update(outreachEmailDrafts).set({ status: "superseded", updatedAt: now }).where(eq(outreachEmailDrafts.id, live.id));
-    const values = { ...content, evidence, ...options.provenance, editedBy: options.editedBy ?? null, status: "ready" as const,
+    const values = { ...content, evidence, ...options.provenance, editedBy: options.editedBy ?? null,
+      status: writtenDraftStatus(fresh.strategy.mode, fresh.evidence.approvedResearch, evidence.length),
       cacheKey: context.key, strategyRevision: context.strategy.revision, generatedAt: now, lastError: null, nextAttemptAt: null, updatedAt: now };
     const [row] = options.claimId
       ? await tx.update(outreachEmailDrafts).set(values)
@@ -270,6 +271,8 @@ export async function draftForCampaignSend(context: Context): Promise<{ draft: D
   if (context.generating) return { draft: null, hold: null };
   try {
     const draft = await generatePersonalized(context, "all", currentOrganizationId(), AbortSignal.timeout(55000));
+    // Unverified or uncited research: written, but a person reviews it before it can send (D3).
+    if (draft.status === "needs_review") return { draft: null, hold: "needs_review" };
     return canSendPersonalized(context.strategy, draft) ? { draft, hold: null } : { draft: null, hold: "awaiting_approval" };
   } catch (error) {
     if (error instanceof IntelligenceError && error.status === 409) return { draft: null, hold: null };

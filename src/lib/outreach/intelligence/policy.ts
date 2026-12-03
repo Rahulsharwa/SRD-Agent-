@@ -15,6 +15,16 @@ export function currentDraft(drafts: PersonalizedDraft[] | null, step: number, k
   return drafts?.find((draft) => draft.step === step && draft.cacheKey === key) ?? null;
 }
 
+/**
+ * D3 (ADR-005): automatic mode sends only emails grounded in verified research
+ * that they cite. An email written from unverified research, or citing none of
+ * it, waits for a person (needs_review) in every mode where it would otherwise
+ * send unseen. Manual mode reviews every email anyway.
+ */
+export function writtenDraftStatus(mode: CampaignIntelligence["mode"], approvedResearch: boolean, cited: number): "ready" | "needs_review" {
+  return mode === "automatic" && !(approvedResearch && cited > 0) ? "needs_review" : "ready";
+}
+
 export function canSendPersonalized(strategy: CampaignIntelligence, draft: PersonalizedDraft | null) {
   return Boolean(strategy.approvedAt && draft && (strategy.mode === "automatic" || draft.approvedAt));
 }

@@ -116,6 +116,20 @@ try {
       ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].map((day) => [day, { enabled: true, from: "00:00", to: "23:59" }]),
     ) as never } }).where(eq(mailboxes.id, provider.id));
 
+    // D3: these fixture leads have no verified research, so automatic mode writes each email,
+    // holds it for review and sends nothing; once a person approves it, the next tick sends it.
+    async function approveHeld(campaignId: string, leadId: string, step: number, mailboxId: string, now: Date) {
+      await buildMailboxQueues({ organizationIds: [org.id] });
+      const held = await runSchedulerTick({ now, send: async () => { throw new Error("an unreviewed email must not send"); } });
+      assert.equal(held.sent, 0, "unverified research waits for review");
+      const [state] = await db.select({ hold: outreachLeads.holdReason }).from(outreachLeads).where(eq(outreachLeads.id, leadId));
+      assert.equal(state.hold, "needs_review");
+      const context = await personalizationContext(campaignId, leadId, step);
+      assert.equal(context.draft?.status, "needs_review");
+      await approvePersonalized(context, context.draft!.id, actor.id);
+      await db.update(mailboxes).set({ nextEmailTime: null }).where(eq(mailboxes.id, mailboxId));
+    }
+
     for (const [index, mode] of (["manual", "automatic"] as const).entries()) {
       const campaign = await createCampaign({ name: mode, emailitMailboxId: provider.id });
       await addAudience(campaign.id, filter, { ids: [audience[index + 2].id] });
@@ -149,6 +163,7 @@ try {
       assert.deepEqual(readiness.blockers, []);
       assert.ok(await setCampaignStatus(current.id, "active", current));
       await db.update(mailboxes).set({ nextEmailTime: null }).where(eq(mailboxes.id, provider.id));
+      if (mode === "automatic") await approveHeld(current.id, lead.id, 1, provider.id, fixtureTime());
       await buildMailboxQueues({ organizationIds: [org.id] });
       const firstTick = await runSchedulerTick({ now: fixtureTime() });
       assert.equal(firstTick.sent, 1, mode);
@@ -172,6 +187,7 @@ try {
     assert.match((await reviewCampaign(gmailCampaign.id)).blockers.join(" "), /Google Workspace/);
     const current = (await getCampaign(gmailCampaign.id))!;
     assert.ok(await setCampaignStatus(current.id, "active", current));
+    await approveHeld(gmailCampaign.id, lead.id, 1, gmail.id, fixtureTime());
     await buildMailboxQueues({ organizationIds: [org.id] });
     let gmailSends = 0;
     const gmailTick = await runSchedulerTick({ now: fixtureTime(), send: async (email) => {
@@ -192,6 +208,7 @@ try {
     const leadAfterFirst = (await db.select().from(outreachLeads).where(eq(outreachLeads.id, lead.id)))[0];
     assert.equal(leadAfterFirst.currentStep, 1);
     assert.equal(leadAfterFirst.sequenceStatus, "initial_sent");
+    await approveHeld(gmailCampaign.id, lead.id, 2, gmail.id, fixtureTime(15));
     const followUpQueue = await buildMailboxQueues({ organizationIds: [org.id] });
     assert.equal(followUpQueue.followUpsQueued, 1, JSON.stringify(followUpQueue));
     const followUpTick = await runSchedulerTick({ now: fixtureTime(15), send: async (email) => {
@@ -203,5 +220,5 @@ try {
     assert.equal(gmailSends, 2);
     assert.equal(generations, 6);
   });
-  console.log("Campaign intelligence passed: all matching and exclusions, tenant isolation, mock AI strategy and personalization, subject regeneration, cache and invalidation, launch review, manual and automatic Emailit sends, personalized Gmail initial and follow-up dispatch, no duplicate send.");
+  console.log("Campaign intelligence passed: all matching and exclusions, tenant isolation, mock AI strategy and personalization, subject regeneration, cache and invalidation, launch review, manual and automatic Emailit sends, unverified research held for review before sending (D3), personalized Gmail initial and follow-up dispatch, no duplicate send.");
 } finally { globalThis.fetch = fetchBefore; }

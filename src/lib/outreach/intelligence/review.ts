@@ -74,6 +74,8 @@ export async function reviewCampaign(id: string) {
     return true;
   });
   let ready = 0;
+  // Automatic mode: recipients whose emails will be written but wait for a person (unverified research, D3).
+  let review = 0;
   let estimated = false;
   if (intelligence.mode === "manual") {
     const approved = candidates.length ? new Set((await db.select({ leadId: outreachEmailDrafts.leadId, step: outreachEmailDrafts.step })
@@ -88,11 +90,14 @@ export async function reviewCampaign(id: string) {
     const sample = candidates.length <= EVIDENCE_EXACT ? candidates : spread(candidates, EVIDENCE_SAMPLE);
     estimated = sample.length < candidates.length;
     let failing = 0;
+    let unverified = 0;
     for (let offset = 0; offset < sample.length; offset += 8) {
       await Promise.all(sample.slice(offset, offset + 8).map(async (row) => {
         try {
           const context = await personalizationContext(id, row.id, row.step + 1);
           if (!context.eligible) failing += 1;
+          // Unverified research is still written, then waits for a person (D3), unless this email is already approved.
+          else if (!context.evidence.approvedResearch && context.draft?.status !== "approved") unverified += 1;
         } catch (error) {
           if (!(error instanceof IntelligenceError) && !(error instanceof ImportedLeadError)) throw error;
           failing += 1;
@@ -101,6 +106,7 @@ export async function reviewCampaign(id: string) {
     }
     exclusions.evidence = sample.length ? Math.round((failing / sample.length) * candidates.length) : 0;
     ready = candidates.length - exclusions.evidence;
+    review = sample.length ? Math.round((unverified / sample.length) * candidates.length) : 0;
   }
   if (!ready) blockers.push("No recipients are ready. Record permission and resolve eligibility or draft approval.");
   // Pricing only feeds the estimate: an unreachable model list (outage, revoked key) leaves it unknown instead of failing the review.
@@ -128,7 +134,7 @@ export async function reviewCampaign(id: string) {
   const emails = ready * intelligence.steps.length;
   const lastDelay = intelligence.steps.reduce((sum, step, index) => sum + (index ? step.waitDays : 0), 0);
   const forecast = { perDay, emails, days: perDay ? Math.ceil(ready / perDay) + lastDelay : null };
-  return { revision: intelligence.revision, ready, total: rows.length, exclusions, estimated, blockers: [...new Set(blockers)], estimate, usage,
+  return { revision: intelligence.revision, ready, review, total: rows.length, exclusions, estimated, blockers: [...new Set(blockers)], estimate, usage,
     holds: Object.fromEntries(holds.map((item) => [item.reason, item.count])), forecast, mode: intelligence.mode,
     mailboxes: selected.map(({ emailAddress, dailySendLimit, workingHours }) => ({ email: emailAddress, dailySendLimit, workingHours })) };
 }

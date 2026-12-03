@@ -40,7 +40,7 @@ export type Suggestion = { brief: Brief; steps: AiStep[]; basis: {
 } };
 
 export type Review = {
-  revision: number; ready: number; total: number; estimated: boolean; mode: Strategy["mode"];
+  revision: number; ready: number; review: number; total: number; estimated: boolean; mode: Strategy["mode"];
   exclusions: { invalid: number; suppressed: number; permission: number; evidence: number; approval: number };
   blockers: string[]; estimate: number | null; usage: { tokens: number; cost: number };
   holds: Partial<Record<HoldReason, number>>; forecast: { perDay: number; emails: number; days: number | null };

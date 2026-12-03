@@ -104,6 +104,11 @@ export function ReviewStep({ campaign, strategy, canEdit, dirty, onGo, onLaunche
             {excluded.map(([key, count]) => <Row key={key} label={EXCLUSION[key] ?? key} value={-count} muted />)}
             <Row label={review.mode === "manual" ? "Ready (approved email)" : "Ready to send"} value={review.ready} strong />
           </dl>
+          {review.mode === "automatic" && review.review > 0 && (
+            <p className="mt-2 rounded-lg bg-warning-lighter px-3 py-2 text-paragraph-xs text-warning-dark">
+              {review.estimated ? "About " : ""}{review.review.toLocaleString("en-US")} of them have no verified research: their emails are written automatically, then wait for a person to approve them on the Preview step.
+            </p>
+          )}
           {review.estimated && <p className="mt-2 text-paragraph-xs text-text-soft-400">Research checks are estimated from a sample; every email is checked again before it sends.</p>}
           {holds.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-1.5">{holds.map(([reason, count]) => <Badge.Root key={reason} size="medium" variant="lighter" color="orange">{count} {HOLD_LABEL[reason].toLowerCase()}</Badge.Root>)}</div>

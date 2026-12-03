@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { canSendPersonalized, checkedText, currentDraft, draftFingerprint, updateDraftHistory } from "./policy";
+import { canSendPersonalized, checkedText, currentDraft, draftFingerprint, updateDraftHistory, writtenDraftStatus } from "./policy";
 import type { CampaignIntelligence, PersonalizedDraft } from "./types";
 
 const strategy: CampaignIntelligence = {
@@ -16,6 +16,13 @@ test("manual execution requires both approvals and automatic execution still req
   expect(canSendPersonalized({ ...strategy, mode: "automatic" }, draft)).toBe(true);
   expect(canSendPersonalized({ ...strategy, mode: "automatic", approvedAt: null }, draft)).toBe(false);
   expect(canSendPersonalized({ ...strategy, mode: "automatic" }, null)).toBe(false);
+});
+
+test("automatic mode sends only emails grounded in verified, cited research; the rest wait for review (D3)", () => {
+  expect(writtenDraftStatus("automatic", true, 2)).toBe("ready");
+  expect(writtenDraftStatus("automatic", false, 2)).toBe("needs_review");
+  expect(writtenDraftStatus("automatic", true, 0)).toBe("needs_review");
+  expect(writtenDraftStatus("manual", false, 0)).toBe("ready");
 });
 
 test("strategy, prompt, lead, and research changes invalidate the matching email version", () => {

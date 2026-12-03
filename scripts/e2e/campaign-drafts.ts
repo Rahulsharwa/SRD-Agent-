@@ -240,7 +240,7 @@ try {
     assert.equal((await db.select().from(outreachEmails).where(eq(outreachEmails.leadId, autoLead!.id))).length, 0);
     // A person can still write it from the preview.
     const manual = await generatePersonalized(await personalizationContext(auto.id, autoLead!.id, 1), "all", org.name, AbortSignal.timeout(10000), true);
-    assert.equal(manual.status, "ready");
+    assert.equal(manual.status, "needs_review", "automatic mode holds an email written from unverified research for review (D3)");
     await setCampaignStatus(auto.id, "paused");
     await saveCampaignIntelligence(auto.id, autoStrategy.revision, { mode: "automatic", brief: { ...brief, objective: "Changed" }, steps: [step] });
     const [retired] = await db.select({ status: outreachEmailDrafts.status }).from(outreachEmailDrafts).where(eq(outreachEmailDrafts.id, manual.id));
