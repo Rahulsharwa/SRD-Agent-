@@ -1,0 +1,84 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { RiArrowRightLine } from "@remixicon/react";
+import * as Button from "@/components/alignui/button";
+import * as Input from "@/components/alignui/input";
+import * as Select from "@/components/alignui/select";
+import { CampaignPrioritySelect } from "@/components/page/CampaignPriority";
+import { PageHeader } from "@/components/page/PageHeader";
+import { InlineError } from "@/components/system/InlineError";
+import { DEFAULT_CAMPAIGN_PRIORITY, type CampaignPriority } from "@/lib/campaigns/priority";
+import { api, ApiError, type Strategy } from "./api";
+import { ModeChoice } from "./SetupStep";
+
+export type EmailitChoice = { id: string; name: string; email: string; ready: boolean };
+const POOL = "pool";
+
+/**
+ * Creating an email campaign (ADR-005, D2): every new campaign is AI-personalized.
+ * Only what is needed to start is asked here; the builder takes it from the audience on.
+ */
+export function NewCampaignForm({ emailit, defaultSender, canManageConnections }: { emailit: EmailitChoice[]; defaultSender: string; canManageConnections: boolean }) {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [priority, setPriority] = useState<CampaignPriority>(DEFAULT_CAMPAIGN_PRIORITY);
+  const [sender, setSender] = useState(defaultSender || POOL);
+  const [mode, setMode] = useState<Strategy["mode"]>("manual");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function create(event: React.FormEvent) {
+    event.preventDefault();
+    if (!name.trim()) return;
+    setSaving(true); setError(null);
+    try {
+      const { campaign } = await api<{ campaign: { id: string } }>("/api/outreach/campaigns", {
+        body: { name: name.trim(), priority, mode, ...(sender !== POOL ? { emailitMailboxId: sender } : {}) } });
+      router.push(`/outreach/campaigns/${campaign.id}/build?step=audience`);
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : "Could not create the campaign.");
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-2xl">
+      <PageHeader back={{ href: "/outreach/campaigns", label: "Campaigns" }} title="New AI campaign"
+        description="Every lead gets a researched, personalized subject and email for each step. Next you choose the audience; the AI suggests the strategy." />
+      <form onSubmit={(event) => void create(event)} className="mt-6 space-y-5 rounded-2xl bg-bg-white-0 p-5 ring-1 ring-inset ring-stroke-soft-200">
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_200px]">
+          <div>
+            <label htmlFor="new-campaign-name" className="mb-1.5 block text-label-sm text-text-strong-950">Name</label>
+            <Input.Root>
+              <Input.Wrapper><Input.Input id="new-campaign-name" autoFocus required maxLength={200} value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Q1 operations leaders" /></Input.Wrapper>
+            </Input.Root>
+          </div>
+          <CampaignPrioritySelect value={priority} onChange={setPriority} />
+        </div>
+        <div>
+          <label htmlFor="new-campaign-sender" className="mb-1.5 block text-label-sm text-text-strong-950">Send from</label>
+          <Select.Root value={sender} onValueChange={setSender}>
+            <Select.Trigger id="new-campaign-sender"><Select.Value /></Select.Trigger>
+            <Select.Content>
+              <Select.Item value={POOL}>Google Workspace mailboxes</Select.Item>
+              {emailit.map((item) => <Select.Item key={item.id} value={item.id} disabled={!item.ready}>Emailit · {item.name} ({item.email}){item.ready ? "" : " · not verified"}</Select.Item>)}
+            </Select.Content>
+          </Select.Root>
+          <p className="mt-1 text-paragraph-xs text-text-sub-600">You can pick individual mailboxes in the builder.{canManageConnections && <> <Link className="text-primary-base hover:underline" href="/settings/email-accounts">Manage senders</Link></>}</p>
+        </div>
+        <div>
+          <p className="mb-1.5 text-label-sm text-text-strong-950">Approval</p>
+          <ModeChoice mode={mode} onMode={setMode} />
+        </div>
+        {error && <InlineError>{error}</InlineError>}
+        <div className="flex justify-end gap-2">
+          <Button.Root variant="neutral" mode="stroke" asChild><Link href="/outreach/campaigns">Cancel</Link></Button.Root>
+          <Button.Root type="submit" disabled={saving || !name.trim()}>{saving ? "Creating…" : "Create and choose audience"}<Button.Icon as={RiArrowRightLine} /></Button.Root>
+        </div>
+      </form>
+    </div>
+  );
+}

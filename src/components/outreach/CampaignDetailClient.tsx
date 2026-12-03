@@ -10,6 +10,7 @@ import {
   RiMailSendLine,
   RiPauseCircleLine,
   RiPlayCircleLine,
+  RiSparkling2Line,
   RiStackLine,
   RiTeamLine,
   RiUserAddLine,
@@ -23,7 +24,6 @@ import { PageTabs } from "@/components/page/PageTabs";
 import { CampaignPriorityBadge, CampaignPrioritySelect } from "@/components/page/CampaignPriority";
 import { campaignPriorityOf, type CampaignPriority } from "@/lib/campaigns/priority";
 import { StatRow } from "@/components/page/StatRow";
-import { CampaignIntelligence } from "./CampaignIntelligence";
 import AnalyticsTab from "./AnalyticsTab";
 import LeadsTab from "./LeadsTab";
 import { CampaignConfiguration } from "./emailit/CampaignConfiguration";
@@ -63,7 +63,7 @@ const STATUS_LABEL: Record<string, string> = {
   completed: "Completed",
 };
 
-type TabId = "analytics" | "leads" | "sequence" | "mailboxes" | "intelligence" | "review";
+type TabId = "analytics" | "leads" | "sequence" | "mailboxes";
 
 function createdAt(date: string | Date | null): string {
   if (!date) return "—";
@@ -187,20 +187,29 @@ export default function CampaignDetailClient({
         Pause
       </Button.Root>
     ) : campaign.status !== "completed" ? (
+      campaign.intelligence ? (
+        <Button.Root variant="primary" mode="filled" size="small" asChild>
+          <Link href={`/outreach/campaigns/${campaign.id}/build?step=review`}><Button.Icon as={RiPlayCircleLine} />{campaign.status === "paused" ? "Review & resume" : "Review & launch"}</Link>
+        </Button.Root>
+      ) : (
       <Button.Root
         variant="primary"
         mode="filled"
         size="small"
-        onClick={campaign.intelligence ? () => setTab("review") : handleLaunch}
-        disabled={(!campaign.intelligence && !canLaunch) || launching}
+        onClick={handleLaunch}
+        disabled={!canLaunch || launching}
         title={!canLaunch ? "Needs a connected sending mailbox, a complete sequence, and at least one lead" : undefined}
       >
         <Button.Icon as={RiPlayCircleLine} />
-        {campaign.intelligence ? "Review & Launch" : launching ? "Launching…" : campaign.status === "paused" ? "Resume" : "Launch campaign"}
+        {launching ? "Launching…" : campaign.status === "paused" ? "Resume" : "Launch campaign"}
       </Button.Root>
+      )
     ) : null;
   const actions = (
     <div className="flex flex-wrap items-center gap-2">
+      {campaign.intelligence && <Button.Root variant="neutral" mode="stroke" size="small" asChild>
+        <Link href={`/outreach/campaigns/${campaign.id}/build`}><Button.Icon as={RiSparkling2Line} />Open builder</Link>
+      </Button.Root>}
       {canManageInitialOutreach && <Button.Root variant="neutral" mode="stroke" size="small" asChild>
         <Link href={`/settings/initial-outreach?campaign=${campaign.id}`}>Initial outreach settings</Link>
       </Button.Root>}
@@ -257,8 +266,6 @@ export default function CampaignDetailClient({
           { value: "analytics", label: "Analytics", icon: RiBarChart2Line },
           { value: "leads", label: "Leads", icon: RiTeamLine, count: leadPage.total },
           { value: "sequence", label: "Sequence", icon: RiListOrdered2, count: campaign.sequence.length },
-          { value: "intelligence", label: "Intelligence", icon: RiStackLine },
-          ...(campaign.intelligence ? [{ value: "review" as const, label: "Review & Launch", icon: RiMailSendLine }] : []),
           { value: "mailboxes", label: "Mailboxes", icon: RiMailLine, count: connectedMailboxes.length },
         ]}
       />
@@ -287,11 +294,20 @@ export default function CampaignDetailClient({
             onSaved={() => router.refresh()}
           />
         ))}
-        {(tab === "intelligence" || tab === "review") && <CampaignIntelligence
-          campaignId={campaign.id} initial={campaign.intelligence} initialAudience={leadPage} canEdit={canManageInitialOutreach}
-          active={campaign.status === "active" || campaign.status === "completed"} onSaved={() => router.refresh()}
-          onReview={() => setTab("review")} reviewing={tab === "review"} />}
-        {tab === "sequence" && campaign.intelligence && <button type="button" onClick={() => setTab("intelligence")}>Open AI sequence architect</button>}
+        {tab === "sequence" && campaign.intelligence && (
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-bg-white-0 p-5 ring-1 ring-inset ring-stroke-soft-200">
+            <div>
+              <h2 className="text-label-md text-text-strong-950">AI-personalized sequence · {campaign.intelligence.steps.length} {campaign.intelligence.steps.length === 1 ? "step" : "steps"}</h2>
+              <p className="mt-0.5 text-paragraph-sm text-text-sub-600">Strategy v{campaign.intelligence.revision} · {campaign.intelligence.approvedAt ? "approved" : "not approved"}. Each lead gets its own email for every step.</p>
+            </div>
+            <Button.Root size="small" asChild><Link href={`/outreach/campaigns/${campaign.id}/build?step=sequence`}>Edit in builder</Link></Button.Root>
+          </section>
+        )}
+        {tab === "sequence" && !campaign.intelligence && canManageInitialOutreach && stats.emailsSent === 0 && campaign.status !== "active" && (
+          <p className="mb-4 rounded-lg bg-ai-lighter px-3 py-2 text-paragraph-sm text-text-strong-950 ring-1 ring-inset ring-ai-light">
+            This campaign sends the same template to everyone. <Link className="text-label-sm text-primary-base hover:underline" href={`/outreach/campaigns/${campaign.id}/build?step=brief`}>Switch to AI personalization</Link>: each lead gets its own researched email, and these template steps are replaced.
+          </p>
+        )}
         {sequenceOpened && !campaign.intelligence && (
           <div hidden={tab !== "sequence"}>
             <SequenceTab

@@ -1,0 +1,208 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { RiArrowLeftLine, RiArrowRightLine, RiTeamLine, RiUserAddLine } from "@remixicon/react";
+import * as Badge from "@/components/alignui/badge";
+import * as Button from "@/components/alignui/button";
+import * as Checkbox from "@/components/alignui/checkbox";
+import * as Input from "@/components/alignui/input";
+import * as Select from "@/components/alignui/select";
+import * as SegmentedControl from "@/components/alignui/segmented-control";
+import { EmptyState } from "@/components/page/EmptyState";
+import { DataTable, type DataColumn } from "@/components/system/DataTable";
+import { FilterBar } from "@/components/system/FilterBar";
+import { BulkAction, BulkActionBar } from "@/components/system/BulkActionBar";
+import { InlineError } from "@/components/system/InlineError";
+import { useResource } from "@/components/system/useResource";
+import { useDebounced } from "@/components/system/useDebounced";
+import { toast } from "@/components/system/toast";
+import { emptySelection, pageState, selectAllMatching, selectedCount, toPayload, type Selection } from "@/components/system/selection";
+import { api, ApiError, HOLD_LABEL, type DraftList, type DraftRow } from "./api";
+
+type Candidate = { id: string; name?: string | null; email?: string | null; company?: string | null; title?: string | null };
+type CandidatePage = { rows: Candidate[]; total: number; pageSize: number; tableRef?: string; saved: { id: string; name: string }[] };
+type Filters = { source: "people" | "baserow"; q: string; title: string; company: string; industry: string; country: string; crmCategory: string; discovery: string; unassigned: boolean };
+const START: Filters = { source: "people", q: "", title: "", company: "", industry: "", country: "", crmCategory: "", discovery: "", unassigned: false };
+
+function TextFilter({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <Input.Root size="small" className="w-36">
+      <Input.Wrapper><Input.Input aria-label={label} placeholder={label} value={value} onChange={(event) => onChange(event.target.value)} /></Input.Wrapper>
+    </Input.Root>
+  );
+}
+
+/** Audience: choose people with filters and "select all matching", and see who is already in (ADR-005 §8.2). */
+export function AudienceStep({ campaignId, canEdit, leadCount, onLeadCount, nav }: {
+  campaignId: string; canEdit: boolean; leadCount: number; onLeadCount: (count: number) => void; nav: { back?: () => void; next?: () => void };
+}) {
+  const [view, setView] = useState<"add" | "enrolled">(leadCount ? "enrolled" : "add");
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-title-h6 text-text-strong-950">Audience</h2>
+          <p className="mt-0.5 text-paragraph-sm text-text-sub-600">
+            <span className="tabular-nums">{leadCount.toLocaleString("en-US")}</span> {leadCount === 1 ? "lead" : "leads"} in this campaign. Duplicates, invalid and suppressed contacts are skipped.
+          </p>
+        </div>
+        <SegmentedControl.Root value={view} onValueChange={(value) => setView(value as typeof view)}>
+          <SegmentedControl.List className="w-auto">
+            <SegmentedControl.Trigger value="enrolled" className="px-3">In campaign</SegmentedControl.Trigger>
+            <SegmentedControl.Trigger value="add" className="px-3" disabled={!canEdit}>Add people</SegmentedControl.Trigger>
+          </SegmentedControl.List>
+        </SegmentedControl.Root>
+      </div>
+      {view === "add" && canEdit ? <AddPeople campaignId={campaignId} onAdded={(added) => { onLeadCount(leadCount + added); }} />
+        : <Enrolled campaignId={campaignId} onTotal={onLeadCount} onAdd={canEdit ? () => setView("add") : undefined} />}
+      <div className="flex justify-between">
+        <Button.Root variant="neutral" mode="stroke" onClick={nav.back}><Button.Icon as={RiArrowLeftLine} /> Setup</Button.Root>
+        <Button.Root onClick={nav.next} disabled={!leadCount}>Write the brief <Button.Icon as={RiArrowRightLine} /></Button.Root>
+      </div>
+    </div>
+  );
+}
+
+function AddPeople({ campaignId, onAdded }: { campaignId: string; onAdded: (added: number) => void }) {
+  const [filters, setFilters] = useState<Filters>(START);
+  const [page, setPage] = useState(1);
+  const [selection, setSelection] = useState<Selection>(emptySelection);
+  const [busy, setBusy] = useState(false);
+  const debounced = useDebounced(filters);
+  const query = useMemo(() => {
+    const params = new URLSearchParams({ source: debounced.source, q: debounced.q.trim(), page: String(page) });
+    if (debounced.source === "people") {
+      for (const key of ["title", "company", "industry", "country", "crmCategory", "discovery"] as const) if (debounced[key].trim()) params.set(key, debounced[key].trim());
+      if (debounced.unassigned) params.set("unassigned", "true");
+    }
+    return params.toString();
+  }, [debounced, page]);
+  const { data, loading, refreshing, error, reload } = useResource<CandidatePage>(`/api/outreach/campaigns/${campaignId}/people?${query}`);
+  const [saved, setSaved] = useState<{ id: string; name: string }[]>([]);
+  // Saved searches survive responses that omit them (adjusting state while rendering, not in an effect).
+  if (data?.saved.length && data.saved !== saved) setSaved(data.saved);
+
+  function update(change: Partial<Filters>) { setFilters((current) => ({ ...current, ...change })); setPage(1); setSelection(emptySelection); }
+  const rows = (data?.rows ?? []).filter((row) => row.email);
+  const total = data?.total ?? 0;
+  const count = selectedCount(selection, total);
+  const max = filters.source === "baserow" ? 200 : 5000;
+  const active = filters.source === "people" ? (["title", "company", "industry", "country", "crmCategory", "discovery"] as const).filter((key) => filters[key]).length + Number(filters.unassigned) : 0;
+
+  async function add() {
+    setBusy(true);
+    try {
+      const filter = { q: debounced.q.trim(), source: debounced.source, tableRef: debounced.source === "baserow" ? data?.tableRef : undefined,
+        ...(debounced.source === "people" ? Object.fromEntries(Object.entries({ title: debounced.title, company: debounced.company, industry: debounced.industry,
+          country: debounced.country, crmCategory: debounced.crmCategory, discovery: debounced.discovery }).filter(([, value]) => value.trim())) : {}),
+        ...(debounced.source === "people" && debounced.unassigned ? { unassigned: "true" } : {}) };
+      const result = await api<{ added: number; requested: number; skippedDuplicate: number; skippedMissingIdentity: number; skippedSuppressed: number; syncPending?: number }>(
+        `/api/outreach/campaigns/${campaignId}/people`, { body: { filter, selection: toPayload(selection) } });
+      toast.success(`Added ${result.added.toLocaleString("en-US")} of ${result.requested.toLocaleString("en-US")}`, {
+        description: [`${result.skippedDuplicate} already in`, `${result.skippedMissingIdentity} invalid`, `${result.skippedSuppressed} suppressed`,
+          result.syncPending ? `${result.syncPending} Baserow updates pending` : ""].filter(Boolean).join(" · ") });
+      onAdded(result.added);
+      setSelection(emptySelection);
+      reload();
+    } catch (cause) {
+      toast.error("Could not add people", { description: cause instanceof ApiError ? cause.message : undefined });
+    } finally { setBusy(false); }
+  }
+
+  const columns: DataColumn<Candidate>[] = [
+    { id: "name", header: "Name", cell: (row) => <span className="block min-w-0"><span className="block truncate text-label-sm">{row.name || row.email}</span>
+      <span className="block truncate text-paragraph-xs text-text-sub-600 sm:hidden">{row.company}</span></span> },
+    { id: "title", header: "Title", hideBelow: "md", cell: (row) => <span className="text-text-sub-600">{row.title || "—"}</span> },
+    { id: "company", header: "Company", hideBelow: "sm", cell: (row) => row.company || "—" },
+    { id: "email", header: "Email", hideBelow: "lg", cell: (row) => <span className="text-text-sub-600">{row.email}</span> },
+  ];
+
+  return (
+    <section className="space-y-3 rounded-2xl bg-bg-white-0 p-4 ring-1 ring-inset ring-stroke-soft-200">
+      <div className="flex flex-wrap items-center gap-2">
+        <SegmentedControl.Root value={filters.source} onValueChange={(value) => update({ ...START, source: value as Filters["source"] })}>
+          <SegmentedControl.List className="w-auto">
+            <SegmentedControl.Trigger value="people" className="px-3">People &amp; CRM</SegmentedControl.Trigger>
+            <SegmentedControl.Trigger value="baserow" className="px-3">Imported leads</SegmentedControl.Trigger>
+          </SegmentedControl.List>
+        </SegmentedControl.Root>
+      </div>
+      <FilterBar search={filters.q} onSearch={(q) => update({ q })} placeholder="Search name, email, company" active={active}
+        onClear={() => update({ ...START, source: filters.source })}>
+        {filters.source === "people" && <>
+          <TextFilter label="Title" value={filters.title} onChange={(title) => update({ title })} />
+          <TextFilter label="Company" value={filters.company} onChange={(company) => update({ company })} />
+          <TextFilter label="Industry" value={filters.industry} onChange={(industry) => update({ industry })} />
+          <TextFilter label="Country" value={filters.country} onChange={(country) => update({ country })} />
+          <Select.Root size="small" value={filters.crmCategory} onValueChange={(crmCategory) => update({ crmCategory })}>
+            <Select.Trigger aria-label="CRM category" className="w-40"><Select.Value placeholder="CRM category" /></Select.Trigger>
+            <Select.Content>
+              <Select.Item value="">Any category</Select.Item><Select.Item value="interested">Interested</Select.Item>
+              <Select.Item value="customer">Customer</Select.Item><Select.Item value="not_interested">Not interested</Select.Item><Select.Item value="other">Other</Select.Item>
+            </Select.Content>
+          </Select.Root>
+          {saved.length > 0 && (
+            <Select.Root size="small" value={filters.discovery} onValueChange={(discovery) => update({ discovery })}>
+              <Select.Trigger aria-label="Saved Discovery search" className="w-44"><Select.Value placeholder="Saved search" /></Select.Trigger>
+              <Select.Content><Select.Item value="">No saved search</Select.Item>{saved.map((item) => <Select.Item key={item.id} value={item.id}>{item.name}</Select.Item>)}</Select.Content>
+            </Select.Root>
+          )}
+          <label className="inline-flex h-8 items-center gap-2 rounded-lg px-2 text-label-sm text-text-sub-600 hover:bg-bg-weak-50">
+            <Checkbox.Root checked={filters.unassigned} onCheckedChange={(checked) => update({ unassigned: checked === true })} /> Not in a campaign
+          </label>
+        </>}
+      </FilterBar>
+      <p className="text-paragraph-xs text-text-sub-600" aria-live="polite">{loading ? "Loading…" : `${total.toLocaleString("en-US")} matching`}{total > max ? ` · narrow to ${max.toLocaleString("en-US")} or fewer to add them all` : ""}</p>
+      {error ? <InlineError onRetry={reload}>{error}</InlineError> : (
+        <DataTable label="People to add" columns={columns} rows={rows} rowId={(row) => row.id} selection={selection} onSelectionChange={setSelection}
+          loading={loading} refreshing={refreshing}
+          empty={<EmptyState icon={RiTeamLine} title={filters.q || active ? "No one matches these filters" : "No contacts with an email yet"}
+            description={filters.q || active ? "Clear a filter or search for someone else." : "Import leads or connect Baserow to build an audience."} />} />
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-paragraph-xs tabular-nums text-text-sub-600">Page {page} of {Math.max(1, Math.ceil(total / (data?.pageSize ?? 50)))}</span>
+        <div className="flex gap-2">
+          <Button.Root size="xsmall" variant="neutral" mode="stroke" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button.Root>
+          <Button.Root size="xsmall" variant="neutral" mode="stroke" disabled={page * (data?.pageSize ?? 50) >= total} onClick={() => setPage(page + 1)}>Next</Button.Root>
+        </div>
+      </div>
+      <BulkActionBar className="sticky bottom-3" count={count} total={total} noun="person" allMatching={selection.all}
+        pageFull={pageState(selection, rows.map((row) => row.id)) === "all"} onSelectAll={total <= max ? () => setSelection(selectAllMatching()) : undefined}
+        onClear={() => setSelection(emptySelection)}>
+        <BulkAction onClick={() => void add()} disabled={busy || count > max}><RiUserAddLine className="size-4" aria-hidden="true" />{busy ? "Adding…" : `Add ${count.toLocaleString("en-US")} to campaign`}</BulkAction>
+      </BulkActionBar>
+    </section>
+  );
+}
+
+function Enrolled({ campaignId, onTotal, onAdd }: { campaignId: string; onTotal: (total: number) => void; onAdd?: () => void }) {
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const search = useDebounced(q);
+  const { data, loading, refreshing, error, reload } = useResource<DraftList>(`/api/outreach/campaigns/${campaignId}/intelligence?drafts=1&step=1&page=${page}&q=${encodeURIComponent(search)}`);
+  useEffect(() => { if (data && !search) onTotal(data.total); }, [data, onTotal, search]);
+  const columns: DataColumn<DraftRow>[] = [
+    { id: "name", header: "Name", cell: (row) => <span className="block truncate text-label-sm">{row.name || row.email}</span> },
+    { id: "title", header: "Title", hideBelow: "md", cell: (row) => <span className="text-text-sub-600">{row.title || "—"}</span> },
+    { id: "company", header: "Company", hideBelow: "sm", cell: (row) => row.company || "—" },
+    { id: "status", header: "Status", cell: (row) => row.holdReason
+      ? <Badge.Root size="medium" variant="lighter" color={row.holdReason === "needs_review" || row.holdReason === "not_eligible" ? "orange" : "gray"}>{HOLD_LABEL[row.holdReason]}</Badge.Root>
+      : <span className="text-paragraph-xs text-text-sub-600">{row.currentStep ? `${row.currentStep} sent` : "Not contacted"}</span> },
+  ];
+  return (
+    <section className="space-y-3 rounded-2xl bg-bg-white-0 p-4 ring-1 ring-inset ring-stroke-soft-200">
+      <FilterBar search={q} onSearch={(value) => { setQ(value); setPage(1); }} placeholder="Search leads in this campaign" />
+      {error ? <InlineError onRetry={reload}>{error}</InlineError> : (
+        <DataTable label="Leads in this campaign" columns={columns} rows={data?.rows ?? []} rowId={(row) => row.leadId} loading={loading} refreshing={refreshing}
+          empty={<EmptyState icon={RiTeamLine} title={q ? "No lead matches" : "No leads yet"} description={q ? "Try another name or company." : "Add people to start personalizing."}
+            action={onAdd && !q ? <Button.Root size="small" onClick={onAdd}>Add people</Button.Root> : undefined} />} />
+      )}
+      {data && data.total > data.pageSize && (
+        <div className="flex justify-end gap-2">
+          <Button.Root size="xsmall" variant="neutral" mode="stroke" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button.Root>
+          <Button.Root size="xsmall" variant="neutral" mode="stroke" disabled={page * data.pageSize >= data.total} onClick={() => setPage(page + 1)}>Next</Button.Root>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,5 +1,5 @@
 import { schedulingSettings } from "@/lib/scheduling/settings";
-import CampaignWizard from "@/components/outreach/wizard/CampaignWizard";
+import { NewCampaignForm } from "@/components/outreach/builder/NewCampaignForm";
 import { PageContainer } from "@/components/page/PageHeader";
 import { can, requirePageOrgContext } from "@/lib/auth/context";
 import { listEmailitConnections } from "@/lib/outreach/emailit/connections";
@@ -12,13 +12,13 @@ export default async function NewCampaignPage() {
     connections: canManageConnections ? await listEmailitConnections() : [],
     config: (await schedulingSettings()).config,
   }));
-  const preferred = config.outbound === "emailit" ? connections.filter((item) => item.status === "connected" && item.sendingVerified) : [];
+  const emailit = connections.filter((item) => item.status !== "disabled").map((item) => ({
+    id: item.id, name: item.name, email: item.senderEmail, ready: item.status === "connected" && item.sendingVerified }));
+  const preferred = config.outbound === "emailit" ? emailit.filter((item) => item.ready) : [];
 
   return (
     <PageContainer>
-      <CampaignWizard defaultEmailitMailboxId={preferred.length === 1 ? preferred[0].id : ""} canManageConnections={canManageConnections} emailitConnections={connections
-        .filter((connection) => connection.status !== "disabled")
-        .map(({ id, name, status }) => ({ id, name, status }))} />
+      <NewCampaignForm emailit={emailit} defaultSender={preferred.length === 1 ? preferred[0]!.id : ""} canManageConnections={canManageConnections} />
     </PageContainer>
   );
 }
