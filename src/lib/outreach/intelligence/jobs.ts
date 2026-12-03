@@ -97,6 +97,13 @@ export async function getGenerationJob(campaignId: string, jobId?: string) {
   return job ? jobView(job) : null;
 }
 
+/** 404 unless the campaign belongs to the current organization, so another organization's id is not answered as an empty campaign. */
+export async function assertCampaign(campaignId: string) {
+  const [campaign] = await db.select({ id: outreachCampaigns.id }).from(outreachCampaigns)
+    .where(and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, campaignId)));
+  if (!campaign) throw new IntelligenceError("Campaign unavailable.", 404);
+}
+
 /** The campaign's latest job of each kind, for the builder to resume showing progress. */
 export async function campaignJobs(campaignId: string) {
   const rows = await db.selectDistinctOn([jobs.kind]).from(jobs).where(and(inOrg(jobs), eq(jobs.campaignId, campaignId)))

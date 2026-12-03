@@ -3,7 +3,7 @@ import { z } from "zod";
 import { authContextErrorResponse, requirePermission, withOrgContext } from "@/lib/auth/context";
 import { IntelligenceError } from "@/lib/outreach/intelligence/errors";
 import { draftListQuery, resolveSelection } from "@/lib/outreach/intelligence/drafts";
-import { campaignJobs, cancelGenerationJob, getGenerationJob, kickGenerationJob, MAX_CONCURRENCY, startGenerationJob } from "@/lib/outreach/intelligence/jobs";
+import { assertCampaign, campaignJobs, cancelGenerationJob, getGenerationJob, kickGenerationJob, MAX_CONCURRENCY, startGenerationJob } from "@/lib/outreach/intelligence/jobs";
 
 type Params = { params: Promise<{ id: string }> };
 const selection = z.union([
@@ -33,6 +33,7 @@ export async function GET(request: Request, { params }: Params) {
         if (!view) throw new IntelligenceError("Job not found.", 404);
         return Response.json({ job: view });
       }
+      await assertCampaign(id);
       return Response.json({ jobs: await campaignJobs(id) });
     });
   } catch (error) { return failure(error); }
