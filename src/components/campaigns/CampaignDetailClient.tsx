@@ -138,7 +138,7 @@ function Stat({ label, value, pulse }: { label: string; value: string; pulse?: b
 
 function JsonBlock({ value }: { value: unknown }) {
   return (
-    <pre className="max-h-80 overflow-auto rounded-lg bg-bg-strong-950 px-3 py-2 text-[11px] leading-relaxed text-text-white-0">
+    <pre className="max-h-80 overflow-auto rounded-lg bg-bg-weak-50 ring-1 ring-inset ring-stroke-soft-200 px-3 py-2 text-[11px] leading-relaxed text-text-strong-950">
       {JSON.stringify(value ?? null, null, 2)}
     </pre>
   );

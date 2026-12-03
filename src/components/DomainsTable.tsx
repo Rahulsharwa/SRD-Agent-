@@ -58,9 +58,9 @@ export default function DomainsTable({ data, total, page, pageSize, totalPages }
         </p>
         <button
           onClick={() => setShowExport(true)}
-          className="flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-primary-base hover:bg-primary-base rounded-lg transition-colors shadow-sm"
+          className="flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-static-white bg-primary-base hover:bg-primary-darker rounded-lg transition-colors shadow-sm"
         >
-          <svg className="w-4 h-4 text-primary-base" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <svg className="w-4 h-4 text-static-white opacity-80" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
           </svg>
           Export CSV
@@ -75,7 +75,7 @@ export default function DomainsTable({ data, total, page, pageSize, totalPages }
       <div className="flex-1 overflow-auto rounded-xl border border-stroke-soft-200 shadow-sm min-h-0">
         <table className="min-w-full text-sm border-collapse">
           <thead className="sticky top-0 z-10">
-            <tr className="bg-bg-strong-950 text-text-disabled-300">
+            <tr className="bg-bg-weak-50 text-text-sub-600 border-b border-stroke-soft-200">
               <th className="text-left px-4 py-3 font-medium text-xs tracking-wide whitespace-nowrap w-8">#</th>
               <th className="text-left px-4 py-3 font-medium text-xs tracking-wide whitespace-nowrap">Company</th>
               <th className="text-left px-4 py-3 font-medium text-xs tracking-wide whitespace-nowrap">Domain</th>
