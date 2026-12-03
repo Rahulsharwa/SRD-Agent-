@@ -84,7 +84,7 @@ export async function refineStep(id: string, input: { brief: CampaignIntelligenc
 
 export async function saveCampaignIntelligence(id: string, expected: number, input: {
   mode: CampaignIntelligence["mode"]; brief: CampaignIntelligence["brief"]; steps: CampaignIntelligence["steps"];
-}) {
+}, options: { autosave?: boolean } = {}) {
   return db.transaction(async (tx) => {
     const scope = and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, id));
     const [current] = await tx.select().from(outreachCampaigns).where(scope).for("update");
@@ -98,7 +98,8 @@ export async function saveCampaignIntelligence(id: string, expected: number, inp
       throw new IntelligenceError("This campaign has sent messages. Keep the saved sequence or create a new campaign for changed steps.");
     }
     const old = current.intelligence;
-    const history = old && old.revision > 0 ? [{ revision: old.revision, brief: old.brief, steps: old.steps, approvedAt: old.approvedAt }, ...old.history].slice(0, 20) : [];
+    // An autosave replaces the unapproved working version instead of filing it in history; approved versions are always kept.
+    const history = old && old.revision > 0 && !(options.autosave && !old.approvedAt) ? [{ revision: old.revision, brief: old.brief, steps: old.steps, approvedAt: old.approvedAt }, ...old.history].slice(0, 20) : old?.history ?? [];
     const intelligence = { ...input, steps, revision: expected + 1, approvedAt: null, approvedBy: null, history };
     // A new strategy version retires every live draft of older ones, approvals included.
     await tx.update(outreachEmailDrafts).set({ status: "superseded", updatedAt: new Date() }).where(and(inOrg(outreachEmailDrafts),

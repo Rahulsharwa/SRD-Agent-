@@ -260,8 +260,9 @@ try {
 
   await runInOrganization(other.id, async () => {
     assert.equal((await db.select().from(outreachEmailDrafts)).filter((row) => row.organizationId === org.id).length > 0, true);
-    const visible = await listDrafts(foreignCampaign, { step: 1, status: "all", q: "", page: 1 }).catch(() => null);
-    assert.equal(visible, null, "a campaign without a saved strategy has no drafts list");
+    // In its own organization, a new AI campaign without a sequence still lists its (empty) audience, and nothing of org's.
+    const visible = await listDrafts(foreignCampaign, { step: 1, status: "all", q: "", page: 1 });
+    assert.equal(visible.total, 0, "the audience list shows only this organization's leads");
   });
 
   // --- Backfill: legacy jsonb drafts become rows (newest live, approval kept, older superseded). ---

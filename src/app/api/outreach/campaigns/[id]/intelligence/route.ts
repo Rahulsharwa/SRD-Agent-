@@ -17,7 +17,7 @@ const leadFields = { leadId: z.uuid(), step: z.number().int().min(1).max(8) };
 const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("sync"), leadId: z.uuid() }),
   z.object({ action: z.literal("suggest"), instructions: z.string().max(3000), brief: campaignBrief.optional() }),
-  z.object({ action: z.literal("save"), revision: z.number().int().min(0), mode: z.enum(["manual", "automatic"]), brief: campaignBrief, steps: campaignSequence }),
+  z.object({ action: z.literal("save"), revision: z.number().int().min(0), mode: z.enum(["manual", "automatic"]), brief: campaignBrief, steps: campaignSequence, autosave: z.boolean().optional() }),
   z.object({ action: z.literal("approve"), revision: z.number().int().positive() }),
   z.object({ action: z.literal("refineStep"), index: z.number().int().min(0).max(7), request: z.string().trim().min(1).max(1500),
     brief: campaignBrief, steps: z.array(campaignStep).min(1).max(8) }),
@@ -68,7 +68,7 @@ export async function POST(request: Request, { params }: Params) {
       if (input.action === "suggest") return Response.json(await suggestCampaign(id, input.instructions, org.organizationName, request.signal, input.brief));
       if (input.action === "save") {
         const { revision, mode, brief, steps } = input;
-        return Response.json({ intelligence: await saveCampaignIntelligence(id, revision, { mode, brief, steps }) });
+        return Response.json({ intelligence: await saveCampaignIntelligence(id, revision, { mode, brief, steps }, { autosave: input.autosave }) });
       }
       if (input.action === "approve") return Response.json({ intelligence: await approveCampaignIntelligence(id, input.revision, org.userId) });
       if (input.action === "refineStep") {

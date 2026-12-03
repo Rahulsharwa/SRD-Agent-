@@ -58,7 +58,8 @@ function base(campaignId: string, query: Pick<DraftListQuery, "step" | "q">) {
 export async function listDrafts(campaignId: string, query: DraftListQuery) {
   const campaign = await getCampaign(campaignId);
   if (!campaign?.intelligence) throw new IntelligenceError("Save a campaign strategy first.", 404);
-  if (query.step > campaign.intelligence.steps.length) throw new IntelligenceError("That step is not in the sequence.");
+  // Before a sequence exists the list still serves the enrolled audience (every row "missing").
+  if (campaign.intelligence.steps.length && query.step > campaign.intelligence.steps.length) throw new IntelligenceError("That step is not in the sequence.");
   const { live, where } = base(campaignId, query);
   const state = stepState(query.step, live.status);
   const from = () => db.select({
