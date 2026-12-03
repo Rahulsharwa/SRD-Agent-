@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { SettingsPage } from "@/components/settings/SettingsPage";
+import { PageContainer, PageHeader } from "@/components/page/PageHeader";
 import { buttonClass, inputClass, primaryClass } from "@/components/v2/controls";
 import { USAGE_VIEWS, apiUsageReport, type UsageView } from "@/lib/api-usage/report";
 import { requirePageOrgContext } from "@/lib/auth/context";
@@ -26,8 +26,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     ["Failed requests", metrics.calls - metrics.successful], ["AI requests blocked by budgets", metrics.blocked], ["Average latency", metrics.latency === null ? "Unavailable" : `${metrics.latency} ms`],
   ];
   return (
-    <SettingsPage title="API Usage & Cost" description="Review recorded requests, token usage, and reported costs. Date filters use UTC."
-      actions={<><Link href="/settings/api-usage" className={buttonClass}>Spending controls</Link><Link href="/analytics" className={buttonClass}>Analytics dashboard</Link></>}>
+    <PageContainer><PageHeader title="API Usage & Cost" description="Review recorded requests, token usage, and reported costs. Date filters use UTC."
+      actions={<><Link href="/settings/api-usage" className={buttonClass}>Spending controls</Link><Link href="/analytics" className={buttonClass}>Analytics dashboard</Link></>} />
+      <div className="mt-6">
       <div className="space-y-4">
         <form action={endpoint} className="grid gap-2 rounded-xl border border-stroke-soft-200 p-4 sm:grid-cols-2 lg:grid-cols-4">
           <label className="text-label-xs">View<select name="view" className={inputClass} defaultValue={view}>
@@ -89,6 +90,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           </div> : <p className="p-4 text-paragraph-sm text-text-sub-600">No recorded requests yet.</p>}
         </section>
       </div>
-    </SettingsPage>
+    </div></PageContainer>
   );
 }

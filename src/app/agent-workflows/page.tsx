@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AgentPromptEditor } from "@/components/settings/AgentPromptEditor";
-import { SettingsPage } from "@/components/settings/SettingsPage";
+import { PageContainer, PageHeader } from "@/components/page/PageHeader";
 import { buttonClass } from "@/components/v2/controls";
 import { agentIdSchema } from "@/lib/agent-prompts/config";
 import { promptWorkspace } from "@/lib/agent-prompts/store";
@@ -21,12 +21,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
     Promise.all([promptWorkspace(agent), agentModelSettings(agent), agentModelSettings("configurator"), getByokSettings(), approvedOrganizationProfile()]),
   ) : null;
   return (
-    <SettingsPage title="Agent Workflows" description="Configure prompts and test results in the sandbox before publishing."
-      actions={<Link href="/settings/agent-models" className={buttonClass}>AI Models</Link>}>
+    <PageContainer><PageHeader title="Agent Workflows" description="Configure prompts and test results in the sandbox before publishing."
+      actions={<Link href="/settings/agent-models" className={buttonClass}>AI Models</Link>} />
+      <div className="mt-6">
       {data ? <AgentPromptEditor key={`${ctx.organizationId}-${agent}`} agent={agent} initial={data[0]}
         agentModel={(data[1].primary ?? data[3].defaultModel)?.modelId ?? null}
         configuratorModel={(data[2].primary ?? data[3].defaultModel)?.modelId ?? null} profileVersion={data[4]?.version ?? null} />
         : <p>Only an organization owner or admin can configure agent prompts.</p>}
-    </SettingsPage>
+    </div></PageContainer>
   );
 }

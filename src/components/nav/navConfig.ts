@@ -6,8 +6,6 @@ import {
   RiLightbulbLine,
   RiShieldCheckLine,
   RiChat3Line,
-  RiFilter3Line,
-  RiGlobalLine,
   RiHistoryLine,
   RiInboxLine,
   RiLinkM,
@@ -18,7 +16,6 @@ import {
   RiSendPlaneLine,
   RiWebhookLine,
   RiCodeSSlashLine,
-  RiDatabase2Line,
   RiGridLine,
   RiLinkedinBoxFill,
   RiMailFill,
@@ -63,6 +60,8 @@ export type NavLink = {
   /** "count" shows the number; "dot" only flags that something needs a look. */
   badgeStyle?: "count" | "dot";
   match?: string[];
+  /** A fixed label beside the link, such as "Preview" for a module that still shows sample data. */
+  tag?: string;
 };
 
 export type NavGroup = {
@@ -93,7 +92,7 @@ export const NAV_SECTIONS: NavSection[] = [
     entries: [
       link("/analytics", "Analytics", RiBarChartBoxLine),
       link("/agent-workflows", "Agent Workflows", RiRouteLine),
-      link("/lead-discovery", "Lead Discovery", RiSearchLine),
+      link("/lead-discovery", "Lead Discovery", RiSearchLine, { tag: "Preview" }),
     ],
   },
   {
@@ -160,16 +159,6 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Data",
     entries: [
       link("/tables", "Tables", RiGridLine),
-      {
-        kind: "group",
-        id: "prospecting",
-        label: "Prospecting",
-        icon: RiDatabase2Line,
-        children: [
-          link("/domains", "All domains", RiGlobalLine),
-          link("/campaigns", "Qualification campaigns", RiFilter3Line),
-        ],
-      },
     ],
   },
 ];
@@ -186,7 +175,7 @@ export const NAV_FOOTER: NavEntry[] = [
       link("/linkedin/webhooks", "LinkedIn webhooks", RiWebhookLine),
     ],
   },
-  link(SETTINGS_HOME, "Settings", RiSettings3Line, { match: ["/settings"], badge: "accountsNeedingAttention", badgeStyle: "dot" }),
+  link(SETTINGS_HOME, "Settings", RiSettings3Line, { match: ["/settings", "/domains", "/campaigns"], badge: "accountsNeedingAttention", badgeStyle: "dot" }),
 ];
 
 export function allLinks(): NavLink[] {

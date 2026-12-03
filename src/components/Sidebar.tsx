@@ -118,7 +118,7 @@ function LinkRow({ link, active, badges, collapsed, compact }: { link: NavLink; 
   const Icon = link.icon;
   if (collapsed) {
     return (
-      <RailTip label={link.label}>
+      <RailTip label={link.tag ? `${link.label} (${link.tag})` : link.label}>
         <Link href={link.href} aria-label={link.label} aria-current={active ? "page" : undefined} className={cn(rowBase, rowState(active), "relative h-9 justify-center")}>
           <Icon className={cn("size-[18px] shrink-0", active ? "text-text-strong-950" : "text-text-soft-400")} />
           <Badge link={link} badges={badges} collapsed />
@@ -130,6 +130,7 @@ function LinkRow({ link, active, badges, collapsed, compact }: { link: NavLink; 
     <Link href={link.href} aria-current={active ? "page" : undefined} className={cn(rowBase, rowState(active), compact ? "h-8 px-2 text-paragraph-sm" : "h-9 px-2")}>
       <Icon className={cn("shrink-0", compact ? "size-4" : "size-[18px]", active ? "text-text-strong-950" : "text-text-soft-400")} />
       <span className="min-w-0 flex-1 truncate">{link.label}</span>
+      {link.tag && <span className="shrink-0 rounded-md bg-information-lighter px-1.5 py-0.5 text-label-xs text-information-dark ring-1 ring-inset ring-information-light">{link.tag}</span>}
       <Badge link={link} badges={badges} />
     </Link>
   );

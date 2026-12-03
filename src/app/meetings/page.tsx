@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { z } from "zod";
+import { RiCalendarLine } from "@remixicon/react";
+import { EmptyState } from "@/components/page/EmptyState";
 import { MeetingActions } from "@/components/scheduling/MeetingActions";
-import { SettingsPage } from "@/components/settings/SettingsPage";
+import { PageContainer, PageHeader } from "@/components/page/PageHeader";
 import { buttonClass } from "@/components/v2/controls";
 import { can, requirePageOrgContext } from "@/lib/auth/context";
 import { listMeetings } from "@/lib/scheduling/gateway";
@@ -28,7 +30,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
     const day = new Date(Date.parse(now.iso) + offset * 86400000);
     return { key: dayKey.format(day), label: dayLabel.format(day) };
   });
-  return <SettingsPage title="Meetings" description="Calendar agenda and booking history">
+  return <PageContainer><PageHeader title="Meetings" description="Calendar agenda and booking history" />
+    <div className="mt-6">
     <div className="space-y-4">
       {record.success && can(org, { integrations: ["manage"] }) &&
         <MeetingActions key={record.data} recordId={record.data} enrollmentId={enrollment.data} />}
@@ -43,7 +46,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
         </div>
         <h2 className="text-label-md">Meeting history</h2>
       </section>}
-      {!shown.length && <p>No meetings to show.</p>}
+      {!shown.length && <EmptyState icon={RiCalendarLine} title={record.success ? "No meetings with this contact" : "No meetings yet"} description="Booked meetings appear here with their join and reschedule links." />}
       {shown.map((meeting) => <article id={`meeting-${meeting.id}`} key={meeting.id} className="space-y-2 rounded-xl border border-stroke-soft-200 p-4">
         <Link href={`/crm/records/${meeting.recordId}`} className="text-label-md">{meeting.name || "CRM contact"}</Link>
         <p><time dateTime={meeting.startAt.toISOString()}>{meetingTime.format(meeting.startAt)}</time> · {meeting.provider} · {meeting.status}</p>
@@ -54,5 +57,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
         </div>}
       </article>)}
     </div>
-  </SettingsPage>;
+  </div></PageContainer>;
 }

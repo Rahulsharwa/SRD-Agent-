@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import {
   RiArrowDownSLine, RiArrowLeftSLine, RiArrowRightSLine, RiArrowUpSLine, RiBookmarkLine,
-  RiBuilding2Line, RiDownload2Line, RiHistoryLine, RiLinkedinBoxLine, RiSearchLine, RiUserSearchLine,
+  RiBuilding2Line, RiDownload2Line, RiHistoryLine, RiInformationLine, RiLinkedinBoxLine, RiSearchLine, RiUserSearchLine,
 } from "@remixicon/react";
+import * as Badge from "@/components/alignui/badge";
 import { Field } from "@/components/settings/SettingsKit";
 import {
   CRITERIA, DISCOVERY_SOURCES, EMPTY_SEARCH,
@@ -128,12 +129,19 @@ export function LeadDiscovery({ initial, sources }: {
         <div className="flex items-start gap-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary-alpha-10 text-primary-base"><RiUserSearchLine className="size-5" aria-hidden /></span>
           <div>
-            <h1 className="text-title-h5 text-text-strong-950">Lead Discovery</h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-title-h5 text-text-strong-950">Lead Discovery</h1>
+              <Badge.Root variant="lighter" size="medium" color="blue">Preview</Badge.Root>
+            </div>
             <p className="mt-1 text-paragraph-sm text-text-sub-600">Build a search, save the criteria, and preview how results will appear.</p>
           </div>
         </div>
         <Link href="/leads" className={buttonClass}>Open leads</Link>
       </header>
+      <div role="note" className="flex items-start gap-2.5 rounded-xl bg-information-lighter px-4 py-3 text-paragraph-sm text-information-dark ring-1 ring-inset ring-information-light">
+        <RiInformationLine className="mt-0.5 size-4 shrink-0 text-information-base" aria-hidden />
+        <p><span className="text-label-sm">Preview: results here are fictional sample data.</span> Searches and saved criteria are stored, but no real lead source is connected yet, so nothing on this page is a real person or company.</p>
+      </div>
       <section aria-label="Fictional discovery overview" className="grid grid-cols-2 overflow-hidden rounded-xl border border-stroke-soft-200 bg-bg-white-0 sm:grid-cols-3 xl:grid-cols-6">
         {stats.map(([label, count]) => (
           <div className="border-b border-r border-stroke-soft-200 px-3 py-3.5 xl:border-b-0" key={label}>

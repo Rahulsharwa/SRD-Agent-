@@ -5,6 +5,8 @@ import {
   RiDatabase2Line,
   RiFlowChart,
   RiEqualizerLine,
+  RiFilter3Line,
+  RiGlobalLine,
   RiGroupLine,
   RiKey2Line,
   RiRobot2Line,
@@ -122,6 +124,15 @@ export const SETTINGS_NAV: { label: string; items: SettingsNavItem[] }[] = [
   {
     label: "Preferences",
     items: [{ href: "/settings/appearance", label: "Appearance", icon: RiPaletteLine }],
+  },
+  // Prospecting (domain lists and qualification campaigns) is slated for
+  // removal; it stays reachable here and its routes are unchanged.
+  {
+    label: "Legacy",
+    items: [
+      { href: "/domains", label: "Prospecting domains", icon: RiGlobalLine },
+      { href: "/campaigns", label: "Qualification campaigns", icon: RiFilter3Line },
+    ],
   },
 ];
 
