@@ -120,12 +120,12 @@ export default function CreateCampaignForm() {
     <div className="flex flex-col gap-5 px-4 py-4">
       <div className="flex flex-col gap-1.5">
         <Label>Source</Label>
-        <Select value={inputMode} onChange={setInputMode} options={MODE_OPTIONS} variant="primary" />
+        <Select value={inputMode} onChange={setInputMode} options={MODE_OPTIONS} aria-label="Source" variant="primary" />
       </div>
 
       <div className="flex flex-col gap-1.5">
         <Label>Target by</Label>
-        <Select value={targetMode} onChange={setTargetMode} options={TARGET_MODE_OPTIONS} />
+        <Select value={targetMode} onChange={setTargetMode} options={TARGET_MODE_OPTIONS} aria-label="Target by" />
       </div>
 
       {targetMode === "domains" ? (
@@ -173,11 +173,11 @@ export default function CreateCampaignForm() {
         <>
           <div className="flex flex-col gap-1.5">
             <Label>Country</Label>
-            <Select value={countryCode} onChange={setCountryCode} options={COUNTRY_OPTIONS} />
+            <Select value={countryCode} onChange={setCountryCode} options={COUNTRY_OPTIONS} aria-label="Country" />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label>Platform</Label>
-            <Select value={platform} onChange={setPlatform} options={PLATFORM_OPTIONS} />
+            <Select value={platform} onChange={setPlatform} options={PLATFORM_OPTIONS} aria-label="Platform" />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label>Revenue Range ($)</Label>

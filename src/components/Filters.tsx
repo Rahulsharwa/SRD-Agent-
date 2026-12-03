@@ -103,7 +103,7 @@ export default function Filters() {
         <Select
           value={get("countryCode", "US")}
           onChange={(v) => update({ countryCode: v })}
-          options={COUNTRY_OPTIONS}
+          options={COUNTRY_OPTIONS} aria-label="Country"
           variant="primary"
         />
       </Section>
@@ -138,7 +138,7 @@ export default function Filters() {
         <Select
           value={get("platform")}
           onChange={(v) => update({ platform: v })}
-          options={PLATFORM_OPTIONS}
+          options={PLATFORM_OPTIONS} aria-label="Platform"
         />
       </Section>
 
@@ -178,12 +178,12 @@ export default function Filters() {
         <Select
           value={get("sortBy", "annualSales")}
           onChange={(v) => update({ sortBy: v })}
-          options={SORT_OPTIONS}
+          options={SORT_OPTIONS} aria-label="Sort by"
         />
         <Select
           value={get("sortDir", "desc")}
           onChange={(v) => update({ sortDir: v })}
-          options={DIR_OPTIONS}
+          options={DIR_OPTIONS} aria-label="Sort direction"
         />
       </Section>
 
@@ -192,7 +192,7 @@ export default function Filters() {
         <Select
           value={get("pageSize", "20")}
           onChange={(v) => update({ pageSize: v })}
-          options={PAGE_SIZE_OPTIONS}
+          options={PAGE_SIZE_OPTIONS} aria-label="Rows per page"
         />
       </Section>
 
