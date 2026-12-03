@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState } from "react";
-import { AlertCircle, ArrowRight, CheckCircle2, FileSpreadsheet, Loader2 } from "lucide-react";
+import { RiArrowRightLine, RiCheckboxCircleLine, RiErrorWarningLine, RiFileExcel2Line, RiLoader4Line } from "@remixicon/react";
 
 import * as Badge from "@/components/alignui/badge";
 import * as Button from "@/components/alignui/button";
@@ -179,7 +179,7 @@ export default function CampaignCsvMappingDialog({ file, endpoint, channel, onCl
   return (
     <Modal.Root open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
       <Modal.Content size="max-w-5xl" hideClose={busy} aria-describedby={`${fieldIdPrefix}-description`}>
-        <Modal.Header icon={FileSpreadsheet}>
+        <Modal.Header icon={RiFileExcel2Line}>
           <Modal.Title>Map campaign columns</Modal.Title>
           <Modal.Description id={`${fieldIdPrefix}-description`}>
             Match the columns in {file.name} to the fields used by this {CHANNEL_NAME[channel]} campaign.
@@ -190,7 +190,7 @@ export default function CampaignCsvMappingDialog({ file, endpoint, channel, onCl
           {busy && !preview ? (
             <div className="flex min-h-72 flex-col items-center justify-center gap-3 text-center">
               <span className="flex size-10 items-center justify-center rounded-full bg-primary-alpha-10 text-primary-base">
-                <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+                <RiLoader4Line className="size-5 animate-spin" aria-hidden="true" />
               </span>
               <div>
                 <p className="text-label-sm text-text-strong-950">Reading spreadsheet</p>
@@ -213,7 +213,7 @@ export default function CampaignCsvMappingDialog({ file, endpoint, channel, onCl
               <div className="p-5">
                 {operation === "import" ? (
                   <div className="mb-4 flex items-start gap-2.5 rounded-xl bg-information-lighter p-3 text-information-dark ring-1 ring-inset ring-information-light" role="status" aria-live="polite">
-                    <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden="true" />
+                    <RiLoader4Line className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden="true" />
                     <div>
                       <p className="text-paragraph-sm font-medium">Importing {preview.totalRows.toLocaleString()} rows…</p>
                       <p className="mt-0.5 text-paragraph-xs">
@@ -224,14 +224,14 @@ export default function CampaignCsvMappingDialog({ file, endpoint, channel, onCl
                   </div>
                 ) : requiredMissing ? (
                   <div className="mb-4 flex items-start gap-2.5 rounded-xl bg-warning-lighter p-3 text-warning-dark ring-1 ring-inset ring-warning-light">
-                    <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    <RiErrorWarningLine className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                     <p className="text-paragraph-sm">
                       Map <span className="font-semibold">{required.label}</span> before importing so every row has the required campaign identity.
                     </p>
                   </div>
                 ) : (
                   <div className="mb-4 flex items-center gap-2.5 rounded-xl bg-success-lighter p-3 text-success-dark ring-1 ring-inset ring-success-light">
-                    <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+                    <RiCheckboxCircleLine className="size-4 shrink-0" aria-hidden="true" />
                     <p className="text-paragraph-sm">Required identity column mapped. Review optional fields before importing.</p>
                   </div>
                 )}
@@ -256,7 +256,7 @@ export default function CampaignCsvMappingDialog({ file, endpoint, channel, onCl
                             {exampleFor(header, preview)}
                           </p>
                           <div className="flex min-w-0 items-center gap-2">
-                            <ArrowRight className="hidden size-4 shrink-0 text-text-soft-400 sm:block" aria-hidden="true" />
+                            <RiArrowRightLine className="hidden size-4 shrink-0 text-text-soft-400 sm:block" aria-hidden="true" />
                             <Select.Root
                               size="small"
                               value={selectedFieldKey}
@@ -299,7 +299,7 @@ export default function CampaignCsvMappingDialog({ file, endpoint, channel, onCl
 
           {error ? (
             <div className="mx-5 mb-5 flex items-start gap-2 rounded-xl bg-error-lighter px-3.5 py-3 text-paragraph-sm text-error-dark ring-1 ring-inset ring-error-light" role="alert" aria-live="polite">
-              <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <RiErrorWarningLine className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <span>{error}</span>
             </div>
           ) : null}
@@ -318,7 +318,7 @@ export default function CampaignCsvMappingDialog({ file, endpoint, channel, onCl
               Cancel
             </Button.Root>
             <Button.Root type="button" variant="primary" mode="filled" size="small" onClick={() => void submit()} disabled={busy || !preview || requiredMissing || duplicateHeaders.size > 0}>
-              {busy ? <Button.Icon as={Loader2} className="animate-spin" /> : <Button.Icon as={FileSpreadsheet} />}
+              {busy ? <Button.Icon as={RiLoader4Line} className="animate-spin" /> : <Button.Icon as={RiFileExcel2Line} />}
               {operation === "import" ? `Importing ${preview?.totalRows.toLocaleString() ?? ""} rows…` : `Import ${preview ? preview.totalRows.toLocaleString() : ""} rows`}
             </Button.Root>
           </div>

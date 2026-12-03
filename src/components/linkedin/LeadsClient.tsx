@@ -3,7 +3,7 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { Badge } from "@/components/linkedin/ui/badge";
 import { Button } from "@/components/linkedin/ui/button";
-import { Trash2, ChevronLeft, ChevronRight, Loader2, Search } from "lucide-react";
+import { RiArrowLeftSLine, RiArrowRightSLine, RiDeleteBinLine, RiLoader4Line, RiSearchLine } from "@remixicon/react";
 import { FilterSelect } from "@/components/linkedin/FilterSelect";
 import { LeadDetailPanel } from "@/components/linkedin/LeadDetailPanel";
 import { LeadBulkActionBar } from "@/components/linkedin/LeadBulkActionBar";
@@ -245,7 +245,7 @@ export function LeadsClient({ initialData }: { initialData: InitialData }) {
 
         {/* Search */}
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-text-soft-400 pointer-events-none" />
+          <RiSearchLine className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-text-soft-400 pointer-events-none" />
           <input
             type="text"
             value={search}
@@ -284,7 +284,7 @@ export function LeadsClient({ initialData }: { initialData: InitialData }) {
       <div className="rounded-xl border border-stroke-soft-200 bg-bg-white-0 shadow-sm overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center py-20">
-            <Loader2 className="h-6 w-6 animate-spin text-text-soft-400" />
+            <RiLoader4Line className="h-6 w-6 animate-spin text-text-soft-400" />
           </div>
         ) : leads.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-center">
@@ -392,8 +392,8 @@ export function LeadsClient({ initialData }: { initialData: InitialData }) {
                       title="Delete lead"
                     >
                       {deletingId === lead.id
-                        ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        : <Trash2 className="h-3.5 w-3.5" />}
+                        ? <RiLoader4Line className="h-3.5 w-3.5 animate-spin" />
+                        : <RiDeleteBinLine className="h-3.5 w-3.5" />}
                     </button>
                   </td>
                 </tr>
@@ -412,10 +412,10 @@ export function LeadsClient({ initialData }: { initialData: InitialData }) {
           </p>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" disabled={pagination.page <= 1} onClick={() => { clearSelection(); fetchLeads(pagination.page - 1); }}>
-              <ChevronLeft className="h-4 w-4" />Prev
+              <RiArrowLeftSLine className="h-4 w-4" />Prev
             </Button>
             <Button variant="outline" size="sm" disabled={pagination.page >= pagination.pages} onClick={() => { clearSelection(); fetchLeads(pagination.page + 1); }}>
-              Next<ChevronRight className="h-4 w-4" />
+              Next<RiArrowRightSLine className="h-4 w-4" />
             </Button>
           </div>
         </div>

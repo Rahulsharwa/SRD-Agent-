@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, FileSpreadsheet, Loader2, Rocket, Users } from "lucide-react";
+import { RiArrowLeftLine, RiArrowRightLine, RiFileExcel2Line, RiGroupLine, RiLoader4Line, RiRocketLine } from "@remixicon/react";
 import { RiCheckLine, RiDraftLine, RiStackLine, RiTeamLine } from "@remixicon/react";
 import * as AlignButton from "@/components/alignui/button";
 import * as Checkbox from "@/components/alignui/checkbox";
@@ -259,12 +259,12 @@ export function LinkedInCampaignWizard({ accounts }: { accounts: Account[] }) {
                 <StepHeading title="Add leads" description="Import a spreadsheet and review its column mapping, or select people already in your database." />
                 <div className="mt-6 grid gap-4 sm:grid-cols-2">
                   <button type="button" onClick={() => fileRef.current?.click()} className="flex min-h-44 flex-col items-center justify-center rounded-2xl border border-dashed border-stroke-sub-300 bg-bg-weak-50 p-6 text-center outline-none transition hover:border-primary-base focus-visible:ring-2 focus-visible:ring-primary-base">
-                    <span className="flex size-10 items-center justify-center rounded-xl bg-bg-white-0 ring-1 ring-inset ring-stroke-soft-200"><FileSpreadsheet className="size-5 text-text-sub-600" /></span>
+                    <span className="flex size-10 items-center justify-center rounded-xl bg-bg-white-0 ring-1 ring-inset ring-stroke-soft-200"><RiFileExcel2Line className="size-5 text-text-sub-600" /></span>
                     <span className="mt-3 text-label-md text-text-strong-950">Import CSV or Excel</span>
                     <span className="mt-1 text-paragraph-xs text-text-sub-600">You will map every important column before anything is imported.</span>
                   </button>
                   <button type="button" onClick={() => setShowPeople(true)} className="flex min-h-44 flex-col items-center justify-center rounded-2xl bg-bg-white-0 p-6 text-center shadow-regular-xs outline-none ring-1 ring-inset ring-stroke-soft-200 transition hover:bg-bg-weak-50 focus-visible:ring-2 focus-visible:ring-primary-base">
-                    <span className="flex size-10 items-center justify-center rounded-xl bg-bg-weak-50 ring-1 ring-inset ring-stroke-soft-200"><Users className="size-5 text-text-sub-600" /></span>
+                    <span className="flex size-10 items-center justify-center rounded-xl bg-bg-weak-50 ring-1 ring-inset ring-stroke-soft-200"><RiGroupLine className="size-5 text-text-sub-600" /></span>
                     <span className="mt-3 text-label-md text-text-strong-950">Add from People</span>
                     <span className="mt-1 text-paragraph-xs text-text-sub-600">Select existing people who already have a LinkedIn profile.</span>
                   </button>
@@ -312,7 +312,7 @@ export function LinkedInCampaignWizard({ accounts }: { accounts: Account[] }) {
                 </div>
                 <div className="mt-5">
                   <AlignButton.Root variant="neutral" mode="ghost" size="small" onClick={() => setStep(1)}>
-                    <AlignButton.Icon as={ArrowLeft} />Back to leads
+                    <AlignButton.Icon as={RiArrowLeftLine} />Back to leads
                   </AlignButton.Root>
                 </div>
               </div>
@@ -341,7 +341,7 @@ export function LinkedInCampaignWizard({ accounts }: { accounts: Account[] }) {
                   </ul>
                 </div>
                 {!canLaunch && <p className="mt-4 rounded-xl bg-warning-lighter p-3 text-paragraph-sm text-warning-dark">Add at least one lead and one sender before launching. You can save it paused and finish later.</p>}
-                <WizardFooter error={error} onBack={() => setStep(2)} busy={busy} secondaryLabel="Save paused" onSecondary={() => void finish("PAUSED")} nextLabel="Launch campaign" onNext={() => void finish("ACTIVE")} nextDisabled={!canLaunch} nextIcon={Rocket} />
+                <WizardFooter error={error} onBack={() => setStep(2)} busy={busy} secondaryLabel="Save paused" onSecondary={() => void finish("PAUSED")} nextLabel="Launch campaign" onNext={() => void finish("ACTIVE")} nextDisabled={!canLaunch} nextIcon={RiRocketLine} />
               </div>
             )}
           </FramePanel>
@@ -363,6 +363,6 @@ function StepHeading({ title, description }: { title: string; description: strin
 function SummaryCard({ label, value, detail }: { label: string; value: string; detail: string }) { return <div className="rounded-xl bg-bg-white-0 p-4 shadow-regular-xs ring-1 ring-inset ring-stroke-soft-200"><p className="text-paragraph-xs text-text-sub-600">{label}</p><p className="mt-1 truncate text-label-lg text-text-strong-950" title={value}>{value}</p><p className="text-paragraph-xs text-text-sub-600">{detail}</p></div>; }
 function STEPS_FOR_SUMMARY(sequence: LinkedinCampaignSequence) { return [{ label: "Connection request", enabled: Boolean(sequence.invitationMessage) }, { label: "Acceptance message", enabled: Boolean(sequence.acceptanceMessage) }, { label: "Follow-up 1", enabled: Boolean(sequence.followUp1Message) }, { label: "Follow-up 2", enabled: Boolean(sequence.followUp2Message) }, { label: "Follow-up 3", enabled: Boolean(sequence.followUp3Message) }]; }
 
-function WizardFooter({ error, onBack, onNext, busy, backLabel = "Back", nextLabel, nextDisabled, secondaryLabel, onSecondary, nextIcon: NextIcon = ArrowRight }: { error?: string | null; onBack: () => void; onNext: () => void; busy?: boolean; backLabel?: string; nextLabel: string; nextDisabled?: boolean; secondaryLabel?: string; onSecondary?: () => void; nextIcon?: typeof ArrowRight }) {
-  return <div className="mt-8 border-t border-stroke-soft-200 pt-5">{error && <p role="alert" className="mb-3 text-paragraph-sm text-error-base">{error}</p>}<div className="flex flex-wrap items-center justify-between gap-3"><AlignButton.Root variant="neutral" mode="ghost" size="small" onClick={onBack} disabled={busy}><AlignButton.Icon as={ArrowLeft} />{backLabel}</AlignButton.Root><div className="flex gap-2">{secondaryLabel && onSecondary && <AlignButton.Root variant="neutral" mode="stroke" size="small" onClick={onSecondary} disabled={busy}>{secondaryLabel}</AlignButton.Root>}<AlignButton.Root variant="primary" mode="filled" size="small" onClick={onNext} disabled={busy || nextDisabled}>{busy ? <AlignButton.Icon as={Loader2} className="animate-spin" /> : <AlignButton.Icon as={NextIcon} />}{busy ? "Saving…" : nextLabel}</AlignButton.Root></div></div></div>;
+function WizardFooter({ error, onBack, onNext, busy, backLabel = "Back", nextLabel, nextDisabled, secondaryLabel, onSecondary, nextIcon: NextIcon = RiArrowRightLine }: { error?: string | null; onBack: () => void; onNext: () => void; busy?: boolean; backLabel?: string; nextLabel: string; nextDisabled?: boolean; secondaryLabel?: string; onSecondary?: () => void; nextIcon?: typeof RiArrowRightLine }) {
+  return <div className="mt-8 border-t border-stroke-soft-200 pt-5">{error && <p role="alert" className="mb-3 text-paragraph-sm text-error-base">{error}</p>}<div className="flex flex-wrap items-center justify-between gap-3"><AlignButton.Root variant="neutral" mode="ghost" size="small" onClick={onBack} disabled={busy}><AlignButton.Icon as={RiArrowLeftLine} />{backLabel}</AlignButton.Root><div className="flex gap-2">{secondaryLabel && onSecondary && <AlignButton.Root variant="neutral" mode="stroke" size="small" onClick={onSecondary} disabled={busy}>{secondaryLabel}</AlignButton.Root>}<AlignButton.Root variant="primary" mode="filled" size="small" onClick={onNext} disabled={busy || nextDisabled}>{busy ? <AlignButton.Icon as={RiLoader4Line} className="animate-spin" /> : <AlignButton.Icon as={NextIcon} />}{busy ? "Saving…" : nextLabel}</AlignButton.Root></div></div></div>;
 }

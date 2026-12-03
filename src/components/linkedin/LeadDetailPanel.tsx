@@ -1,16 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  X,
-  ExternalLink,
-  Loader2,
-  MapPin,
-  Megaphone,
-  MessageSquare,
-  Save,
-  AlertCircle,
-} from "lucide-react";
+import { RiCloseLine, RiErrorWarningLine, RiExternalLinkLine, RiLoader4Line, RiMapPinLine, RiMegaphoneLine, RiMessage2Line, RiSave3Line } from "@remixicon/react";
 import { Badge } from "@/components/linkedin/ui/badge";
 import { Button } from "@/components/linkedin/ui/button";
 import {
@@ -341,14 +332,14 @@ function OutreachTemplatesEditor({
 
       {saveError && (
         <div className="flex items-center gap-1.5 text-sm text-red-500">
-          <AlertCircle className="h-4 w-4 shrink-0" />
+          <RiErrorWarningLine className="h-4 w-4 shrink-0" />
           {saveError}
         </div>
       )}
 
       {hasEditable && editingFields.size > 0 && (
         <Button size="sm" className="w-full" onClick={handleSave} disabled={saving}>
-          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+          {saving ? <RiLoader4Line className="h-4 w-4 animate-spin" /> : <RiSave3Line className="h-4 w-4" />}
           Save message templates
         </Button>
       )}
@@ -447,14 +438,14 @@ export function LeadDetailPanel({
             onClick={onClose}
             className="rounded-md p-1.5 text-text-soft-400 hover:bg-bg-weak-50 hover:text-text-sub-600"
           >
-            <X className="h-4 w-4" />
+            <RiCloseLine className="h-4 w-4" />
           </button>
         </div>
 
         <div className="flex-1 overflow-y-auto">
           {loading && (
             <div className="flex items-center justify-center py-24">
-              <Loader2 className="h-6 w-6 animate-spin text-text-soft-400" />
+              <RiLoader4Line className="h-6 w-6 animate-spin text-text-soft-400" />
             </div>
           )}
 
@@ -481,7 +472,7 @@ export function LeadDetailPanel({
                   )}
                   {lead.location && (
                     <p className="flex items-center gap-1 text-xs text-text-soft-400 mt-1">
-                      <MapPin className="h-3 w-3 shrink-0" />
+                      <RiMapPinLine className="h-3 w-3 shrink-0" />
                       {lead.location}
                     </p>
                   )}
@@ -493,7 +484,7 @@ export function LeadDetailPanel({
                       className="inline-flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400 hover:underline mt-2"
                     >
                       View on LinkedIn
-                      <ExternalLink className="h-3 w-3" />
+                      <RiExternalLinkLine className="h-3 w-3" />
                     </a>
                   )}
                 </div>
@@ -507,7 +498,7 @@ export function LeadDetailPanel({
                     value={
                       lead.campaign ? (
                         <span className="inline-flex items-center gap-1">
-                          <Megaphone className="h-3.5 w-3.5 text-text-soft-400" />
+                          <RiMegaphoneLine className="h-3.5 w-3.5 text-text-soft-400" />
                           {lead.campaign.name}
                         </span>
                       ) : (
@@ -559,7 +550,7 @@ export function LeadDetailPanel({
                                 key={c.id}
                                 className="inline-flex items-center gap-1 rounded-full bg-bg-white-0 border border-stroke-soft-200 px-2 py-0.5 text-xs font-medium text-text-strong-950"
                               >
-                                <Megaphone className="h-3 w-3 text-text-soft-400" />
+                                <RiMegaphoneLine className="h-3 w-3 text-text-soft-400" />
                                 {c.name}
                               </span>
                             ))}
@@ -587,7 +578,7 @@ export function LeadDetailPanel({
 
               <section className="space-y-3">
                 <h4 className="text-xs font-semibold uppercase tracking-wide text-text-soft-400 flex items-center gap-1.5">
-                  <MessageSquare className="h-3.5 w-3.5" />
+                  <RiMessage2Line className="h-3.5 w-3.5" />
                   Conversation ({lead.messages.length})
                 </h4>
                 {lead.messages.length === 0 ? (

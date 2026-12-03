@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown } from "lucide-react";
+import { RiArrowDownSLine, RiCheckLine } from "@remixicon/react";
 import { getSearchRemainingTier } from "@/lib/linkedin/searchLeadLimit";
 
 function limitRingClass(remaining: number): string {
@@ -176,7 +176,7 @@ export function FilterSelect({
         <span className={`flex-1 truncate ${showPlaceholder ? "text-text-soft-400" : "font-medium text-text-strong-950"}`}>
           {selected?.label ?? placeholder}
         </span>
-        <ChevronDown
+        <RiArrowDownSLine
           className={`pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-text-soft-400 transition-transform ${
             open ? "rotate-180" : ""
           }`}
@@ -194,7 +194,7 @@ export function FilterSelect({
             <>
               <button type="button" onClick={() => pick("")} className={optionRowClass(!value)}>
                 <span className={`flex-1 truncate ${!value ? "font-medium" : ""}`}>{clearLabel}</span>
-                {!value && <Check className="size-4 shrink-0 text-primary-base" />}
+                {!value && <RiCheckLine className="size-4 shrink-0 text-primary-base" />}
               </button>
               <div className="my-1 border-t border-stroke-soft-200" />
             </>
@@ -227,7 +227,7 @@ export function FilterSelect({
                       <span className="block truncate text-paragraph-xs text-text-soft-400">{opt.sublabel}</span>
                     )}
                   </span>
-                  {active && <Check className="size-4 shrink-0 text-primary-base" />}
+                  {active && <RiCheckLine className="size-4 shrink-0 text-primary-base" />}
                 </button>
               );
             })

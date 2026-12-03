@@ -1,7 +1,7 @@
 "use client";
 
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
+import { RiCloseLine } from "@remixicon/react";
 import { cn } from "@/lib/linkedin/utils";
 
 export const Dialog = DialogPrimitive.Root;
@@ -30,7 +30,7 @@ export function DialogContent({ className, children, ...props }: React.Component
       >
         {children}
         <DialogPrimitive.Close className="absolute right-4 top-4 rounded-lg p-1 text-text-soft-400 transition hover:bg-bg-weak-50 hover:text-text-strong-950">
-          <X className="h-4 w-4" />
+          <RiCloseLine className="h-4 w-4" />
         </DialogPrimitive.Close>
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>

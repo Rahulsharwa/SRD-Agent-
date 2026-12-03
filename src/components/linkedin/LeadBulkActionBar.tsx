@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@/components/linkedin/ui/button";
-import { Loader2, Trash2, X } from "lucide-react";
+import { RiCloseLine, RiDeleteBinLine, RiLoader4Line } from "@remixicon/react";
 
 export function LeadBulkActionBar({
   selectedCount,
@@ -64,7 +64,7 @@ export function LeadBulkActionBar({
           </p>
           <div className="flex items-center gap-2">
             <Button variant="ghost" size="sm" onClick={onClear} disabled={deleting || selectingAll} className="h-8">
-              <X className="h-4 w-4" />
+              <RiCloseLine className="h-4 w-4" />
               Clear
             </Button>
             <Button
@@ -74,7 +74,7 @@ export function LeadBulkActionBar({
               disabled={deleting || selectingAll}
               className="h-8 border-red-200 dark:border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-400"
             >
-              {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+              {deleting ? <RiLoader4Line className="h-4 w-4 animate-spin" /> : <RiDeleteBinLine className="h-4 w-4" />}
               Delete selected
             </Button>
           </div>

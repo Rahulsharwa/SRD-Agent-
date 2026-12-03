@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, Check, Eye, Loader2, Save, Timer } from "lucide-react";
+import { RiCheckLine, RiErrorWarningLine, RiEyeLine, RiLoader4Line, RiSave3Line, RiTimerLine } from "@remixicon/react";
 import * as AlignButton from "@/components/alignui/button";
 import * as Modal from "@/components/alignui/modal";
 import * as Select from "@/components/alignui/select";
@@ -166,7 +166,7 @@ export function LinkedInSequenceEditor({
                     {index > 0 && (
                       <div className="flex items-center gap-2 py-1.5 pl-5 text-paragraph-xs text-text-soft-400">
                         <span aria-hidden="true" className="h-4 w-px bg-stroke-soft-200" />
-                        <Timer className="size-3.5" aria-hidden="true" />
+                        <RiTimerLine className="size-3.5" aria-hidden="true" />
                         {candidate.timing}
                       </div>
                     )}
@@ -189,7 +189,7 @@ export function LinkedInSequenceEditor({
                           {hasMessage ? sequence[candidate.field] : "No message — optional"}
                         </span>
                       </span>
-                      {hasMessage && <Check className="mt-0.5 size-4 shrink-0 text-success-base" aria-label="Written" />}
+                      {hasMessage && <RiCheckLine className="mt-0.5 size-4 shrink-0 text-success-base" aria-label="Written" />}
                     </button>
                   </li>
                 );
@@ -204,7 +204,7 @@ export function LinkedInSequenceEditor({
             description={step.description}
             actions={
               <AlignButton.Root variant="neutral" mode="stroke" size="xsmall" onClick={openPreview}>
-                <AlignButton.Icon as={Eye} />Preview
+                <AlignButton.Icon as={RiEyeLine} />Preview
               </AlignButton.Root>
             }
           />
@@ -245,13 +245,13 @@ export function LinkedInSequenceEditor({
 
             {(validationError || error) && (
               <p role="alert" className="mt-4 flex items-center gap-2 rounded-xl bg-error-lighter px-3 py-2 text-paragraph-sm text-error-base">
-                <AlertCircle className="size-4 shrink-0" />{error ?? validationError}
+                <RiErrorWarningLine className="size-4 shrink-0" />{error ?? validationError}
               </p>
             )}
             <div className="mt-5 flex items-center justify-end gap-3 border-t border-stroke-soft-200 pt-4">
               {saved && <span role="status" className="text-paragraph-xs text-success-base">Saved</span>}
               <AlignButton.Root variant="primary" mode="filled" size="small" onClick={() => void save()} disabled={saving || Boolean(validationError)}>
-                <AlignButton.Icon as={saving ? Loader2 : Save} className={saving ? "animate-spin" : undefined} />
+                <AlignButton.Icon as={saving ? RiLoader4Line : RiSave3Line} className={saving ? "animate-spin" : undefined} />
                 {saving ? "Saving…" : saveLabel}
               </AlignButton.Root>
             </div>
@@ -281,7 +281,7 @@ export function LinkedInSequenceEditor({
             )}
             <div className="mt-4 min-h-36 rounded-xl bg-bg-weak-50 p-4 ring-1 ring-inset ring-stroke-soft-200">
               {previewing ? (
-                <div className="flex h-28 items-center justify-center gap-2 text-paragraph-sm text-text-sub-600"><Loader2 className="size-4 animate-spin" />Rendering preview…</div>
+                <div className="flex h-28 items-center justify-center gap-2 text-paragraph-sm text-text-sub-600"><RiLoader4Line className="size-4 animate-spin" />Rendering preview…</div>
               ) : previewError ? (
                 <p className="text-paragraph-sm text-error-base">{previewError}</p>
               ) : preview ? (
