@@ -105,7 +105,7 @@ export default function LeadsTab({
   const dialogs = useDialogs();
   async function editEmailitPermission(leadId: string) {
           const evidence = await dialogs.prompt({
-            title: "Record Emailit recipient permission",
+            title: "Record recipient permission",
             description: "Enter the source and date of the recipient’s permission. Leave it empty to revoke permission.",
             label: "Permission evidence", allowEmpty: true, confirmLabel: "Save permission",
           });
@@ -362,7 +362,13 @@ export default function LeadsTab({
           campaignId={campaignId}
           channel="email"
           onClose={() => setShowPeople(false)}
-          onAdded={onImported}
+          onAdded={(result) => {
+            onImported();
+            void dialogs.alert({
+              title: `Added ${result.added} of ${result.requested} selected contacts`,
+              description: `${result.skippedDuplicate} already enrolled · ${result.skippedMissingIdentity} invalid or unavailable · ${result.skippedSuppressed} suppressed${result.syncPending ? ` · ${result.syncPending} Baserow updates pending` : ""}`,
+            });
+          }}
         />
       )}
 

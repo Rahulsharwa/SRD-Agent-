@@ -6,6 +6,7 @@ import * as Button from "@/components/alignui/button";
 import * as Checkbox from "@/components/alignui/checkbox";
 import * as Input from "@/components/alignui/input";
 import * as Modal from "@/components/alignui/modal";
+import type { AssignmentResult } from "@/lib/leads/campaignAssignments";
 import { AudiencePicker } from "@/components/outreach/AudiencePicker";
 import { FormError } from "@/components/calls/fields";
 
@@ -27,7 +28,7 @@ function ChannelPeoplePicker({
   endpoint?: string;
   onClose: () => void;
   /** The WhatsApp route reports skippedMissingPhone instead of the identity/suppressed counts. */
-  onAdded: (result: { requested: number; added: number; skippedMissingIdentity: number; skippedDuplicate: number; skippedSuppressed: number }) => void;
+  onAdded: (result: AssignmentResult) => void;
 }) {
   const [rows, setRows] = useState<PersonRow[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());

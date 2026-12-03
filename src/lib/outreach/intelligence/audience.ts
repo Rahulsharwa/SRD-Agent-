@@ -57,7 +57,8 @@ export async function addAudience(campaignId: string, filter: Filter, selection:
   if ("all" in selection) {
     const excluded = new Set(selection.except);
     const first = await audiencePage(filter, 1);
-    if (first.total > MAX_AUDIENCE) throw new IntelligenceError(`Narrow the search to ${MAX_AUDIENCE} matches or fewer.`);
+    const max = filter.source === "baserow" ? 200 : MAX_AUDIENCE;
+    if (first.total > max) throw new IntelligenceError(`Narrow the search to ${max} matches or fewer.`);
     ids = first.rows.map((row) => row.id);
     for (let page = 2; page <= Math.ceil(first.total / PAGE); page += 1) {
       const result = await audiencePage(filter, page);
@@ -77,13 +78,15 @@ export async function addAudience(campaignId: string, filter: Filter, selection:
   if (filter.tableRef !== connection.tableRef) throw new IntelligenceError("The Baserow source changed. Reload the audience.");
   const personIds: string[] = [];
   let skippedMissingIdentity = 0;
+  let skippedSuppressed = 0;
   for (const id of ids) {
     if (!/^[1-9]\d{0,10}$/.test(id)) throw new IntelligenceError("Invalid Imported Leads selection.");
     const row = await connection.row(Number(id));
     const email = normalizedEmail(row.fields.Email);
-    if (!email || ["yes", "true", "opted out", "suppressed"].includes(row.fields["Contact Suppression"]?.toLowerCase().trim() ?? "")
+    if (!email) { skippedMissingIdentity += 1; continue; }
+    if (["yes", "true", "opted out", "suppressed"].includes(row.fields["Contact Suppression"]?.toLowerCase().trim() ?? "")
       || /opt.out|unsubscrib/i.test(row.fields["Reply Status"] ?? "")) {
-      skippedMissingIdentity += 1;
+      skippedSuppressed += 1;
       continue;
     }
     const person = await withLeadTransaction((tx) => upsertPerson(tx, {
@@ -102,5 +105,6 @@ export async function addAudience(campaignId: string, filter: Filter, selection:
     await syncCampaignLeadToBaserow(campaignId, item.id).catch(() => { syncPending += 1; });
   }
   return { ...result, syncPending, requested: ids.length, skippedMissingIdentity: result.skippedMissingIdentity + skippedMissingIdentity,
+    skippedSuppressed: result.skippedSuppressed + skippedSuppressed,
     skippedDuplicate: result.skippedDuplicate + personIds.length - new Set(personIds).size };
 }

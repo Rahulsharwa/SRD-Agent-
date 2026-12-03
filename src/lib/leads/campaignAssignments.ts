@@ -16,6 +16,7 @@ export type AssignmentResult = {
   skippedMissingIdentity: number;
   skippedDuplicate: number;
   skippedSuppressed: number;
+  syncPending?: number;
 };
 
 export async function addPeopleToEmailCampaign(campaignId: string, personIds: string[]): Promise<AssignmentResult> {

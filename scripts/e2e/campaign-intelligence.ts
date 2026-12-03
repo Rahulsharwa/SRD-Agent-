@@ -29,6 +29,12 @@ if (url.hostname !== "127.0.0.1" || !/^\/agentsdr_intelligence_qa_\d+$/.test(url
 process.env.BETTER_AUTH_URL = "https://agentsdr-test.example";
 delete process.env.PAUSE_EMAIL_OUTBOUND;
 
+// The queue builder uses the real clock. Keep the fixture window in the past
+// so the test behaves the same before or after noon, in every time zone.
+const fixtureDay = new Date(Date.now() - 2 * 86400000);
+fixtureDay.setUTCHours(12, 0, 0, 0);
+const fixtureTime = (minutes = 0) => new Date(fixtureDay.getTime() + minutes * 60000);
+
 const brief = { objective: "Start a discussion", audience: "Operations", positioning: "Reporting tools",
   claims: "Use only approved facts", instructions: "Keep it short." };
 const step = { objective: "Invite discussion", approach: "Consultative", subjectInstructions: "Specific subject", bodyInstructions: "One relevant fact",
@@ -144,11 +150,11 @@ try {
       assert.ok(await setCampaignStatus(current.id, "active", current));
       await db.update(mailboxes).set({ nextEmailTime: null }).where(eq(mailboxes.id, provider.id));
       await buildMailboxQueues({ organizationIds: [org.id] });
-      const firstTick = await runSchedulerTick({ now: new Date("2026-12-03T12:00:00Z") });
+      const firstTick = await runSchedulerTick({ now: fixtureTime() });
       assert.equal(firstTick.sent, 1, mode);
       const [sent] = await db.select().from(outreachEmails).where(eq(outreachEmails.leadId, lead.id));
       assert.equal(sent.status, "sent");
-      await runSchedulerTick({ now: new Date("2026-12-03T12:01:00Z") });
+      await runSchedulerTick({ now: fixtureTime(1) });
     }
     assert.deepEqual(recipients, [audience[2].email, audience[3].email]);
     assert.equal(writes, 2);
@@ -168,7 +174,7 @@ try {
     assert.ok(await setCampaignStatus(current.id, "active", current));
     await buildMailboxQueues({ organizationIds: [org.id] });
     let gmailSends = 0;
-    const gmailTick = await runSchedulerTick({ now: new Date("2026-12-03T12:00:00Z"), send: async (email) => {
+    const gmailTick = await runSchedulerTick({ now: fixtureTime(), send: async (email) => {
       gmailSends += 1;
       assert.equal(email.from, gmail.emailAddress);
       assert.deepEqual(email.to, [audience[4].email]);
@@ -179,15 +185,21 @@ try {
     assert.equal(gmailTick.sent, 1);
     assert.equal(gmailSends, 1);
     assert.equal(generations, 5);
-    await db.update(outreachLeads).set({ nextSendAt: new Date("2026-12-03T10:00:00Z") }).where(eq(outreachLeads.id, lead.id));
+    const [scheduledFollowUp] = await db.select({ next: outreachLeads.nextSendAt }).from(outreachLeads).where(eq(outreachLeads.id, lead.id));
+    assert.equal(scheduledFollowUp.next?.getTime(), fixtureTime().getTime() + 86400000);
+    await db.update(outreachLeads).set({ nextSendAt: fixtureTime(14) }).where(eq(outreachLeads.id, lead.id));
     await db.update(mailboxes).set({ nextEmailTime: null }).where(eq(mailboxes.id, gmail.id));
-    await buildMailboxQueues({ organizationIds: [org.id] });
-    const followUpTick = await runSchedulerTick({ now: new Date("2026-12-03T12:15:00Z"), send: async (email) => {
+    const leadAfterFirst = (await db.select().from(outreachLeads).where(eq(outreachLeads.id, lead.id)))[0];
+    assert.equal(leadAfterFirst.currentStep, 1);
+    assert.equal(leadAfterFirst.sequenceStatus, "initial_sent");
+    const followUpQueue = await buildMailboxQueues({ organizationIds: [org.id] });
+    assert.equal(followUpQueue.followUpsQueued, 1, JSON.stringify(followUpQueue));
+    const followUpTick = await runSchedulerTick({ now: fixtureTime(15), send: async (email) => {
       assert.match(email.text, /walkthrough of the reporting workflow/);
       gmailSends += 1;
       return { id: "gmail-follow-up", messageId: "<gmail-follow-up@fixture.test>", threadId: "gmail-follow-up-thread" };
     } });
-    assert.equal(followUpTick.sent, 1);
+    assert.equal(followUpTick.sent, 1, JSON.stringify(followUpTick));
     assert.equal(gmailSends, 2);
     assert.equal(generations, 6);
   });
