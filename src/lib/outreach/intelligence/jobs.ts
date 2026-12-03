@@ -1,0 +1,270 @@
+import "server-only";
+
+import { and, asc, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { currentOrganizationId, inOrg, runInOrganization } from "@/lib/tenancy/scope";
+import { researchPerson } from "@/lib/research/run";
+import { outreachCampaigns, outreachGenerationJobItems as items, outreachGenerationJobs as jobs, outreachLeads, type GenerationItemStatus } from "../schema";
+import { IntelligenceError } from "./errors";
+import { generatePersonalized, personalizationContext } from "./personalization";
+import { MAX_AUTOMATIC_ATTEMPTS, nextAttemptAt } from "./policy";
+
+/**
+ * Server-side bulk work for a campaign (ADR-006 §8): writing every lead's email
+ * for chosen steps, or researching its leads. A job outlives the browser tab;
+ * the in-process worker runs it with a concurrency limit, retries failures
+ * with the existing backoff, hands a lead that keeps failing to manual review
+ * (never a generic template), and stops when cancelled. Each email still goes
+ * through generatePersonalized, which holds the one claim per lead and step.
+ */
+export const DEFAULT_CONCURRENCY = 3;
+export const MAX_CONCURRENCY = 8;
+/** Leads in these sequence states can still receive a step. */
+const RUNNING = ["pending", "initial_sent", "in_follow_up"] as const;
+/** A running job whose heartbeat is older than this was left by a stopped process and is resumed. */
+const STALE_MS = 90_000;
+const HEARTBEAT_MS = 1_000;
+/** At most this many generations run at once in this process, across every job. */
+const PROCESS_LIMIT = Math.max(1, Number(process.env.GENERATION_PROCESS_CONCURRENCY ?? 8));
+
+export type JobKind = "generate" | "research";
+export type JobView = Awaited<ReturnType<typeof jobView>>;
+
+export async function startGenerationJob(campaignId: string, input: {
+  kind: JobKind; steps?: number[]; leadIds?: string[]; concurrency?: number; createdBy: string | null; organizationName: string;
+}) {
+  const [campaign] = await db.select({ id: outreachCampaigns.id, intelligence: outreachCampaigns.intelligence }).from(outreachCampaigns)
+    .where(and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, campaignId)));
+  if (!campaign) throw new IntelligenceError("Campaign unavailable.", 404);
+  const strategy = campaign.intelligence;
+  if (input.kind === "generate" && !strategy?.approvedAt) throw new IntelligenceError("Approve the campaign strategy before writing emails.");
+  const stepCount = strategy?.steps.length ?? 0;
+  const steps = input.kind === "research" ? [0]
+    : [...new Set(input.steps?.length ? input.steps : Array.from({ length: stepCount }, (_, index) => index + 1))].sort((a, b) => a - b);
+  if (steps.some((step) => step < 0 || step > Math.max(stepCount, 0) || (input.kind === "generate" && step === 0))) throw new IntelligenceError("That step is not in the sequence.");
+  const concurrency = Math.min(MAX_CONCURRENCY, Math.max(1, Math.round(input.concurrency ?? DEFAULT_CONCURRENCY)));
+
+  return db.transaction(async (tx) => {
+    const [active] = await tx.select({ id: jobs.id }).from(jobs)
+      .where(and(inOrg(jobs), eq(jobs.campaignId, campaignId), eq(jobs.kind, input.kind), inArray(jobs.status, ["queued", "running", "cancelling"])));
+    if (active) throw new IntelligenceError("This campaign already has a job of this kind running. Stop it or wait for it to finish.", 409);
+    const [job] = await tx.insert(jobs).values({ organizationId: currentOrganizationId(), campaignId, kind: input.kind, status: "queued", steps, concurrency,
+      createdBy: input.createdBy, organizationName: input.organizationName }).returning();
+    // One item per lead and step that can still be sent; a step already sent to a lead is not written again.
+    const chosen = input.leadIds ? sql`and l.id = any(${sql.param(input.leadIds)}::uuid[])` : sql``;
+    const inserted = await tx.execute<{ count: number }>(sql`
+      with added as (
+        insert into outreach_generation_job_items (organization_id, job_id, lead_id, step)
+        select ${currentOrganizationId()}::uuid, ${job!.id}::uuid, l.id, s.step
+          from outreach_leads l cross join unnest(${sql.param(steps)}::int[]) as s(step)
+         where l.campaign_id = ${campaignId}::uuid and l.sequence_status = any(${sql.param([...RUNNING])}::text[])
+           and (s.step = 0 or l.current_step < s.step) ${chosen}
+        on conflict do nothing returning 1)
+      select count(*)::int as count from added`);
+    const total = Number(inserted[0]?.count ?? 0);
+    const [created] = await tx.update(jobs).set(total ? { total } : { total, status: "completed", finishedAt: new Date() })
+      .where(eq(jobs.id, job!.id)).returning();
+    return created!;
+  });
+}
+
+async function counts(jobId: string) {
+  const rows = await db.select({ status: items.status, count: sql<number>`count(*)::int` }).from(items)
+    .where(and(inOrg(items), eq(items.jobId, jobId))).groupBy(items.status);
+  const result: Record<GenerationItemStatus, number> = { pending: 0, running: 0, done: 0, review: 0, failed: 0, skipped: 0 };
+  for (const row of rows) result[row.status] = Number(row.count);
+  return result;
+}
+
+export async function jobView(job: typeof jobs.$inferSelect) {
+  const tally = await counts(job.id);
+  const [retry] = await db.select({ at: sql<Date | null>`min(${items.nextAttemptAt})` }).from(items)
+    .where(and(inOrg(items), eq(items.jobId, job.id), eq(items.status, "pending"), sql`${items.attempts} > 0`));
+  const errors = await db.select({ leadId: items.leadId, step: items.step, status: items.status, error: items.lastError }).from(items)
+    .where(and(inOrg(items), eq(items.jobId, job.id), inArray(items.status, ["review", "failed", "skipped"]), sql`${items.lastError} is not null`))
+    .orderBy(desc(items.updatedAt)).limit(8);
+  return {
+    id: job.id, campaignId: job.campaignId, kind: job.kind, status: job.status, steps: job.steps, concurrency: job.concurrency, total: job.total,
+    counts: tally, finished: tally.done + tally.review + tally.failed + tally.skipped,
+    retryAt: retry?.at ? new Date(retry.at).toISOString() : null, lastError: job.lastError, errors,
+    createdAt: job.createdAt.toISOString(), startedAt: job.startedAt?.toISOString() ?? null, finishedAt: job.finishedAt?.toISOString() ?? null,
+  };
+}
+
+export async function getGenerationJob(campaignId: string, jobId?: string) {
+  const [job] = await db.select().from(jobs).where(and(inOrg(jobs), eq(jobs.campaignId, campaignId), jobId ? eq(jobs.id, jobId) : undefined))
+    .orderBy(desc(jobs.createdAt)).limit(1);
+  return job ? jobView(job) : null;
+}
+
+/** The campaign's latest job of each kind, for the builder to resume showing progress. */
+export async function campaignJobs(campaignId: string) {
+  const rows = await db.selectDistinctOn([jobs.kind]).from(jobs).where(and(inOrg(jobs), eq(jobs.campaignId, campaignId)))
+    .orderBy(jobs.kind, desc(jobs.createdAt));
+  return Promise.all(rows.map(jobView));
+}
+
+export async function cancelGenerationJob(campaignId: string, jobId: string) {
+  const [job] = await db.update(jobs).set({ status: sql`case when ${jobs.status} = 'queued' then 'cancelled' else 'cancelling' end`, updatedAt: new Date(),
+    finishedAt: sql`case when ${jobs.status} = 'queued' then now() else null end` })
+    .where(and(inOrg(jobs), eq(jobs.campaignId, campaignId), eq(jobs.id, jobId), inArray(jobs.status, ["queued", "running"]))).returning();
+  if (!job) throw new IntelligenceError("This job has already finished.", 409);
+  await db.update(items).set({ status: "skipped", lastError: "Cancelled.", updatedAt: new Date() })
+    .where(and(inOrg(items), eq(items.jobId, jobId), eq(items.status, "pending")));
+  return jobView(job);
+}
+
+// --- worker -------------------------------------------------------------------------
+
+const running = new Map<string, Promise<void>>();
+let inFlight = 0;
+const waiters: (() => void)[] = [];
+async function acquire() {
+  if (inFlight < PROCESS_LIMIT) { inFlight += 1; return; }
+  await new Promise<void>((resolve) => waiters.push(resolve));
+}
+function release() {
+  const next = waiters.shift();
+  if (next) next(); else inFlight -= 1;
+}
+const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) => {
+  const timer = setTimeout(resolve, ms);
+  signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+});
+
+/** Starts (or joins) a job in this process. Returns at once; the job runs in the background. */
+export function kickGenerationJob(organizationId: string, jobId: string) {
+  if (!running.has(jobId)) {
+    const run = runInOrganization(organizationId, () => processJob(jobId))
+      .catch((error: unknown) => console.error("[generation-jobs] job stopped:", error instanceof Error ? error.message : "unknown error"))
+      .finally(() => running.delete(jobId));
+    running.set(jobId, run);
+  }
+  return running.get(jobId)!;
+}
+
+/**
+ * Called by the internal scheduler each tick: resumes queued jobs and running
+ * jobs whose process stopped (stale heartbeat). Does not wait for them.
+ */
+export async function resumeGenerationJobs() {
+  const stale = new Date(Date.now() - STALE_MS);
+  const rows = await db.select({ id: jobs.id, organizationId: jobs.organizationId }).from(jobs)
+    .where(or(eq(jobs.status, "queued"), and(inArray(jobs.status, ["running", "cancelling"]), or(sql`${jobs.heartbeatAt} is null`, lt(jobs.heartbeatAt, stale)))))
+    .orderBy(asc(jobs.createdAt)).limit(10);
+  for (const row of rows) if (!running.has(row.id)) void kickGenerationJob(row.organizationId, row.id);
+  return rows.length;
+}
+
+/** Runs one job to the end in the current organization. Exported for tests; production goes through kickGenerationJob. */
+export async function processJob(jobId: string) {
+  const stale = new Date(Date.now() - STALE_MS);
+  // Take ownership: queued, or running with a stale heartbeat (another process stopped).
+  const [job] = await db.update(jobs).set({ status: sql`case when ${jobs.status} = 'cancelling' then 'cancelling' else 'running' end`,
+    heartbeatAt: new Date(), startedAt: sql`coalesce(${jobs.startedAt}, now())`, updatedAt: new Date() })
+    .where(and(inOrg(jobs), eq(jobs.id, jobId), or(eq(jobs.status, "queued"),
+      and(inArray(jobs.status, ["running", "cancelling"]), or(sql`${jobs.heartbeatAt} is null`, lt(jobs.heartbeatAt, stale)))))).returning();
+  if (!job) return;
+  // Items a stopped process left mid-run go back to the queue.
+  await db.update(items).set({ status: "pending", updatedAt: new Date() }).where(and(inOrg(items), eq(items.jobId, jobId), eq(items.status, "running")));
+
+  const controller = new AbortController();
+  // The heartbeat also watches for a cancel request and aborts in-flight writes.
+  const beat = setInterval(() => {
+    void db.update(jobs).set({ heartbeatAt: new Date() }).where(and(inOrg(jobs), eq(jobs.id, jobId))).returning({ status: jobs.status })
+      .then(([row]) => { if (!row || row.status === "cancelling" || row.status === "cancelled") controller.abort(); })
+      .catch(() => undefined);
+  }, HEARTBEAT_MS);
+  if (job.status === "cancelling") controller.abort();
+
+  try {
+    await Promise.all(Array.from({ length: job.concurrency }, () => worker(job, controller.signal)));
+  } finally {
+    clearInterval(beat);
+  }
+  // A cancel can land between heartbeats: the stored status decides, not only this process's signal.
+  const [latest] = await db.select({ status: jobs.status }).from(jobs).where(and(inOrg(jobs), eq(jobs.id, jobId)));
+  const cancelled = controller.signal.aborted || latest?.status === "cancelling" || latest?.status === "cancelled";
+  if (cancelled) {
+    await db.update(items).set({ status: "skipped", lastError: "Cancelled.", updatedAt: new Date() })
+      .where(and(inOrg(items), eq(items.jobId, jobId), inArray(items.status, ["pending", "running"])));
+  }
+  await db.update(jobs).set({ status: cancelled ? "cancelled" : "completed", finishedAt: new Date(), heartbeatAt: new Date(), updatedAt: new Date() })
+    .where(and(inOrg(jobs), eq(jobs.id, jobId)));
+}
+
+async function claim(jobId: string) {
+  const rows = await db.execute<{ leadId: string; step: number; attempts: number }>(sql`
+    update outreach_generation_job_items set status = 'running', attempts = attempts + 1, updated_at = now()
+     where (job_id, lead_id, step) in (
+       select job_id, lead_id, step from outreach_generation_job_items
+        where organization_id = ${currentOrganizationId()}::uuid and job_id = ${jobId}::uuid and status = 'pending' and next_attempt_at <= now()
+        order by step, next_attempt_at limit 1 for update skip locked)
+    returning lead_id as "leadId", step, attempts`);
+  return rows[0] ?? null;
+}
+
+async function nextWake(jobId: string) {
+  const [row] = await db.select({ pending: sql<number>`count(*) filter (where ${items.status} = 'pending')::int`,
+    running: sql<number>`count(*) filter (where ${items.status} = 'running')::int`, next: sql<Date | null>`min(${items.nextAttemptAt}) filter (where ${items.status} = 'pending')` })
+    .from(items).where(and(inOrg(items), eq(items.jobId, jobId)));
+  if (!row || (!Number(row.pending) && !Number(row.running))) return null;
+  return row.next ? Math.max(250, Math.min(5_000, new Date(row.next).getTime() - Date.now())) : 1_000;
+}
+
+async function settle(jobId: string, leadId: string, step: number, status: GenerationItemStatus, error: string | null, retryAt?: Date) {
+  await db.update(items).set({ status, lastError: error?.slice(0, 500) ?? null, updatedAt: new Date(), ...(retryAt ? { nextAttemptAt: retryAt } : {}) })
+    .where(and(inOrg(items), eq(items.jobId, jobId), eq(items.leadId, leadId), eq(items.step, step)));
+}
+
+async function worker(job: typeof jobs.$inferSelect, signal: AbortSignal) {
+  while (!signal.aborted) {
+    const item = await claim(job.id);
+    if (!item) {
+      const wait = await nextWake(job.id);
+      if (wait === null) return;
+      await sleep(wait, signal);
+      continue;
+    }
+    await acquire();
+    try {
+      const outcome = job.kind === "research" ? await researchItem(job, item.leadId, signal) : await generateItem(job, item.leadId, item.step, signal);
+      await settle(job.id, item.leadId, item.step, outcome.status, outcome.error);
+    } catch (error) {
+      if (signal.aborted) { await settle(job.id, item.leadId, item.step, "skipped", "Cancelled."); continue; }
+      const message = error instanceof Error && error.message ? error.message : "The model could not write a valid email.";
+      // Another writer holds this lead's claim: check again shortly without counting it as a failure.
+      if (error instanceof IntelligenceError && error.status === 409) {
+        await db.update(items).set({ status: "pending", attempts: sql`${items.attempts} - 1`, nextAttemptAt: new Date(Date.now() + 15_000), updatedAt: new Date() })
+          .where(and(inOrg(items), eq(items.jobId, job.id), eq(items.leadId, item.leadId), eq(items.step, item.step)));
+        continue;
+      }
+      const retryAt = nextAttemptAt(item.attempts);
+      if (retryAt) await settle(job.id, item.leadId, item.step, "pending", message, retryAt);
+      // Out of automatic attempts: a person decides (the lead is held for review, never sent a template).
+      else await settle(job.id, item.leadId, item.step, job.kind === "generate" ? "review" : "failed", message);
+    } finally {
+      release();
+    }
+  }
+}
+
+async function generateItem(job: typeof jobs.$inferSelect, leadId: string, step: number, signal: AbortSignal): Promise<{ status: GenerationItemStatus; error: string | null }> {
+  const context = await personalizationContext(job.campaignId, leadId, step);
+  if (context.lead.currentStep >= step) return { status: "skipped", error: "Already sent." };
+  if (context.draft) return { status: context.draft.status === "needs_review" ? "review" : "done", error: null };
+  if (!context.eligible) return { status: "skipped", error: "Not eligible: check the email, suppression and do-not-contact." };
+  if (!context.ready) throw new IntelligenceError("Publish the agent prompt and approve the organization profile first.");
+  if (context.failures >= MAX_AUTOMATIC_ATTEMPTS) return { status: "review", error: context.lastError ?? "Failed repeatedly; waiting for a person." };
+  const draft = await generatePersonalized(context, "all", job.organizationName, signal);
+  return { status: draft.status === "needs_review" ? "review" : "done", error: null };
+}
+
+async function researchItem(job: typeof jobs.$inferSelect, leadId: string, signal: AbortSignal): Promise<{ status: GenerationItemStatus; error: string | null }> {
+  const [lead] = await db.select({ personId: outreachLeads.personId }).from(outreachLeads)
+    .innerJoin(outreachCampaigns, and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, outreachLeads.campaignId)))
+    .where(and(eq(outreachLeads.id, leadId), eq(outreachLeads.campaignId, job.campaignId)));
+  if (!lead?.personId) return { status: "skipped", error: "Lead unavailable." };
+  const research = await researchPerson(lead.personId, job.organizationName, signal);
+  return { status: research?.verification === "verified" ? "done" : "review", error: research?.notes[0] ?? null };
+}

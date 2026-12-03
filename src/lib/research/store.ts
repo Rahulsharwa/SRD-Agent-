@@ -53,9 +53,11 @@ export async function upsertResearch(values: Values) {
 /** Stores a person's run (People and CRM leads): the agent wrote it here, so this row is the source of truth. */
 export async function storePersonResearch(personId: string, gathered: GatheredResearch, email: { digest: string | null; status: string | null; checkedAt: Date | null }) {
   const providerNotes = gathered.notes.filter((note) => !gathered.output.gaps.includes(note));
+  // Partial: no external evidence, or a configured provider failed. An optional provider that is not set up is only a note.
+  const failed = providerNotes.some((note) => /could not|returned HTTP|multiple matching/i.test(note));
   const values = buildResearch({
     subjectKey: personSubject(personId), personId, origin: "agent",
-    status: providerNotes.length || gathered.numbered.length < 2 ? "partial" : "complete",
+    status: failed || !gathered.numbered.some((source) => source.kind === "external") ? "partial" : "complete",
     report: gathered.output, numbered: gathered.numbered, facts: gathered.output.facts, researchedAt: new Date(),
     verifiedEmail: email.status === "Verified", notes: providerNotes,
   });

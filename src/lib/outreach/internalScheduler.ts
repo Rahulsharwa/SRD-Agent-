@@ -18,6 +18,7 @@ import { drainEmailitJobs, reconcileEmailitCampaignSends } from "./emailit/worke
  * tick can't kill the loop or crash the process.
  */
 import { runSchedulerTick } from "./scheduler";
+import { resumeGenerationJobs } from "./intelligence/jobs";
 import { reconcileUnsettledSends } from "./sendReconcile";
 
 const TICK_INTERVAL_MS = Number(process.env.OUTREACH_TICK_INTERVAL_MS ?? 60_000);
@@ -34,6 +35,9 @@ async function safeTick() {
     return;
   }
   tickRunning = true;
+  // Bulk email writing and research (ADR-006 §8) run beside the tick, never inside it:
+  // this only resumes queued jobs and jobs a stopped process left behind.
+  void resumeGenerationJobs().catch((err: unknown) => console.error("[outreach/internalScheduler] generation jobs:", err));
   try {
     await drainEmailitJobs();
     const result = await runSchedulerTick();

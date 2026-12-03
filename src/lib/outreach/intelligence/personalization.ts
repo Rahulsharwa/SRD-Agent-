@@ -21,6 +21,7 @@ import { outreachCampaigns, outreachEmailDrafts, outreachEmails, outreachLeads, 
 import { canSendPersonalized, checkedText, draftFingerprint, MAX_AUTOMATIC_ATTEMPTS, nextAttemptAt, sendDecision, updateDraftHistory, writtenDraftStatus } from "./policy";
 import { draftText, type DraftRecord, type PersonalizedDraft } from "./types";
 import { IntelligenceError } from "./errors";
+import { uniquenessProblem } from "./uniqueness";
 import { ImportedLeadError } from "@/lib/imported-leads/errors";
 import { getPromptTemplate } from "@/lib/observability/langfuse";
 import { effectiveVerification, mirrorImportedResearch, researchEvidence } from "@/lib/research/store";
@@ -168,7 +169,8 @@ export async function generatePersonalized(context: Context, part: "all" | "subj
   if (part !== "all" && !context.draft) throw new IntelligenceError("Generate a complete current draft before regenerating one part.");
   const claimId = await claimGeneration(context);
   try {
-    const [run, task] = await Promise.all([prepareLeadAgent(context.agent, organization, context.person.id, signal), getPromptTemplate("outreach/personalized-email")]);
+    const [run, task, peers] = await Promise.all([prepareLeadAgent(context.agent, organization, context.person.id, signal), getPromptTemplate("outreach/personalized-email"),
+      uniquenessPeers(context)]);
     const schema = part === "all" ? aiDraft : partSchema[part];
     const facts = new Set(context.evidence.facts.map((fact) => fact.id));
     let info: Parameters<Parameters<typeof run>[0]>[1] | null = null;
@@ -188,6 +190,11 @@ export async function generatePersonalized(context: Context, part: "all" | "subj
           if (context.history.some((item) => (item.body ?? "").trim().replace(/\s+/g, " ") === candidate.body.trim().replace(/\s+/g, " "))) {
             throw new Error("The new draft repeats a previously sent body.");
           }
+          // Every lead's email is its own (ADR-006 §8): only the parts being written are checked.
+          const problem = uniquenessProblem(candidate, {
+            sameStepSubjects: part === "body" ? [] : peers.sameStepSubjects, ownSubjects: part === "body" ? [] : peers.ownSubjects,
+            sameStepBodies: part === "subject" ? [] : peers.sameStepBodies });
+          if (problem) throw new Error(problem);
         },
       });
     }));
@@ -201,6 +208,22 @@ export async function generatePersonalized(context: Context, part: "all" | "subj
     await releaseClaim(context, claimId, error, signal.aborted);
     throw error;
   }
+}
+
+/** Other leads' emails for this step and this lead's other steps, for the uniqueness check. */
+async function uniquenessPeers(context: Context) {
+  const rows = await db.select({ leadId: outreachEmailDrafts.leadId, step: outreachEmailDrafts.step, subject: outreachEmailDrafts.subject, body: outreachEmailDrafts.body })
+    .from(outreachEmailDrafts).where(and(inOrg(outreachEmailDrafts), eq(outreachEmailDrafts.campaignId, context.campaign.id),
+      inArray(outreachEmailDrafts.status, [...LIVE, "sent"]),
+      sql`(${outreachEmailDrafts.step} = ${context.step} or ${outreachEmailDrafts.leadId} = ${context.lead.id})`))
+    .orderBy(desc(outreachEmailDrafts.updatedAt)).limit(400);
+  const sameStep = rows.filter((row) => row.step === context.step && row.leadId !== context.lead.id);
+  return {
+    sameStepSubjects: sameStep.map((row) => row.subject ?? ""),
+    sameStepBodies: sameStep.slice(0, 200).map((row) => row.body ?? ""),
+    ownSubjects: [...rows.filter((row) => row.leadId === context.lead.id && row.step !== context.step).map((row) => row.subject ?? ""),
+      ...context.history.filter((item) => item.step !== context.step).map((item) => item.subject ?? "")].filter(Boolean),
+  };
 }
 
 type Provenance = Pick<DraftRow, "model" | "agentPromptVersion" | "profileVersion" | "executionId" | "taskPromptVersion">;

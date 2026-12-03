@@ -71,7 +71,8 @@ globalThis.fetch = Object.assign(async (resource: RequestInfo | URL, init?: Requ
     assert.equal(tool, "submit_personalized_campaign_email");
     generations += 1;
     const name = input.facts.find((fact: { id: string }) => fact.id === "contact-name").text;
-    const subject = `Reporting discussion for ${name}`;
+    // Each step gets its own subject: the writer rejects a lead's repeated subject (ADR-006 §8).
+    const subject = input.pastEmails.length ? `Reporting walkthrough for ${name}` : `Reporting discussion for ${name}`;
     const body = input.pastEmails.length ? `Hi ${name},\n\nWould a short walkthrough of the reporting workflow help?` : `Hi ${name},\n\nWould a conversation about reporting workflows be useful?`;
     result = { evidence: ["contact-name"], ...(input.part !== "body" ? { subject } : {}), ...(input.part !== "subject" ? { body } : {}) };
   }
