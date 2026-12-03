@@ -3,22 +3,28 @@
 import { useDialogs } from "@/components/DialogProvider";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RiAddLine, RiSearchLine, RiUploadCloud2Line } from "@remixicon/react";
+import { RiAddLine, RiGroupLine, RiUploadCloud2Line } from "@remixicon/react";
 
 import * as Avatar from "@/components/alignui/avatar";
 import * as Badge from "@/components/alignui/badge";
 import * as Button from "@/components/alignui/button";
-import * as Input from "@/components/alignui/input";
-import * as SegmentedControl from "@/components/alignui/segmented-control";
-import * as Table from "@/components/alignui/table";
+import * as Select from "@/components/alignui/select";
+import { EmptyState } from "@/components/page/EmptyState";
+import { DataTable, type DataColumn } from "@/components/system/DataTable";
+import { FilterBar } from "@/components/system/FilterBar";
+import { BulkAction, BulkActionBar } from "@/components/system/BulkActionBar";
+import { emptySelection, isSelected, pageState, selectedCount, type Selection } from "@/components/system/selection";
+import { useDebounced } from "@/components/system/useDebounced";
+import { toast } from "@/components/system/toast";
 import ImportCampaignLeadsModal from "./ImportCampaignLeadsModal";
 import AddPeopleToCampaignModal from "@/components/leads/AddPeopleToCampaignModal";
 import LeadActivityPanel from "./LeadActivityPanel";
 import { Frame, FrameHeader, FramePanel } from "@/components/analytics/kit/Frame";
 import { CHANNEL_META } from "@/components/analytics/theme";
-import { cn } from "@/utils/cn";
 import type { OutreachLeadStatus } from "@/lib/outreach/schema";
 import type { LeadPage } from "@/lib/outreach/campaigns";
+
+type Lead = LeadPage["leads"][number];
 
 const STATUS_COLOR: Record<OutreachLeadStatus, React.ComponentProps<typeof Badge.Root>["color"]> = {
   pending: "gray",
@@ -99,7 +105,10 @@ export default function LeadsTab({
   onImported: () => void;
 }) {
   const [filter, setFilter] = useState("all");
-  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const search = useDebounced(query);
+  const [selection, setSelection] = useState<Selection>(emptySelection);
+  const [busy, setBusy] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showPeople, setShowPeople] = useState(false);
   const dialogs = useDialogs();
@@ -180,16 +189,15 @@ export default function LeadsTab({
     [campaignId, filter, search, initialPage.pageSize],
   );
 
-  // Debounce search so typing doesn't fire a query per keystroke. Skips the
-  // first render, which already has server-rendered page 1. A filter or search
-  // change restarts from page 1 and replaces the accumulated rows.
+  // A filter or search change restarts from page 1, replaces the rows and clears the selection.
+  // The first render already has the server-rendered page 1.
   useEffect(() => {
     if (firstRender.current) {
       firstRender.current = false;
       return;
     }
-    const t = setTimeout(() => void load({ page: 1 }), 300);
-    return () => clearTimeout(t);
+    setSelection(emptySelection);
+    void load({ page: 1 });
   }, [search, filter, load]);
 
   const counts = meta.counts;
@@ -215,6 +223,73 @@ export default function LeadsTab({
   }, [hasMore, meta.page, load]);
 
   const filtering = Boolean(search.trim()) || filter !== "all";
+  const selected = selectedCount(selection, meta.total);
+  const chosen = () => leads.filter((lead) => isSelected(selection, lead.id)).map((lead) => lead.id);
+
+  async function stop() {
+    const ids = chosen();
+    if (!await dialogs.confirm({ title: `Stop the sequence for ${ids.length} lead${ids.length === 1 ? "" : "s"}?`,
+      description: "No further steps are sent to them. Replies still arrive in the inbox.", confirmLabel: "Stop sequence", variant: "error" })) return;
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/outreach/campaigns/${campaignId}/leads/bulk`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "stop", selection: { ids } }) });
+      const result = await response.json().catch(() => null) as { applied?: number; skipped?: { reason: string; count: number }[]; error?: string } | null;
+      if (!response.ok) throw new Error(result?.error ?? "Could not stop these leads.");
+      const skipped = (result?.skipped ?? []).map((item) => `${item.count} ${item.reason.toLowerCase()}`).join(", ");
+      toast.success(`${result?.applied ?? 0} stopped`, { description: skipped ? `Skipped: ${skipped}.` : undefined });
+      setSelection(emptySelection); void load({ page: 1 });
+    } catch (cause) {
+      toast.error("Could not stop", { description: cause instanceof Error ? cause.message : undefined });
+    } finally { setBusy(false); }
+  }
+
+  /** Researches the selected leads on the server (ADR-006): People into the research store, imported leads in Baserow. */
+  async function research() {
+    const ids = chosen();
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/outreach/campaigns/${campaignId}/generation-jobs`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "start", kind: "research", selection: { ids } }) });
+      const result = await response.json().catch(() => null) as { job?: { total: number }; error?: string } | null;
+      if (!response.ok) throw new Error(result?.error ?? "Could not start research.");
+      toast.ai(`Researching ${result?.job?.total ?? ids.length} lead${ids.length === 1 ? "" : "s"}`, { description: "This runs on the server. Verified research is used for their emails." });
+      setSelection(emptySelection);
+    } catch (cause) {
+      toast.error("Could not start research", { description: cause instanceof Error ? cause.message : undefined });
+    } finally { setBusy(false); }
+  }
+
+  const columns: DataColumn<Lead>[] = [
+    { id: "lead", header: "Lead", cell: (lead) => {
+      const name = [lead.firstName, lead.lastName].filter(Boolean).join(" ") || lead.email;
+      return (
+        <span className="flex min-w-0 items-center gap-3">
+          <Avatar.Root size="32" color={avatarColor(lead.email)}>{initials(lead.email, lead.firstName, lead.lastName)}</Avatar.Root>
+          <span className="min-w-0">
+            <span className="block truncate text-label-sm text-text-strong-950">{name}</span>
+            <span className="block truncate text-paragraph-xs text-text-sub-600">{lead.email}</span>
+          </span>
+        </span>
+      );
+    } },
+    { id: "message", header: "Last message", hideBelow: "lg", className: "w-72",
+      cell: (lead) => <span className="line-clamp-2 text-paragraph-sm text-text-sub-600">{snippet(lead.lastMessageBody ?? lead.lastMessageSubject)}</span> },
+    { id: "progress", header: "Progress", hideBelow: "md", className: "w-48", cell: (lead) => {
+      const done = Math.min(lead.sentCount, steps);
+      return (
+        <span className="flex items-center gap-2.5">
+          <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-bg-weak-50">
+            <span className="block h-full rounded-full" style={{ width: `${Math.round((done / steps) * 100)}%`, backgroundColor: CHANNEL_META.email.color }} />
+          </span>
+          <span className="shrink-0 text-paragraph-xs tabular-nums text-text-sub-600">{done}/{steps}</span>
+        </span>
+      );
+    } },
+    { id: "next", header: "Next send", hideBelow: "sm", className: "w-40 whitespace-nowrap", cell: (lead) => <span className="text-paragraph-sm text-text-sub-600">{nextSend(lead.nextSendAt)}</span> },
+    { id: "status", header: "Status", className: "w-40", cell: (lead) => (
+      <Badge.Root size="medium" variant="lighter" color={STATUS_COLOR[lead.sequenceStatus]}><Badge.Dot />{STATUS_LABEL[lead.sequenceStatus]}</Badge.Root>) },
+  ];
 
   return (
     <div>
@@ -235,95 +310,31 @@ export default function LeadsTab({
             </>
           }
         />
-        <FramePanel className="p-2 sm:p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-3">
-            <div className="max-w-full overflow-x-auto">
-              <SegmentedControl.Root value={filter} onValueChange={setFilter}>
-                <SegmentedControl.List className="w-auto">
-                  {FILTERS.map((f) => (
-                    <SegmentedControl.Trigger key={f.id} value={f.id} className="gap-1.5 whitespace-nowrap px-3">
-                      {f.label}
-                      <span className="tabular-nums text-text-soft-400">{(counts[f.id] ?? 0).toLocaleString("en-US")}</span>
-                    </SegmentedControl.Trigger>
-                  ))}
-                </SegmentedControl.List>
-              </SegmentedControl.Root>
-            </div>
-            <Input.Root size="small" className="w-full sm:w-72">
-              <Input.Wrapper>
-                <Input.Icon as={RiSearchLine} />
-                <Input.Input type="search" aria-label="Search leads" placeholder="Search name, email or company…" value={search} onChange={(e) => setSearch(e.target.value)} />
-              </Input.Wrapper>
-            </Input.Root>
-          </div>
+        <FramePanel className="space-y-3 p-2 sm:p-3">
+          <FilterBar search={query} onSearch={setQuery} placeholder="Search name, email or company" active={filter !== "all" ? 1 : 0}
+            onClear={() => { setQuery(""); setFilter("all"); }}>
+            <Select.Root size="small" value={filter} onValueChange={setFilter}>
+              <Select.Trigger className="w-48" aria-label="Filter by status"><Select.Value /></Select.Trigger>
+              <Select.Content>
+                {FILTERS.map((f) => (
+                  <Select.Item key={f.id} value={f.id}>{f.label} · {(counts[f.id] ?? 0).toLocaleString("en-US")}</Select.Item>
+                ))}
+              </Select.Content>
+            </Select.Root>
+          </FilterBar>
 
-          {leads.length === 0 ? (
-            <div className="px-6 py-16 text-center">
-              <p className="text-label-sm text-text-strong-950">{meta.total === 0 && !filtering ? "No leads yet" : "No leads match"}</p>
-              <p className="mt-1 text-paragraph-sm text-text-sub-600">{meta.total === 0 && !filtering ? "Upload a CSV or add people to get started." : "Try another status or search."}</p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <Table.Root className="min-w-[880px]">
-                <Table.Header>
-                  <Table.Row>
-                    <Table.Head scope="col" className="px-4">Lead</Table.Head>
-                    <Table.Head scope="col" className="w-72 px-4">Last message</Table.Head>
-                    <Table.Head scope="col" className="w-48 px-4">Progress</Table.Head>
-                    <Table.Head scope="col" className="w-40 px-4">Next send</Table.Head>
-                    <Table.Head scope="col" className="w-40 px-4">Status</Table.Head>
-                  </Table.Row>
-                </Table.Header>
-
-                <Table.Body spacing={4}>
-                  {leads.map((lead) => {
-                    const name = [lead.firstName, lead.lastName].filter(Boolean).join(" ") || lead.email;
-                    const done = Math.min(lead.sentCount, steps);
-                    const pct = Math.round((done / steps) * 100);
-                    return (
-                      <Table.Row
-                        key={lead.id}
-                        tabIndex={0}
-                        onClick={() => setActiveLeadId(lead.id)}
-                        onKeyDown={(e) => { if (e.target === e.currentTarget && e.key === "Enter") setActiveLeadId(lead.id); }}
-                        className={cn("cursor-pointer outline-none focus-visible:[&>td]:bg-bg-weak-50", activeLeadId === lead.id && "[&>td]:bg-bg-weak-50")}
-                      >
-                        <Table.Cell className="h-14 px-4">
-                          <div className="flex min-w-0 items-center gap-3">
-                            <Avatar.Root size="32" color={avatarColor(lead.email)}>
-                              {initials(lead.email, lead.firstName, lead.lastName)}
-                            </Avatar.Root>
-                            <div className="min-w-0">
-                              <p className="truncate text-label-sm text-text-strong-950">{name}</p>
-                              <p className="truncate text-paragraph-xs text-text-sub-600">{lead.email}</p>
-                            </div>
-                          </div>
-                        </Table.Cell>
-                        <Table.Cell className="px-4">
-                          <p className="line-clamp-2 text-paragraph-sm text-text-sub-600">{snippet(lead.lastMessageBody ?? lead.lastMessageSubject)}</p>
-                        </Table.Cell>
-                        <Table.Cell className="px-4">
-                          <div className="flex items-center gap-2.5">
-                            <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-bg-weak-50">
-                              <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: CHANNEL_META.email.color }} />
-                            </div>
-                            <span className="shrink-0 text-paragraph-xs tabular-nums text-text-sub-600">{done}/{steps}</span>
-                          </div>
-                        </Table.Cell>
-                        <Table.Cell className="whitespace-nowrap px-4 text-paragraph-sm text-text-sub-600">{nextSend(lead.nextSendAt)}</Table.Cell>
-                        <Table.Cell className="px-4">
-                          <Badge.Root size="medium" variant="lighter" color={STATUS_COLOR[lead.sequenceStatus]}>
-                            <Badge.Dot />
-                            {STATUS_LABEL[lead.sequenceStatus]}
-                          </Badge.Root>
-                        </Table.Cell>
-                      </Table.Row>
-                    );
-                  })}
-                </Table.Body>
-              </Table.Root>
-            </div>
+          {selected > 0 && (
+            <BulkActionBar count={selected} total={meta.total} allMatching={false} pageFull={pageState(selection, leads.map((lead) => lead.id)) === "all"}
+              onClear={() => setSelection(emptySelection)} noun="lead">
+              <BulkAction disabled={busy} onClick={() => void research()}>Research</BulkAction>
+              <BulkAction tone="danger" disabled={busy} onClick={() => void stop()}>Stop sequence</BulkAction>
+            </BulkActionBar>
           )}
+
+          <DataTable label="Campaign leads" columns={columns} rows={leads} rowId={(lead) => lead.id} loading={false} refreshing={loading && meta.page === 1}
+            selection={selection} onSelectionChange={setSelection} onOpen={(lead) => setActiveLeadId(lead.id)} activeId={activeLeadId}
+            empty={<EmptyState icon={RiGroupLine} title={meta.total === 0 && !filtering ? "No leads yet" : "No leads match"}
+              description={meta.total === 0 && !filtering ? "Upload a CSV or add people to get started." : "Try another status or search."} />} />
 
           {meta.total > 0 && (
             <>
