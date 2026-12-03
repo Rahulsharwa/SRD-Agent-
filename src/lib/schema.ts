@@ -36,6 +36,7 @@ export * from "./agent-models/schema";
 export * from "./agent-prompts/schema";
 export * from "./imported-leads/schema";
 export * from "./initial-outreach/schema";
+export * from "./research/schema";
 
 // Better Auth: users, sessions, accounts, verifications, organizations,
 // members, invitations, teams, team_members.

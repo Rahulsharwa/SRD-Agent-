@@ -1,0 +1,82 @@
+import "server-only";
+
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { inOrg } from "@/lib/tenancy/scope";
+import { companies, people } from "@/lib/leads/schema";
+import { emailDigest } from "@/lib/imported-leads/activity";
+import { normalizedEmail, type Lead } from "@/lib/imported-leads/config";
+import { ImportedLeadError } from "@/lib/imported-leads/errors";
+import { researchLead } from "@/lib/imported-leads/operations";
+import { checkEmailWithProvider } from "@/lib/imported-leads/research-providers";
+import { initialOutreachContext } from "@/lib/initial-outreach/drafts";
+import { runResearch } from "./agent";
+import { freshness } from "./verify";
+import { mirrorImportedResearch, personResearch, recordResearchFailure, ResearchError, storePersonResearch, summarize } from "./store";
+
+const baserowLink = z.object({ tableRef: z.string().regex(/^[a-f0-9]{64}$/), rowId: z.number().int().positive() });
+const str = (value: unknown) => typeof value === "string" ? value.trim() : "";
+
+/**
+ * Researches one person with the shared research agent (ADR-006 §4). An
+ * imported person is researched in Baserow, the source of truth for imported
+ * leads, and mirrored; everyone else is researched into the store. The
+ * recipient's email is checked with the configured verifier when it is new.
+ */
+export async function researchPerson(personId: string, organization: string, signal: AbortSignal) {
+  const [row] = await db.select({ person: people, company: companies }).from(people)
+    .leftJoin(companies, and(inOrg(companies), eq(people.companyId, companies.id)))
+    .where(and(inOrg(people), eq(people.id, personId)));
+  if (!row) throw new ResearchError("Person not found.", 404);
+  const { person, company } = row;
+
+  const link = baserowLink.safeParse(person.raw.campaignBaserow);
+  if (link.success) {
+    const context = await initialOutreachContext(link.data.rowId, link.data.tableRef);
+    const sourceEmail = normalizedEmail(context.lead.fields.Email ?? "");
+    if (!sourceEmail || sourceEmail !== normalizedEmail(person.email ?? "")) {
+      throw new ResearchError("The Baserow email changed. Verify the linked contact before refreshing research.", 409);
+    }
+    const lead = await researchLead(context.connection, context.lead, organization, signal);
+    await mirrorImportedResearch(context.connection.tableRef, lead, { personId });
+    const current = await personResearch(personId);
+    return current ? summarize(current) : null;
+  }
+
+  const name = person.fullName || [person.firstName, person.lastName].filter(Boolean).join(" ");
+  const linkedin = person.linkedinUrl ? `https://www.linkedin.com/in/${person.linkedinUrl.replace(/^\/+|\/+$/g, "")}` : "";
+  const contact: Lead = { id: 0, fields: {
+    Name: name, Company: company?.name ?? "", Email: person.email ?? "", "LinkedIn URL": linkedin, Position: person.title ?? "",
+    "Company Website": company?.domain ? `https://${company.domain}` : "", Industry: str(company?.custom.industry) || str(person.custom.industry),
+    Location: str(person.custom.location) || str(company?.custom.location),
+  } };
+  const record = { name, title: person.title ?? "", company: company?.name ?? "", companyDomain: company?.domain ?? "", linkedin };
+
+  const email = normalizedEmail(person.email ?? "");
+  const previous = await personResearch(personId);
+  const checkEmail = async () => {
+    if (!email) return { digest: null, status: null, checkedAt: null };
+    const digest = emailDigest(email);
+    // A recent check of the same address stands; anything else is checked again.
+    if (previous?.emailDigest === digest && previous.emailStatus && previous.emailCheckedAt && freshness(previous.emailCheckedAt) === "fresh") {
+      return { digest, status: previous.emailStatus, checkedAt: previous.emailCheckedAt };
+    }
+    const result = await checkEmailWithProvider(email).catch(() => null);
+    return { digest, status: result?.status ?? null, checkedAt: result ? new Date() : null };
+  };
+
+  try {
+    const stored = await runResearch({
+      contact, usageLeadId: person.id, organization, signal,
+      firstParty: [{ label: "AgentSDR person record", url: linkedin || undefined, text: JSON.stringify(record) }],
+    }, async (gathered) => storePersonResearch(personId, gathered, await checkEmail()));
+    return summarize(stored);
+  } catch (error) {
+    if (!signal.aborted) {
+      const message = error instanceof ImportedLeadError || error instanceof ResearchError ? error.message : "Research could not be completed.";
+      await recordResearchFailure(personId, message);
+    }
+    throw error;
+  }
+}

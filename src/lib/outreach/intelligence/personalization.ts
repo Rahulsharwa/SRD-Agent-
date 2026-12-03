@@ -23,11 +23,17 @@ import { draftText, type DraftRecord, type PersonalizedDraft } from "./types";
 import { IntelligenceError } from "./errors";
 import { ImportedLeadError } from "@/lib/imported-leads/errors";
 import { getPromptTemplate } from "@/lib/observability/langfuse";
+import { effectiveVerification, mirrorImportedResearch, researchEvidence } from "@/lib/research/store";
 
 type Person = typeof people.$inferSelect;
 type Company = typeof companies.$inferSelect;
 const reference = z.object({ tableRef: z.string().regex(/^[a-f0-9]{64}$/), rowId: z.number().int().positive() });
-export type Evidence = { facts: { id: string; text: string }[]; approvedResearch: boolean; sourceRowId?: number; verifiedRecipient: boolean; suppressed: boolean; digest: string | null };
+/**
+ * What a lead's email may draw on. `digest` is the imported (Baserow) row's research digest; `researchDigest`
+ * the research store's for a person researched here (ADR-006), so a change to either retires drafts written from it.
+ */
+export type Evidence = { facts: { id: string; text: string }[]; approvedResearch: boolean; sourceRowId?: number; verifiedRecipient: boolean; suppressed: boolean;
+  digest: string | null; researchDigest?: string | null };
 
 export async function leadEvidence(person: Person, company: Company | null): Promise<Evidence> {
   const facts = [
@@ -37,12 +43,21 @@ export async function leadEvidence(person: Person, company: Company | null): Pro
     { id: "contact-company-domain", text: company?.domain ?? "" },
   ].filter((fact) => fact.text);
   const link = reference.safeParse(person.raw.campaignBaserow);
-  if (!link.success) return { facts, approvedResearch: false, verifiedRecipient: false, suppressed: false, digest: null };
+  if (!link.success) {
+    // People and CRM leads: the research store. Unverified research only reaches the writer as grounded facts, and D3 holds those emails for review.
+    const research = await researchEvidence(person.id, person.email);
+    if (!research) return { facts, approvedResearch: false, verifiedRecipient: false, suppressed: false, digest: null };
+    return { facts: [...facts, ...research.facts], approvedResearch: research.approved, verifiedRecipient: research.verifiedRecipient,
+      suppressed: false, digest: null, researchDigest: research.digest };
+  }
   const context = await initialOutreachContext(link.data.rowId, link.data.tableRef);
   if (context.lead.fields.Email?.trim().toLowerCase() !== person.email?.trim().toLowerCase()) {
     throw new IntelligenceError("The email in the source CRM changed. Review the contact before continuing.");
   }
-  const [approvedResearch, eligibility] = await Promise.all([researchIsApproved(context.key, context.digest), leadEligibility(context.lead, context.connection)]);
+  const [approvedInBaserow, eligibility, mirror] = await Promise.all([researchIsApproved(context.key, context.digest), leadEligibility(context.lead, context.connection),
+    // Keep the research store's mirror of this Baserow row current; Baserow stays the source of truth.
+    mirrorImportedResearch(context.connection.tableRef, context.lead, { personId: person.id }).catch(() => null)]);
+  const approvedResearch = approvedInBaserow && Boolean(mirror && effectiveVerification(mirror) === "verified");
   if (approvedResearch) {
     for (const field of reportFields) {
       const text = context.lead.fields[field]?.trim();

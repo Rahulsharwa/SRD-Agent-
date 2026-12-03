@@ -11,6 +11,7 @@ import {
   uniqueIndex,
   index,
   check,
+  primaryKey,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { people } from "@/lib/leads/schema";
@@ -308,4 +309,51 @@ export const outreachEmailDrafts = pgTable("outreach_email_drafts", {
   uniqueIndex("outreach_email_drafts_generating_uq").on(t.leadId, t.step).where(sql`status = 'generating'`),
   index("outreach_email_drafts_campaign_idx").on(t.organizationId, t.campaignId, t.step, t.status),
   index("outreach_email_drafts_due_idx").on(t.organizationId, t.status, t.nextAttemptAt),
+]);
+
+export type GenerationJobStatus = "queued" | "running" | "cancelling" | "cancelled" | "completed" | "failed";
+export type GenerationItemStatus = "pending" | "running" | "done" | "review" | "failed" | "skipped";
+
+/**
+ * Server-side bulk work for a campaign (ADR-006 §8): writing personalized
+ * emails, or researching its leads. Run by the in-process worker
+ * (intelligence/jobs.ts); one unfinished job of each kind per campaign.
+ */
+export const outreachGenerationJobs = pgTable("outreach_generation_jobs", {
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  id: uuid("id").primaryKey().defaultRandom(),
+  campaignId: uuid("campaign_id").notNull().references(() => outreachCampaigns.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull().$type<"generate" | "research">(),
+  status: text("status").notNull().$type<GenerationJobStatus>(),
+  steps: integer("steps").array().notNull(),
+  concurrency: integer("concurrency").notNull().default(3),
+  total: integer("total").notNull().default(0),
+  createdBy: uuid("created_by"),
+  organizationName: text("organization_name").notNull().default(""),
+  lastError: text("last_error"),
+  heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("outreach_generation_jobs_active_uq").on(t.campaignId, t.kind).where(sql`status IN ('queued','running','cancelling')`),
+  index("outreach_generation_jobs_campaign_idx").on(t.organizationId, t.campaignId, t.createdAt),
+]);
+
+/** One lead and step of a job (step 0: a research item). */
+export const outreachGenerationJobItems = pgTable("outreach_generation_job_items", {
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  jobId: uuid("job_id").notNull().references(() => outreachGenerationJobs.id, { onDelete: "cascade" }),
+  leadId: uuid("lead_id").notNull().references(() => outreachLeads.id, { onDelete: "cascade" }),
+  step: integer("step").notNull(),
+  status: text("status").notNull().default("pending").$type<GenerationItemStatus>(),
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+  lastError: text("last_error"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.jobId, t.leadId, t.step] }),
+  index("outreach_generation_job_items_due_idx").on(t.jobId, t.status, t.nextAttemptAt),
+  index("outreach_generation_job_items_org_idx").on(t.organizationId, t.jobId),
 ]);

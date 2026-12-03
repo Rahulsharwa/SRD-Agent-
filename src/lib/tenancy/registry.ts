@@ -38,6 +38,10 @@ export const SCOPED_TABLES: readonly ScopedTable[] = [
   snake("outreach_suppression_list"),
   snake("outreach_campaigns"),
   snake("outreach_email_drafts"),
+  snake("outreach_generation_jobs"),
+  snake("outreach_generation_job_items"),
+  // Research intelligence (ADR-006)
+  snake("lead_research"),
   // CRM
   snake("crm_pipelines"),
   snake("crm_records"),

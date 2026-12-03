@@ -10,20 +10,10 @@ import { contactFields, identityKeys, linkedinUrl, normalizedEmail, validateCont
 import { ImportedLeadError } from "./errors";
 import { prepareLeadAgent } from "./model";
 import { importedLeadVerifications } from "./schema";
-import { apifyResearch, checkEmailWithProvider, signalHireResearch, type SourceEvidence } from "./research-providers";
+import { checkEmailWithProvider } from "./research-providers";
+import { runResearch } from "@/lib/research/agent";
+import { mirrorImportedResearch } from "@/lib/research/store";
 
-const narrative = z.string().max(1600);
-const reason = z.string().min(1).max(600);
-const refs = z.array(z.number().int().positive()).max(15);
-const rating = z.enum(["High", "Medium", "Low", "Unknown"]);
-const assessment = z.object({ value: rating, reason, evidence: refs });
-const report = z.object({
-  summary: narrative.trim().min(1), companyResearch: narrative, contactResearch: narrative, salesIntelligence: narrative,
-  icpFit: assessment, temperature: assessment.extend({ value: z.enum(["Hot", "Warm", "Cold", "Unknown"]) }),
-  intent: assessment, buyingSignalQuote: z.string().max(600), confidence: z.enum(["High", "Medium", "Low"]),
-  recommendedService: narrative, salesApproach: narrative, emailAngle: narrative,
-  gaps: z.array(z.string().max(280)).max(12), citedSources: refs,
-});
 const draft = z.object({ subject: z.string().trim().min(1).max(200), bodyText: z.string().trim().min(1).max(5000) });
 const sequence = z.object({ followUps: z.array(draft).length(2) });
 
@@ -111,46 +101,27 @@ export async function verifyContact(connection: BaserowConnection, lead: Lead) {
   });
 }
 
+/**
+ * Researches an imported lead and writes the report to its Baserow row, the
+ * source of truth for imported leads; the research store mirrors it
+ * (ADR-006). The run itself is shared with People research (research/agent.ts).
+ */
 export async function researchLead(connection: BaserowConnection, lead: Lead, organization: string, signal: AbortSignal) {
-  const execute = await prepareLeadAgent("research", organization, `baserow:${connection.target}:${lead.id}`, signal);
+  const identity = Object.fromEntries(contactFields.filter((field) => field !== "Email").map((field) => [field, lead.fields[field] ?? ""]));
+  const profileInput = linkedinUrl(lead.fields["LinkedIn URL"]);
   try {
-    return await execute(async (infer) => {
-      const identity = Object.fromEntries(contactFields.filter((field) => field !== "Email").map((field) => [field, lead.fields[field] ?? ""]));
-      const profileInput = linkedinUrl(lead.fields["LinkedIn URL"]);
-      const sources: SourceEvidence[] = [{ label: "Imported CRM contact", url: profileInput || undefined, text: JSON.stringify(identity) }];
-      const apify = await apifyResearch(lead).catch(() => ({ evidence: [], profile: "", note: "Apify could not complete the configured actor run." }));
-      sources.push(...apify.evidence.slice(0, 12));
-      const profileUrl = profileInput || apify.profile;
-      const signalhire = await signalHireResearch(lead, profileUrl)
-        .catch(() => ({ evidence: null, patch: {}, note: "SignalHire could not enrich this profile." }));
-      if (signalhire.evidence?.text) sources.push(signalhire.evidence);
-      const numbered = sources.map((source, index) => ({ ...source, id: index + 1 }));
-      const output = await infer({
-        schema: report, tool: "submit_lead_research",
-        instructions: "Research the existing imported contact. Use the active operational result tool and schema for this task. Cover company overview, industry, services, size and business model, relevant developments and challenges, the contact’s designation, department, responsibilities and decision-making relevance, and evidence-backed sales opportunities. Mark unavailable facts as unknown. Separate hypotheses from facts. Rate ICP fit, temperature and buying intent independently. Known classifications require cited sources. Hot or high intent requires an explicit buying signal quoted verbatim into buyingSignalQuote and never follows from ICP fit alone. Use an empty buyingSignalQuote if there is no buying signal. Use numbered source IDs, and only select Hot or High intent when citing an external source with that exact quote. If the imported contact is the only source, mark unsupported classifications Unknown and explain the gaps.",
-        input: { contact: identity, sources: numbered },
-        validate(result) {
-          const classifications = [result.icpFit, result.temperature, result.intent];
-          const referenced = [...result.citedSources, ...classifications.flatMap((item) => item.evidence)];
-          if (referenced.some((id) => id > numbered.length)) throw new Error("Unknown evidence citation");
-          if (classifications.some((item) => item.value !== "Unknown" && item.evidence.length === 0)) throw new Error("Classification requires evidence");
-          const quote = result.buyingSignalQuote.trim().toLowerCase();
-          const supporting = [result.temperature.value === "Hot" ? result.temperature.evidence : null,
-            result.intent.value === "High" ? result.intent.evidence : null].filter((value) => value !== null);
-          if (supporting.some((ids) => quote.length < 12 ||
-            !ids.some((id) => id > 1 && numbered[id - 1].text.toLowerCase().includes(quote)))) {
-            throw new Error("Hot temperature and high intent require a quoted buying signal from an external source");
-          }
-        },
-      });
+    const updated = await runResearch({
+      contact: lead, usageLeadId: `baserow:${connection.target}:${lead.id}`, organization, signal,
+      firstParty: [{ label: "Imported CRM contact", url: profileInput || undefined, text: JSON.stringify(identity) }],
+    }, async ({ output, numbered, notes, enrichment: proposed }) => {
       const evidenceText = [output.buyingSignalQuote.trim(), ...output.intent.evidence.map((id) => `[${id}] ${numbered[id - 1].label}`)].filter(Boolean).join("\n");
-      const notes = [apify.note, signalhire.note, ...output.gaps].filter(Boolean);
+      const sources = numbered.map(({ id, label, url, text }) => ({ label, url, text, id }));
       return withCrmWrite(connection, async () => {
         const current = await refreshContact(connection, lead);
         if (current.fields["Researched At"] !== lead.fields["Researched At"]) {
           throw new ImportedLeadError("Another research run already updated this lead. Reload its details.", 409);
         }
-        let enrichment: Lead["fields"] = { ...signalhire.patch, ...(profileUrl && !profileInput ? { "LinkedIn URL": profileUrl } : {}) };
+        let enrichment = proposed;
         if (Object.keys(enrichment).length) {
           try { await assertDistinct(connection, lead, enrichment); }
           catch (error) {
@@ -159,7 +130,7 @@ export async function researchLead(connection: BaserowConnection, lead: Lead, or
             enrichment = {};
           }
         }
-        return connection.update(lead.id, {
+        const row = await connection.update(lead.id, {
           ...enrichment,
           ...(enrichment.Email ? { "Email Verification": "Unverified", "Verified Email": "", "Verified At": "", "Verification Notes": "" } : {}),
           "Research Summary": output.summary,
@@ -173,17 +144,22 @@ export async function researchLead(connection: BaserowConnection, lead: Lead, or
           "Buying Intent": output.intent.value,
           "Intent Reason": formatReason(output.intent),
           "Intent Evidence": evidenceText,
-          "Research Confidence": sources.length < 2 ? "Low" : output.confidence,
+          "Research Confidence": numbered.length < 2 ? "Low" : output.confidence,
           "Recommended Service": output.recommendedService,
           "Recommended Sales Approach": output.salesApproach,
           "Suggested Email Angle": output.emailAngle,
-          "Research Sources": JSON.stringify(numbered),
-          "Research Status": notes.length || sources.length < 2 ? "Partial" : "Complete",
+          "Research Sources": JSON.stringify(sources),
+          "Research Status": notes.length || numbered.length < 2 ? "Partial" : "Complete",
           "Research Notes": notes.join("\n"),
           "Researched At": new Date().toISOString(),
         });
+        return { row, facts: output.facts, numbered };
       });
     });
+    await mirrorImportedResearch(connection.tableRef, updated.row, { facts: updated.facts, numbered: updated.numbered }).catch((error: unknown) => {
+      console.error("[research] could not mirror imported research:", error instanceof Error ? error.message : "unknown error");
+    });
+    return updated.row;
   } catch (error) {
     if (error instanceof ImportedLeadError && error.status === 422) {
       await withCrmWrite(connection, async () => {
@@ -196,7 +172,7 @@ export async function researchLead(connection: BaserowConnection, lead: Lead, or
   }
 }
 
-function formatReason(value: z.infer<typeof assessment> | z.infer<typeof report>["temperature"]) {
+function formatReason(value: { reason: string; evidence: number[] }) {
   return value.evidence.length ? `${value.reason} (${value.evidence.map((id) => `[${id}]`).join(", ")})` : value.reason;
 }
 
