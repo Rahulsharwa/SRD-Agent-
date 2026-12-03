@@ -5,6 +5,7 @@ import * as Button from "@/components/alignui/button";
 import * as Input from "@/components/alignui/input";
 import { Frame, FrameFooter, FrameHeader, FramePanel } from "@/components/analytics/kit/Frame";
 import { useDialogs } from "@/components/DialogProvider";
+import { Skeleton } from "@/components/page/Skeletons";
 import { Callout, Field } from "@/components/settings/SettingsKit";
 import { authClient } from "@/lib/auth/client";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
@@ -32,7 +33,7 @@ export function OrgGeneral() {
     setLogo(org.logo ?? "");
   }, [org]);
 
-  if (loading) return <p className="text-paragraph-sm text-text-sub-600">Loading…</p>;
+  if (loading) return <OrgGeneralSkeleton />;
   if (!org || !role) return <Callout tone="error">{loadError || "No active organization."}</Callout>;
 
   const canEdit = can({ organization: ["update"] });
@@ -130,6 +131,26 @@ export function OrgGeneral() {
           </FramePanel>
         </Frame>
       )}
+    </div>
+  );
+}
+
+/** The form's own frame with placeholder inputs, so nothing below it jumps when it loads. */
+function OrgGeneralSkeleton() {
+  return (
+    <div className="flex flex-col gap-6" aria-busy="true" aria-label="Loading organization">
+      <Frame>
+        <FrameHeader title="Organization" description="Your role: …" />
+        <FramePanel>
+          <div className="flex flex-col gap-4">
+            <Field label="Name"><Skeleton className="h-10 w-full rounded-10" /></Field>
+            <Field label="URL name" description="Lowercase letters, numbers and dashes."><Skeleton className="h-10 w-full rounded-10" /></Field>
+            <Field label="Logo URL"><Skeleton className="h-10 w-full rounded-10" /></Field>
+            <div><Skeleton className="h-9 w-32 rounded-lg" /></div>
+          </div>
+        </FramePanel>
+        <FrameFooter>Everyone in an organization sees the same leads, campaigns and conversations.</FrameFooter>
+      </Frame>
     </div>
   );
 }
