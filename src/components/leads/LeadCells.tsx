@@ -13,7 +13,7 @@ import { isFuture, linkedInPersonHref, shortDate, type Campaign, type PersonRow 
 export const stop = (event: MouseEvent | KeyboardEvent) => event.stopPropagation();
 
 /** The soft dash every empty cell shows. */
-export const Empty = ({ label }: { label?: string }) => <span className="text-paragraph-sm text-text-soft-400" aria-label={label}>—</span>;
+export const Empty = ({ label }: { label?: string }) => <span className="text-paragraph-sm text-text-soft-400" role={label ? "img" : undefined} aria-label={label}>—</span>;
 
 export function CompanyFavicon({ domain, className }: { domain: string; className?: string }) {
   const [failed, setFailed] = useState(false);
@@ -54,7 +54,7 @@ function ReachIcon({ item }: { item: Reach }) {
   const tip = !present ? `No ${item.label.toLowerCase()}` : copied ? "Copied" : item.copy ? `${item.value} · click to copy` : `Open ${item.label} profile`;
 
   const trigger = !present ? (
-    <span tabIndex={0} aria-label={tip} className={cn(base, "text-text-disabled-300")} onClick={stop}><Icon className="size-4" /></span>
+    <span role="img" tabIndex={0} aria-label={tip} className={cn(base, "text-text-disabled-300")} onClick={stop}><Icon className="size-4" /></span>
   ) : item.href ? (
     <a href={item.href} target="_blank" rel="noreferrer" aria-label={`Open ${item.label} profile`} onClick={stop} onKeyDown={stop} className={cn(base, "hover:bg-bg-soft-200")} style={{ color: item.color }}>
       <Icon className="size-4" />
@@ -107,7 +107,7 @@ export function LinkIcon({ href, label, icon: Icon, color }: { href: string | nu
       <Tooltip.Trigger asChild>
         {href
           ? <a href={href} target="_blank" rel="noreferrer" aria-label={`Open ${label}`} onClick={stop} onKeyDown={stop} className={cn(base, "text-text-sub-600 hover:bg-bg-soft-200 hover:text-text-strong-950")}><Icon className="size-4" style={color ? { color } : undefined} /></a>
-          : <span tabIndex={0} aria-label={`No ${label}`} onClick={stop} className={cn(base, "text-text-disabled-300")}><Icon className="size-4" /></span>}
+          : <span role="img" tabIndex={0} aria-label={`No ${label}`} onClick={stop} className={cn(base, "text-text-disabled-300")}><Icon className="size-4" /></span>}
       </Tooltip.Trigger>
       <Tooltip.Content size="xsmall">{href ? `Open ${label}` : `No ${label}`}</Tooltip.Content>
     </Tooltip.Root>
