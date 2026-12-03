@@ -10,6 +10,7 @@ import { cn } from "@/utils/cn";
 import { ContactAvatar } from "./ContactAvatar";
 import { prefetchRecordWorkspace } from "./recordPrefetch";
 import { hasUnsavedReply, useRecordQueue, type QueueItem } from "./recordQueue";
+import { useDialogs } from "@/components/DialogProvider";
 
 /** How long a handled lead stays on screen before the next one opens. */
 const ADVANCE_DELAY_MS = 1600;
@@ -99,6 +100,7 @@ type QueueNav = NonNullable<ReturnType<typeof useQueueNavigation>>;
  */
 function useQueueNavigation(recordId: string | undefined, contentRef: React.RefObject<HTMLDivElement | null>) {
   const router = useRouter();
+  const dialogs = useDialogs();
   const queue = useRecordQueue();
   const [trail, setTrail] = useState<string[]>(() => queue?.items.map((item) => item.id) ?? []);
   useEffect(() => {
@@ -132,11 +134,11 @@ function useQueueNavigation(recordId: string | undefined, contentRef: React.RefO
     };
   }, [queue, recordId, trail]);
 
-  const go = useCallback((id: string | null) => {
+  const go = useCallback(async (id: string | null) => {
     if (!id || !recordId) return;
-    if (hasUnsavedReply(recordId) && !window.confirm("You have an unsaved reply to this lead. Leave it and open the next one?")) return;
+    if (hasUnsavedReply(recordId) && !(await dialogs.confirm({ title: "Leave your unsaved reply?", description: "You have an unsaved reply to this lead. Leave it and open the next one?", confirmLabel: "Leave it", variant: "error" }))) return;
     router.replace(recordHref(id), { scroll: false });
-  }, [recordId, router]);
+  }, [recordId, router, dialogs]);
 
   const next = derived?.next ?? null;
   const prev = derived?.prev ?? null;

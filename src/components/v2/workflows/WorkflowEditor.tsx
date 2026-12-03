@@ -10,6 +10,7 @@ import {
 import { buttonClass, inputClass, primaryClass } from "../controls";
 import { NodeInspector } from "./NodeInspector";
 import { NodePalette, WorkflowCanvas } from "./WorkflowCanvas";
+import { useDialogs } from "@/components/DialogProvider";
 
 type Selection = { node?: string; edge?: string };
 type History = { past: WorkflowGraph[]; graph: WorkflowGraph; future: WorkflowGraph[] };
@@ -35,6 +36,7 @@ function AgentEditor({ agent, initial, onAgent, onSaved }: {
   onSaved: (doc: WorkflowDocument) => void;
 }) {
   const [document, setDocument] = useState(initial);
+  const dialogs = useDialogs();
   const [history, setHistory] = useState<History>({ past: [], graph: initial.graph, future: [] });
   const [selection, setSelection] = useState<Selection>({ node: initial.graph.nodes.find((node) => node.kind === "system-prompt")?.id });
   const [busy, setBusy] = useState(false);
@@ -141,7 +143,7 @@ function AgentEditor({ agent, initial, onAgent, onSaved }: {
 
   async function restore(version: string) {
     if (!version) return;
-    if (dirty && !window.confirm("Replace your unsaved changes with this saved version?")) return;
+    if (dirty && !(await dialogs.confirm({ title: "Replace your unsaved changes?", description: "The saved version replaces what you have not saved.", confirmLabel: "Replace", variant: "error" }))) return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -165,8 +167,10 @@ function AgentEditor({ agent, initial, onAgent, onSaved }: {
       <nav aria-label="Agent workflows" className="grid gap-2 sm:grid-cols-3">
         {AGENTS.map((item) => (
           <button key={item.id} type="button" aria-pressed={item.id === agent} disabled={busy}
-            onClick={() => {
-              if (item.id !== agent && (!dirty || window.confirm("Discard unsaved changes and open another workflow?"))) onAgent(item.id);
+            onClick={async () => {
+              if (item.id === agent) return;
+              if (dirty && !(await dialogs.confirm({ title: "Discard unsaved changes?", description: "Open another workflow and lose what you have not saved.", confirmLabel: "Discard and open", variant: "error" }))) return;
+              onAgent(item.id);
             }}
             className={`rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-primary-base ${item.id === agent ? "border-primary-base bg-primary-alpha-10" : "border-stroke-soft-200 bg-bg-white-0 hover:bg-bg-weak-50"}`}>
             <span className="block text-label-sm text-text-strong-950">{item.name}</span>

@@ -9,6 +9,7 @@ import {
   blankFields, blankProfile, PROFILE_SECTIONS, SERVICE_FIELDS,
   type OrganizationProfile, type ProfileHistory, type ProfileRevision, type WebsiteProposal,
 } from "@/lib/organization-intelligence/profile";
+import { useDialogs } from "@/components/DialogProvider";
 
 const endpoint = "/api/settings/organization-intelligence";
 const panel = "space-y-4 rounded-xl border border-stroke-soft-200 bg-bg-white-0 p-4 sm:p-5";
@@ -72,6 +73,7 @@ export function OrganizationIntelligence({ current, revisions, organizationName 
   current: ProfileRevision | null; revisions: ProfileHistory; organizationName: string;
 }) {
   const [approved, setApproved] = useState(current);
+  const dialogs = useDialogs();
   const [history, setHistory] = useState(revisions);
   const [draft, setDraft] = useState(() => current?.profile ?? blankProfile(organizationName));
   const [proposal, setProposal] = useState<WebsiteProposal | null>(null);
@@ -235,8 +237,9 @@ export function OrganizationIntelligence({ current, revisions, organizationName 
                 <option value="">Select a version</option>
                 {history.map((item) => <option key={item.version} value={item.version}>Version {item.version} · {item.approvedAt.slice(0, 10)}</option>)}
               </select>
-              <button className={buttonClass} type="button" disabled={!revision} onClick={() => {
-                if (!dirty || window.confirm("Replace the current draft with this version?")) void loadRevision();
+              <button className={buttonClass} type="button" disabled={!revision} onClick={async () => {
+                if (dirty && !(await dialogs.confirm({ title: "Replace the current draft?", description: "The selected version replaces your unsaved draft.", confirmLabel: "Replace draft", variant: "error" }))) return;
+                void loadRevision();
               }}>Load into draft</button>
             </div>
           </section>

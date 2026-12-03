@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { budgetRulesSchema, type BudgetRule, type BudgetStatus } from "@/lib/api-usage/budget-config";
 import { buttonClass, inputClass, primaryClass } from "@/components/v2/controls";
+import { useDialogs } from "@/components/DialogProvider";
 
 const actions: Record<BudgetRule["action"], string> = {
   notify: "Show alert only", pause_scope: "Pause matching AI requests",
@@ -12,6 +13,7 @@ const fields = ({ period, scope, target, limit, action }: BudgetStatus): BudgetR
 
 export function ApiBudgetsEditor({ initial }: { initial: BudgetStatus[] }) {
   const [statuses, setStatuses] = useState(initial);
+  const dialogs = useDialogs();
   const [rules, setRules] = useState<BudgetRule[]>(() => initial.map(fields));
   const [working, setWorking] = useState(false);
   const [notice, setNotice] = useState("");
@@ -57,8 +59,8 @@ export function ApiBudgetsEditor({ initial }: { initial: BudgetStatus[] }) {
               <span className="capitalize">{status.period} · {status.scope === "all" ? "Workspace" : `${status.scope} · ${status.target}`}</span>
               <span>${status.spent.toFixed(4)} / ${status.limit.toFixed(2)} · {status.resumed ? "Resume approved" : level}</span>
               {percentage >= 100 && status.action === "approval" && !status.resumed &&
-                <button className={buttonClass} type="button" disabled={working} onClick={() => {
-                  if (window.confirm("Resume AI requests for the rest of this budget period?")) void request(status.key);
+                <button className={buttonClass} type="button" disabled={working} onClick={async () => {
+                  if (await dialogs.confirm({ title: "Resume AI requests?", description: "AI requests continue for the rest of this budget period, past its limit.", confirmLabel: "Resume" })) void request(status.key);
                 }}>Approve resume</button>}
             </div>
           );

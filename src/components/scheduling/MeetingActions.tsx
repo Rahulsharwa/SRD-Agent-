@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { buttonClass, inputClass } from "@/components/v2/controls";
 import type { Slot } from "@/lib/scheduling/schema";
 import { schedulingRequest } from "./client";
+import { useDialogs } from "@/components/DialogProvider";
 
 type Proposal = { id: string; status: string; slots: Slot[]; timezone: string; provider: string; lastError: string | null; crmSync: string | null };
 
@@ -16,6 +17,7 @@ export function MeetingActions({ recordId, enrollmentId }: { recordId: string; e
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [provider, setProvider] = useState<string | null>(null);
   const [start, setStart] = useState(() => localDate(Date.now() + 86400000));
+  const dialogs = useDialogs();
   const [end, setEnd] = useState(() => localDate(Date.now() + 3 * 86400000));
   const [slot, setSlot] = useState("");
   const [confirmed, setConfirmed] = useState(false);
@@ -78,8 +80,8 @@ export function MeetingActions({ recordId, enrollmentId }: { recordId: string; e
     </div>}
     {proposal && ["uncertain", "submitting", "booked"].includes(proposal.status) && <button className={buttonClass} disabled={busy}
       onClick={() => void run({ action: "reconcile", id: proposal.id })}>Refresh booking from provider</button>}
-    {proposal?.status === "booked" && <button className={buttonClass} disabled={busy} onClick={() => {
-      if (window.confirm("Request cancellation of this meeting?")) void run({ action: "cancel", id: proposal.id });
+    {proposal?.status === "booked" && <button className={buttonClass} disabled={busy} onClick={async () => {
+      if (await dialogs.confirm({ title: "Cancel this meeting?", description: "AgentSDR asks the booking provider to cancel it.", confirmLabel: "Cancel meeting", cancelLabel: "Keep it", variant: "error" })) void run({ action: "cancel", id: proposal.id });
     }}>Cancel meeting</button>}
     {cancelUrl && <a className={buttonClass} href={cancelUrl} target="_blank" rel="noreferrer">Confirm cancellation in Calendly</a>}
     {proposal?.crmSync && <p>{proposal.crmSync === "synced" ? "Meeting synced to Baserow." : proposal.crmSync}</p>}

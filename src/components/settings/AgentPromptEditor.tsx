@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { RiArrowRightLine, RiGitBranchLine } from "@remixicon/react";
 import { Field } from "@/components/settings/SettingsKit";
@@ -8,6 +9,7 @@ import { buttonClass, inputClass, primaryClass } from "@/components/v2/controls"
 import { agentIds, agents, promptDraft, starterPrompt, type AgentId, type PromptDraft } from "@/lib/agent-prompts/config";
 import type { PromptProposal } from "@/lib/agent-prompts/preview";
 import type { PromptRevision, PromptWorkspace } from "@/lib/agent-prompts/store";
+import { useDialogs } from "@/components/DialogProvider";
 
 const panel = "space-y-4 rounded-xl border border-stroke-soft-200 bg-bg-white-0 p-4 sm:p-5";
 const textArea = `${inputClass} font-mono leading-relaxed`;
@@ -18,6 +20,8 @@ export function AgentPromptEditor({ agent, initial, agentModel, configuratorMode
   agent: AgentId; initial: PromptWorkspace; agentModel: string | null; configuratorModel: string | null; profileVersion: number | null;
 }) {
   const [workspace, setWorkspace] = useState(initial);
+  const dialogs = useDialogs();
+  const router = useRouter();
   const [viewed, setViewed] = useState(initial.current);
   const [draft, setDraft] = useState<PromptDraft>(initial.current ?? starterPrompt(agent));
   const [instructions, setInstructions] = useState("");
@@ -112,8 +116,13 @@ export function AgentPromptEditor({ agent, initial, agentModel, configuratorMode
           <Link key={id} href={`/agent-workflows?agent=${id}`} aria-current={id === agent ? "page" : undefined}
             className={`rounded-lg border px-3 py-2.5 text-label-sm ${id === agent ? "border-primary-base bg-primary-alpha-10 text-primary-base" : "border-stroke-soft-200 hover:bg-bg-weak-50"}`}
             onClick={(event) => {
-              if (id !== agent && (busy || (dirty && JSON.stringify(draft) !== JSON.stringify(starterPrompt(agent))
-                && !window.confirm("Leave this agent and discard unsaved changes?")))) event.preventDefault();
+              if (id === agent) return;
+              if (busy) { event.preventDefault(); return; }
+              if (dirty && JSON.stringify(draft) !== JSON.stringify(starterPrompt(agent))) {
+                event.preventDefault();
+                void dialogs.confirm({ title: "Discard unsaved changes?", description: "Your edits to this agent's prompt are not saved.", confirmLabel: "Discard and leave", variant: "error" })
+                  .then((ok) => { if (ok) router.push(`/agent-workflows?agent=${id}`); });
+              }
             }}>
             {agents[id].label}
           </Link>
@@ -224,8 +233,9 @@ export function AgentPromptEditor({ agent, initial, agentModel, configuratorMode
           {workspace.history.length ? <ul className="divide-y divide-stroke-soft-200 text-paragraph-sm">{workspace.history.map((row) => (
             <li key={row.version} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <span>v{row.version} · {workspace.publishedVersion === row.version ? "Active" : row.publishedAt ? "Published" : row.approvedAt ? "Approved" : "Draft"} · {row.summary}</span>
-              <button className={buttonClass} type="button" disabled={Boolean(busy)} onClick={() => {
-                if (!dirty || window.confirm("Discard unsaved edits and open this version?")) void inspect(row.version);
+              <button className={buttonClass} type="button" disabled={Boolean(busy)} onClick={async () => {
+                if (dirty && !(await dialogs.confirm({ title: `Open version ${row.version}?`, description: "Your unsaved edits will be discarded.", confirmLabel: "Discard and open", variant: "error" }))) return;
+                void inspect(row.version);
               }}>Open v{row.version}</button>
             </li>
           ))}</ul> : <p className="text-paragraph-sm text-text-sub-600">No saved versions yet.</p>}
