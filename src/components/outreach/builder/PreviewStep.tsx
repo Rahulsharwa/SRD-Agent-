@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RiArrowLeftLine, RiArrowRightLine, RiMailCheckLine, RiStopCircleLine } from "@remixicon/react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { RiArrowLeftLine, RiArrowRightLine, RiMailCheckLine } from "@remixicon/react";
 import * as Badge from "@/components/alignui/badge";
 import * as Button from "@/components/alignui/button";
 import * as Select from "@/components/alignui/select";
@@ -19,27 +19,25 @@ import { emptySelection, isSelected, pageState, selectAllMatching, selectedCount
 import { useDialogs } from "@/components/DialogProvider";
 import type { BuilderStepId } from "./CampaignBuilder";
 import { LeadPreview } from "./LeadPreview";
-import { api, ApiError, STATE_COLOR, STATE_LABEL, type BulkResult, type DraftList, type DraftRow, type DraftState, type Strategy } from "./api";
+import { JobProgress, useGenerationJob } from "./GenerationJob";
+import { api, ApiError, JOB_ACTIVE, prefetchPreview, STATE_COLOR, STATE_LABEL, type BulkResult, type DraftList, type DraftRow, type DraftState,
+  type InitialPreview, type Strategy } from "./api";
 
-/** At most this many emails are written per click; the server batch job (Phase 4) takes the rest. */
-export const GENERATE_CAP = 50;
-const CONCURRENCY = 3;
 const WRITABLE: DraftState[] = ["missing", "failed"];
 const FILTERS: { value: "all" | DraftState; label: string }[] = [
   { value: "all", label: "All states" }, { value: "missing", label: STATE_LABEL.missing }, { value: "ready", label: STATE_LABEL.ready },
   { value: "needs_review", label: STATE_LABEL.needs_review }, { value: "approved", label: STATE_LABEL.approved }, { value: "failed", label: STATE_LABEL.failed },
   { value: "generating", label: STATE_LABEL.generating }, { value: "sent", label: STATE_LABEL.sent },
 ];
-type Run = { total: number; done: number; failed: number };
 
 /**
  * Every lead's own email for a step (ADR-005 §8.5): the list on the left with
  * per-step states and bulk approve / send back, the selected lead's preview
  * on the right. J and K move between leads.
  */
-export function PreviewStep({ campaignId, strategy, canEdit, aiReady, dirty, onGo, nav }: {
+export function PreviewStep({ campaignId, strategy, canEdit, aiReady, dirty, onGo, nav, initial }: {
   campaignId: string; strategy: Strategy; canEdit: boolean; aiReady: boolean; dirty: boolean; onGo: (step: BuilderStepId) => void;
-  nav: { back?: () => void; next?: () => void };
+  nav: { back?: () => void; next?: () => void }; initial?: InitialPreview;
 }) {
   const dialogs = useDialogs();
   const [step, setStep] = useState(1);
@@ -49,12 +47,14 @@ export function PreviewStep({ campaignId, strategy, canEdit, aiReady, dirty, onG
   const [selection, setSelection] = useState<Selection>(emptySelection);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [run, setRun] = useState<Run | null>(null);
-  const abort = useRef<AbortController | null>(null);
   const search = useDebounced(q);
   const approved = Boolean(strategy.approvedAt);
   const query = `step=${step}&status=${status}&q=${encodeURIComponent(search)}&page=${page}`;
-  const { data, loading, refreshing, error, reload } = useResource<DraftList>(approved ? `/api/outreach/campaigns/${campaignId}/intelligence?drafts=1&${query}` : null);
+  // The first page arrives server-rendered (ADR-006 §9); later pages and filters load here.
+  const { data, loading, refreshing, error, reload } = useResource<DraftList>(approved ? `/api/outreach/campaigns/${campaignId}/intelligence?drafts=1&${query}` : null,
+    { initialData: initial?.drafts });
+  const { job, start, cancel, dismiss } = useGenerationJob(campaignId, initial?.jobs.find((item) => item.kind === "generate") ?? null, reload);
+  const run = job && JOB_ACTIVE.includes(job.status) ? job : null;
   const rows = useMemo(() => data?.rows ?? [], [data]);
   // Until a lead is chosen, the first one in the list is shown.
   const currentId = activeId ?? rows[0]?.leadId ?? null;
@@ -62,7 +62,12 @@ export function PreviewStep({ campaignId, strategy, canEdit, aiReady, dirty, onG
 
   // Filters reset the selection: an "all matching" selection must mean what is on screen.
   const resetFor = useCallback((change: () => void) => { change(); setPage(1); setSelection(emptySelection); }, []);
-  useEffect(() => () => abort.current?.abort(), []);
+  // Prefetch the next lead's preview so J moves without waiting.
+  useEffect(() => {
+    const index = rows.findIndex((row) => row.leadId === currentId);
+    const next = rows[index + 1];
+    if (next) prefetchPreview(campaignId, next.leadId, step);
+  }, [campaignId, currentId, rows, step]);
 
   // J / K move between leads, outside text fields.
   useEffect(() => {
@@ -94,47 +99,18 @@ export function PreviewStep({ campaignId, strategy, canEdit, aiReady, dirty, onG
     } finally { setBusy(false); }
   }
 
-  /** Writes emails a few at a time from the browser; cancellable, and the server holds one claim per lead and step. */
-  async function write(leadIds: string[]) {
-    const list = leadIds.slice(0, GENERATE_CAP);
-    if (!list.length) { toast.info("Nothing to write", { description: "Every selected lead already has an email for this step." }); return; }
-    const controller = new AbortController();
-    abort.current = controller;
-    const progress: Run = { total: list.length, done: 0, failed: 0 };
-    setRun({ ...progress });
-    let cursor = 0;
-    async function worker() {
-      while (cursor < list.length && !controller.signal.aborted) {
-        const leadId = list[cursor++]!;
-        try {
-          await api(`/api/outreach/campaigns/${campaignId}/intelligence`, { body: { action: "generate", leadId, step, part: "all" }, signal: controller.signal });
-        } catch {
-          if (controller.signal.aborted) return;
-          progress.failed += 1;
-        }
-        progress.done += 1;
-        setRun({ ...progress });
-      }
-    }
-    await Promise.all(Array.from({ length: CONCURRENCY }, worker));
-    const cancelled = controller.signal.aborted;
-    abort.current = null;
-    setRun(null); reload();
-    const written = progress.done - progress.failed;
-    if (cancelled) toast.info(`Stopped after ${written} email${written === 1 ? "" : "s"}`);
-    else toast.ai(`${written} email${written === 1 ? "" : "s"} written`, { description: progress.failed ? `${progress.failed} failed and can be retried.` : "Review and approve them." });
-  }
+  /** Writes on the server (ADR-006 §8): the job keeps going if this tab closes, and can be stopped. */
   async function writeMissing() {
-    try {
-      const list = await api<DraftList>(`/api/outreach/campaigns/${campaignId}/intelligence?drafts=1&step=${step}&status=missing&q=${encodeURIComponent(search)}&page=1`);
-      await write(list.rows.map((row) => row.leadId));
-    } catch (cause) {
-      toast.error("Could not list leads to write", { description: cause instanceof ApiError ? cause.message : undefined });
-    }
+    await start({ steps: [step] }, "Writing every missing email for this step");
   }
   function writeSelected() {
-    const pool = rows.filter((row) => isSelected(selection, row.leadId) && (WRITABLE.includes(row.state) || row.stale));
-    void write(pool.map((row) => row.leadId));
+    if (selection.all) {
+      void start({ steps: [step], selection: { all: true, except: [...selection.except], filter: { step, status, q: search, page: 1 } } }, "Writing the selected emails");
+      return;
+    }
+    const ids = rows.filter((row) => isSelected(selection, row.leadId) && (WRITABLE.includes(row.state) || row.stale)).map((row) => row.leadId);
+    if (!ids.length) { toast.info("Nothing to write", { description: "Every selected lead already has an email for this step." }); return; }
+    void start({ steps: [step], selection: { ids } }, `Writing ${ids.length} email${ids.length === 1 ? "" : "s"}`);
   }
 
   if (!approved) {
@@ -173,8 +149,8 @@ export function PreviewStep({ campaignId, strategy, canEdit, aiReady, dirty, onG
                 {Array.from({ length: stepCount }, (_, index) => <SegmentedControl.Trigger key={index} value={String(index + 1)} className="px-3">Step {index + 1}</SegmentedControl.Trigger>)}
               </SegmentedControl.List>
             ) : <h2 className="text-label-md text-text-strong-950">Step 1 emails</h2>}
-            {canEdit && aiReady && !run && <AiAction disabled={!counts.missing} onClick={() => void writeMissing()}>
-              Write {Math.min(counts.missing ?? 0, GENERATE_CAP) || ""} missing</AiAction>}
+            {canEdit && aiReady && !run && <AiAction disabled={!counts.missing && !counts.failed} onClick={() => void writeMissing()}>
+              Write {counts.missing ? counts.missing.toLocaleString("en-US") : ""} missing</AiAction>}
           </div>
 
           <SegmentedControl.Content value={String(step)} className="space-y-3 outline-none">
@@ -182,17 +158,7 @@ export function PreviewStep({ campaignId, strategy, canEdit, aiReady, dirty, onG
             {(["approved", "ready", "needs_review", "missing", "failed", "sent"] as const).map((key) => counts[key] ? <li key={key}>{counts[key]} {STATE_LABEL[key].toLowerCase()}</li> : null)}
           </ul>
 
-          {run && (
-            <div className="space-y-1.5 rounded-xl bg-ai-lighter p-3 ring-1 ring-inset ring-ai-light" role="status" aria-live="polite">
-              <div className="flex items-center justify-between gap-2 text-paragraph-xs text-text-strong-950">
-                <span>Writing {run.done} of {run.total}{run.failed ? ` · ${run.failed} failed` : ""}</span>
-                <Button.Root size="xxsmall" variant="neutral" mode="ghost" onClick={() => abort.current?.abort()}><Button.Icon as={RiStopCircleLine} /> Stop</Button.Root>
-              </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-bg-white-0" role="progressbar" aria-valuemin={0} aria-valuemax={run.total} aria-valuenow={run.done} aria-label="Writing emails">
-                <div className="h-full rounded-full bg-ai-base transition-[width] duration-(--duration-base)" style={{ width: `${(run.done / run.total) * 100}%` }} />
-              </div>
-            </div>
-          )}
+          {job && <JobProgress job={job} onCancel={() => void cancel()} onDismiss={dismiss} />}
 
           <FilterBar search={q} onSearch={(value) => resetFor(() => setQ(value))} placeholder="Search leads" active={status !== "all" ? 1 : 0}
             onClear={() => resetFor(() => { setQ(""); setStatus("all"); })}>
@@ -206,7 +172,7 @@ export function PreviewStep({ campaignId, strategy, canEdit, aiReady, dirty, onG
             <BulkActionBar count={count} total={data?.total ?? 0} allMatching={selection.all} pageFull={pageState(selection, rows.map((row) => row.leadId)) === "all"}
               onSelectAll={() => setSelection(selectAllMatching())} onClear={() => setSelection(emptySelection)} noun="lead">
               <BulkAction disabled={busy || Boolean(run)} onClick={() => void bulk("approveDrafts")}>Approve</BulkAction>
-              {aiReady && !selection.all && <BulkAction disabled={busy || Boolean(run)} onClick={writeSelected}>Write</BulkAction>}
+              {aiReady && <BulkAction disabled={busy || Boolean(run)} onClick={writeSelected}>Write</BulkAction>}
               <BulkAction tone="danger" disabled={busy || Boolean(run)} onClick={() => void bulk("rejectDrafts")}>Send back</BulkAction>
             </BulkActionBar>
           )}
@@ -233,7 +199,8 @@ export function PreviewStep({ campaignId, strategy, canEdit, aiReady, dirty, onG
 
         <div className="min-w-0 xl:sticky xl:top-4 xl:self-start">
           {currentId ? <LeadPreview key={`${currentId}:${step}`} campaignId={campaignId} leadId={currentId} step={step} cost={active?.cost ?? null}
-            canEdit={canEdit} aiReady={aiReady} onChanged={reload} />
+            canEdit={canEdit} aiReady={aiReady} onChanged={reload}
+            initialData={step === 1 && initial?.lead?.lead.id === currentId ? initial.lead : undefined} />
             : <section className="rounded-2xl bg-bg-white-0 p-5 ring-1 ring-inset ring-stroke-soft-200"><p className="text-paragraph-sm text-text-sub-600">{loading ? "Loading leads…" : "Choose a lead to preview its email."}</p></section>}
         </div>
       </div>

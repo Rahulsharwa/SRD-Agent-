@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/page/PageHeader";
 import { AiUnavailable } from "@/components/ai/Ai";
 import { cn } from "@/utils/cn";
 import type { AiStep, Brief } from "@/lib/outreach/intelligence/types";
-import { api, ApiError, BRIEF_FIELDS, BUILDER_STEPS, emptyBrief, strategyGaps, type BuilderStepId, type Strategy } from "./api";
+import { api, ApiError, BRIEF_FIELDS, BUILDER_STEPS, emptyBrief, strategyGaps, type BuilderStepId, type InitialPreview, type Strategy } from "./api";
 import { SetupStep, type BuilderCampaign, type SenderOption } from "./SetupStep";
 import { AudienceStep } from "./AudienceStep";
 import { BriefStep } from "./BriefStep";
@@ -27,9 +27,9 @@ type SaveState = { kind: "saved" | "saving" | "dirty" | "incomplete" | "error" |
  * were. The brief and sequence autosave as the working strategy version; the
  * same AI panel sits beside every step.
  */
-export function CampaignBuilder({ campaign: initialCampaign, initialStrategy, initialLeadCount, canEdit, readiness, senders, initialStep }: {
+export function CampaignBuilder({ campaign: initialCampaign, initialStrategy, initialLeadCount, canEdit, readiness, senders, initialStep, initialPreview }: {
   campaign: BuilderCampaign; initialStrategy: Strategy; initialLeadCount: number; canEdit: boolean; readiness: Readiness;
-  senders: SenderOption[]; initialStep: BuilderStepId;
+  senders: SenderOption[]; initialStep: BuilderStepId; initialPreview?: InitialPreview;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -118,7 +118,7 @@ export function CampaignBuilder({ campaign: initialCampaign, initialStrategy, in
   else if (step === "sequence") content = <SequenceStep campaignId={campaign.id} brief={brief} steps={steps} onSteps={setSteps} strategy={strategy} locked={locked}
     dirty={working !== savedKey} gaps={gaps} aiReady={aiReady} followUpReady={readiness.followUpPrompt} onSaveNow={() => persist(false)} onApproved={applyStrategy} nav={nav} />;
   else if (step === "preview") content = <PreviewStep campaignId={campaign.id} strategy={strategy} canEdit={canEdit} aiReady={aiReady}
-    dirty={working !== savedKey} onGo={go} nav={nav} />;
+    dirty={working !== savedKey} onGo={go} nav={nav} initial={initialPreview} />;
   else content = <ReviewStep campaign={campaign} strategy={strategy} canEdit={canEdit} dirty={working !== savedKey} onGo={go}
     onLaunched={(status: string) => { setCampaign({ ...campaign, status }); router.refresh(); }} />;
 

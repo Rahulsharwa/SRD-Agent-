@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { CampaignBuilder } from "@/components/outreach/builder/CampaignBuilder";
 import { PageContainer } from "@/components/page/PageHeader";
-import { BUILDER_STEPS, emptyBrief, type BuilderStepId } from "@/components/outreach/builder/api";
+import { BUILDER_STEPS, emptyBrief, type BuilderStepId, type InitialPreview } from "@/components/outreach/builder/api";
 import { getCampaign, getCampaignLeadsPage } from "@/lib/outreach/campaigns";
 import { listMailboxes } from "@/lib/outreach/mailboxes";
 import { agentModelSettings } from "@/lib/agent-models/store";
@@ -10,6 +10,9 @@ import { currentPublishedPrompt } from "@/lib/agent-prompts/store";
 import { approvedOrganizationProfile } from "@/lib/organization-intelligence/store";
 import { can, requirePageOrgContext } from "@/lib/auth/context";
 import { runInOrganization } from "@/lib/tenancy/scope";
+import { draftListQuery, listDrafts } from "@/lib/outreach/intelligence/drafts";
+import { leadPreviewPayload } from "@/lib/outreach/intelligence/preview";
+import { campaignJobs } from "@/lib/outreach/intelligence/jobs";
 
 export const dynamic = "force-dynamic";
 
@@ -44,11 +47,19 @@ export default async function CampaignBuildPage({ params, searchParams }: {
   });
   const initialStep: BuilderStepId = BUILDER_STEPS.some((item) => item.id === step) ? step as BuilderStepId
     : data.leadCount ? (data.strategy.approvedAt ? "preview" : "brief") : "audience";
+  // Preview opens with its first page and first lead already rendered (ADR-006 §9): no chained client requests.
+  const initialPreview = initialStep === "preview" && data.strategy.approvedAt ? await runInOrganization(ctx.organizationId, async () => {
+    const [drafts, jobs] = await Promise.all([listDrafts(id, draftListQuery.parse({ step: "1" })), campaignJobs(id)]);
+    const first = drafts.rows[0];
+    const lead = first ? await leadPreviewPayload(id, first.leadId, 1).catch(() => null) : null;
+    // Serialized exactly as the API sends it (dates as ISO strings).
+    return JSON.parse(JSON.stringify({ drafts, lead, jobs })) as InitialPreview;
+  }).catch(() => undefined) : undefined;
 
   return (
     <PageContainer>
       <CampaignBuilder campaign={data.campaign} initialStrategy={data.strategy} initialLeadCount={data.leadCount} canEdit={canEdit}
-        readiness={data.readiness} senders={data.senders} initialStep={initialStep} />
+        readiness={data.readiness} senders={data.senders} initialStep={initialStep} initialPreview={initialPreview} />
     </PageContainer>
   );
 }

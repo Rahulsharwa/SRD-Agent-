@@ -102,3 +102,30 @@ export function strategyGaps(brief: Brief, steps: AiStep[]) {
   });
   return gaps;
 }
+
+/** A server bulk job (ADR-006 §8), as GET /generation-jobs returns it. */
+export type GenerationJob = {
+  id: string; campaignId: string; kind: "generate" | "research"; status: "queued" | "running" | "cancelling" | "cancelled" | "completed" | "failed";
+  steps: number[]; concurrency: number; total: number; finished: number; retryAt: string | null; lastError: string | null;
+  counts: { pending: number; running: number; done: number; review: number; failed: number; skipped: number };
+  errors: { leadId: string; step: number; status: string; error: string | null }[];
+  createdAt: string; startedAt: string | null; finishedAt: string | null;
+};
+export const JOB_ACTIVE: GenerationJob["status"][] = ["queued", "running", "cancelling"];
+
+/** What the build page server-renders for Preview (ADR-006 §9). */
+export type InitialPreview = { drafts: DraftList; lead: LeadPreview | null; jobs: GenerationJob[] };
+
+/**
+ * Lead previews seen in this tab, by URL: reopening a lead (J/K back and forth) shows it at once
+ * and refreshes it in place. Prefetched neighbours land here too.
+ */
+export const previewCache = new Map<string, LeadPreview>();
+export const previewUrl = (campaignId: string, leadId: string, step: number) => `/api/outreach/campaigns/${campaignId}/intelligence?lead=${leadId}&step=${step}`;
+export function prefetchPreview(campaignId: string, leadId: string, step: number) {
+  const url = previewUrl(campaignId, leadId, step);
+  if (previewCache.has(url)) return;
+  void fetch(url, { headers: { Accept: "application/json" } }).then(async (response) => {
+    if (response.ok) previewCache.set(url, await response.json() as LeadPreview);
+  }).catch(() => undefined);
+}

@@ -9,6 +9,7 @@ import { approveCampaignIntelligence, refineStep, saveCampaignIntelligence, sugg
 import { draftListQuery, listDrafts } from "@/lib/outreach/intelligence/drafts";
 import { approvePersonalized, generatePersonalized, personalizationContext, savePersonalized } from "@/lib/outreach/intelligence/personalization";
 import { reviewCampaign } from "@/lib/outreach/intelligence/review";
+import { leadPreviewPayload } from "@/lib/outreach/intelligence/preview";
 import { renderEmailHtml } from "@/lib/initial-outreach/content";
 import { requestSameDayQueueRefresh } from "@/lib/outreach/queueRefresh";
 
@@ -42,12 +43,7 @@ export async function GET(request: Request, { params }: Params) {
       const lead = query.get("lead");
       if (lead) {
         const step = z.coerce.number().int().min(1).max(8).parse(query.get("step") ?? "1");
-        const context = await personalizationContext(id, z.uuid().parse(lead), step);
-        return Response.json({ draft: context.draft, html: context.draft ? renderEmailHtml(context.draft.body) : null, ready: context.ready,
-          eligible: context.eligible, evidence: context.evidence, sent: context.lead.currentStep >= step, history: context.versions,
-          stale: context.stale, generating: context.generating, failures: context.failures, lastError: context.lastError,
-          holdReason: context.lead.holdReason, mode: context.strategy.mode, approvedStrategy: Boolean(context.strategy.approvedAt),
-          lead: { id: context.lead.id, name: context.person.fullName, email: context.person.email, title: context.person.title, company: context.company?.name ?? null } });
+        return Response.json(await leadPreviewPayload(id, z.uuid().parse(lead), step));
       }
       const campaign = await getCampaign(id);
       if (!campaign) throw new IntelligenceError("Campaign unavailable.", 404);

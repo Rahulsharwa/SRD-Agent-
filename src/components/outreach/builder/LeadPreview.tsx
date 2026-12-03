@@ -13,7 +13,7 @@ import { useResource } from "@/components/system/useResource";
 import { toast } from "@/components/system/toast";
 import { cn } from "@/utils/cn";
 import type { DraftRecord } from "@/lib/outreach/intelligence/types";
-import { api, ApiError, HOLD_LABEL, type LeadPreview as Preview } from "./api";
+import { api, ApiError, HOLD_LABEL, previewCache, previewUrl, type LeadPreview as Preview } from "./api";
 
 type Part = "all" | "subject" | "body";
 const MAX_AUTOMATIC_ATTEMPTS = 3;
@@ -24,11 +24,17 @@ const MAX_AUTOMATIC_ATTEMPTS = 3;
  * template ever stands in. Facts the email relies on are listed with the
  * ones it cites highlighted; unverified research is labelled for review.
  */
-export function LeadPreview({ campaignId, leadId, step, cost, canEdit, aiReady, onChanged }: {
+export function LeadPreview({ campaignId, leadId, step, cost, canEdit, aiReady, onChanged, initialData }: {
   campaignId: string; leadId: string; step: number; cost: number | null; canEdit: boolean; aiReady: boolean; onChanged: () => void;
+  /** Server-rendered preview of the first lead (ADR-006 §9). */
+  initialData?: Preview;
 }) {
-  const url = `/api/outreach/campaigns/${campaignId}/intelligence?lead=${leadId}&step=${step}`;
-  const { data, loading, error, reload } = useResource<Preview>(url);
+  const url = previewUrl(campaignId, leadId, step);
+  // Server data, else this tab's cached copy (shown at once, then refreshed in place).
+  const [seed] = useState(() => ({ data: initialData ?? previewCache.get(url), cached: !initialData && previewCache.has(url) }));
+  const { data, loading, error, reload } = useResource<Preview>(url, { initialData: seed.data });
+  useEffect(() => { if (seed.cached) reload(); }, [reload, seed.cached]);
+  useEffect(() => { if (data) previewCache.set(url, data); }, [data, url]);
   const [working, setWorking] = useState<Part | "save" | "approve" | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [view, setView] = useState<"edit" | "email">("edit");
