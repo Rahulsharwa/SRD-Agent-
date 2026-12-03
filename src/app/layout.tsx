@@ -7,6 +7,7 @@ import { DialerOverlay } from "@/components/calling/ai/DialerOverlay";
 import { RemoteRepCallBar } from "@/components/calls/RemoteRepCallBar";
 import { DemoProvider } from "@/components/demo/DemoProvider";
 import { PopUpFallbackRecovery } from "@/components/PopUpFallbackRecovery";
+import { Toaster } from "@/components/system/toast";
 import { brandDisplay } from "@/components/brand/font";
 import { THEME_INIT_SCRIPT, ThemeProvider } from "@/components/theme/ThemeProvider";
 import { isDemoMode } from "@/lib/demo/mode";
@@ -77,6 +78,8 @@ export default async function RootLayout({
               <RemoteRepCallBar />
               {/* The rep dialer's wrap-up and pop-out window: the dialer keeps going on every page. */}
               <DialerOverlay />
+              {/* App-wide toasts (toast.success / toast.error from @/components/system/toast). */}
+              <Toaster />
             </DemoProvider>
           </DialogProvider>
         </ThemeProvider>
