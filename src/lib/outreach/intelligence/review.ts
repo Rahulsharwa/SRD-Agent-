@@ -12,7 +12,8 @@ import { apiUsageEvents } from "@/lib/api-usage/schema";
 import { isPlatformConnected } from "@/lib/platform/credentials";
 import { inOrg } from "@/lib/tenancy/scope";
 import { publicAppUrl } from "@/lib/http/publicAppUrl";
-import { outreachLeads, suppressionList } from "../schema";
+import { outreachEmailDrafts, outreachLeads, suppressionList } from "../schema";
+import { spread } from "./strategy";
 import { getCampaign } from "../campaigns";
 import { listMailboxes } from "../mailboxes";
 import { assertEmailitCampaignReady, permittedEmailitRecipient } from "../emailit/campaign";
@@ -24,6 +25,9 @@ import { approvedOrganizationProfile } from "@/lib/organization-intelligence/sto
 import { selectionKey } from "@/lib/ai/openrouter-types";
 import { personalizationContext } from "./personalization";
 import { IntelligenceError } from "./errors";
+
+const EVIDENCE_EXACT = 60;
+const EVIDENCE_SAMPLE = 40;
 
 export async function reviewCampaign(id: string) {
   const campaign = await getCampaign(id);
@@ -57,22 +61,46 @@ export async function reviewCampaign(id: string) {
     catch (error) { if (error instanceof EmailitError) blockers.push(error.message); else throw error; }
   }
   const exclusions = { invalid: 0, suppressed: 0, permission: 0, evidence: 0, approval: 0 };
+  // Address, suppression and permission are checked for every lead; the
+  // remaining check is the next step's draft. In manual mode that is an
+  // approved current draft, read from the drafts table in one query. In
+  // automatic mode the draft is written at send time, so lead evidence is
+  // checked exactly for up to EVIDENCE_EXACT leads and estimated from an even
+  // sample above that (reported as `estimated`).
+  const candidates = rows.filter((row) => {
+    if (!row.email || !z.email().safeParse(row.email).success) { exclusions.invalid += 1; return false; }
+    if (row.dnc || row.suppressed) { exclusions.suppressed += 1; return false; }
+    if (!permittedEmailitRecipient(row.permission, row.email)) { exclusions.permission += 1; return false; }
+    return true;
+  });
   let ready = 0;
-  for (let offset = 0; offset < rows.length; offset += 8) {
-    await Promise.all(rows.slice(offset, offset + 8).map(async (row) => {
-      if (!row.email || !z.email().safeParse(row.email).success) { exclusions.invalid += 1; return; }
-      if (row.dnc || row.suppressed) { exclusions.suppressed += 1; return; }
-      if (!permittedEmailitRecipient(row.permission, row.email)) { exclusions.permission += 1; return; }
-      try {
-        const context = await personalizationContext(id, row.id, row.step + 1);
-        if (!context.eligible) { exclusions.evidence += 1; return; }
-        if (intelligence.mode === "manual" && !context.draft?.approvedAt) { exclusions.approval += 1; return; }
-        ready += 1;
-      } catch (error) {
-        if (!(error instanceof IntelligenceError) && !(error instanceof ImportedLeadError)) throw error;
-        exclusions.evidence += 1;
-      }
-    }));
+  let estimated = false;
+  if (intelligence.mode === "manual") {
+    const approved = candidates.length ? new Set((await db.select({ leadId: outreachEmailDrafts.leadId, step: outreachEmailDrafts.step })
+      .from(outreachEmailDrafts).where(and(inOrg(outreachEmailDrafts), eq(outreachEmailDrafts.campaignId, id),
+        eq(outreachEmailDrafts.status, "approved"), eq(outreachEmailDrafts.strategyRevision, intelligence.revision))))
+      .map((draft) => `${draft.leadId}:${draft.step}`)) : new Set<string>();
+    for (const row of candidates) {
+      if (approved.has(`${row.id}:${row.step + 1}`)) ready += 1;
+      else exclusions.approval += 1;
+    }
+  } else {
+    const sample = candidates.length <= EVIDENCE_EXACT ? candidates : spread(candidates, EVIDENCE_SAMPLE);
+    estimated = sample.length < candidates.length;
+    let failing = 0;
+    for (let offset = 0; offset < sample.length; offset += 8) {
+      await Promise.all(sample.slice(offset, offset + 8).map(async (row) => {
+        try {
+          const context = await personalizationContext(id, row.id, row.step + 1);
+          if (!context.eligible) failing += 1;
+        } catch (error) {
+          if (!(error instanceof IntelligenceError) && !(error instanceof ImportedLeadError)) throw error;
+          failing += 1;
+        }
+      }));
+    }
+    exclusions.evidence = sample.length ? Math.round((failing / sample.length) * candidates.length) : 0;
+    ready = candidates.length - exclusions.evidence;
   }
   if (!ready) blockers.push("No recipients are ready. Record permission and resolve eligibility or draft approval.");
   const [modelSettings, shared, models] = await Promise.all([agentModelSettings("outreach"), getByokSettings(), agentModelChoices()]);
@@ -91,6 +119,15 @@ export async function reviewCampaign(id: string) {
     }
   }
   const estimate = Number.isFinite(inputRate + outputRate) ? ready * intelligence.steps.length * (3500 * inputRate + 450 * outputRate) : null;
-  return { revision: intelligence.revision, ready, total: rows.length, exclusions, blockers: [...new Set(blockers)], estimate, usage,
+  const holds = await db.select({ reason: outreachLeads.holdReason, count: sql<number>`count(*)::int` }).from(outreachLeads)
+    .where(and(eq(outreachLeads.campaignId, id), sql`${outreachLeads.holdReason} is not null`,
+      inArray(outreachLeads.sequenceStatus, ["pending", "initial_sent", "in_follow_up"]))).groupBy(outreachLeads.holdReason);
+  // Sends per day this campaign could use if it had every selected sender to itself; shared senders make it slower.
+  const perDay = selected.reduce((sum, mailbox) => sum + Math.max(0, mailbox.dailySendLimit), 0);
+  const emails = ready * intelligence.steps.length;
+  const lastDelay = intelligence.steps.reduce((sum, step, index) => sum + (index ? step.waitDays : 0), 0);
+  const forecast = { perDay, emails, days: perDay ? Math.ceil(ready / perDay) + lastDelay : null };
+  return { revision: intelligence.revision, ready, total: rows.length, exclusions, estimated, blockers: [...new Set(blockers)], estimate, usage,
+    holds: Object.fromEntries(holds.map((item) => [item.reason, item.count])), forecast, mode: intelligence.mode,
     mailboxes: selected.map(({ emailAddress, dailySendLimit, workingHours }) => ({ email: emailAddress, dailySendLimit, workingHours })) };
 }

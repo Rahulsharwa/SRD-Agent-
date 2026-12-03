@@ -4,8 +4,9 @@ import { authContextErrorResponse, requirePermission, withOrgContext } from "@/l
 import { ImportedLeadError } from "@/lib/imported-leads/errors";
 import { getCampaign, getCampaignLeadsPage } from "@/lib/outreach/campaigns";
 import { IntelligenceError } from "@/lib/outreach/intelligence/errors";
-import { campaignBrief, campaignSequence, draftText } from "@/lib/outreach/intelligence/types";
-import { approveCampaignIntelligence, saveCampaignIntelligence, suggestCampaign } from "@/lib/outreach/intelligence/strategy";
+import { campaignBrief, campaignSequence, campaignStep, draftText } from "@/lib/outreach/intelligence/types";
+import { approveCampaignIntelligence, refineStep, saveCampaignIntelligence, suggestCampaign } from "@/lib/outreach/intelligence/strategy";
+import { draftListQuery, listDrafts } from "@/lib/outreach/intelligence/drafts";
 import { approvePersonalized, generatePersonalized, personalizationContext, savePersonalized } from "@/lib/outreach/intelligence/personalization";
 import { reviewCampaign } from "@/lib/outreach/intelligence/review";
 import { renderEmailHtml } from "@/lib/initial-outreach/content";
@@ -18,6 +19,8 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("suggest"), instructions: z.string().max(3000), brief: campaignBrief.optional() }),
   z.object({ action: z.literal("save"), revision: z.number().int().min(0), mode: z.enum(["manual", "automatic"]), brief: campaignBrief, steps: campaignSequence }),
   z.object({ action: z.literal("approve"), revision: z.number().int().positive() }),
+  z.object({ action: z.literal("refineStep"), index: z.number().int().min(0).max(7), request: z.string().trim().min(1).max(1500),
+    brief: campaignBrief, steps: z.array(campaignStep).min(1).max(8) }),
   z.object({ action: z.literal("generate"), ...leadFields, part: z.enum(["all", "subject", "body"]), regenerate: z.boolean().optional() }),
   z.object({ action: z.literal("edit"), ...leadFields, id: z.uuid(), content: draftText }),
   z.object({ action: z.literal("approveDraft"), ...leadFields, id: z.uuid() }),
@@ -35,13 +38,16 @@ export async function GET(request: Request, { params }: Params) {
       const id = z.uuid().parse((await params).id);
       const query = new URL(request.url).searchParams;
       if (query.has("review")) return Response.json(await reviewCampaign(id));
+      if (query.has("drafts")) return Response.json(await listDrafts(id, draftListQuery.parse(Object.fromEntries(query))));
       const lead = query.get("lead");
       if (lead) {
         const step = z.coerce.number().int().min(1).max(8).parse(query.get("step") ?? "1");
         const context = await personalizationContext(id, z.uuid().parse(lead), step);
         return Response.json({ draft: context.draft, html: context.draft ? renderEmailHtml(context.draft.body) : null, ready: context.ready,
-          eligible: context.eligible, evidence: context.evidence, sent: context.lead.currentStep >= step,
-          history: context.lead.personalizedDrafts?.filter((version) => version.step === step) ?? [] });
+          eligible: context.eligible, evidence: context.evidence, sent: context.lead.currentStep >= step, history: context.versions,
+          stale: context.stale, generating: context.generating, failures: context.failures, lastError: context.lastError,
+          holdReason: context.lead.holdReason, mode: context.strategy.mode, approvedStrategy: Boolean(context.strategy.approvedAt),
+          lead: { id: context.lead.id, name: context.person.fullName, email: context.person.email, title: context.person.title, company: context.company?.name ?? null } });
       }
       const campaign = await getCampaign(id);
       if (!campaign) throw new IntelligenceError("Campaign unavailable.", 404);
@@ -65,6 +71,9 @@ export async function POST(request: Request, { params }: Params) {
         return Response.json({ intelligence: await saveCampaignIntelligence(id, revision, { mode, brief, steps }) });
       }
       if (input.action === "approve") return Response.json({ intelligence: await approveCampaignIntelligence(id, input.revision, org.userId) });
+      if (input.action === "refineStep") {
+        return Response.json({ step: await refineStep(id, { brief: input.brief, steps: input.steps, index: input.index, request: input.request }, org.organizationName, request.signal) });
+      }
       const context = await personalizationContext(id, input.leadId, input.step);
       if (context.lead.currentStep >= input.step) throw new IntelligenceError("This step has already been sent.");
       if (input.action === "generate") {
@@ -77,7 +86,7 @@ export async function POST(request: Request, { params }: Params) {
         return Response.json({ draft, html: renderEmailHtml(draft.body) });
       }
       if (context.draft?.id !== input.id) throw new IntelligenceError("A newer draft exists. Reload before editing.");
-      const draft = await savePersonalized(context, input.content, context.draft?.evidence ?? [], true);
+      const draft = await savePersonalized(context, input.content, context.draft?.evidence ?? [], true, org.userId);
       return Response.json({ draft, html: renderEmailHtml(draft.body) });
     });
   } catch (error) { return failure(error); }

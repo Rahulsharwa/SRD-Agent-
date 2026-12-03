@@ -13,6 +13,7 @@ import { baserowConnection, toLead } from "@/lib/imported-leads/baserow";
 import { normalizedEmail } from "@/lib/imported-leads/config";
 import { inOrg } from "@/lib/tenancy/scope";
 import { leadDiscoverySearches } from "@/lib/v2/schema";
+import { EMPTY_SEARCH, type SearchCriteria } from "@/lib/v2/discovery";
 import { getCampaign } from "../campaigns";
 
 export const audienceFilter = z.object({
@@ -21,6 +22,13 @@ export const audienceFilter = z.object({
   crmCategory: z.enum(["customer", "interested", "not_interested", "other"]).optional(),
   discovery: z.uuid().optional(),
   tableRef: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  // People filters (listPeoplePage's criteria), each a contains-match.
+  title: z.string().trim().max(120).optional(),
+  industry: z.string().trim().max(120).optional(),
+  company: z.string().trim().max(120).optional(),
+  size: z.string().trim().max(60).optional(),
+  country: z.string().trim().max(80).optional(),
+  unassigned: z.enum(["true", "false"]).optional(),
 });
 type Filter = z.infer<typeof audienceFilter>;
 const PAGE = 50;
@@ -37,17 +45,26 @@ export async function audiencePage(filter: Filter, page: number) {
       return { id: String(row.id), name: row.fields.Name, email: row.fields.Email, company: row.fields.Company };
     }) };
   }
-  let criteria;
+  let criteria: SearchCriteria | undefined;
   if (filter.discovery) {
     const [search] = await db.select({ criteria: leadDiscoverySearches.criteria }).from(leadDiscoverySearches)
       .where(and(inOrg(leadDiscoverySearches), eq(leadDiscoverySearches.id, filter.discovery), eq(leadDiscoverySearches.kind, "saved")));
     if (!search) throw new IntelligenceError("Saved discovery search unavailable.");
     criteria = search.criteria;
   }
+  const narrowing = { jobTitle: filter.title, industry: filter.industry, company: filter.company, size: filter.size, country: filter.country };
+  if (Object.values(narrowing).some(Boolean)) {
+    criteria = { ...EMPTY_SEARCH, ...criteria };
+    for (const [key, value] of Object.entries(narrowing) as [keyof typeof narrowing, string | undefined][]) {
+      // A saved search keeps its own value for a field; the filter fills the fields it leaves open.
+      if (value && !criteria[key]) criteria[key] = value;
+    }
+  }
   const result = await listPeoplePage({ q: filter.q, discoveryCriteria: criteria, hasEmail: true, crmCategory: filter.crmCategory,
+    campaignChannel: filter.unassigned === "true" ? "unassigned" : undefined,
     limit: PAGE, offset: (page - 1) * PAGE, sort: "created", direction: "asc" });
   return { total: result.total, pageSize: PAGE, rows: result.rows.map(({ person, company }) => ({
-    id: person.id, name: person.fullName, email: person.email, company: company?.name,
+    id: person.id, name: person.fullName, email: person.email, company: company?.name, title: person.title,
   })) };
 }
 

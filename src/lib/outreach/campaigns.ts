@@ -124,10 +124,14 @@ export async function getCampaign(id: string) {
   return row ?? null;
 }
 
-export async function createCampaign(input: { name: string; priority?: CampaignPriority; emailitMailboxId?: string }) {
+export async function createCampaign(input: { name: string; priority?: CampaignPriority; emailitMailboxId?: string; ai?: { mode: "manual" | "automatic" } }) {
+  // An AI campaign starts with an empty strategy (revision 0): from then on
+  // the scheduler sends only per-lead personalized drafts, never template text (ADR-005).
+  const intelligence = input.ai ? { revision: 0, mode: input.ai.mode, approvedAt: null, approvedBy: null, history: [], steps: [],
+    brief: { objective: "", audience: "", positioning: "", claims: "", instructions: "" } } : undefined;
   const [row] = await db
     .insert(outreachCampaigns)
-    .values({ organizationId: currentOrganizationId(), name: input.name.trim(), status: "draft", sequence: [], priority: input.priority ?? DEFAULT_CAMPAIGN_PRIORITY, emailitMailboxId: input.emailitMailboxId })
+    .values({ organizationId: currentOrganizationId(), name: input.name.trim(), status: "draft", sequence: [], priority: input.priority ?? DEFAULT_CAMPAIGN_PRIORITY, emailitMailboxId: input.emailitMailboxId, intelligence })
     .returning();
   return row;
 }

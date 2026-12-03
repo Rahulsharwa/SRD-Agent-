@@ -20,11 +20,11 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST /api/outreach/campaigns — { name, priority?, emailitMailboxId? }
+// POST /api/outreach/campaigns — { name, priority?, emailitMailboxId?, mode? }: every new campaign is AI-personalized (ADR-005, D2)
 export async function POST(req: NextRequest) {
   try {
     return await withOrgContext(req, async (org) => {
-      let body: { name?: string; priority?: unknown; emailitMailboxId?: unknown } | null;
+      let body: { name?: string; priority?: unknown; emailitMailboxId?: unknown; mode?: unknown } | null;
       try {
         body = await req.json();
       } catch {
@@ -50,7 +50,9 @@ export async function POST(req: NextRequest) {
         }
         emailitMailboxId = parsed.data;
       }
-      const campaign = await createCampaign({ name: body.name, priority, emailitMailboxId });
+      const mode = z.enum(["manual", "automatic"]).safeParse(body.mode ?? "manual");
+      if (!mode.success) return NextResponse.json({ error: "Choose manual or automatic approval." }, { status: 400 });
+      const campaign = await createCampaign({ name: body.name, priority, emailitMailboxId, ai: { mode: mode.data } });
       return NextResponse.json({ campaign }, { status: 201 });
     });
   } catch (error) {
