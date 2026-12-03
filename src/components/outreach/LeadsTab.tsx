@@ -236,7 +236,7 @@ export default function LeadsTab({
         body: JSON.stringify({ action: "stop", selection: { ids } }) });
       const result = await response.json().catch(() => null) as { applied?: number; skipped?: { reason: string; count: number }[]; error?: string } | null;
       if (!response.ok) throw new Error(result?.error ?? "Could not stop these leads.");
-      const skipped = (result?.skipped ?? []).map((item) => `${item.count} ${item.reason.toLowerCase()}`).join(", ");
+      const skipped = (result?.skipped ?? []).filter((item) => item.count > 0).map((item) => `${item.count} ${item.reason.toLowerCase()}`).join(", ");
       toast.success(`${result?.applied ?? 0} stopped`, { description: skipped ? `Skipped: ${skipped}.` : undefined });
       setSelection(emptySelection); void load({ page: 1 });
     } catch (cause) {
