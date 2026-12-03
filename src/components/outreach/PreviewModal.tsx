@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import type { SequenceStep } from "@/lib/outreach/schema";
 import * as Select from "@/components/alignui/select";
+import { useModalA11y } from "@/components/system/useModalA11y";
 
 type PreviewLead = { id: string; email: string; firstName: string | null; company: string | null };
 type PreviewMailbox = { id: string; emailAddress: string; displayName: string | null; hasSignature: boolean };
@@ -107,13 +108,15 @@ export default function PreviewModal({
   // {{key|fallback}} is not spin text: drop merge fields before looking.
   const hasSpinText = /\{[^{}]*\|[^{}]*\}/.test(`${step.subject} ${step.body}`.replace(/\{\{[^{}]*\}\}/g, ""));
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogProps = useModalA11y(dialogRef, { onClose, escape: false });
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-overlay backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-bg-white-0 rounded-2xl shadow-2xl w-full max-w-2xl z-10 flex flex-col max-h-[85vh]">
+      <div ref={dialogRef} {...dialogProps} aria-labelledby="preview-modal-title" className="relative bg-bg-white-0 rounded-2xl shadow-2xl w-full max-w-2xl z-10 flex flex-col max-h-[85vh]">
         <div className="p-5 border-b border-stroke-soft-200">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-base font-bold text-text-strong-950">Preview · step {step.stepNumber}</h2>
+            <h2 id="preview-modal-title" className="text-base font-bold text-text-strong-950">Preview · step {step.stepNumber}</h2>
             <button onClick={onClose} type="button" className="text-text-strong-950/35 hover:text-text-strong-950 transition-colors text-lg leading-none">
               ×
             </button>

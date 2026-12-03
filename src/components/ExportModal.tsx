@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { useDialogs } from "@/components/DialogProvider";
+import { useModalA11y } from "@/components/system/useModalA11y";
 
 type Props = {
   total: number;
@@ -48,17 +49,19 @@ export default function ExportModal({ total, onClose }: Props) {
     }
   }
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogProps = useModalA11y(dialogRef, { onClose });
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
       <div className="absolute inset-0 bg-overlay backdrop-blur-sm" onClick={onClose} />
 
       {/* Modal */}
-      <div className="relative bg-bg-white-0 rounded-2xl shadow-2xl w-full max-w-md p-6 z-10">
+      <div ref={dialogRef} {...dialogProps} aria-labelledby="export-modal-title" className="relative bg-bg-white-0 rounded-2xl shadow-2xl w-full max-w-md p-6 z-10">
         {/* Header */}
         <div className="flex items-start justify-between mb-6">
           <div>
-            <h2 className="text-base font-bold text-text-strong-950">Export to CSV</h2>
+            <h2 id="export-modal-title" className="text-base font-bold text-text-strong-950">Export to CSV</h2>
             <p className="text-sm text-text-strong-950/60 mt-0.5">
               <span className="font-semibold text-text-strong-950">{total.toLocaleString()}</span> rows match your current filters
             </p>

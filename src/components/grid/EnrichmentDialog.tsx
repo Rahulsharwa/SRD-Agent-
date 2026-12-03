@@ -27,6 +27,7 @@ import {
   getIntegrationAction,
 } from "@/lib/integrations/catalog";
 import type { ActionInputDefinition } from "@/lib/integrations/types";
+import { useModalA11y } from "@/components/system/useModalA11y";
 
 type Step = "setup" | "outputs";
 
@@ -435,6 +436,8 @@ export default function EnrichmentDialog({
     }
   }
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogProps = useModalA11y(dialogRef, { onClose, closeDisabled: busy, open: open && mounted });
   if (!open || !mounted) return null;
 
   const mappedFilterCount = action?.inputs.filter(
@@ -460,12 +463,12 @@ export default function EnrichmentDialog({
   return createPortal(
     <div className="fixed inset-0 z-50">
       <div className="absolute inset-0 bg-overlay backdrop-blur-[1px]" onClick={busy ? undefined : onClose} />
-      <div className={`absolute flex overflow-hidden bg-bg-white-0 shadow-2xl ring-1 ring-stroke-soft-200 ${action ? "inset-y-0 right-0 w-full max-w-[600px] flex-col" : "left-1/2 top-1/2 h-[min(760px,90vh)] w-[min(1000px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl"}`}>
+      <div ref={dialogRef} {...dialogProps} aria-labelledby="grid-enrichment-title" className={`absolute flex overflow-hidden bg-bg-white-0 shadow-2xl ring-1 ring-stroke-soft-200 ${action ? "inset-y-0 right-0 w-full max-w-[600px] flex-col" : "left-1/2 top-1/2 h-[min(760px,90vh)] w-[min(1000px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl"}`}>
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-stroke-soft-200 px-5">
           <div className="flex min-w-0 items-center gap-2">
             {action && <button type="button" onClick={() => step === "outputs" ? setStep("setup") : column ? onClose() : setActionKey(null)} disabled={busy} className="rounded-lg border border-stroke-soft-200 p-2 text-text-sub-600 hover:bg-bg-weak-50"><RiArrowLeftLine className="size-5" /></button>}
             {action && integration && <IntegrationIcon integration={integration} size={32} />}
-            <h2 className="truncate text-[18px] font-semibold text-text-strong-950">{action ? action.name : "Add enrichment"}</h2>
+            <h2 id="grid-enrichment-title" className="truncate text-[18px] font-semibold text-text-strong-950">{action ? action.name : "Add enrichment"}</h2>
           </div>
           <button type="button" onClick={onClose} disabled={busy} className="rounded-lg p-1.5 text-text-sub-600 hover:bg-bg-weak-50 disabled:opacity-50"><RiCloseLine className="size-5" /></button>
         </div>

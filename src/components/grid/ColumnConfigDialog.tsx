@@ -6,6 +6,7 @@ import { RiAddLine, RiCloseLine, RiLoader4Line, RiMagicLine } from "@remixicon/r
 import * as Select from "@/components/alignui/select";
 import type { GridColumn } from "@/lib/grid/schema";
 import type { ColumnConfig, ColumnType, FormulaConfig, HttpConfig } from "@/lib/grid/types";
+import { useModalA11y } from "@/components/system/useModalA11y";
 
 type HeaderPair = { key: string; value: string };
 type PreviewState =
@@ -112,6 +113,8 @@ export default function ColumnConfigDialog({
     return () => document.removeEventListener("keydown", close);
   }, [busy, onClose, open, slashAt]);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogProps = useModalA11y(dialogRef, { onClose, closeDisabled: busy, escape: false, open: open && mounted });
   if (!open || !mounted) return null;
 
   // The live preview already ran this exact expression: a parse failure there
@@ -256,10 +259,10 @@ export default function ColumnConfigDialog({
   return createPortal(
     <div className="fixed inset-0 z-50 flex justify-end">
       <div className="absolute inset-0 bg-overlay" onClick={busy ? undefined : onClose} />
-      <div className="relative z-10 flex h-full w-full max-w-xl flex-col bg-bg-white-0 shadow-2xl ring-1 ring-stroke-soft-200">
+      <div ref={dialogRef} {...dialogProps} aria-labelledby="grid-column-title" className="relative z-10 flex h-full w-full max-w-xl flex-col bg-bg-white-0 shadow-2xl ring-1 ring-stroke-soft-200">
         <div className="flex items-start justify-between border-b border-stroke-soft-200 px-5 py-4">
           <div>
-            <h2 className="text-[15px] font-semibold text-text-strong-950">
+            <h2 id="grid-column-title" className="text-[15px] font-semibold text-text-strong-950">
               {column ? "Configure" : "Add"} {type === "formula" ? "formula" : "HTTP API"} column
             </h2>
             <p className="mt-0.5 text-[13px] text-text-sub-600">

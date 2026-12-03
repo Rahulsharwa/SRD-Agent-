@@ -32,6 +32,7 @@ import type { AiModelChoice } from "@/lib/ai/catalog";
 import { AiBrandIcon } from "@/components/ai/AiBrandIcon";
 import { DocsLink } from "@/components/page/DocsLink";
 import * as Select from "@/components/alignui/select";
+import { useModalA11y } from "@/components/system/useModalA11y";
 
 type OpenRouterChoice = AiModelChoice & { upstreamProvider: string; upstreamProviderName: string };
 
@@ -459,6 +460,8 @@ export default function AiDialog({
     }
   }
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogProps = useModalA11y(dialogRef, { onClose, closeDisabled: busy, open: open && mounted });
   if (!open || !mounted) return null;
 
   const filteredChoices = modelSearch.trim()
@@ -471,12 +474,12 @@ export default function AiDialog({
     <div className="fixed inset-0 z-50 flex justify-end">
       <div className="absolute inset-0 bg-overlay backdrop-blur-[1px]" onClick={busy ? undefined : onClose} />
 
-      <div className="relative z-10 flex h-full w-full max-w-[560px] flex-col bg-bg-white-0 shadow-2xl">
+      <div ref={dialogRef} {...dialogProps} aria-labelledby="grid-ai-title" className="relative z-10 flex h-full w-full max-w-[560px] flex-col bg-bg-white-0 shadow-2xl">
         {/* header */}
         <div className="flex shrink-0 items-center justify-between border-b border-stroke-soft-200 px-5 py-3.5">
           <div className="flex items-center gap-2">
             <RiMagicLine className="size-5 text-ai-base" />
-            <h2 className="text-[15px] font-semibold text-text-strong-950">Use AI</h2>
+            <h2 id="grid-ai-title" className="text-[15px] font-semibold text-text-strong-950">Use AI</h2>
           </div>
           <button type="button" onClick={onClose} disabled={busy} className="rounded-md p-1 text-text-soft-400 hover:bg-bg-weak-50 disabled:opacity-50">
             <RiCloseLine className="size-4" />

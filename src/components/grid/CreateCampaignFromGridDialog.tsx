@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import { RiCloseLine, RiLoader4Line, RiMegaphoneLine } from "@remixicon/react";
 import * as Select from "@/components/alignui/select";
 import type { GridColumn } from "@/lib/grid/schema";
 import type { GridCampaignChannel, GridCampaignMapping } from "@/lib/leads/gridCampaigns";
+import { useModalA11y } from "@/components/system/useModalA11y";
 
 const PERSON_FIELDS: { key: keyof GridCampaignMapping; label: string }[] = [
   { key: "email", label: "Email" },
@@ -98,14 +99,16 @@ export default function CreateCampaignFromGridDialog({
     }
   }
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogProps = useModalA11y(dialogRef, { onClose, closeDisabled: busy, open: open });
   if (!open || typeof document === "undefined") return null;
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-overlay backdrop-blur-sm" onClick={busy ? undefined : onClose} />
-      <div className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl bg-bg-white-0 shadow-xl ring-1 ring-stroke-soft-200">
+      <div ref={dialogRef} {...dialogProps} aria-labelledby="grid-campaign-title" className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl bg-bg-white-0 shadow-xl ring-1 ring-stroke-soft-200">
         <div className="flex items-start justify-between border-b border-stroke-soft-200 px-5 py-4">
           <div>
-            <h2 className="text-[15px] font-semibold text-text-strong-950">Create campaign from selected rows</h2>
+            <h2 id="grid-campaign-title" className="text-[15px] font-semibold text-text-strong-950">Create campaign from selected rows</h2>
             <p className="text-[13px] text-text-sub-600">People are created only after you confirm this mapping.</p>
           </div>
           <button type="button" onClick={onClose} disabled={busy} className="rounded-md p-1 text-text-soft-400 hover:bg-bg-weak-50"><RiCloseLine className="size-4" /></button>

@@ -12,6 +12,7 @@ import {
 import * as Select from "@/components/alignui/select";
 import type { StaticColumnType } from "@/lib/grid/types";
 import { columnTypeMeta } from "./columnTypes";
+import { useModalA11y } from "@/components/system/useModalA11y";
 
 type Mapping =
   | { headerIndex: number; action: "map"; columnKey: string }
@@ -156,6 +157,8 @@ export default function ImportDialog({
     }
   }, [file, preview, sheet, mapping, tableId, onImported]);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogProps = useModalA11y(dialogRef, { onClose, closeDisabled: busy, open: open && mounted });
   if (!open || !mounted) return null;
 
   const included = mapping.filter((m) => m.action !== "skip").length;
@@ -165,10 +168,10 @@ export default function ImportDialog({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-overlay backdrop-blur-sm" onClick={busy ? undefined : onClose} />
 
-      <div className="relative z-10 flex max-h-[86vh] w-full max-w-4xl flex-col rounded-2xl bg-bg-white-0 shadow-xl ring-1 ring-inset ring-stroke-soft-200">
+      <div ref={dialogRef} {...dialogProps} aria-labelledby="grid-import-title" className="relative z-10 flex max-h-[86vh] w-full max-w-4xl flex-col rounded-2xl bg-bg-white-0 shadow-xl ring-1 ring-inset ring-stroke-soft-200">
         <div className="flex shrink-0 items-start justify-between border-b border-stroke-soft-200 px-5 py-4">
           <div>
-            <h2 className="text-[15px] font-semibold text-text-strong-950">Import data</h2>
+            <h2 id="grid-import-title" className="text-[15px] font-semibold text-text-strong-950">Import data</h2>
             <p className="text-[13px] text-text-sub-600">
               CSV, TSV or Excel. The first row is read as column headers.
             </p>

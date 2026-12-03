@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import CampaignCsvMappingDialog from "@/components/leads/CampaignCsvMappingDialog";
+import { useModalA11y } from "@/components/system/useModalA11y";
 
 type ImportResult = {
   total: number;
@@ -27,6 +28,9 @@ export default function ImportCampaignLeadsModal({
   const [mappingFile, setMappingFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
+  // The CSV mapping step replaces this modal with its own dialog.
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogProps = useModalA11y(dialogRef, { onClose, open: !mappingFile });
 
   function handleImport() {
     const file = fileRef.current?.files?.[0];
@@ -56,10 +60,10 @@ export default function ImportCampaignLeadsModal({
   const modal = (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-overlay backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-bg-white-0 rounded-2xl shadow-2xl w-full max-w-md p-6 z-10">
+      <div ref={dialogRef} {...dialogProps} aria-labelledby="import-leads-modal-title" className="relative bg-bg-white-0 rounded-2xl shadow-2xl w-full max-w-md p-6 z-10">
         <div className="flex items-start justify-between mb-5">
           <div>
-            <h2 className="text-base font-bold text-text-strong-950">Import Leads</h2>
+            <h2 id="import-leads-modal-title" className="text-base font-bold text-text-strong-950">Import Leads</h2>
             <p className="text-sm text-text-strong-950/60 mt-0.5">Upload a .csv or .xlsx file</p>
           </div>
           <button
