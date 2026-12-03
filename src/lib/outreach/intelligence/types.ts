@@ -28,3 +28,10 @@ export type PersonalizedDraft = z.infer<typeof draftText> & {
   id: string; cacheKey: string; step: number; generatedAt: string; evidence: string[];
   approvedAt: string | null; approvedBy: string | null;
 };
+/** A personalized email as stored (outreach_email_drafts), with its provenance. */
+export type DraftRecord = PersonalizedDraft & {
+  status: "generating" | "ready" | "approved" | "needs_review" | "failed" | "superseded" | "sent";
+  strategyRevision: number; agent: "outreach" | "followUp" | null; model: string | null;
+  agentPromptVersion: number | null; taskPromptVersion: number | null; profileVersion: number | null;
+  executionId: string | null; editedBy: string | null;
+};

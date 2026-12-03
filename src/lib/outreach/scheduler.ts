@@ -1,5 +1,6 @@
 import { hasPublicHttpsOrigin } from "./intelligence/policy";
-import { draftForCampaignSend, draftStillCurrent, personalizationContext } from "./intelligence/personalization";
+import { draftForCampaignSend, draftStillCurrent, markDraftSent, personalizationContext } from "./intelligence/personalization";
+import type { OutreachHoldReason } from "./schema";
 import { renderEmailHtml } from "@/lib/initial-outreach/content";
 import { syncCampaignLeadToBaserow } from "./intelligence/crmSync";
 import { enrollmentHasPendingMeeting } from "@/lib/scheduling/outreach";
@@ -239,16 +240,24 @@ async function sendNextStep(
     .where(and(eq(outreachEmails.leadId, lead.id), eq(outreachEmails.status, "sent")))
     .orderBy(asc(outreachEmails.sentAt));
 
-  let personalized: Awaited<ReturnType<typeof draftForCampaignSend>> = null;
+  let personalized: Awaited<ReturnType<typeof draftForCampaignSend>>["draft"] = null;
   if (campaign.intelligence) {
-    if (!permittedEmailitRecipient(lead.emailitConsent, lead.email)) return;
+    // An AI campaign sends only the lead's own current draft. Anything else
+    // holds the lead with a reason the builder shows (ADR-005): never a template.
+    const hold = async (reason: OutreachHoldReason | null) => {
+      if (reason) await db.update(outreachLeads).set({ holdReason: reason })
+        .where(and(leadsInOrg(), eq(outreachLeads.id, lead.id), sql`${outreachLeads.holdReason} is distinct from ${reason}`));
+    };
+    if (!permittedEmailitRecipient(lead.emailitConsent, lead.email)) { await hold("not_eligible"); return; }
     try {
-      personalized = await draftForCampaignSend(await personalizationContext(campaign.id, lead.id, step.stepNumber));
+      const prepared = await draftForCampaignSend(await personalizationContext(campaign.id, lead.id, step.stepNumber));
+      if (!prepared.draft) { await hold(prepared.hold); return; }
+      personalized = prepared.draft;
     } catch {
       console.warn("[outreach/scheduler] Personalized draft could not be prepared", { campaignId: campaign.id, leadId: lead.id, step: step.stepNumber });
+      await hold("not_eligible");
       return;
     }
-    if (!personalized) return;
   }
   let subject = personalized?.subject ?? fillTemplate(step.subject, lead.variables);
   let inReplyTo: string | undefined;
@@ -433,6 +442,10 @@ async function sendNextStep(
     })
     .where(eq(outreachEmails.id, emailRow.id));
 
+  if (personalized) {
+    await markDraftSent(personalized.id, emailRow.id);
+    await db.update(outreachLeads).set({ holdReason: null }).where(and(leadsInOrg(), eq(outreachLeads.id, lead.id)));
+  }
   await advanceLeadAfterSend(lead, campaign.sequence, mailbox.id, now);
   if (emailit && sendResult.id) await recordEmailitCampaignOutbound({
     leadId: lead.id, campaignId: campaign.id, recipient: lead.email, from: mailbox.emailAddress, id: sendResult.id,

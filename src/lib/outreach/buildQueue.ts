@@ -135,8 +135,9 @@ async function buildOrganizationQueues(): Promise<BuildQueueResult> {
       ai.intelligence is null or (
         ai.intelligence->>'approvedAt' is not null and ${outreachLeads.emailitConsent}->>'evidence' is not null and (
           ai.intelligence->>'mode' = 'automatic' or exists (
-            select 1 from jsonb_array_elements(${outreachLeads.personalizedDrafts}) d
-            where d->>'step' = (${outreachLeads.currentStep} + 1)::text and d->>'approvedAt' is not null
+            select 1 from outreach_email_drafts d
+            where d.lead_id = ${outreachLeads.id} and d.organization_id = ai.organization_id and d.step = ${outreachLeads.currentStep} + 1
+              and d.status = 'approved' and d.strategy_revision = (ai.intelligence->>'revision')::int
           )
         )
       )

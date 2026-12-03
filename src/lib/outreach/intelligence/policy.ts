@@ -44,3 +44,31 @@ export function hasPublicHttpsOrigin(value: string | null) {
     return false;
   }
 }
+
+/** Automatic generation tries a lead's step this many times per cache key, then waits for a person (ADR-005). */
+export const MAX_AUTOMATIC_ATTEMPTS = 3;
+const RETRY_MINUTES = [1, 5, 30];
+/** When automatic generation may try again after `attempts` failures; null once it is a person's turn. */
+export function nextAttemptAt(attempts: number, now = new Date()) {
+  if (attempts >= MAX_AUTOMATIC_ATTEMPTS) return null;
+  return new Date(now.getTime() + RETRY_MINUTES[Math.min(Math.max(attempts - 1, 0), RETRY_MINUTES.length - 1)] * 60_000);
+}
+
+export type HoldReason = "not_eligible" | "agents_not_ready" | "awaiting_approval" | "generation_failed" | "needs_review";
+/**
+ * Why a send of an AI step cannot go ahead, or "generate" when automatic mode
+ * may write it now, or null when the current draft may be sent. There is no
+ * template fallback: anything but null holds the lead.
+ */
+export function sendDecision(input: {
+  strategy: CampaignIntelligence; eligible: boolean; ready: boolean; draft: PersonalizedDraft | null;
+  failures: number; retryAt: Date | null; now?: Date;
+}): HoldReason | "generate" | null {
+  if (!input.eligible) return "not_eligible";
+  if (!input.ready || !input.strategy.approvedAt) return "agents_not_ready";
+  if (input.draft) return canSendPersonalized(input.strategy, input.draft) ? null : "awaiting_approval";
+  if (input.strategy.mode === "manual") return "awaiting_approval";
+  if (input.failures >= MAX_AUTOMATIC_ATTEMPTS) return "needs_review";
+  if (input.retryAt && input.retryAt > (input.now ?? new Date())) return "generation_failed";
+  return "generate";
+}

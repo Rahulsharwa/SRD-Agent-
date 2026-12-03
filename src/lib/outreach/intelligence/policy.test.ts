@@ -43,3 +43,23 @@ test("draft text rejects unsafe render input and unresolved template syntax", ()
   expect(() => checkedText({ subject: "Hello\nBcc:", body: "Hello" })).toThrow();
   expect(() => checkedText({ subject: "Hello", body: "See https://example.test/" })).toThrow();
 });
+
+test("sending never falls back: every missing or unusable draft holds the lead with a reason", async () => {
+  const { sendDecision, nextAttemptAt, MAX_AUTOMATIC_ATTEMPTS } = await import("./policy");
+  const base = { strategy, eligible: true, ready: true, draft: null, failures: 0, retryAt: null };
+  expect(sendDecision({ ...base, eligible: false })).toBe("not_eligible");
+  expect(sendDecision({ ...base, ready: false })).toBe("agents_not_ready");
+  expect(sendDecision({ ...base, strategy: { ...strategy, approvedAt: null } })).toBe("agents_not_ready");
+  expect(sendDecision(base)).toBe("awaiting_approval");
+  expect(sendDecision({ ...base, draft })).toBe("awaiting_approval");
+  expect(sendDecision({ ...base, draft: { ...draft, approvedAt: "2026-12-03" } })).toBeNull();
+  const automatic = { ...base, strategy: { ...strategy, mode: "automatic" as const } };
+  expect(sendDecision(automatic)).toBe("generate");
+  expect(sendDecision({ ...automatic, draft })).toBeNull();
+  const now = new Date("2026-12-03T10:00:00Z");
+  expect(sendDecision({ ...automatic, failures: 1, retryAt: nextAttemptAt(1, now), now })).toBe("generation_failed");
+  expect(sendDecision({ ...automatic, failures: 1, retryAt: nextAttemptAt(1, now), now: new Date("2026-12-03T10:02:00Z") })).toBe("generate");
+  expect(sendDecision({ ...automatic, failures: MAX_AUTOMATIC_ATTEMPTS })).toBe("needs_review");
+  expect(nextAttemptAt(MAX_AUTOMATIC_ATTEMPTS, now)).toBeNull();
+  expect(nextAttemptAt(2, now)?.toISOString()).toBe("2026-12-03T10:05:00.000Z");
+});

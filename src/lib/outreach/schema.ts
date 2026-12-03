@@ -195,6 +195,8 @@ export const outreachLeads = pgTable("outreach_leads", {
   /** Extra per-lead fields beyond the standard ones — any CSV column not recognized as email/name/company, keyed by its lowercased header. Usable in a sequence as {{columnHeader}}. */
   customFields: jsonb("custom_fields").$type<Record<string, string>>().default({}),
   personalizedDrafts: jsonb("personalized_drafts").$type<PersonalizedDraft[]>(),
+  /** Why the next AI step is held (scripts/add-outreach-email-drafts.ts); null when not held. */
+  holdReason: text("hold_reason").$type<OutreachHoldReason>(),
   sequenceStatus: text("sequence_status").notNull().default("pending").$type<OutreachLeadStatus>(),
   currentStep: integer("current_step").notNull().default(0),
   nextSendAt: timestamp("next_send_at", { withTimezone: true }),
@@ -260,3 +262,50 @@ export const outreachEmails = pgTable("outreach_emails", {
   /** When this attempt was claimed; the reconciler settles a `scheduled` row left behind. */
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 }, (t) => [uniqueIndex("outreach_emails_lead_step_uq").on(t.leadId, t.stepNumber)]);
+
+export type OutreachDraftStatus = "generating" | "ready" | "approved" | "needs_review" | "failed" | "superseded" | "sent";
+/** Why an AI campaign lead is not sending its next step (ADR-005); null when nothing holds it. */
+export type OutreachHoldReason = "not_eligible" | "agents_not_ready" | "awaiting_approval" | "generation_failed" | "needs_review";
+
+/**
+ * One personalized subject and body for a lead and sequence step
+ * (db/migrations/outreach-email-drafts.sql). At most one live draft
+ * (ready / approved / needs_review) and one generation in flight per lead and
+ * step; failed and replaced versions are kept as history. A draft is valid
+ * only for its strategy revision and cache key (strategy, evidence, prompt,
+ * profile and model), so a change to any of them retires its approval.
+ */
+export const outreachEmailDrafts = pgTable("outreach_email_drafts", {
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  id: uuid("id").primaryKey(),
+  campaignId: uuid("campaign_id").notNull().references(() => outreachCampaigns.id, { onDelete: "cascade" }),
+  leadId: uuid("lead_id").notNull().references(() => outreachLeads.id, { onDelete: "cascade" }),
+  step: integer("step").notNull(),
+  strategyRevision: integer("strategy_revision").notNull(),
+  cacheKey: text("cache_key").notNull(),
+  status: text("status").notNull().$type<OutreachDraftStatus>(),
+  subject: text("subject"),
+  body: text("body"),
+  evidence: jsonb("evidence").notNull().default([]).$type<string[]>(),
+  agent: text("agent").$type<"outreach" | "followUp">(),
+  agentPromptVersion: integer("agent_prompt_version"),
+  taskPromptVersion: integer("task_prompt_version"),
+  profileVersion: integer("profile_version"),
+  model: text("model"),
+  executionId: uuid("execution_id"),
+  attempts: integer("attempts").notNull().default(0),
+  lastError: text("last_error"),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
+  generatedAt: timestamp("generated_at", { withTimezone: true }),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  approvedBy: uuid("approved_by"),
+  editedBy: uuid("edited_by"),
+  sentEmailId: uuid("sent_email_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("outreach_email_drafts_live_uq").on(t.leadId, t.step).where(sql`status IN ('ready','approved','needs_review')`),
+  uniqueIndex("outreach_email_drafts_generating_uq").on(t.leadId, t.step).where(sql`status = 'generating'`),
+  index("outreach_email_drafts_campaign_idx").on(t.organizationId, t.campaignId, t.step, t.status),
+  index("outreach_email_drafts_due_idx").on(t.organizationId, t.status, t.nextAttemptAt),
+]);
