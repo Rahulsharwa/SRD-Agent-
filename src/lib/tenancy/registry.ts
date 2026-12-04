@@ -77,6 +77,8 @@ export const SCOPED_TABLES: readonly ScopedTable[] = [
   snake("initial_outreach_settings"),
   snake("initial_research_approvals"),
   snake("lead_discovery_searches"),
+  snake("discovery_campaigns"),
+  snake("discovery_config_versions"),
   // Sending rules
   snake("channel_settings"),
   // Public API keys

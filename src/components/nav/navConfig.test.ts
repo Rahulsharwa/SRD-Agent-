@@ -29,7 +29,9 @@ describe("legacy prospecting and preview modules", () => {
     const hrefs = paletteItems().filter((i) => i.keywords === "Legacy").map((i) => i.href);
     expect(hrefs).toEqual(["/domains", "/campaigns"]);
   });
-  test("Lead Discovery carries the Preview tag", () => {
-    expect(allLinks().find((l) => l.href === "/lead-discovery")?.tag).toBe("Preview");
+  test("discovery campaigns and saved-search previews have independent navigation", () => {
+    expect(allLinks().find((l) => l.href === "/lead-discovery")?.tag).toBeUndefined();
+    expect(allLinks().find((l) => l.href === "/lead-discovery/saved-searches")?.tag).toBe("Preview");
+    expect(activeHref("/lead-discovery/campaigns/example")).toBe("/lead-discovery/campaigns");
   });
 });

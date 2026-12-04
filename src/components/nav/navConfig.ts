@@ -1,4 +1,5 @@
 import {
+  RiListCheck,
   RiBarChartBoxLine,
   RiBookOpenLine,
   RiBuilding2Line,
@@ -92,7 +93,14 @@ export const NAV_SECTIONS: NavSection[] = [
     entries: [
       link("/analytics", "Analytics", RiBarChartBoxLine),
       link("/agent-workflows", "Agent Workflows", RiRouteLine),
-      link("/lead-discovery", "Lead Discovery", RiSearchLine, { tag: "Preview" }),
+      {
+        kind: "group", id: "lead-discovery", label: "Lead Discovery", icon: RiSearchLine,
+        children: [
+          link("/lead-discovery", "Discovery overview", RiSearchLine),
+          link("/lead-discovery/campaigns", "Discovery campaigns", RiListCheck),
+          link("/lead-discovery/saved-searches", "Saved searches", RiHistoryLine, { tag: "Preview" }),
+        ],
+      },
     ],
   },
   {

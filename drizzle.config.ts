@@ -121,6 +121,8 @@ const OWNED_TABLES = [
   "initial_outreach_settings",
   "initial_research_approvals",
   "lead_discovery_searches",
+  "discovery_campaigns",
+  "discovery_config_versions",
   "grid_rows",
   "grid_tables",
   "grid_workbooks",

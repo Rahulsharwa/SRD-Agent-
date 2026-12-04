@@ -101,3 +101,5 @@ export const cleanDomains = pgTable("clean_domains", {
 export * from "./outreach/emailit/schema";
 
 export * from "./scheduling/schema";
+
+export * from "./discovery/schema";
