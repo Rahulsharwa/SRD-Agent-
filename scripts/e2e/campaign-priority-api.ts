@@ -55,7 +55,11 @@ async function signUpWithOrganization(label: string): Promise<{ cookie: string; 
   const created = await authPost("/organization/create", { name: `Priority ${stamp}`, slug: `priority-${stamp}` }, cookiesFrom(first));
   if (!created.ok) throw new Error(`${label} org create failed (${created.status}) ${await created.text()}`);
   const { id } = (await created.json()) as { id: string };
-  const again = await authPost("/sign-in/email", { email, password });
+  // Activate the new organization on the same session. A second sign-in would be the
+  // fourth /sign-in/email call in ten seconds across both users and hit Better Auth's limit.
+  const session = cookiesFrom(first);
+  const active = await authPost("/organization/set-active", { organizationId: id }, session);
+  if (!active.ok) throw new Error(`${label} set-active failed (${active.status}) ${await active.text()}`);
   // Google and Unipile connected, so the email, LinkedIn and WhatsApp pages and routes are usable.
   for (const [key, credentials] of [
     ["google", { serviceAccountJson: "{}", adminEmail: "admin@e2e.test" }],
@@ -65,7 +69,7 @@ async function signUpWithOrganization(label: string): Promise<{ cookie: string; 
       insert into grid_providers (organization_id, key, name, enabled) values (${id}, ${`platform-${key}`}, ${key}, true) returning id`;
     await sql`insert into grid_provider_credentials (provider_id, encrypted_payload) values (${provider!.id}, ${encryptIntegrationCredentials({ ...credentials })})`;
   }
-  return { cookie: cookiesFrom(again), organizationId: id };
+  return { cookie: cookiesFrom(active, session), organizationId: id };
 }
 
 async function api(cookie: string, method: string, path: string, body?: unknown) {
