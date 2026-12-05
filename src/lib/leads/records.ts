@@ -168,17 +168,22 @@ export async function upsertCompany(
   return created;
 }
 
+/** Use the same canonical matching and locks for readers making identity decisions. */
+export async function findPeopleByIdentity(tx: LeadExecutor, { email, linkedinUrl }: { email: string | null; linkedinUrl: string | null }) {
+  if (!email && !linkedinUrl) return [];
+  await lockIdentities(tx, [email ? `person:email:${email}` : "", linkedinUrl ? `person:linkedin:${linkedinUrl}` : ""].filter(Boolean));
+  return tx.select().from(people).where(and(inOrg(people), or(
+    email ? sql`lower(${people.email}) = ${email}` : undefined,
+    linkedinUrl ? eq(people.linkedinUrl, linkedinUrl) : undefined,
+  )));
+}
+
 export async function upsertPerson(tx: LeadExecutor, input: CanonicalPersonInput, context?: LeadMutationContext) {
   const email = normalizeEmail(input.email);
   const linkedinUrl = normalizeLinkedinSlug(input.linkedinUrl);
   if (!email && !linkedinUrl) throw new Error("A person requires an email address or LinkedIn URL");
 
-  await lockIdentities(tx, [email ? `person:email:${email}` : "", linkedinUrl ? `person:linkedin:${linkedinUrl}` : ""].filter(Boolean));
-
-  const matches = await tx
-    .select()
-    .from(people)
-    .where(and(inOrg(people), or(email ? sql`lower(${people.email}) = ${email}` : undefined, linkedinUrl ? eq(people.linkedinUrl, linkedinUrl) : undefined)));
+  const matches = await findPeopleByIdentity(tx, { email, linkedinUrl });
 
   const ids = new Set(matches.map((row) => row.id));
   if (ids.size > 1) {

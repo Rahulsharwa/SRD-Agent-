@@ -13,6 +13,7 @@
  *
  * All times are UTC unless a job names a zone.
  */
+import { discoveryFixtureScheduleEnabled } from "@/lib/discovery/execution/fixture-config";
 import { dailyAt, everyMinutes, type Schedule } from "./slots";
 
 export type PlatformJobName =
@@ -21,7 +22,8 @@ export type PlatformJobName =
   | "linkedin-replay-webhooks"
   | "crm-auto-follow-ups"
   | "crm-due-follow-up-drafts"
-  | "history-prune";
+  | "history-prune"
+  | "discovery-fixtures";
 
 export type PlatformJob = {
   name: PlatformJobName;
@@ -37,6 +39,12 @@ export type PlatformJob = {
 };
 
 export const PLATFORM_JOBS: readonly PlatformJob[] = [
+  {
+    name: "discovery-fixtures",
+    schedule: everyMinutes(1),
+    get enabled() { return discoveryFixtureScheduleEnabled(); },
+    description: "Advance synthetic discovery batches on an explicitly enabled local QA database",
+  },
   {
     name: "linkedin-run-outreach",
     schedule: everyMinutes(30),

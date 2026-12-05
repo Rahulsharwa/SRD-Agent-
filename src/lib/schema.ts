@@ -103,3 +103,4 @@ export * from "./outreach/emailit/schema";
 export * from "./scheduling/schema";
 
 export * from "./discovery/schema";
+export * from "./discovery/execution/schema";

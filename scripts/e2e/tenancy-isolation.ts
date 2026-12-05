@@ -170,6 +170,7 @@ function walk(dir: string, out: string[] = []): string[] {
 
 /** Path segment → which of A's tables supplies a value for it. First matching prefix wins. */
 const PARAM_TABLE: [RegExp, Record<string, string>][] = [
+  [/^\/(?:api\/)?lead-discovery\/campaigns\//, { id: "discovery_campaigns" }],
   [/^\/api\/crm\/records\//, { id: "crm_records" }],
   [/^\/api\/crm\/drafts\//, { id: "crm_drafts" }],
   [/^\/api\/crm\/classifications\//, { id: "crm_classifications" }],

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 import { configurationIssues, type DiscoveryConfig } from "./config";
@@ -55,6 +55,9 @@ export async function createDiscoveryCampaign(config: DiscoveryConfig, actor: st
 export async function saveDiscoveryConfiguration(id: string, revision: number, config: DiscoveryConfig, actor: string) {
   return db.transaction(async (tx) => {
     const campaign = await lockedCampaign(tx, id, revision);
+    const [active] = await tx.execute(sql`SELECT 1 FROM discovery_executions WHERE organization_id = ${campaign.organizationId}
+      AND campaign_id = ${id} AND status NOT IN ('completed', 'cancelled') LIMIT 1`);
+    if (active) throw new DiscoveryError("Complete or cancel the current execution before editing the configuration.");
     if (config.method !== campaign.method) throw new DiscoveryError("Create a separate campaign to use a different discovery method.");
     const next = revision + 1;
     await tx.insert(versions).values({ organizationId: campaign.organizationId, campaignId: id, revision: next, config, createdBy: actor });

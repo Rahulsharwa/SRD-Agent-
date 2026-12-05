@@ -30,6 +30,11 @@ const finished: Promise<string | null> = Promise.resolve(null);
 
 export async function startPlatformJob(name: PlatformJobName): Promise<StartedJob> {
   switch (name) {
+    case "discovery-fixtures": {
+      const { runScheduledDiscoveryFixtures } = await import("@/lib/discovery/execution/scheduled");
+      const executions = await runScheduledDiscoveryFixtures();
+      return { body: { ok: true, executions }, done: finished };
+    }
     case "linkedin-run-outreach": {
       const { runId, done } = await startTrackedJob("run-outreach", () => runOutreach({}));
       return { body: { ok: true, runId }, done };
