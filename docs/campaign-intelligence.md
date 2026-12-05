@@ -20,3 +20,9 @@ Acceptance covers cross-page and cross-workspace selection, approval invalidatio
 - In **Review & Launch**, check exclusions, the mailbox schedule and the AI estimate. The estimate uses catalog prices and an assumed token count, so actual costs depend on context, retries, and provider pricing. Manual mode queues approved current steps. Follow-up previews can need a fresh approval after a previous step sends because actual history has changed. Automatic mode generates missing drafts when the existing scheduler reaches eligible recipients.
 - Linked Baserow leads sync into the optional **Campaign Outreach History** long text field. Use **Sync Baserow history** from a selected preview to retry a failed update. Set the public HTTPS app origin used in unsubscribe links.
 - Apply `scripts/add-campaign-intelligence.ts` to existing databases. No new tables or scheduler are required.
+
+## Research from the campaign preview
+
+Open **Builder → Preview**, select an enrolled lead, and use **Research lead** or **Refresh research** below the evidence. The panel shows research confidence, verification, freshness, and source links. Workspace integration managers can approve or reject the current version for a People or CRM contact. Baserow contacts are reviewed in Imported Leads. Rejected or expired research cannot qualify an email for automatic sending.
+
+On existing installations, apply `scripts/add-research-intelligence.ts` before opening the new research panel. Research runs use the published Lead Research prompt and the workspace's configured research and email verification integrations.

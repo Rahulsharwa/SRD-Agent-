@@ -1,3 +1,5 @@
+import { campaignResearchView } from "@/lib/research/campaign";
+import { approvePersonResearch, personSubject, rejectPersonResearch, upsertResearch } from "@/lib/research/store";
 import assert from "node:assert/strict";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -86,7 +88,7 @@ try {
     { name: "Other", slug: "campaign-ai-other" }]).returning();
   const [actor] = await db.insert(users).values({ name: "Fixture", email: "operator@example.test" }).returning();
   await db.insert(people).values({ organizationId: other.id, source: "fixture", email: "outside@example.test", fullName: "Audience outside" });
-  await runInOrganization(org.id, async () => {
+  const researchScope = await runInOrganization(org.id, async () => {
     await approveOrganizationProfile(blankProfile("Approved fixture"), 0, actor.id);
     const [connection] = await db.insert(gridProviders).values({ organizationId: org.id, key: "ai-openrouter-fixture", name: "Fixture", enabled: true,
       config: { aiProviderKey: "openrouter", verification: { status: "verified" } } }).returning();
@@ -220,6 +222,30 @@ try {
     assert.equal(followUpTick.sent, 1, JSON.stringify(followUpTick));
     assert.equal(gmailSends, 2);
     assert.equal(generations, 6);
+
+    const digest = "a".repeat(64);
+    const researchedAt = new Date();
+    await upsertResearch({
+      subjectKey: personSubject(audience[4].id), personId: audience[4].id, origin: "agent", status: "complete",
+      report: { summary: "Evidence fixture", companyResearch: "", contactResearch: "", salesIntelligence: "",
+        icpFit: { value: "Unknown", reason: "", evidence: [] }, temperature: { value: "Unknown", reason: "", evidence: [] },
+        intent: { value: "Unknown", reason: "", evidence: [] }, buyingSignalQuote: "", confidence: "Medium",
+        recommendedService: "", salesApproach: "", emailAngle: "", gaps: [], citedSources: [1] },
+      facts: [{ id: "research-1", text: "Fixture evidence", grounded: true, sources: [1] }],
+      sources: [{ id: 1, label: "Fixture source", kind: "external", url: "https://example.test/source", excerpt: "Fixture evidence", retrievedAt: researchedAt.toISOString() }],
+      verification: "needs_review", digest, researchedAt, expiresAt: new Date(researchedAt.getTime() + 86400000),
+    });
+    const evidence = (await campaignResearchView(gmailCampaign.id, lead.id)).research;
+    assert.equal(evidence?.sources[0].label, "Fixture source");
+    assert.ok(!("excerpt" in evidence!.sources[0]));
+    await assert.rejects(approvePersonResearch(audience[4].id, "b".repeat(64), actor.id), /changed/);
+    await approvePersonResearch(audience[4].id, digest, actor.id);
+    assert.equal((await campaignResearchView(gmailCampaign.id, lead.id)).research?.verification, "verified");
+    await assert.rejects(rejectPersonResearch(audience[4].id, actor.id, "Fixture rejection", "b".repeat(64)), /changed/);
+    await rejectPersonResearch(audience[4].id, actor.id, "Fixture rejection", digest);
+    assert.equal((await campaignResearchView(gmailCampaign.id, lead.id)).research?.verification, "rejected");
+    return { campaignId: gmailCampaign.id, enrollmentId: lead.id };
   });
-  console.log("Campaign intelligence passed: all matching and exclusions, tenant isolation, mock AI strategy and personalization, subject regeneration, cache and invalidation, launch review, manual and automatic Emailit sends, unverified research held for review before sending (D3), personalized Gmail initial and follow-up dispatch, no duplicate send.");
+  await runInOrganization(other.id, () => assert.rejects(campaignResearchView(researchScope.campaignId, researchScope.enrollmentId), /unavailable/));
+  console.log("Campaign intelligence passed: all matching and exclusions, tenant isolation, mock AI strategy and personalization, subject regeneration, cache and invalidation, launch review, manual and automatic Emailit sends, unverified research held for review before sending (D3), personalized Gmail initial and follow-up dispatch, no duplicate send, scoped research sources and version-bound review.");
 } finally { globalThis.fetch = fetchBefore; }

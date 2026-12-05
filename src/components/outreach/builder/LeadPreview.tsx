@@ -14,6 +14,7 @@ import { toast } from "@/components/system/toast";
 import { cn } from "@/utils/cn";
 import type { DraftRecord } from "@/lib/outreach/intelligence/types";
 import { api, ApiError, HOLD_LABEL, previewCache, previewUrl, type LeadPreview as Preview } from "./api";
+import { ResearchEvidence } from "./ResearchEvidence";
 
 type Part = "all" | "subject" | "body";
 const MAX_AUTOMATIC_ATTEMPTS = 3;
@@ -216,6 +217,8 @@ export function LeadPreview({ campaignId, leadId, step, cost, canEdit, aiReady, 
             ))}
           </ul>
         ) : <p className="mt-1 text-paragraph-xs text-text-sub-600">No research is linked to this lead, so its email relies on the brief and its public profile only and waits for review.</p>}
+        <ResearchEvidence campaignId={campaignId} leadId={leadId} importedRowId={data.evidence.sourceRowId} canEdit={canEdit}
+          onChanged={() => { tried.current.clear(); reload(); onChanged(); }} />
       </section>
 
       {data.history.length > 1 && (
