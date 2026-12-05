@@ -6,9 +6,11 @@ import { initialConfiguration, type DiscoveryConfig } from "@/lib/discovery/conf
 import { createDiscoveryCampaign, reviewDiscoveryConfiguration, saveDiscoveryConfiguration } from "@/lib/discovery/store";
 import { changeExecution, startExecution } from "@/lib/discovery/execution/store";
 import { advanceFixture, claimBatch, settleBatch } from "@/lib/discovery/execution/worker";
+import { keywordFixtureAdapter } from "@/lib/discovery/execution/keyword-provider";
+import type { SerpTransport } from "@/lib/discovery/serp-apify";
 import { executionMonitor } from "@/lib/discovery/execution/monitor";
 import { runScheduledDiscoveryFixtures } from "@/lib/discovery/execution/scheduled";
-import { fixtureAdapter, type FixtureBatch, type ProviderOutcome } from "@/lib/discovery/execution/provider";
+import { fixtureAdapter, type DiscoveryAdapter, type FixtureBatch, type ProviderOutcome } from "@/lib/discovery/execution/provider";
 import { runInOrganization } from "@/lib/tenancy/scope";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
@@ -76,7 +78,7 @@ try {
   const start = (id: string, batches: FixtureBatch[], key = randomUUID(), revision = 1) =>
     own(() => startExecution(id, revision, key, owner.user, batches));
   const monitor = (id: string, executionId?: string) => own(() => executionMonitor(id, executionId));
-  const advance = (id: string, executionId: string, adapter = fixtureAdapter) => own(() => advanceFixture(id, executionId, adapter));
+  const advance = (id: string, executionId: string, adapter: DiscoveryAdapter = fixtureAdapter) => own(() => advanceFixture(id, executionId, adapter));
   const control = (id: string, executionId: string, action: "pause" | "resume" | "cancel" | "retry", attempt?: number) =>
     own(() => changeExecution(id, executionId, action, owner.user, attempt));
 
@@ -312,6 +314,101 @@ try {
     from discovery_campaigns where id = ${scheduled}`;
   assert.deepEqual(Object.values(phase), ["not_started", "not_started", "not_started", "not_started"]);
   console.log("PASS retry idempotency, cancelling an uncertain operation, shared scheduler dispatch and no outreach or external operations");
+
+  const keywordConfig = (budgetUsdCents: number, maxProfiles = 10, maxPagesPerKeyword = 5): DiscoveryConfig => ({
+    ...initialConfiguration("keyword"), method: "keyword", name: "Keyword pagination fixture", maxProfiles, budgetUsdCents,
+    serp: { resultsPerPage: 10, maxPagesPerKeyword },
+    keywords: [
+      { industry: "Enterprise Training", position: "Learning Director", countryCode: "IN" },
+      { industry: "Software", position: "Training Manager", countryCode: "US" },
+    ],
+  });
+  async function startKeyword(config: DiscoveryConfig) {
+    return own(async () => {
+      const created = await createDiscoveryCampaign(config, owner.user);
+      await reviewDiscoveryConfiguration(created.id, 1, "review", owner.user);
+      await reviewDiscoveryConfiguration(created.id, 1, "approve", owner.user);
+      return startExecution(created.id, 1, randomUUID(), owner.user);
+    });
+  }
+
+  const keyword = await startKeyword(keywordConfig(200));
+  const requested: { keyword: string; page: number }[] = [];
+  let repeat = true;
+  const transport: SerpTransport = async (input, init) => {
+    const { pathname } = new URL(String(input));
+    if (init?.method === "POST") {
+      const body = JSON.parse(String(init.body));
+      assert.equal("start" in body, false);
+      requested.push(body);
+      const number = requested.length;
+      return Response.json({ data: { id: "Run" + number, status: "RUNNING" } });
+    }
+    const number = Number(/Run(\d+)/.exec(pathname)?.[1]);
+    assert.ok(Number.isInteger(number) && requested[number - 1]);
+    if (pathname.includes("actor-runs")) return Response.json({
+      data: { id: "Run" + number, status: "SUCCEEDED", defaultDatasetId: "Run" + number, usageTotalUsd: 0.125 },
+    });
+    const { page, keyword: query } = requested[number - 1];
+    const first = query.includes("Enterprise Training");
+    const names = first
+      ? page === 1 || (page === 2 && repeat) ? ["keyword-profile-a"] : ["keyword-profile-a", "keyword-profile-b"]
+      : page === 1 ? ["keyword-profile-b"] : ["keyword-profile-c"];
+    return Response.json([{ page_number: page, next_page: page === 1 ? 2 : null,
+      results: names.map((name) => ({ url: "https://in.linkedin.com/in/" + name.toUpperCase() + "/?tracking=1" })),
+    }]);
+  };
+  const keywordTick = () => advance(keyword.campaign_id, keyword.id, keywordFixtureAdapter(transport));
+  await Promise.all([keywordTick(), keywordTick()]);
+  if ((await monitor(keyword.campaign_id)).selected?.status === "reconciling") await keywordTick();
+  assert.equal(requested.length, 1);
+  await control(keyword.campaign_id, keyword.id, "pause");
+  assert.equal(await keywordTick(), "idle");
+  await control(keyword.campaign_id, keyword.id, "resume");
+  assert.equal(await keywordTick(), "pending");
+  assert.equal(await keywordTick(), "processed");
+  assert.equal((await monitor(keyword.campaign_id)).batches[0].disposition, "repeated_page");
+  assert.equal(await keywordTick(), "idle");
+  repeat = false;
+  await control(keyword.campaign_id, keyword.id, "retry", 1);
+  for (let tick = 0; tick < 6; tick++) await keywordTick();
+  assert.deepEqual(requested.map(({ keyword, page }) => [keyword, page]), [
+    ["site:linkedin.com/in Enterprise Training Learning Director India", 1],
+    ["site:linkedin.com/in Enterprise Training Learning Director India", 2],
+    ["site:linkedin.com/in Enterprise Training Learning Director India", 2],
+    ["site:linkedin.com/in Software Training Manager United States", 1],
+    ["site:linkedin.com/in Software Training Manager United States", 2],
+  ]);
+  const report = await monitor(keyword.campaign_id);
+  assert.equal(report.selected?.status, "completed");
+  assert.deepEqual(report.keywordProfiles.map(({ reference }) => reference).sort(),
+    ["a", "b", "c"].map((letter) => "https://www.linkedin.com/in/keyword-profile-" + letter));
+  const coverage = await sql`select (details->>'page')::int as page, details->>'reason' as reason
+    from discovery_checkpoints where execution_id = ${keyword.id} and event = 'keyword_page_saved' order by id`;
+  assert.deepEqual(coverage.map(({ page, reason }) => [page, reason]),
+    [[1, "next_page"], [2, "actor_exhausted"], [1, "next_page"], [2, "actor_exhausted"]]);
+  const dispositions = await sql`select disposition, count(*)::int n from discovery_attributions
+    where execution_id = ${keyword.id} group by disposition order by disposition`;
+  assert.deepEqual(dispositions.map(({ disposition, n }) => [disposition, n]), [["duplicate", 2], ["profile_saved", 3]]);
+  const [keywordUsage] = await sql`select count(*)::int n, count(actual_cost)::int billed from api_usage_events
+    where execution_id = ${keyword.id} and provider = 'apify' and pricing_snapshot->>'simulated' = 'true'`;
+  assert.deepEqual({ ...keywordUsage }, { n: 5, billed: 0 });
+  assert.equal(report.budget.settled, "625000");
+
+  for (const [config, reason] of [
+    [keywordConfig(200, 10, 1), "page_limit"], [keywordConfig(200, 1), "profile_limit"], [keywordConfig(30), "budget_limit"],
+  ] as const) {
+    const limited = await startKeyword(config);
+    for (let tick = 0; tick < 6; tick++) await runScheduledDiscoveryFixtures();
+    const view = await monitor(limited.campaign_id);
+    assert.equal(view.selected?.status, "completed");
+    assert.ok(view.batches.some((batch) => batch.disposition === reason), reason);
+  }
+  const afterKeyword = await sideEffects();
+  const applicationWrites = (rows: typeof afterSeed) => rows.map((row) => Object.entries(row).filter(([key]) => key !== "external_usage"));
+  assert.deepEqual(applicationWrites(afterKeyword), applicationWrites(afterSeed));
+  console.log("PASS mock Apify page contract, ordered keyword batches, pause/resume, repeated and duplicate-only pages, attribution, limits and simulated spend");
+
 } finally {
   await sql.end();
 }

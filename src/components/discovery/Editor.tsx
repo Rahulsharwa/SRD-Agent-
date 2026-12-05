@@ -1,5 +1,8 @@
 "use client";
 
+import { RiSparklingLine } from "@remixicon/react";
+import { countryCodeFor } from "@/lib/discovery/keyword";
+import { defaultSerpLimits } from "@/lib/discovery/serp-limits";
 import { Recommendations } from "./Recommendations";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -26,6 +29,7 @@ export function DiscoveryEditor({ initial, campaignId, revision, status, canEdit
   const router = useRouter();
   const [config, setConfig] = useState(initial);
   const [text, setText] = useState(() => methodText(initial));
+  const [keywordFields, setKeywordFields] = useState(() => split(methodText(initial).items.split("\n")[0] ?? ""));
   const [budget, setBudget] = useState(initial.budgetUsdCents === null ? "" : (initial.budgetUsdCents / 100).toFixed(2));
   const [busy, setBusy] = useState<Work | null>(null);
   const [error, setError] = useState("");
@@ -61,7 +65,7 @@ export function DiscoveryEditor({ initial, campaignId, revision, status, canEdit
     return parsed.data;
   }
 
-  async function perform(action: Work) {
+  async function perform(action: Work, suggest = false) {
     setBusy(action); setError("");
     try {
       const saved = action === "save" ? buildConfig() : undefined;
@@ -72,7 +76,7 @@ export function DiscoveryEditor({ initial, campaignId, revision, status, canEdit
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Campaign update failed.");
-      if (!campaignId) router.push(`/lead-discovery/campaigns/${result.id}`);
+      if (!campaignId) router.push(`/lead-discovery/campaigns/${result.id}${suggest ? "?suggest=keywords" : ""}`);
       router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Campaign update failed.");
@@ -84,13 +88,32 @@ export function DiscoveryEditor({ initial, campaignId, revision, status, canEdit
     if (!busy && canEdit) void perform("save");
   }
 
+  const firstKeyword = keywordFields;
+  function setKeywordField(index: number, value: string) {
+    const [first, ...rest] = text.items.split("\n");
+    const parts = split(first);
+    while (parts.length < 3) parts.push("");
+    parts[index] = value.replace(/[|\r\n]/g, " ");
+    setKeywordFields((previous) => Array.from({ length: 3 }, (_, field) => field === index ? parts[index] : previous[field] ?? ""));
+    setText({ ...text, items: [parts.join(" | "), ...rest].join("\n") });
+  }
   const items = config.method === "keyword" ? "Keyword combinations" : config.method === "company" ? "Companies" : "LinkedIn profile URLs";
   return <section className="space-y-4 rounded-xl border border-stroke-soft-200 bg-bg-white-0 p-5">
     <h2 className="text-label-md">{campaignId ? "Configuration" : "Campaign draft"}</h2>
     <form className="space-y-4" onSubmit={submit}>
       <fieldset disabled={Boolean(busy) || !canEdit} className="grid gap-3 sm:grid-cols-2">
-        <label>Campaign name<input className={inputClass} value={config.name} required maxLength={120}
+        <label className={config.method === "keyword" ? "sm:col-span-2" : undefined}>Campaign name<input className={inputClass} value={config.name} required maxLength={120}
           onChange={(e) => setConfig({ ...config, name: e.target.value })} /></label>
+        {config.method === "keyword" && <>
+          {["Industry", "Position", "Country"].map((label, index) => <label key={label} className={index < 2 ? "sm:col-span-2" : undefined}>
+            {label}<input className={inputClass} maxLength={160} value={firstKeyword[index] ?? ""} onChange={(event) => setKeywordField(index, event.target.value)} />
+          </label>)}
+          <label>Country code — automatic<input className={inputClass} readOnly value={countryCodeFor(firstKeyword[2] ?? "") ?? ""} /></label>
+          {([["resultsPerPage", "Results requested per page", 10], ["maxPagesPerKeyword", "Maximum pages per keyword", 10000]] as const)
+            .map(([key, label, max]) => <label key={key}>{label}<input className={inputClass} type="number" min={1} max={max}
+              value={(config.serp ?? defaultSerpLimits)[key] || ""} required onChange={(event) =>
+                setConfig({ ...config, serp: { ...(config.serp ?? defaultSerpLimits), [key]: Number(event.target.value) } })} /></label>)}
+        </>}
         <label>Research mode<select className={inputClass} value={config.researchMode}
           onChange={(e) => setConfig({ ...config, researchMode: e.target.value === "automatic" ? "automatic" : "manual" })}>
           <option value="manual">Manual</option><option value="automatic">Automatic after CRM sync</option>
@@ -101,9 +124,12 @@ export function DiscoveryEditor({ initial, campaignId, revision, status, canEdit
           onChange={(e) => setConfig({ ...config, maxProfiles: Number(e.target.value) })} /></label>
         <label>Proposed budget (USD)<input className={inputClass} type="number" min="0.01" max="100000" step="0.01" value={budget} placeholder="Not set"
           onChange={(e) => setBudget(e.target.value)} /></label>
-        <label className="sm:col-span-2">{items}
+        <label className={config.method === "keyword" ? "sm:col-span-2 rounded-lg border border-stroke-soft-200 p-3" : "sm:col-span-2"}>{config.method === "keyword" ? "Ordered keyword batches" : items}
           <span className="block text-paragraph-xs text-text-sub-600">{config.method === "keyword" ? "One per line: Industry | Position | Country. Optional fields: filters as JSON | continue or refresh." : "One per line."}</span>
-          <textarea className={inputClass} rows={4} value={text.items} onChange={(e) => setText({ ...text, items: e.target.value })} />
+          <textarea className={inputClass} rows={4} value={text.items} onChange={(e) => {
+            setText({ ...text, items: e.target.value });
+            if (config.method === "keyword") setKeywordFields(split(e.target.value.split("\n")[0] ?? ""));
+          }} />
         </label>
         {config.method === "company" && <>
           <label>Campaign-wide titles<textarea className={inputClass} rows={3} value={text.titles} onChange={(e) => setText({ ...text, titles: e.target.value })} /></label>
@@ -120,6 +146,10 @@ export function DiscoveryEditor({ initial, campaignId, revision, status, canEdit
       {canEdit && <button className={status === "awaiting_approval" && !dirty ? buttonClass : primaryClass} type="submit" disabled={Boolean(busy) || Boolean(campaignId && !dirty)}>
         {busy === "save" ? "Saving…" : campaignId ? "Save new revision" : "Create draft"}
       </button>}
+      {!campaignId && canEdit && config.method === "keyword" && <button className={buttonClass + " flex items-center gap-2"}
+        type="submit" disabled={Boolean(busy)} onClick={(event) => {
+          if (event.currentTarget.form?.reportValidity()) { event.preventDefault(); void perform("save", true); }
+        }}><RiSparklingLine size={17} aria-hidden /> Generate up to 10 keywords</button>}
     </form>
     {campaignId && revision && config.method !== "profile" && <Recommendations campaignId={campaignId} revision={revision}
       method={config.method} canEdit={canEdit} dirty={dirty} />}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { serpLimits } from "./serp-limits";
 import { keywordKey, keywordSpec, materialFilters } from "./keyword";
 
 export const methods = ["keyword", "company", "profile"] as const;
@@ -19,7 +20,7 @@ const shared = {
   budgetUsdCents: z.number().int().min(1).max(10000000).nullable(),
 };
 export const configuration = z.discriminatedUnion("method", [
-  z.strictObject({ ...shared, method: z.literal("keyword"), keywords: z.array(keywordSpec).max(50) }),
+  z.strictObject({ ...shared, method: z.literal("keyword"), keywords: z.array(keywordSpec).max(50), serp: serpLimits.optional() }),
   z.strictObject({ ...shared, method: z.literal("company"), companies: z.array(term).max(200), titles: z.array(term).max(40),
     equivalents: z.array(z.strictObject({ title: term, equivalent: term })).max(100),
     filters: materialFilters.optional(), maxEmployeesPerCompany: z.number().int().min(1).max(1000) }),

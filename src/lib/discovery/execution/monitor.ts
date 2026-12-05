@@ -21,12 +21,12 @@ export async function executionMonitor(campaignId: string, executionId?: string)
     : history;
   if (executionId && !selected) throw new DiscoveryError("Discovery execution unavailable.", 404);
 
-  const [batches, checkpoints, spend, report] = await Promise.all([
+  const [batches, checkpoints, spend, report, keywordProfiles, keywordCounts] = await Promise.all([
     selected ? db.execute<Pick<Batch, "id" | "position" | "reference" | "status" | "attempt" | "disposition" | "estimate_micros" | "settled_micros">>(sql`
       SELECT id, position, reference, status, attempt, disposition, estimate_micros, settled_micros FROM discovery_batches
       WHERE organization_id = ${org} AND execution_id = ${selected.id} ORDER BY position LIMIT 100`) : [],
-    selected ? db.execute<{ id: string; event: string; created_at: string; batch_id: string | null; actor_id: string | null }>(sql`
-      SELECT id, event, created_at, batch_id, actor_id FROM discovery_checkpoints
+    selected ? db.execute<{ id: string; event: string; created_at: string; batch_id: string | null; actor_id: string | null; page: string | null }>(sql`
+      SELECT id, event, created_at, batch_id, actor_id, details->>'page' AS page FROM discovery_checkpoints
       WHERE organization_id = ${org} AND execution_id = ${selected.id} ORDER BY id DESC LIMIT 30`) : [],
     campaignSpend(db, campaignId),
     selected ? db.execute<{ reservations: number; duplicates: number; review: number; pending: number; completed: number; failed: number }>(sql`
@@ -37,12 +37,28 @@ export async function executionMonitor(campaignId: string, executionId?: string)
         count(*) FILTER (WHERE status = 'completed')::int AS completed,
         count(*) FILTER (WHERE status = 'failed')::int AS failed
       FROM discovery_batches WHERE organization_id = ${org} AND execution_id = ${selected.id}`) : [],
+    selected ? db.execute<{ reference: string }>(sql`
+      SELECT reference FROM discovery_attributions WHERE organization_id = ${org}
+        AND execution_id = ${selected.id} AND disposition = 'profile_saved'
+      ORDER BY discovered_at, source_ref LIMIT 100`) : [],
+    selected ? db.execute<{ reservations: number; duplicates: number; review: number }>(sql`
+      SELECT count(DISTINCT identity_id)::int AS reservations,
+        count(*) FILTER (WHERE disposition IN ('duplicate','existing'))::int AS duplicates,
+        count(*) FILTER (WHERE disposition IN ('ambiguous','insufficient'))::int AS review
+      FROM discovery_attributions WHERE organization_id = ${org} AND execution_id = ${selected.id}
+        AND source_ref LIKE 'keyword:%'`) : [],
   ]);
   const ceiling = selected?.budget_micros;
   const balance = ceiling == null ? null : BigInt(ceiling) - BigInt(spend.reserved) - BigInt(spend.in_flight) - BigInt(spend.settled);
   const remaining = balance === null ? null : balance < BigInt(0) ? "0" : String(balance);
+  const counts = report[0] ?? null;
+  if (counts && keywordCounts[0]) {
+    counts.reservations += keywordCounts[0].reservations;
+    counts.duplicates += keywordCounts[0].duplicates;
+    counts.review += keywordCounts[0].review;
+  }
   return { revision: campaign.revision, approved: campaign.approved_revision === campaign.revision,
-    selected: selected ?? null, history, batches, checkpoints, counts: report[0] ?? null, budget: { ...spend, remaining } };
+    selected: selected ?? null, history, batches, checkpoints, keywordProfiles, counts, budget: { ...spend, remaining } };
 }
 
 export type ExecutionMonitor = Awaited<ReturnType<typeof executionMonitor>>;

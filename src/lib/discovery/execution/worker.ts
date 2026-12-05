@@ -7,6 +7,8 @@ import { db } from "@/lib/db";
 import type { LeadTransaction } from "@/lib/leads/records";
 import { currentOrganizationId } from "@/lib/tenancy/scope";
 import { reserveIdentity } from "./identity";
+import { saveKeywordPage } from "./keyword-page";
+import { mockKeywordProvider } from "./keyword-provider";
 import { type DiscoveryAdapter, fixtureAdapter, type Candidate, type ProviderOperation, type ProviderOutcome } from "./provider";
 import { checkpoint, frozen, lockedExecution, releaseIdentity, setExecutionStatus } from "./store";
 import type { Batch, Execution } from "./types";
@@ -40,7 +42,7 @@ async function advanceRun(tx: LeadTransaction, run: Execution) {
 }
 
 export async function claimBatch(campaignId: string, executionId: string,
-  adapter: DiscoveryAdapter = fixtureAdapter, now = new Date()): Promise<Lease | null> {
+  adapter: DiscoveryAdapter | undefined = undefined, now = new Date()): Promise<Lease | null> {
   return db.transaction(async (tx) => {
     const org = currentOrganizationId();
     const run = await lockedExecution(tx, campaignId, executionId);
@@ -59,29 +61,38 @@ export async function claimBatch(campaignId: string, executionId: string,
     let identityId = batch.identity_id;
 
     if (!reconcile) {
-      const reservation = await reserveIdentity(tx, batch.candidate, batch.id);
-      identityId = reservation.identityId;
-      await tx.execute(sql`INSERT INTO discovery_attributions
-        (organization_id, execution_id, source_ref, reference, identity_id, disposition)
-        VALUES (${org}, ${run.id}, ${batch.source_ref}, ${batch.reference}, ${identityId}, ${reservation.disposition})
-        ON CONFLICT (organization_id, execution_id, source_ref) DO NOTHING`);
+      if (!batch.candidate.keyword) {
+        const reservation = await reserveIdentity(tx, batch.candidate, batch.id);
+        identityId = reservation.identityId;
+        await tx.execute(sql`INSERT INTO discovery_attributions
+          (organization_id, execution_id, source_ref, reference, identity_id, disposition)
+          VALUES (${org}, ${run.id}, ${batch.source_ref}, ${batch.reference}, ${identityId}, ${reservation.disposition})
+          ON CONFLICT (organization_id, execution_id, source_ref) DO NOTHING`);
 
-      if (reservation.disposition !== "eligible") {
-        await releaseIdentity(tx, batch.id);
-        await tx.execute(sql`UPDATE discovery_batches SET status = 'skipped', disposition = ${reservation.disposition},
-          identity_id = ${identityId}, released_micros = released_micros + held_micros, held_micros = 0,
-          lease_token = NULL, lease_until = NULL WHERE organization_id = ${org} AND id = ${batch.id}`);
-        await checkpoint(tx, run.id, "identity_skipped", { batchId: batch.id, details: { reason: reservation.disposition } });
-        await advanceRun(tx, run);
-        return null;
+        if (reservation.disposition !== "eligible") {
+          await releaseIdentity(tx, batch.id);
+          await tx.execute(sql`UPDATE discovery_batches SET status = 'skipped', disposition = ${reservation.disposition},
+            identity_id = ${identityId}, released_micros = released_micros + held_micros, held_micros = 0,
+            lease_token = NULL, lease_until = NULL WHERE organization_id = ${org} AND id = ${batch.id}`);
+          await checkpoint(tx, run.id, "identity_skipped", { batchId: batch.id, details: { reason: reservation.disposition } });
+          await advanceRun(tx, run);
+          return null;
+        }
       }
       if (batch.status !== "reserved") {
-        estimate = adapter.estimate(batch.candidate);
+        estimate = (adapter ?? (batch.candidate.keyword ? mockKeywordProvider : fixtureAdapter)).estimate(batch.candidate);
         const spend = await campaignSpend(tx, campaignId);
         const cap = run.budget_micros === null ? null : BigInt(run.budget_micros);
         const used = BigInt(spend.reserved) + BigInt(spend.in_flight) + BigInt(spend.settled);
         const failure = !validCost(estimate) ? "cost_unknown" : estimate > 0 &&
           (cap === null || used + BigInt(estimate) > cap) ? "budget_unavailable" : null;
+        if (failure === "budget_unavailable" && batch.candidate.keyword) {
+          await tx.execute(sql`UPDATE discovery_batches SET status = 'skipped', disposition = 'budget_limit'
+            WHERE organization_id = ${org} AND execution_id = ${run.id} AND status = 'queued'`);
+          await checkpoint(tx, run.id, "budget_limit", { batchId: batch.id, details: { estimateMicros: estimate } });
+          await advanceRun(tx, run);
+          return null;
+        }
         if (failure) {
           await tx.execute(sql`UPDATE discovery_batches SET status = 'failed', disposition = ${failure}, identity_id = ${identityId},
             attempt = attempt + 1, estimate_micros = ${validCost(estimate) ? estimate : null}
@@ -92,7 +103,7 @@ export async function claimBatch(campaignId: string, executionId: string,
         }
         held = estimate ?? 0;
       }
-      await tx.execute(sql`UPDATE discovery_identities SET enrichment_job_id = ${batch.id}
+      if (identityId) await tx.execute(sql`UPDATE discovery_identities SET enrichment_job_id = ${batch.id}
         WHERE organization_id = ${org} AND id = ${identityId}`);
     }
     const [leased] = await tx.execute<Batch>(sql`UPDATE discovery_batches SET status = ${reconcile ? "reconciling" : "reserved"},
@@ -113,8 +124,8 @@ async function beginSubmission(campaignId: string, lease: Lease) {
     const [batch] = await tx.execute<Batch>(sql`SELECT * FROM discovery_batches WHERE organization_id = ${org}
       AND id = ${lease.batch.id} AND lease_token = ${lease.token} AND lease_until > now() AND status = 'reserved'`);
     if (!batch) return false;
-    const identity = await reserveIdentity(tx, batch.candidate, batch.id);
-    if (identity.disposition !== "eligible" || batch.identity_id !== identity.identityId) {
+    const identity = batch.candidate.keyword ? null : await reserveIdentity(tx, batch.candidate, batch.id);
+    if (identity && (identity.disposition !== "eligible" || batch.identity_id !== identity.identityId)) {
       const reason = identity.disposition === "eligible" ? "ambiguous" : identity.disposition;
       await releaseIdentity(tx, batch.id);
       await tx.execute(sql`UPDATE discovery_batches SET status = 'skipped', disposition = ${reason},
@@ -152,8 +163,14 @@ export async function settleBatch(campaignId: string, lease: Lease, outcome: Pro
       return "pending" as const;
     }
 
-    const status = outcome.state === "complete" ? "completed"
-      : outcome.state === "cancelled" || run.status === "cancelling" ? "cancelled" : "failed";
+    const status = outcome.state === "cancelled" || (run.status === "cancelling" && batch.candidate.keyword) ? "cancelled"
+      : outcome.state === "complete" ? "completed" : run.status === "cancelling" ? "cancelled" : "failed";
+    if (batch.candidate.keyword) {
+      const resultStatus = await saveKeywordPage(tx, run, batch, result?.keywordResult, status, actual, providerRef);
+      if (resultStatus === "failed") await setExecutionStatus(tx, run, "failed");
+      else await advanceRun(tx, run);
+      return "processed" as const;
+    }
     await tx.execute(sql`UPDATE discovery_batches SET status = ${status}, provider_ref = ${providerRef}, disposition = NULL,
       normalized_result = ${result ? JSON.stringify(result) : null}::jsonb,
       held_micros = 0, settled_micros = coalesce(settled_micros, 0) + ${actual},
@@ -177,9 +194,10 @@ export async function settleBatch(campaignId: string, lease: Lease, outcome: Pro
 
 /** Processes one ordered unit. There is no new polling loop or live provider registry. */
 export async function advanceFixture(campaignId: string, executionId: string,
-  adapter: DiscoveryAdapter = fixtureAdapter): Promise<WorkResult> {
-  const lease = await claimBatch(campaignId, executionId, adapter);
+  override?: DiscoveryAdapter): Promise<WorkResult> {
+  const lease = await claimBatch(campaignId, executionId, override);
   if (!lease) return "idle";
+  const adapter = override ?? (lease.batch.candidate.keyword ? mockKeywordProvider : fixtureAdapter);
   const operation: ProviderOperation = {
     idempotencyKey: `${lease.batch.id}:${lease.batch.operation_version}`,
     candidate: lease.batch.candidate,

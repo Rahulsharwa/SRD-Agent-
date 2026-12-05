@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { RiSparklingLine } from "@remixicon/react";
 import { buttonClass, inputClass, primaryClass } from "@/components/v2/controls";
@@ -28,6 +28,7 @@ export function Recommendations({ campaignId, revision, method, canEdit, dirty }
   campaignId: string; revision: number; method: "keyword" | "company"; canEdit: boolean; dirty: boolean;
 }) {
   const router = useRouter();
+  const autoSuggest = useSearchParams().get("suggest") === "keywords";
   const [set, setSet] = useState<Recommendation | null>(null);
   const [history, setHistory] = useState<Novelty[]>([]);
   const [selected, setSelected] = useState<number[]>([]);
@@ -45,6 +46,19 @@ export function Recommendations({ campaignId, revision, method, canEdit, dirty }
     }).catch((cause: unknown) => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Could not load discovery history."); });
     return () => controller.abort();
   }, [path]);
+
+  useEffect(() => {
+    if (!autoSuggest || !canEdit || method !== "keyword" || revision !== 1) return;
+    router.replace("/lead-discovery/campaigns/" + campaignId);
+    const requestId = crypto.randomUUID();
+    fetch(path, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "suggest", revision, requestId, candidateNames: [] }) })
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error);
+        setSet(result);
+      }).catch(() => setError("Could not generate suggestions. Retry from the strategist panel."));
+  }, [autoSuggest, canEdit, campaignId, method, path, revision, router]);
 
   async function act(action: "suggest" | "apply") {
     setBusy(true); setError("");

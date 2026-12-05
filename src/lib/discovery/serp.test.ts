@@ -1,0 +1,38 @@
+import { expect, test } from "bun:test";
+import { parseSerpPage, serpRequest } from "./serp";
+
+test("uses the actor's single-page request and deterministic geography", () => {
+  expect(serpRequest({ industry: "Automotive", position: "Procurement Manager", countryCode: "IN" }, 2)).toEqual({
+    country: "IN", cr: "countryIN", gl: "IN", include_merged: false,
+    keyword: "site:linkedin.com/in Automotive Procurement Manager India", limit: "10", page: 2,
+  });
+});
+test("canonicalizes individual profiles and excludes sponsored and company URLs", () => {
+  const parsed = parseSerpPage([{ next_page: 2, results: [
+    { url: "https://uk.linkedin.com/in/Sample/?tracking=1#top" },
+    { url: "https://www.linkedin.com/company/example" },
+    { url: "https://www.linkedin.com/in/promoted", sponsored: true },
+  ] }], 1, 10);
+  expect(parsed).toMatchObject({ state: "covered", profiles: ["https://www.linkedin.com/in/sample"], next: 2, returned: 3 });
+});
+test("does not infer exhaustion from empty, malformed or incomplete payloads", () => {
+  expect(parseSerpPage([], 1, 10)).toMatchObject({ reason: "empty_response" });
+  expect(parseSerpPage([{ results: [] }], 1, 10)).toMatchObject({ reason: "exhaustion_unknown" });
+  expect(parseSerpPage([{ results: [], next_page: null }], 1, 10)).toMatchObject({ state: "covered", next: null });
+});
+
+test("uses bearer auth and never resubmits an ambiguous provider response", async () => {
+  const { apifySerpAdapter } = await import("./serp-apify");
+  let calls = 0;
+  const transport = (async (url: string, request: RequestInit) => {
+    calls += 1;
+    expect(url).toContain("/runs?maxTotalChargeUsd=0.001");
+    expect(url).not.toContain("fixture-token");
+    expect(new Headers(request.headers).get("Authorization")).toBe("Bearer fixture-token");
+    return new Response("unavailable", { status: 503 });
+  }) as typeof fetch;
+  const adapter = apifySerpAdapter("fixture-token", transport);
+  await expect(adapter.submit(serpRequest({ industry: "Automotive", position: "Manager", countryCode: "IN" }, 1), 1000))
+    .rejects.toMatchObject({ reason: "submission_unknown" });
+  expect(calls).toBe(1);
+});

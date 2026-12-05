@@ -5,6 +5,8 @@ import { db } from "@/lib/db";
 import type { LeadTransaction } from "@/lib/leads/records";
 import { currentOrganizationId } from "@/lib/tenancy/scope";
 import type { DiscoveryConfig } from "../config";
+import { defaultSerpLimits } from "../serp-limits";
+import { serpRequest } from "../serp";
 import { DiscoveryError } from "../store";
 import { fixtureBatches, type FixtureBatch } from "./provider";
 import type { Batch, Execution, ExecutionStatus } from "./types";
@@ -33,7 +35,7 @@ export async function setExecutionStatus(tx: LeadTransaction, run: Execution, st
 }
 
 export async function startExecution(campaignId: string, revision: number, requestKey: string, actorId: string,
-  batches: readonly FixtureBatch[] = fixtureBatches) {
+  batches?: readonly FixtureBatch[]) {
   return db.transaction(async (tx) => {
     const org = currentOrganizationId();
     const [campaign] = await tx.execute<{ config: DiscoveryConfig; revision: number; approved_revision: number | null }>(sql`
@@ -52,7 +54,17 @@ export async function startExecution(campaignId: string, revision: number, reque
     const [run] = await tx.execute<Execution>(sql`INSERT INTO discovery_executions
       (organization_id, campaign_id, revision, request_key, budget_micros)
       VALUES (${org}, ${campaignId}, ${revision}, ${requestKey}, ${cap === null ? null : cap * 10_000}) RETURNING *`);
-    for (const [position, batch] of batches.slice(0, campaign.config.maxProfiles).entries()) {
+    const config = campaign.config;
+    const limits = config.method === "keyword" ? config.serp ?? defaultSerpLimits : defaultSerpLimits;
+    const jobs = batches ? batches.slice(0, config.maxProfiles) : config.method === "keyword"
+      ? config.keywords.map((spec, index) => ({
+        sourceRef: "keyword:" + (index + 1),
+        reference: serpRequest(spec, 1).keyword,
+        candidate: { keyword: { spec, page: 1, maxPages: limits.maxPagesPerKeyword,
+          resultsPerPage: limits.resultsPerPage, maxProfiles: config.maxProfiles } },
+      }))
+      : fixtureBatches.slice(0, config.maxProfiles);
+    for (const [position, batch] of jobs.entries()) {
       await tx.execute(sql`INSERT INTO discovery_batches (organization_id, execution_id, position, source_ref, reference, candidate)
         VALUES (${org}, ${run.id}, ${position + 1}, ${batch.sourceRef}, ${batch.reference ?? null}, ${JSON.stringify(batch.candidate)}::jsonb)
         ON CONFLICT (execution_id, source_ref) DO NOTHING`);
@@ -82,9 +94,9 @@ export async function changeExecution(campaignId: string, executionId: string,
     } else if (action === "resume" && run.status === "paused") {
       status = "queued";
     } else if (action === "retry" && run.status === "failed") {
-      const [failed] = await tx.execute<Pick<Batch, "id" | "attempt" | "settled_micros">>(sql`SELECT id, attempt, settled_micros FROM discovery_batches
+      const [failed] = await tx.execute<Pick<Batch, "id" | "attempt" | "settled_micros" | "candidate">>(sql`SELECT id, attempt, settled_micros, candidate FROM discovery_batches
         WHERE organization_id = ${org} AND execution_id = ${run.id} AND status = 'failed' ORDER BY position LIMIT 1`);
-      if (failed?.settled_micros && BigInt(failed.settled_micros) > BigInt(0)) throw new DiscoveryError("This batch already incurred a cost. Review the checkpoint before rerunning it.");
+      if (failed && !failed.candidate.keyword && failed.settled_micros && BigInt(failed.settled_micros) > BigInt(0)) throw new DiscoveryError("This batch already incurred a cost. Review the checkpoint before rerunning it.");
       if (!failed || failed.attempt !== expectedAttempt) throw new DiscoveryError("The failed batch changed. Refresh its status before retrying.");
       if (failed.attempt >= 4) throw new DiscoveryError("The retry limit for this batch was reached.");
       await tx.execute(sql`UPDATE discovery_batches SET status = 'queued', operation_version = operation_version + 1, provider_ref = NULL

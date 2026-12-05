@@ -11,7 +11,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
   const method = discoveryMethod.safeParse((await searchParams).method);
   if (!method.success || !can(org, { integrations: ["manage"] })) notFound();
   return <PageContainer className="max-w-4xl space-y-5">
-    <PageHeader title={methodInfo[method.data].label} description={methodInfo[method.data].description}
+    <PageHeader title={methodInfo[method.data].label} description={method.data === "keyword" ? "Organization ICP → Keywords → Google SERP → LinkedIn profiles" : methodInfo[method.data].description}
       back={{ href: "/lead-discovery", label: "Lead Discovery" }} />
     <DiscoveryEditor initial={initialConfiguration(method.data)} canEdit />
   </PageContainer>;

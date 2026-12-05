@@ -108,11 +108,16 @@ export function ExecutionPanel({ campaignId, monitor, fixtures, canEdit }: {
           </tr>)}</tbody>
         </table>
       </div>
+      {view.keywordProfiles.length > 0 && <details className="rounded-lg border border-stroke-soft-200 p-3">
+        <summary className="cursor-pointer text-label-sm">Saved fixture profiles</summary>
+        <ul className="mt-2 space-y-1">{view.keywordProfiles.map(({ reference }) =>
+          <li key={reference} className="break-all text-paragraph-sm">{reference}</li>)}</ul>
+      </details>}
       <details className="rounded-lg border border-stroke-soft-200 p-3">
         <summary className="cursor-pointer text-label-sm">Checkpoint history</summary>
         <ol className="mt-2 space-y-1">{view.checkpoints.map((entry) => <li key={entry.id} className="text-paragraph-sm">
           <time dateTime={entry.created_at}>{new Date(entry.created_at).toISOString().slice(0, 19).replace("T", " ")} UTC</time>
-          <span className="ml-2 capitalize">{label(entry.event)}</span>
+          <span className="ml-2 capitalize">{label(entry.event)}{entry.page && " · page " + entry.page}</span>
         </li>)}</ol>
       </details>
     </> : <p className="text-paragraph-sm text-text-sub-600">No execution history yet.</p>}
