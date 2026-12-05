@@ -5,10 +5,11 @@ export const AGENT_MODEL_ROLES = {
   outreach: "Initial Outreach",
   followUp: "Follow-up",
   reply: "Reply Management",
+  discovery: "Discovery Strategist",
   configurator: "AI Agent Configurator",
 } as const;
 
-export const agentModelRole = z.enum(["research", "outreach", "followUp", "reply", "configurator"]);
+export const agentModelRole = z.enum(["research", "outreach", "followUp", "reply", "discovery", "configurator"]);
 export type AgentModelRole = z.infer<typeof agentModelRole>;
 const route = z.strictObject({ provider: z.string().min(1).max(120), modelId: z.string().min(1).max(200) });
 

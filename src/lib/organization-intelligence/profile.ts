@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+const DISCOVERY_FIELDS = {
+  departments: "Target departments", seniority: "Target seniority", preferredMarkets: "Preferred markets and countries",
+  excludedIndustries: "Excluded industries", excludedCompanies: "Excluded companies", excludedRoles: "Excluded roles",
+  excludedCountries: "Excluded countries",
+} as const;
+
 export const PROFILE_SECTIONS = {
   company: {
     title: "Company",
@@ -17,6 +23,7 @@ export const PROFILE_SECTIONS = {
       challenges: "Business challenges", valuePropositions: "Value propositions", differentiation: "Competitive differentiation",
       positioning: "Sales positioning", approach: "Recommended approach", cta: "Preferred CTA",
       restrictedClaims: "Restricted claims", avoid: "Topics to avoid",
+      ...DISCOVERY_FIELDS,
     },
   },
   communication: {
@@ -43,7 +50,11 @@ function fields<Key extends string>(labels: Record<Key, string>) {
 
 export const profileSchema = z.strictObject({
   company: z.strictObject(fields(PROFILE_SECTIONS.company.fields)),
-  sales: z.strictObject(fields(PROFILE_SECTIONS.sales.fields)),
+  sales: z.strictObject({
+    ...fields(PROFILE_SECTIONS.sales.fields),
+    departments: field.default(""), seniority: field.default(""), preferredMarkets: field.default(""),
+    excludedIndustries: field.default(""), excludedCompanies: field.default(""), excludedRoles: field.default(""), excludedCountries: field.default(""),
+  }),
   communication: z.strictObject(fields(PROFILE_SECTIONS.communication.fields)),
   services: z.array(z.strictObject(fields(SERVICE_FIELDS))).max(20),
 });

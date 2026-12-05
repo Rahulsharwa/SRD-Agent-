@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { RiBuilding2Line, RiFileUploadLine, RiSearchLine } from "@remixicon/react";
+import { RiBuilding2Line, RiFileUploadLine, RiSearchLine, RiSparklingLine } from "@remixicon/react";
 import { PageContainer, PageHeader } from "@/components/page/PageHeader";
 import { buttonClass, primaryClass } from "@/components/v2/controls";
 import { can, requirePageOrgContext } from "@/lib/auth/context";
@@ -25,6 +25,16 @@ export default async function Page() {
           <dt className="text-paragraph-sm text-text-sub-600">{label}</dt><dd className="mt-1 text-title-h5">{value}</dd>
         </div>)}
     </dl>
+    <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-stroke-soft-200 bg-bg-white-0 p-5">
+      <div>
+        <h2 className="flex items-center gap-2 text-label-md"><RiSparklingLine className="size-5 text-primary-base" aria-hidden />AI Discovery Strategist</h2>
+        <p className="mt-1 text-paragraph-sm text-text-sub-600">Review keyword and company suggestions in a saved campaign.</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {can(org, { aiSettings: ["manage"] }) && <Link className={buttonClass} href="/agent-workflows?agent=discovery">Configure strategist</Link>}
+        <Link className={buttonClass} href="/analytics/api-usage?provider=discovery-fixture&agent=discovery">Discovery usage</Link>
+      </div>
+    </section>
     <div className="grid gap-4 md:grid-cols-3">
       {methods.map((method) => {
         const Icon = icons[method];
@@ -38,7 +48,7 @@ export default async function Page() {
     </div>
     <section className="rounded-xl border border-stroke-soft-200 p-4">
       <h2 className="text-label-md">Execution</h2>
-      <p className="mt-1 text-paragraph-sm text-text-sub-600">Campaign approvals are open. Discovery, enrichment, CRM sync and research runs are not available in this checkpoint.</p>
+      <p className="mt-1 text-paragraph-sm text-text-sub-600">Prepare, review and approve search criteria. Live discovery, enrichment, CRM sync and research are unavailable.</p>
     </section>
   </PageContainer>;
 }

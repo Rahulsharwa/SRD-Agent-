@@ -12,7 +12,7 @@ describe("agent prompt configuration", () => {
       expect(starter.systemPrompt.split("\n").filter((part) => part.startsWith("# "))).toEqual(requiredPromptSections.map((heading) => `# ${heading}`));
       tools.add(submissionTool(id));
     }
-    expect(tools.size).toBe(4);
+    expect(tools.size).toBe(5);
   });
 
   test("validates heading order in edited system prompts", () => {

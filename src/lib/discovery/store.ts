@@ -3,6 +3,7 @@ import "server-only";
 import { and, count, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
+import { approvalMemoryIssues, lockDiscoveryMemory, recordApprovedSearches } from "./memory";
 import { configurationIssues, type DiscoveryConfig } from "./config";
 import { discoveryCampaigns as campaigns, discoveryConfigVersions as versions } from "./schema";
 
@@ -78,7 +79,8 @@ export async function reviewDiscoveryConfiguration(id: string, revision: number,
     }
     const [row] = await tx.select({ config: versions.config }).from(versions)
       .where(and(inOrg(versions), eq(versions.campaignId, id), eq(versions.revision, revision)));
-    const issues = configurationIssues(row.config);
+    await lockDiscoveryMemory(tx);
+    const issues = [...configurationIssues(row.config), ...await approvalMemoryIssues(tx, row.config)];
     if (issues.length) throw new DiscoveryError(issues.join(" "), 422);
     const now = new Date();
     // This transaction only records configuration approval. Execution is a separate stage.
@@ -86,6 +88,7 @@ export async function reviewDiscoveryConfiguration(id: string, revision: number,
       ? { approvalStatus: "awaiting_approval", updatedAt: now }
       : { approvalStatus: "approved", approvedRevision: revision, approvedAt: now, approvedBy: actor, updatedAt: now },
     ).where(campaignScope(id)).returning();
+    if (action === "approve") await recordApprovedSearches(tx, id, revision, row.config);
     return updated;
   });
 }

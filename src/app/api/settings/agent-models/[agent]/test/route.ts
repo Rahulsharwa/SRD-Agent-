@@ -25,6 +25,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ age
       const agent = agentModelRole.safeParse((await params).agent);
       const parsed = input.safeParse(await request.json().catch(() => null));
       if (!agent.success || !parsed.success) return Response.json({ error: "Enter a sample and valid model settings." }, { status: 400 });
+      if (agent.data === "discovery") return Response.json({ error: "Use the Discovery Strategist sandbox in Agent Workflows to test sanitized fixtures." }, { status: 422 });
       const { sample, settings, compare } = parsed.data;
       if (!settings.primary || (compare && !settings.alternative)) {
         return Response.json({ error: "Choose the models to test." }, { status: 400 });

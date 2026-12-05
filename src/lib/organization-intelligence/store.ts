@@ -4,12 +4,12 @@ import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 import { organizationProfileVersions as versions } from "./schema";
-import type { OrganizationProfile, ProfileRevision } from "./profile";
+import { blankProfile, type OrganizationProfile, type ProfileRevision } from "./profile";
 
 export class ProfileConflict extends Error {}
 
 function revision(row: typeof versions.$inferSelect): ProfileRevision {
-  return { version: row.version, profile: row.profile, approvedAt: row.approvedAt.toISOString() };
+  return { version: row.version, profile: { ...row.profile, sales: { ...blankProfile().sales, ...row.profile.sales } }, approvedAt: row.approvedAt.toISOString() };
 }
 
 /** Learns only from explicitly approved versions. Workers can pin a revision by ID. */

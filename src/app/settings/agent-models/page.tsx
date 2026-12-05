@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { AgentModelsEditor } from "@/components/settings/AgentModelsEditor";
 import { SettingsPage } from "@/components/settings/SettingsPage";
-import { AGENT_MODEL_ROLES, type AgentModelRole } from "@/lib/agent-models/config";
+import { AGENT_MODEL_ROLES, agentModelRole, type AgentModelRole } from "@/lib/agent-models/config";
 import { agentModelChoices, agentModelHistory, type AgentModelHistory } from "@/lib/agent-models/store";
 import { can, requirePageOrgContext } from "@/lib/auth/context";
 import { runInOrganization } from "@/lib/tenancy/scope";
 
 export const metadata = { title: "AI Models" };
 
-export default async function Page() {
+export default async function Page({ searchParams }: { searchParams: Promise<{ agent?: string }> }) {
+  const initialRole = agentModelRole.safeParse((await searchParams).agent).data ?? "research";
   const ctx = await requirePageOrgContext();
   const available = can(ctx, { aiSettings: ["manage"] });
   const data = available ? await runInOrganization(ctx.organizationId, async () => {
@@ -25,7 +26,7 @@ export default async function Page() {
         <>
           {data.models === null && <p className="mb-3 text-paragraph-sm text-error-base">The OpenRouter catalogue could not be loaded. Reload to retry.</p>}
           {data.models?.length === 0 && <p className="mb-3 text-paragraph-sm text-text-sub-600">Enable a tool-capable model in <Link className="text-primary-base underline" href="/settings/ai">AI provider</Link>.</p>}
-          <AgentModelsEditor key={ctx.organizationId} models={data.models ?? []} history={data.history} />
+          <AgentModelsEditor key={[ctx.organizationId, initialRole].join(":")} initialRole={initialRole} models={data.models ?? []} history={data.history} />
         </>
       ) : <p className="text-paragraph-sm text-text-sub-600">An owner or admin can manage AI models.</p>}
     </SettingsPage>

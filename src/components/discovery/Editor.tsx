@@ -1,5 +1,6 @@
 "use client";
 
+import { Recommendations } from "./Recommendations";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { buttonClass, inputClass, primaryClass } from "@/components/v2/controls";
@@ -12,7 +13,7 @@ const split = (line: string) => line.split("|").map((value) => value.trim());
 
 function methodText(config: DiscoveryConfig) {
   switch (config.method) {
-    case "keyword": return { items: config.keywords.map((item) => [item.industry, item.position, item.countryCode].join(" | ")).join("\n"), titles: "", equivalents: "" };
+    case "keyword": return { items: config.keywords.map((item) => [item.industry, item.position, item.countryCode, ...(item.filters || item.policy ? [item.filters ? JSON.stringify(item.filters).replaceAll("|", "\\u007c") : "", item.policy ?? ""] : [])].join(" | ")).join("\n"), titles: "", equivalents: "" };
     case "company": return { items: config.companies.join("\n"), titles: config.titles.join("\n"),
       equivalents: config.equivalents.map((item) => [item.title, item.equivalent].join(" | ")).join("\n") };
     case "profile": return { items: config.profileUrls.join("\n"), titles: "", equivalents: "" };
@@ -37,8 +38,10 @@ export function DiscoveryEditor({ initial, campaignId, revision, status, canEdit
     const next = { ...config, budgetUsdCents: parsedBudget };
     if (next.method === "keyword") next.keywords = lines(text.items).map((line) => {
       const parts = split(line);
-      if (parts.length !== 3) throw new Error("Use Industry | Position | Country code on each keyword line.");
-      return { industry: parts[0], position: parts[1], countryCode: parts[2] };
+      if (parts.length < 3 || parts.length > 5) throw new Error("Use Industry | Position | Country | optional filters | optional policy.");
+      return { industry: parts[0], position: parts[1], countryCode: parts[2],
+        ...(parts[3] ? { filters: JSON.parse(parts[3]) } : {}),
+        ...(parts[4] ? { policy: parts[4] as "new" | "continue" | "refresh" } : {}) };
     });
     if (next.method === "company") {
       next.companies = lines(text.items);
@@ -99,13 +102,17 @@ export function DiscoveryEditor({ initial, campaignId, revision, status, canEdit
         <label>Proposed budget (USD)<input className={inputClass} type="number" min="0.01" max="100000" step="0.01" value={budget} placeholder="Not set"
           onChange={(e) => setBudget(e.target.value)} /></label>
         <label className="sm:col-span-2">{items}
-          <span className="block text-paragraph-xs text-text-sub-600">{config.method === "keyword" ? "One per line: Industry | Position | Country code" : "One per line."}</span>
+          <span className="block text-paragraph-xs text-text-sub-600">{config.method === "keyword" ? "One per line: Industry | Position | Country. Optional fields: filters as JSON | continue or refresh." : "One per line."}</span>
           <textarea className={inputClass} rows={4} value={text.items} onChange={(e) => setText({ ...text, items: e.target.value })} />
         </label>
         {config.method === "company" && <>
           <label>Campaign-wide titles<textarea className={inputClass} rows={3} value={text.titles} onChange={(e) => setText({ ...text, titles: e.target.value })} /></label>
           <label>Equivalent titles (optional)<span className="block text-paragraph-xs text-text-sub-600">One per line: Campaign title | Equivalent title</span>
             <textarea className={inputClass} rows={3} value={text.equivalents} onChange={(e) => setText({ ...text, equivalents: e.target.value })} /></label>
+          {([["seniority", "Campaign-wide seniority"], ["department", "Campaign-wide department"],
+            ["location", "Campaign-wide location"], ["companySize", "Campaign-wide company size"]] as const).map(([key, label]) =>
+            <label key={key}>{label}<input className={inputClass} maxLength={160} value={config.filters?.[key] ?? ""}
+              onChange={(event) => setConfig({ ...config, filters: { ...config.filters, [key]: event.target.value } })} /></label>)}
           <label>Maximum employees per company<input className={inputClass} type="number" required min={1} max={1000} value={config.maxEmployeesPerCompany || ""}
             onChange={(e) => setConfig({ ...config, maxEmployeesPerCompany: Number(e.target.value) })} /></label>
         </>}
@@ -114,6 +121,8 @@ export function DiscoveryEditor({ initial, campaignId, revision, status, canEdit
         {busy === "save" ? "Saving…" : campaignId ? "Save new revision" : "Create draft"}
       </button>}
     </form>
+    {campaignId && revision && config.method !== "profile" && <Recommendations campaignId={campaignId} revision={revision}
+      method={config.method} canEdit={canEdit} dirty={dirty} />}
     {campaignId && <div className="space-y-2 border-t border-stroke-soft-200 pt-4">
       <h3 className="text-label-sm">Review revision {revision}</h3>
       {dirty && <p className="text-paragraph-sm">Save your edits as a new revision before review.</p>}

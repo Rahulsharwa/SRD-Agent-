@@ -192,7 +192,7 @@ export function AgentPromptEditor({ agent, initial, agentModel, configuratorMode
               <textarea id="agent-config-instructions" className={inputClass} rows={5} maxLength={5000} value={instructions}
                 onChange={(event) => setInstructions(event.target.value)} placeholder="Describe the behavior, tone, or decision rules you want." />
             </Field>
-            <button className={buttonClass} type="button" disabled={!configuratorModel || !instructions.trim()} onClick={() => void perform("proposal")}>Generate proposal</button>
+            <button className={buttonClass} type="button" disabled={(agent !== "discovery" && !configuratorModel) || !instructions.trim()} onClick={() => void perform("proposal")}>Generate proposal</button>
             {proposal && <div className="space-y-2 border-t border-stroke-soft-200 pt-3 text-paragraph-sm">
               <p className="font-medium">{proposal.summary}</p>
               {proposal.missingInformation.length > 0 && <div><span>Missing information</span><ul className="list-inside list-disc">
@@ -212,11 +212,11 @@ export function AgentPromptEditor({ agent, initial, agentModel, configuratorMode
           </fieldset>
           <fieldset disabled={Boolean(busy)} className={panel}>
             <h2 className="text-label-md">Sandbox test</h2>
-            <Field label="Sample input" htmlFor="agent-preview-input" description="Use fictional data. Model requests may incur provider charges.">
+            <Field label="Sample input" htmlFor="agent-preview-input" description={agent === "discovery" ? "Runs against a sanitized fixture. No provider request or charge." : "Use fictional data. Model requests may incur provider charges."}>
               <textarea id="agent-preview-input" className={inputClass} rows={4} maxLength={6000} value={sample} onChange={(event) => setSample(event.target.value)} />
             </Field>
             <div className="flex flex-wrap gap-2">
-              <button className={buttonClass} type="button" disabled={!agentModel || !sample.trim()} onClick={() => void perform("preview")}>Run preview</button>
+              <button className={buttonClass} type="button" disabled={(agent !== "discovery" && !agentModel) || !sample.trim()} onClick={() => void perform("preview")}>Run preview</button>
               <button className={buttonClass} type="button" onClick={() => setSample(definition.exampleInput)}>Use example</button>
             </div>
             {busy && <p role="status" className="text-paragraph-sm text-text-sub-600">Working…</p>}

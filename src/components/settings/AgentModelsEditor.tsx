@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { selectionKey, type OpenRouterModelSelection } from "@/lib/ai/openrouter-types";
 import { AGENT_MODEL_ROLES, DEFAULT_AGENT_MODEL_CONFIG, type AgentModelConfig, type AgentModelRole } from "@/lib/agent-models/config";
@@ -22,8 +23,8 @@ function price(value?: string) {
   return Number.isFinite(amount) && amount >= 0 ? `$${amount.toLocaleString("en-US", { maximumFractionDigits: 6 })}` : "Unavailable";
 }
 
-export function AgentModelsEditor({ models, history }: { models: AgentModelChoice[]; history: State }) {
-  const [role, setRole] = useState<AgentModelRole>("research");
+export function AgentModelsEditor({ models, history, initialRole = "research" }: { models: AgentModelChoice[]; history: State; initialRole?: AgentModelRole }) {
+  const [role, setRole] = useState<AgentModelRole>(initialRole);
   const [versions, setVersions] = useState(history);
   return (
     <div className="max-w-5xl space-y-4">
@@ -147,7 +148,11 @@ function RoleModels({ role, models, history, onSave }: {
           </select>}
         </div>
       </fieldset>
-      <fieldset className={panel} disabled={Boolean(busy)}>
+      {role === "discovery" ? <section className={panel}>
+        <h3 className="text-label-md">Discovery Strategist sandbox</h3>
+        <p className="text-paragraph-sm">Test structured recommendations using sanitized fixtures.</p>
+        <Link href="/agent-workflows?agent=discovery" className={buttonClass}>Open fixture sandbox</Link>
+      </section> : <fieldset className={panel} disabled={Boolean(busy)}>
         <h3 className="text-label-md">Model playground</h3>
         <Field label="Sample input" htmlFor="agent-model-sample" description="Use fictional inputs. Test requests may incur OpenRouter charges.">
           <textarea id="agent-model-sample" className={inputClass} rows={4} maxLength={3000} value={sample} onChange={(event) => setSample(event.target.value)} />
@@ -156,7 +161,7 @@ function RoleModels({ role, models, history, onSave }: {
           <button type="button" className={buttonClass} disabled={!draft.primary || !sample.trim()} onClick={() => void send("test")}>Test primary</button>
           <button type="button" className={buttonClass} disabled={!draft.primary || !draft.alternative || !sample.trim()} onClick={() => void send("compare")}>Compare models</button>
         </div>
-      </fieldset>
+      </fieldset>}
       <div aria-live="polite" className="text-paragraph-sm">
         {busy && <p>Working…</p>}{notice && <p>{notice}</p>}{error && <p role="alert" className="text-error-base">{error}</p>}
       </div>

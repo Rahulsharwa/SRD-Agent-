@@ -20,8 +20,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const report = await runInOrganization(ctx.organizationId, () => apiUsageReport(filters));
   const { metrics, grouped, monthly, recent } = report;
   const maxCalls = Math.max(1, ...grouped.map((item) => item.calls));
+  const simulated = filters.provider === "discovery-fixture";
   const metricsCards = [
-    ["API calls", metrics.calls], ["Total tokens", metrics.tokens ?? "Unavailable"], ["OpenRouter reported cost", money(metrics.openRouterCost)],
+    [simulated ? "Fixture requests" : "Recorded requests", metrics.calls], [simulated ? "Simulated tokens" : "Recorded tokens", metrics.tokens ?? "Unavailable"], ["OpenRouter reported cost", money(metrics.openRouterCost)],
     ["Integration reported cost", money(metrics.integrationCost)], ["Estimated cost", money(metrics.estimated)], ["Successful requests", metrics.successful],
     ["Failed requests", metrics.calls - metrics.successful], ["AI requests blocked by budgets", metrics.blocked], ["Average latency", metrics.latency === null ? "Unavailable" : `${metrics.latency} ms`],
   ];
@@ -30,6 +31,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       actions={<><Link href="/settings/api-usage" className={buttonClass}>Spending controls</Link><Link href="/analytics" className={buttonClass}>Analytics dashboard</Link></>} />
       <div className="mt-6">
       <div className="space-y-4">
+        {simulated && <p className="text-paragraph-sm text-text-sub-600">Discovery fixture requests and token estimates. No provider charges.</p>}
         <form action={endpoint} className="grid gap-2 rounded-xl border border-stroke-soft-200 p-4 sm:grid-cols-2 lg:grid-cols-4">
           <label className="text-label-xs">View<select name="view" className={inputClass} defaultValue={view}>
             {Object.entries(USAGE_VIEWS).map(([id, title]) => <option key={id} value={id}>{title}</option>)}

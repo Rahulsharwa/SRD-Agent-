@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { keywordKey, keywordSpec, materialFilters } from "./keyword";
 
 export const methods = ["keyword", "company", "profile"] as const;
 export const discoveryMethod = z.enum(methods);
@@ -18,12 +19,10 @@ const shared = {
   budgetUsdCents: z.number().int().min(1).max(10000000).nullable(),
 };
 export const configuration = z.discriminatedUnion("method", [
-  z.strictObject({ ...shared, method: z.literal("keyword"), keywords: z.array(z.strictObject({
-    industry: term, position: term, countryCode: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).or(z.literal("")),
-  })).max(50) }),
+  z.strictObject({ ...shared, method: z.literal("keyword"), keywords: z.array(keywordSpec).max(50) }),
   z.strictObject({ ...shared, method: z.literal("company"), companies: z.array(term).max(200), titles: z.array(term).max(40),
     equivalents: z.array(z.strictObject({ title: term, equivalent: term })).max(100),
-    maxEmployeesPerCompany: z.number().int().min(1).max(1000) }),
+    filters: materialFilters.optional(), maxEmployeesPerCompany: z.number().int().min(1).max(1000) }),
   z.strictObject({ ...shared, method: z.literal("profile"), profileUrls: z.array(z.string().trim().max(500)).max(500) }),
 ]);
 export type DiscoveryConfig = z.infer<typeof configuration>;
@@ -56,7 +55,7 @@ export function configurationIssues(config: DiscoveryConfig): string[] {
     if (!config.keywords.length || config.keywords.some(({ industry, position, countryCode }) => !industry || !position || !countryCode)) {
       return ["Enter at least one keyword with an industry, position and two-letter country code."];
     }
-    return duplicate(config.keywords.map(({ industry, position, countryCode }) => JSON.stringify([normalize(industry), normalize(position), countryCode])))
+    return duplicate(config.keywords.map(keywordKey))
       ? ["Remove repeated keyword combinations."] : [];
   }
   if (config.method === "company") {
