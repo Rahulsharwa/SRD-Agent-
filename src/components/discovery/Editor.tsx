@@ -109,10 +109,16 @@ export function DiscoveryEditor({ initial, campaignId, revision, status, canEdit
             {label}<input className={inputClass} maxLength={160} value={firstKeyword[index] ?? ""} onChange={(event) => setKeywordField(index, event.target.value)} />
           </label>)}
           <label>Country code — automatic<input className={inputClass} readOnly value={countryCodeFor(firstKeyword[2] ?? "") ?? ""} /></label>
-          {([["resultsPerPage", "Results requested per page", 10], ["maxPagesPerKeyword", "Maximum pages per keyword", 10000]] as const)
-            .map(([key, label, max]) => <label key={key}>{label}<input className={inputClass} type="number" min={1} max={max}
-              value={(config.serp ?? defaultSerpLimits)[key] || ""} required onChange={(event) =>
-                setConfig({ ...config, serp: { ...(config.serp ?? defaultSerpLimits), [key]: Number(event.target.value) } })} /></label>)}
+          <label>Profile processing batch size<select className={inputClass}
+            value={(config.serp ?? defaultSerpLimits).resultsPerPage} onChange={event =>
+              setConfig({ ...config, serp: { ...(config.serp ?? defaultSerpLimits), resultsPerPage: Number(event.target.value) } })}>
+            <option value={2}>2 profiles</option><option value={10}>10 profiles</option>
+            {![2, 10].includes((config.serp ?? defaultSerpLimits).resultsPerPage) &&
+              <option value={config.serp?.resultsPerPage}>{config.serp?.resultsPerPage} profiles (saved setting)</option>}
+          </select><span className="block text-paragraph-xs">Apify returns up to 10 results per page. Every result is checked.</span></label>
+          <label>Maximum pages per keyword<input className={inputClass} type="number" min={1} max={10000} required
+            value={(config.serp ?? defaultSerpLimits).maxPagesPerKeyword} onChange={event =>
+              setConfig({ ...config, serp: { ...(config.serp ?? defaultSerpLimits), maxPagesPerKeyword: Number(event.target.value) } })} /></label>
         </>}
         <label>Research mode<select className={inputClass} value={config.researchMode}
           onChange={(e) => setConfig({ ...config, researchMode: e.target.value === "automatic" ? "automatic" : "manual" })}>
@@ -120,8 +126,12 @@ export function DiscoveryEditor({ initial, campaignId, revision, status, canEdit
         </select></label>
         <label className="sm:col-span-2">Description<textarea className={inputClass} value={config.description} maxLength={2000}
           onChange={(e) => setConfig({ ...config, description: e.target.value })} /></label>
-        <label>Maximum profiles<input className={inputClass} type="number" required min={1} max={5000} value={config.maxProfiles || ""}
-          onChange={(e) => setConfig({ ...config, maxProfiles: Number(e.target.value) })} /></label>
+        {config.method === "keyword" ? <label>Maximum profiles per keyword
+          <input className={inputClass} type="number" required min={0} max={5000} value={config.maxProfilesPerKeyword ?? config.maxProfiles}
+            onChange={event => setConfig({ ...config, maxProfilesPerKeyword: event.target.valueAsNumber })} />
+          <span className="block text-paragraph-xs">0 means no profile-count limit.</span>
+        </label> : <label>Maximum profiles<input className={inputClass} type="number" required min={1} max={5000} value={config.maxProfiles || ""}
+          onChange={(e) => setConfig({ ...config, maxProfiles: Number(e.target.value) })} /></label>}
         <label>Proposed budget (USD)<input className={inputClass} type="number" min="0.01" max="100000" step="0.01" value={budget} placeholder="Not set"
           onChange={(e) => setBudget(e.target.value)} /></label>
         <label className={config.method === "keyword" ? "sm:col-span-2 rounded-lg border border-stroke-soft-200 p-3" : "sm:col-span-2"}>{config.method === "keyword" ? "Ordered keyword batches" : items}

@@ -16,6 +16,8 @@ export async function saveKeywordPage(tx: LeadTransaction, run: Execution, batch
   status: Exclude<PageStatus, "queued">, actual: number, providerRef: string | null) {
   const org = currentOrganizationId();
   const work = batch.candidate.keyword!;
+  const cap = work.maxProfilesPerKeyword ?? work.maxProfiles;
+  const prefix = batch.source_ref + ":";
   let next: number | null = null;
   let reason: string = status === "cancelled" ? "cancelled" : "provider_failed";
   let saved = 0;
@@ -29,29 +31,33 @@ export async function saveKeywordPage(tx: LeadTransaction, run: Execution, batch
       reason = "repeated_page";
     } else {
       const [count] = await tx.execute<{ total: number }>(sql`SELECT count(*)::int AS total FROM discovery_attributions
-        WHERE organization_id = ${org} AND execution_id = ${run.id} AND disposition = 'profile_saved'`);
-      for (const profileUrl of new Set(page.profiles)) {
-        if (count.total + saved >= work.maxProfiles) break;
-        const reservation = await reserveIdentity(tx, { profileUrl }, batch.id);
-        let disposition: string = reservation.disposition;
-        if (disposition === "eligible") {
-          const [previous] = await tx.execute(sql`SELECT 1 FROM discovery_attributions
-            WHERE organization_id = ${org} AND identity_id = ${reservation.identityId} AND disposition = 'profile_saved' LIMIT 1`);
-          disposition = previous ? "duplicate" : "profile_saved";
+        WHERE organization_id = ${org} AND execution_id = ${run.id} AND starts_with(source_ref, ${prefix}) AND disposition = 'profile_saved'`);
+      const uniqueProfiles = [...new Set(page.profiles)];
+      duplicates = page.profiles.length - uniqueProfiles.length;
+      const chunkSize = work.resultsPerPage;
+      for (let offset = 0; offset < uniqueProfiles.length; offset += chunkSize) {
+        for (const profileUrl of uniqueProfiles.slice(offset, offset + chunkSize)) {
+          if (cap > 0 && count.total + saved >= cap) break;
+
+          const reservation = await reserveIdentity(tx, { profileUrl }, batch.id);
+          let disposition: string = reservation.disposition;
+          if (disposition === "eligible") {
+            const [previous] = await tx.execute(sql`SELECT 1 FROM discovery_attributions
+              WHERE organization_id = ${org} AND identity_id = ${reservation.identityId} AND disposition = 'profile_saved' LIMIT 1`);
+            disposition = previous ? "duplicate" : "profile_saved";
+          }
+          if (disposition === "duplicate" || disposition === "existing") duplicates++;
+          const profileKey = createHash("sha256").update(profileUrl).digest("hex");
+          const reference = disposition === "deleted" || disposition === "suppressed" ? null : profileUrl;
+          const [inserted] = await tx.execute(sql`INSERT INTO discovery_attributions
+            (organization_id, execution_id, source_ref, reference, identity_id, disposition)
+            VALUES (${org}, ${run.id}, ${batch.source_ref + ":" + work.page + ":" + profileKey}, ${reference},
+              ${reservation.identityId}, ${disposition}) ON CONFLICT (organization_id, execution_id, source_ref) DO NOTHING RETURNING 1`);
+          if (inserted && disposition === "profile_saved") saved++;
         }
-        if (disposition === "profile_saved") saved++;
-        if (disposition === "duplicate" || disposition === "existing") duplicates++;
-        const profileKey = createHash("sha256").update(profileUrl).digest("hex");
-        const reference = disposition === "deleted" || disposition === "suppressed" ? null : profileUrl;
-        await tx.execute(sql`INSERT INTO discovery_attributions
-          (organization_id, execution_id, source_ref, reference, identity_id, disposition)
-          VALUES (${org}, ${run.id}, ${batch.source_ref + ":" + work.page + ":" + profileKey}, ${reference},
-            ${reservation.identityId}, ${disposition}) ON CONFLICT (organization_id, execution_id, source_ref) DO NOTHING`);
       }
-      if (count.total + saved >= work.maxProfiles) {
+      if (cap > 0 && count.total + saved >= cap) {
         reason = "profile_limit";
-        await tx.execute(sql`UPDATE discovery_batches SET status = 'skipped', disposition = 'profile_limit'
-          WHERE organization_id = ${org} AND execution_id = ${run.id} AND position > ${batch.position} AND status = 'queued'`);
       } else if (page.next === null && work.page < work.maxPages && saved === 0 && duplicates > 0) {
         // A duplicate-only response is insufficient evidence of a terminal page.
         status = "failed";
@@ -61,7 +67,7 @@ export async function saveKeywordPage(tx: LeadTransaction, run: Execution, batch
       else { next = page.next; reason = "next_page"; }
       if (status === "completed") {
         await checkpoint(tx, run.id, "keyword_page_saved", { batchId: batch.id,
-          details: { page: work.page, providerRef, signature: page.signature, returned: page.returned, saved, duplicates, reason, next, simulated: true } });
+          details: { page: work.page, providerRef, signature: page.signature, returned: page.returned, saved, duplicates, invalid: page.invalid, sponsored: page.sponsored, reason, next, simulated: true } });
       }
     }
   } else if (status === "completed") {

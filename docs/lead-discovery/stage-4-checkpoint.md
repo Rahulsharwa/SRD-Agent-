@@ -27,3 +27,9 @@
 ## Execution boundaries
 
 Paid Apify calls are disabled. No enrichment, Baserow synchronization, CRM creation, or outreach ran in this stage. The actor sample confirms positive `next_page` values. Explicit null is the terminal marker used in fixtures and still needs confirmation against an authorized live sample before enabling provider execution. The API charge-cap parameter also needs actor-specific verification before paid use. [Actor output example](https://apify.com/scraperlink/google-search-results-serp-scraper) [Apify run creation](https://docs.apify.com/api/v2/actors-runs-post) [Apify run status](https://docs.apify.com/api/v2/actor-run-get) [Apify dataset items](https://docs.apify.com/api/v2/dataset-items-get)
+
+## Result batching and per-keyword cap
+
+The default mock now provides ten results per non-empty page, with separate synthetic identities per keyword. The parser checks every result, including entries after an invalid or duplicate result. The worker handles valid profiles in configured groups of two or ten inside the page transaction. The documented Apify `limit` accepts `"10"` as its smallest value, so both configurations request a 10-result provider page. [Actor input schema](https://apify.com/scraperlink/google-search-results-serp-scraper/input-schema)
+
+The durable profile cap applies to each approved keyword. Zero removes the profile-count cap while preserving page and budget limits. Earlier revisions and batches retain their saved numeric limit as a per-keyword cap. Completion, duplicates, invalid results, and profile totals are reported from saved page checkpoints. The PostgreSQL mock integration verified 32 profiles per keyword at size two with cap zero and exactly 20 per keyword at size ten with cap 20. No paid provider calls or outreach occurred.

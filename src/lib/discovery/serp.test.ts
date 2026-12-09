@@ -11,14 +11,16 @@ test("canonicalizes individual profiles and excludes sponsored and company URLs"
   const parsed = parseSerpPage([{ next_page: 2, results: [
     { url: "https://uk.linkedin.com/in/Sample/?tracking=1#top" },
     { url: "https://www.linkedin.com/company/example" },
+    {},
+    { url: "https://www.linkedin.com/in/another-profile" },
     { url: "https://www.linkedin.com/in/promoted", sponsored: true },
-  ] }], 1, 10);
-  expect(parsed).toMatchObject({ state: "covered", profiles: ["https://www.linkedin.com/in/sample"], next: 2, returned: 3 });
+  ] }], 1);
+  expect(parsed).toMatchObject({ state: "covered", profiles: ["https://www.linkedin.com/in/sample", "https://www.linkedin.com/in/another-profile"], next: 2, returned: 5, invalid: 2, sponsored: 1 });
 });
 test("does not infer exhaustion from empty, malformed or incomplete payloads", () => {
-  expect(parseSerpPage([], 1, 10)).toMatchObject({ reason: "empty_response" });
-  expect(parseSerpPage([{ results: [] }], 1, 10)).toMatchObject({ reason: "exhaustion_unknown" });
-  expect(parseSerpPage([{ results: [], next_page: null }], 1, 10)).toMatchObject({ state: "covered", next: null });
+  expect(parseSerpPage([], 1)).toMatchObject({ reason: "empty_response" });
+  expect(parseSerpPage([{ results: [] }], 1)).toMatchObject({ reason: "exhaustion_unknown" });
+  expect(parseSerpPage([{ results: [], next_page: null }], 1)).toMatchObject({ state: "covered", next: null });
 });
 
 test("uses bearer auth and never resubmits an ambiguous provider response", async () => {

@@ -396,14 +396,57 @@ try {
   assert.equal(report.budget.settled, "625000");
 
   for (const [config, reason] of [
-    [keywordConfig(200, 10, 1), "page_limit"], [keywordConfig(200, 1), "profile_limit"], [keywordConfig(30), "budget_limit"],
+    [keywordConfig(200, 11, 1), "page_limit"], [keywordConfig(200, 1), "profile_limit"], [keywordConfig(30), "budget_limit"],
   ] as const) {
     const limited = await startKeyword(config);
-    for (let tick = 0; tick < 6; tick++) await runScheduledDiscoveryFixtures();
+    for (let tick = 0; tick < 12; tick++) await runScheduledDiscoveryFixtures();
     const view = await monitor(limited.campaign_id);
     assert.equal(view.selected?.status, "completed");
     assert.ok(view.batches.some((batch) => batch.disposition === reason), reason);
   }
+  for (const [size, cap] of [[2, 0], [10, 20]] as const) {
+    const base = keywordConfig(500);
+    assert.equal(base.method, "keyword");
+    const run = await startKeyword({ ...base, method: "keyword", maxProfilesPerKeyword: cap,
+      serp: { resultsPerPage: size, maxPagesPerKeyword: 5 } });
+    const calls: { key: string; page: number }[] = [];
+    const mocked: SerpTransport = async (input, init) => {
+      const path = new URL(input).pathname;
+      if (init.method === "POST") {
+        const request = JSON.parse(String(init.body));
+        assert.equal(request.limit, "10");
+        calls.push({ key: request.keyword, page: request.page });
+        return Response.json({ data: { id: "Page" + calls.length, status: "RUNNING" } });
+      }
+      const id = path.split("/").find(part => /^Page\d+$/.test(part))!;
+      const entry = calls[Number(id.slice(4)) - 1];
+      if (path.includes("/actor-runs/")) return Response.json({
+        data: { id, status: "SUCCEEDED", defaultDatasetId: id, usageTotalUsd: 0.125 },
+      });
+      const keywordTag = entry.key.includes("Enterprise") ? "training" : "software";
+      const href = (page: number, n: number) => `https://www.linkedin.com/in/apify-qa-${size}-${keywordTag}-${page}-${n}`;
+      const results = Array.from({ length: 8 }, (_, n) => ({ url: href(entry.page, n) }));
+      results.push({ url: href(1, 0) }, { url: "https://www.linkedin.com/company/not-a-profile" });
+      return Response.json([{ page_number: entry.page, next_page: entry.page === 4 ? null : entry.page + 1, results }]);
+    };
+    for (let tick = 0; tick < 18; tick++) {
+      // A fresh adapter each time forces the worker to reconcile using the saved provider reference.
+      await advance(run.campaign_id, run.id, keywordFixtureAdapter(mocked));
+    }
+    const view = await monitor(run.campaign_id, run.id);
+    const expected = cap || 32;
+    assert.equal(view.selected?.status, "completed");
+    assert.equal(view.keywordProfiles.length, expected * 2);
+    const expectedPages = cap ? 3 : 4;
+    assert.deepEqual(view.batches.map(batch => [batch.chunk_size, batch.profile_cap, batch.pages, batch.saved, batch.invalid, batch.disposition]),
+      Array.from({ length: 2 }, () => [size, cap, expectedPages, expected, expectedPages, cap ? "profile_limit" : "actor_exhausted"]));
+    assert.ok(view.batches.every(batch => batch.duplicates >= 2));
+    assert.deepEqual(calls.map(call => call.page), Array.from({ length: 2 }, () =>
+      Array.from({ length: expectedPages }, (_, index) => index + 1)).flat());
+    await advance(run.campaign_id, run.id, keywordFixtureAdapter(mocked));
+    assert.equal((await monitor(run.campaign_id, run.id)).keywordProfiles.length, expected * 2);
+  }
+  console.log("PASS full-page processing in groups of 2 and 10, unlimited exhaustion, independent 20-profile caps, invalid and duplicate accounting");
   const afterKeyword = await sideEffects();
   const applicationWrites = (rows: typeof afterSeed) => rows.map((row) => Object.entries(row).filter(([key]) => key !== "external_usage"));
   assert.deepEqual(applicationWrites(afterKeyword), applicationWrites(afterSeed));

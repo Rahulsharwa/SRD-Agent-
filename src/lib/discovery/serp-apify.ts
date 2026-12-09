@@ -45,8 +45,8 @@ export function apifySerpAdapter(token: string, transport: SerpTransport) {
     async status(runId: string) {
       return runEnvelope.parse(await request("actor-runs/" + identifier(runId))).data;
     },
-    async results(datasetId: string, page: number, limit: number) {
-      return parseSerpPage(await request("datasets/" + identifier(datasetId) + "/items?limit=2"), page, limit);
+    async results(datasetId: string, page: number) {
+      return parseSerpPage(await request("datasets/" + identifier(datasetId) + "/items"), page);
     },
   };
 }

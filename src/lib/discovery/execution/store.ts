@@ -61,7 +61,7 @@ export async function startExecution(campaignId: string, revision: number, reque
         sourceRef: "keyword:" + (index + 1),
         reference: serpRequest(spec, 1).keyword,
         candidate: { keyword: { spec, page: 1, maxPages: limits.maxPagesPerKeyword,
-          resultsPerPage: limits.resultsPerPage, maxProfiles: config.maxProfiles } },
+          resultsPerPage: limits.resultsPerPage, maxProfiles: config.maxProfiles, maxProfilesPerKeyword: config.maxProfilesPerKeyword ?? config.maxProfiles } },
       }))
       : fixtureBatches.slice(0, config.maxProfiles);
     for (const [position, batch] of jobs.entries()) {

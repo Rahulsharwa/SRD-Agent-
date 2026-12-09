@@ -96,7 +96,15 @@ export function ExecutionPanel({ campaignId, monitor, fixtures, canEdit }: {
           <caption className="pb-2 text-left text-label-sm">Batch history</caption>
           <thead><tr>{["Batch", "Status", "Attempts", "Estimate", "Settled"].map((name) => <th key={name} scope="col" className="p-2">{name}</th>)}</tr></thead>
           <tbody>{view.batches.map((batch) => <tr key={batch.id} className="border-t border-stroke-soft-200">
-            <th scope="row" className="p-2 font-normal">{batch.position}. {batch.reference ?? "Fixture profile"}</th>
+            <th scope="row" className="p-2 font-normal">
+              {batch.position}. {batch.reference ?? "Fixture profile"}
+              {batch.chunk_size !== null && <div className="mt-1 text-paragraph-xs text-text-sub-600">
+                {batch.chunk_size} profiles per processing batch · {batch.profile_cap === 0 ? "No profile-count limit" : `Up to ${batch.profile_cap} profiles per keyword`}
+              </div>}
+              {batch.pages > 0 && <div className="mt-1 text-paragraph-xs text-text-sub-600">
+                {batch.pages} pages processed{batch.chunk_size !== null && ` · ${batch.saved} unique saved · ${batch.duplicates} duplicates skipped · ${batch.invalid} invalid`}
+              </div>}
+            </th>
             <td className="p-2">
               <span className="capitalize">{label(batch.status)}{batch.disposition && " · " + label(batch.disposition)}</span>
               {fixtures && canEdit && (batch.disposition === "ambiguous" || batch.disposition === "insufficient") &&

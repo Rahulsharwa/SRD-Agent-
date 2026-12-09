@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import { apifySerpAdapter, SerpProviderError, type SerpTransport } from "../serp-apify";
 import { parseSerpPage, serpRequest } from "../serp";
 import type { DiscoveryAdapter, ProviderOperation } from "./provider";
@@ -11,16 +12,20 @@ const estimateMicros = 250_000;
 const fixtureTransport: SerpTransport = async (input, init) => {
   const { pathname } = new URL(String(input));
   if (pathname.endsWith("/runs") && init?.method === "POST") {
-    const { page } = JSON.parse(String(init.body)) as ReturnType<typeof serpRequest>;
-    return Response.json({ data: { id: "Fixture" + page, status: "RUNNING" } });
+    const { page, keyword } = JSON.parse(String(init.body)) as ReturnType<typeof serpRequest>;
+    return Response.json({ data: { id: "Fixture" + page + "Q" + createHash("sha256").update(keyword).digest("hex").slice(0, 12), status: "RUNNING" } });
   }
-  const match = /\/(actor-runs|datasets)\/Fixture(\d+)(\/items)?$/.exec(pathname);
+  const match = /\/(actor-runs|datasets)\/(Fixture(\d+)(?:Q[0-9a-f]+)?)(\/items)?$/.exec(pathname);
   if (!match) return new Response(null, { status: 404 });
-  const page = Number(match[2]);
+  const runId = match[2];
+  const page = Number(match[3]);
   if (match[1] === "actor-runs") return Response.json({ data: {
-    id: "Fixture" + page, status: "SUCCEEDED", defaultDatasetId: "Fixture" + page, usageTotalUsd: 0.125,
+    id: runId, status: "SUCCEEDED", defaultDatasetId: runId, usageTotalUsd: 0.125,
   } });
-  const results = page <= 2 ? [{ url: "https://www.linkedin.com/in/agentsdr-serp-fixture-" + page }] : [];
+  const results = page <= 2 ? Array.from({ length: runId.includes("Q") ? 10 : 1 }, (_, index) => ({
+    url: runId.includes("Q") ? `https://www.linkedin.com/in/agentsdr-serp-${runId.toLowerCase()}-${index + 1}`
+      : "https://www.linkedin.com/in/agentsdr-serp-fixture-" + page,
+  })) : [];
   return Response.json([{ page_number: page, results, next_page: page < 3 ? page + 1 : null }]);
 };
 
@@ -54,7 +59,7 @@ export function keywordFixtureAdapter(transport: SerpTransport = fixtureTranspor
     async results({ candidate, providerRef }) {
       const run = await adapter.status(providerRef!);
       if (!run.defaultDatasetId) return { state: "hold", reason: "missing_dataset" };
-      return adapter.results(run.defaultDatasetId, candidate.keyword!.page, candidate.keyword!.resultsPerPage);
+      return adapter.results(run.defaultDatasetId, candidate.keyword!.page);
     },
     normalize: (page) => ({ keywordResult: page }),
   };

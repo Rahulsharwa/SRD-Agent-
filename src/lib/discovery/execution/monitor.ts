@@ -22,9 +22,21 @@ export async function executionMonitor(campaignId: string, executionId?: string)
   if (executionId && !selected) throw new DiscoveryError("Discovery execution unavailable.", 404);
 
   const [batches, checkpoints, spend, report, keywordProfiles, keywordCounts] = await Promise.all([
-    selected ? db.execute<Pick<Batch, "id" | "position" | "reference" | "status" | "attempt" | "disposition" | "estimate_micros" | "settled_micros">>(sql`
-      SELECT id, position, reference, status, attempt, disposition, estimate_micros, settled_micros FROM discovery_batches
-      WHERE organization_id = ${org} AND execution_id = ${selected.id} ORDER BY position LIMIT 100`) : [],
+    selected ? db.execute<Pick<Batch, "id" | "position" | "reference" | "status" | "attempt" | "disposition" | "estimate_micros" | "settled_micros"> & {
+      chunk_size: number | null; profile_cap: number | null; pages: number; saved: number; duplicates: number; invalid: number;
+    }>(sql`
+      SELECT b.id, b.position, b.reference, b.status, b.attempt, b.disposition, b.estimate_micros, b.settled_micros,
+        (b.candidate->'keyword'->>'resultsPerPage')::int AS chunk_size,
+        coalesce(b.candidate->'keyword'->>'maxProfilesPerKeyword', b.candidate->'keyword'->>'maxProfiles')::int AS profile_cap,
+        stats.pages, stats.saved, stats.duplicates, stats.invalid
+      FROM discovery_batches b CROSS JOIN LATERAL (
+        SELECT count(*)::int AS pages, coalesce(sum((details->>'saved')::int), 0)::int AS saved,
+          coalesce(sum((details->>'duplicates')::int), 0)::int AS duplicates,
+          coalesce(sum((details->>'invalid')::int), 0)::int AS invalid
+        FROM discovery_checkpoints c WHERE c.organization_id = b.organization_id AND c.execution_id = b.execution_id
+          AND c.batch_id = b.id AND c.event IN ('keyword_page_saved','live_page_recovered')
+      ) stats
+      WHERE b.organization_id = ${org} AND b.execution_id = ${selected.id} ORDER BY b.position LIMIT 100`) : [],
     selected ? db.execute<{ id: string; event: string; created_at: string; batch_id: string | null; actor_id: string | null; page: string | null }>(sql`
       SELECT id, event, created_at, batch_id, actor_id, details->>'page' AS page FROM discovery_checkpoints
       WHERE organization_id = ${org} AND execution_id = ${selected.id} ORDER BY id DESC LIMIT 30`) : [],
