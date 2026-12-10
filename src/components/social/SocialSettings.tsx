@@ -7,6 +7,7 @@ import { useDialogs } from "@/components/DialogProvider";
 import { Callout, Field } from "@/components/settings/SettingsKit";
 import { PLATFORMS, SOCIAL_PLATFORMS, type SocialAccountView, type SocialPlatform } from "@/lib/social/contract";
 import type { FieldMapping, MappingCheck } from "@/lib/social/mapping";
+import { ROW_FILTER_OPERATORS, ROW_LIMIT_MAX, type RowFilter, type RowFilterCondition, type RowFilterOperator } from "@/lib/social/rowFilter";
 import type { ConnectionStatus, LoadedSettings } from "@/lib/social/settings.server";
 import {
   AccountStatusPill,
@@ -20,7 +21,8 @@ import {
 } from "./kit";
 
 type Settings = { baserow: ConnectionStatus; zernio: ConnectionStatus; settings: LoadedSettings; accounts: SocialAccountView[] };
-type TableInfo = { id: number; name: string; database_id?: number };
+type TableInfo = { id: number; name: string; databaseId: number; databaseName: string | null };
+type RowPreview = { count: number; shown: { recordId: number; title: string }[]; limit: number | null };
 type FieldInfo = { id: number; name: string; type: string; readOnly: boolean };
 
 const CONNECT_RESULT: Record<string, { tone: "success" | "warning" | "error"; text: string }> = {
@@ -49,6 +51,7 @@ export function SocialSettings({ initial, connectResult }: { initial: Settings; 
       {banner && <Callout tone={banner.tone}>{banner.text}</Callout>}
       <BaserowSection status={state.baserow} onChange={reload} />
       {state.baserow.connected && <MappingSection settings={state.settings} onChange={reload} />}
+      {state.baserow.connected && state.settings.tableId && <RowFilterSection settings={state.settings} onChange={reload} />}
       <ZernioSection status={state.zernio} onChange={reload} />
       {state.zernio.connected && <AccountsSection accounts={state.accounts} onChange={reload} />}
     </div>
@@ -93,7 +96,13 @@ function BaserowSection({ status, onChange }: { status: ConnectionStatus; onChan
   const dialogs = useDialogs();
   const { busy, error, notice, run } = useAction();
   const [origin, setOrigin] = useState(status.values.origin ?? "https://api.baserow.io");
+  const savedMethod = status.values.authMethod === "password" ? "password" : "token";
+  const [authMethod, setAuthMethod] = useState<"token" | "password">(savedMethod);
   const [token, setToken] = useState("");
+  const [email, setEmail] = useState(status.values.email ?? "");
+  const [password, setPassword] = useState("");
+  const keepsSecret = status.connected && authMethod === savedMethod && (authMethod === "token" || email.trim() === (status.values.email ?? ""));
+  const canSubmit = authMethod === "token" ? keepsSecret || token.trim() !== "" : email.trim() !== "" && (keepsSecret || password !== "");
 
   return (
     <Frame>
@@ -109,25 +118,43 @@ function BaserowSection({ status, onChange }: { status: ConnectionStatus; onChan
           className="grid gap-4 sm:grid-cols-2"
           onSubmit={(e) => {
             e.preventDefault();
-            void run("save", () => socialApi("settings/baserow", { method: "PUT", body: { origin, token } }), () => {
+            void run("save", () => socialApi("settings/baserow", { method: "PUT", body: { origin, authMethod, token, email, password } }), () => {
               setToken("");
+              setPassword("");
               void onChange();
-              return "Saved. The check only read the token and the table list.";
+              return authMethod === "token" ? "Saved. The check only read the token and the table list." : "Saved. The check only signed in and read the table list.";
             });
           }}
         >
-          <Field label="API URL" htmlFor="baserow-origin" description="https://api.baserow.io, or a self-hosted origin your administrator allowed.">
+          <Field label="Authentication" htmlFor="baserow-auth" description="A database token is recommended. Username & password signs in as the account (like n8n's older Baserow credential) and also shows database names.">
+            <NativeSelect id="baserow-auth" value={authMethod} onChange={(e) => setAuthMethod(e.target.value === "password" ? "password" : "token")} className="w-full">
+              <option value="token">Database token</option>
+              <option value="password">Username &amp; password</option>
+            </NativeSelect>
+          </Field>
+          <Field label="Host" htmlFor="baserow-origin" description="https://api.baserow.io, or a self-hosted origin your administrator allowed.">
             <TextInput id="baserow-origin" value={origin} onChange={(e) => setOrigin(e.target.value)} autoComplete="off" />
           </Field>
-          <Field
-            label="Database token"
-            htmlFor="baserow-token"
-            description={status.hints.token ? `Saved: ${status.hints.token}. Leave blank to keep it.` : "Read and update permission on the content table is enough."}
-          >
-            <TextInput id="baserow-token" type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="new-password" placeholder={status.hints.token ?? "Paste the token"} />
-          </Field>
+          {authMethod === "token" ? (
+            <Field
+              label="Database token"
+              htmlFor="baserow-token"
+              description={status.hints.token && savedMethod === "token" ? `Saved: ${status.hints.token}. Leave blank to keep it.` : "Read and update permission on the content table is enough."}
+            >
+              <TextInput id="baserow-token" type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="new-password" placeholder={savedMethod === "token" ? status.hints.token ?? "Paste the token" : "Paste the token"} />
+            </Field>
+          ) : (
+            <>
+              <Field label="Username" htmlFor="baserow-email" description="The email you sign in to Baserow with.">
+                <TextInput id="baserow-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" placeholder="you@company.com" />
+              </Field>
+              <Field label="Password" htmlFor="baserow-password" description={keepsSecret ? "Saved. Leave blank to keep it." : "Encrypted at rest; never shown again."}>
+                <TextInput id="baserow-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" placeholder={keepsSecret ? "••••••••" : ""} />
+              </Field>
+            </>
+          )}
           <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-            <Button.Root type="submit" variant="primary" mode="filled" size="small" disabled={busy !== null || (!status.connected && !token.trim())}>
+            <Button.Root type="submit" variant="primary" mode="filled" size="small" disabled={busy !== null || !canSubmit}>
               {busy === "save" ? "Checking…" : status.connected ? "Save" : "Connect"}
             </Button.Root>
             {status.connected && (
@@ -176,6 +203,7 @@ function MappingSection({ settings, onChange }: { settings: LoadedSettings; onCh
   const { busy, error, notice, run } = useAction();
   const [tables, setTables] = useState<TableInfo[]>([]);
   const [tableId, setTableId] = useState<number | null>(settings.tableId);
+  const [databaseId, setDatabaseId] = useState<number | null>(null);
   const [fields, setFields] = useState<FieldInfo[]>([]);
   const [dispatchFieldsFor, setDispatchFieldsFor] = useState<{ tableId: number; fields: FieldInfo[] } | null>(null);
   const [mapping, setMapping] = useState<FieldMapping>(settings.mapping);
@@ -185,6 +213,8 @@ function MappingSection({ settings, onChange }: { settings: LoadedSettings; onCh
     void run("tables", () => socialApi<{ tables: TableInfo[]; fields: FieldInfo[] }>(`settings/baserow/tables${tableId ? `?tableId=${tableId}` : ""}`), (r) => {
       setTables(r.tables);
       setFields(r.fields);
+      const current = r.tables.find((t) => t.id === tableId);
+      if (current) setDatabaseId(current.databaseId);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload fields when the table changes only
   }, [tableId]);
@@ -197,6 +227,12 @@ function MappingSection({ settings, onChange }: { settings: LoadedSettings; onCh
   const dispatchFields = dispatchFieldsFor && dispatchFieldsFor.tableId === dispatchTableId ? dispatchFieldsFor.fields : [];
 
   const names = useMemo(() => fields.map((f) => f.name), [fields]);
+  const databases = useMemo(() => {
+    const seen = new Map<number, string>();
+    for (const t of tables) if (!seen.has(t.databaseId)) seen.set(t.databaseId, t.databaseName ?? `Database #${t.databaseId}`);
+    return [...seen].map(([id, name]) => ({ id, name }));
+  }, [tables]);
+  const tablesInDatabase = tables.filter((t) => databaseId === null || t.databaseId === databaseId);
   const fieldSelect = (value: string | undefined, onSelect: (name: string | undefined) => void, opts: { optional?: boolean; writable?: boolean; label: string }) => (
     <NativeSelect aria-label={opts.label} value={value ?? ""} onChange={(e) => onSelect(e.target.value || undefined)} className="w-full">
       <option value="">{opts.optional ? "— not mapped —" : "Choose a field"}</option>
@@ -229,12 +265,30 @@ function MappingSection({ settings, onChange }: { settings: LoadedSettings; onCh
       <FramePanel className="flex flex-col gap-5">
         {error && <Callout tone="error">{error}</Callout>}
         {notice && <Callout tone="success">{notice}</Callout>}
-        <Field label="Content table" htmlFor="social-table">
-          <NativeSelect id="social-table" value={tableId ?? ""} onChange={(e) => setTableId(Number(e.target.value) || null)} className="sm:max-w-sm">
-            <option value="">Choose the table n8n writes to</option>
-            {tables.map((t) => <option key={t.id} value={t.id}>{t.name} (#{t.id})</option>)}
-          </NativeSelect>
-        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Database name or ID" htmlFor="social-database">
+            <NativeSelect id="social-database" value={databaseId ?? ""} className="w-full"
+              onChange={(e) => {
+                const next = Number(e.target.value) || null;
+                setDatabaseId(next);
+                if (next && tableId && !tables.some((t) => t.id === tableId && t.databaseId === next)) setTableId(null);
+              }}>
+              <option value="">All databases</option>
+              {databases.map((d) => <option key={d.id} value={d.id}>{d.name} (#{d.id})</option>)}
+            </NativeSelect>
+          </Field>
+          <Field label="Table name or ID" htmlFor="social-table">
+            <NativeSelect id="social-table" value={tableId ?? ""} onChange={(e) => {
+              const next = Number(e.target.value) || null;
+              setTableId(next);
+              const table = tables.find((t) => t.id === next);
+              if (table) setDatabaseId(table.databaseId);
+            }} className="w-full">
+              <option value="">Choose the table n8n writes to</option>
+              {tablesInDatabase.map((t) => <option key={t.id} value={t.id}>{t.name} (#{t.id})</option>)}
+            </NativeSelect>
+          </Field>
+        </div>
 
         {tableId && fields.length > 0 && (
           <>
@@ -344,6 +398,123 @@ function defaultDispatchFields(): Record<string, string> {
     platformPostId: "Platform Post ID", publishedAt: "Published At", postUrl: "Post URL", lastError: "Last Error",
     retryCount: "Retry Count", lastAttemptAt: "Last Attempt At",
   };
+}
+
+/* --------------------------------------------------------------- Row filter */
+
+const OPERATOR_OPTIONS = Object.entries(ROW_FILTER_OPERATORS) as [RowFilterOperator, (typeof ROW_FILTER_OPERATORS)[RowFilterOperator]][];
+
+/**
+ * Which rows of the content table are posts — the n8n Baserow node's
+ * Filters and Limit. Baserow applies them; Preview runs them without saving.
+ */
+function RowFilterSection({ settings, onChange }: { settings: LoadedSettings; onChange: () => Promise<void> }) {
+  const { busy, error, notice, run } = useAction();
+  const [fields, setFields] = useState<FieldInfo[]>([]);
+  const [match, setMatch] = useState<RowFilter["match"]>(settings.rowFilter.match);
+  const [conditions, setConditions] = useState<RowFilterCondition[]>(settings.rowFilter.conditions);
+  const [limit, setLimit] = useState(settings.rowFilter.limit ? String(settings.rowFilter.limit) : "");
+  const [preview, setPreview] = useState<RowPreview | null>(null);
+
+  useEffect(() => {
+    void socialApi<{ fields: FieldInfo[] }>(`settings/baserow/tables?tableId=${settings.tableId}`).then((r) => setFields(r.fields), () => setFields([]));
+  }, [settings.tableId]);
+
+  const body = () => ({ match, conditions, limit: limit.trim() === "" ? null : Number(limit) });
+  const update = (index: number, patch: Partial<RowFilterCondition>) =>
+    setConditions((list) => list.map((c, i) => (i === index ? { ...c, ...patch } : c)));
+  const summary = (r: RowPreview) => {
+    const shown = r.limit ? Math.min(r.count, r.limit) : r.count;
+    return `${r.count} row${r.count === 1 ? "" : "s"} match${r.limit ? `; the Posts board will show the first ${shown}` : ""}.`;
+  };
+
+  return (
+    <Frame>
+      <FrameHeader
+        title="Filters and limit"
+        description="Which rows of the content table are posts, like the Filters and Limit of n8n's Baserow node. Baserow applies them; no filter means every row."
+        actions={settings.rowFilter.conditions.length || settings.rowFilter.limit ? <Pill tone="info">Filter on</Pill> : <Pill>All rows</Pill>}
+      />
+      <FramePanel className="flex flex-col gap-4">
+        {error && <Callout tone="error">{error}</Callout>}
+        {notice && <Callout tone="success">{notice}</Callout>}
+        {conditions.length > 1 && (
+          <Field label="Match" htmlFor="row-filter-match">
+            <NativeSelect id="row-filter-match" value={match} onChange={(e) => setMatch(e.target.value === "OR" ? "OR" : "AND")} className="sm:max-w-xs">
+              <option value="AND">All filters (AND)</option>
+              <option value="OR">Any filter (OR)</option>
+            </NativeSelect>
+          </Field>
+        )}
+        {conditions.length === 0 ? (
+          <p className="text-paragraph-xs text-text-soft-400">No filters: every row of the table is a post.</p>
+        ) : (
+          <ul className="flex flex-col gap-3">
+            {conditions.map((c, index) => {
+              const needsValue = ROW_FILTER_OPERATORS[c.op].needsValue;
+              return (
+                <li key={index} className="grid gap-2 rounded-xl p-3 ring-1 ring-inset ring-stroke-soft-200 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
+                  <Field label={`Field ${index + 1}`} htmlFor={`row-filter-field-${index}`}>
+                    <NativeSelect id={`row-filter-field-${index}`} value={c.field} onChange={(e) => update(index, { field: e.target.value })} className="w-full">
+                      <option value="">Choose a field</option>
+                      {c.field && !fields.some((f) => f.name === c.field) && <option value={c.field}>{c.field} (missing)</option>}
+                      {fields.map((f) => <option key={f.id} value={f.name}>{f.name}</option>)}
+                    </NativeSelect>
+                  </Field>
+                  <Field label="Filter" htmlFor={`row-filter-op-${index}`}>
+                    <NativeSelect id={`row-filter-op-${index}`} value={c.op} onChange={(e) => update(index, { op: e.target.value as RowFilterOperator })} className="w-full">
+                      {OPERATOR_OPTIONS.map(([op, info]) => <option key={op} value={op}>{info.label}</option>)}
+                    </NativeSelect>
+                  </Field>
+                  <Field label="Value" htmlFor={`row-filter-value-${index}`}>
+                    <TextInput id={`row-filter-value-${index}`} value={needsValue ? c.value : ""} disabled={!needsValue}
+                      placeholder={needsValue ? "e.g. Posted" : "No value needed"} onChange={(e) => update(index, { value: e.target.value })} className="w-full" />
+                  </Field>
+                  <Button.Root type="button" variant="error" mode="ghost" size="small" aria-label={`Remove filter ${index + 1}`}
+                    onClick={() => setConditions((list) => list.filter((_, i) => i !== index))}>
+                    Remove
+                  </Button.Root>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <div>
+          <Button.Root type="button" variant="neutral" mode="stroke" size="xsmall" disabled={conditions.length >= 20}
+            onClick={() => setConditions((list) => [...list, { field: fields[0]?.name ?? "", op: "contains", value: "" }])}>
+            + Add filter
+          </Button.Root>
+        </div>
+        <Field label="Limit" htmlFor="row-filter-limit" optional description={`Only the first N matching rows (1–${ROW_LIMIT_MAX}). Blank returns all.`}>
+          <TextInput id="row-filter-limit" inputMode="numeric" value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^0-9]/g, ""))} placeholder="All" className="sm:max-w-[10rem]" />
+        </Field>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button.Root type="button" variant="neutral" mode="stroke" size="small" disabled={busy !== null}
+            onClick={() => void run("preview", () => socialApi<RowPreview>("settings/baserow/filter", { body: body() }), (r) => { setPreview(r); return undefined; })}>
+            {busy === "preview" ? "Running…" : "Test filter"}
+          </Button.Root>
+          <Button.Root type="button" variant="primary" mode="filled" size="small" disabled={busy !== null}
+            onClick={() => void run("save-filter", () => socialApi<RowPreview>("settings/baserow/filter", { method: "PUT", body: body() }), (r) => {
+              setPreview(r);
+              void onChange();
+              return `Saved. ${summary(r)}`;
+            })}>
+            {busy === "save-filter" ? "Saving…" : "Save filters"}
+          </Button.Root>
+        </div>
+        {preview && (
+          <div className="flex flex-col gap-1.5 rounded-xl bg-bg-weak-50 p-3">
+            <p className="text-label-sm text-text-strong-950">{summary(preview)}</p>
+            {preview.shown.length > 0 && (
+              <ul className="text-paragraph-xs text-text-sub-600">
+                {preview.shown.map((row) => <li key={row.recordId}>#{row.recordId} · {row.title || "(no title)"}</li>)}
+              </ul>
+            )}
+          </div>
+        )}
+      </FramePanel>
+    </Frame>
+  );
 }
 
 /* ------------------------------------------------------------------- Zernio */

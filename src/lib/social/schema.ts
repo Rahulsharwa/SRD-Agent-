@@ -4,6 +4,7 @@ import { organizations } from "@/lib/auth/schema";
 import type { DispatchStatus, Metric, ReviewStatus, ScheduleSettings, SocialPlatform } from "./contract";
 import type { FieldMapping, MappingCheck } from "./mapping";
 import type { DispatchSnapshot } from "./publishing";
+import type { RowFilter } from "./rowFilter";
 
 /**
  * Social Media execution state (src/lib/social/, docs/social-media.md).
@@ -28,6 +29,8 @@ export const socialSettings = pgTable("social_settings", {
   mapping: jsonb("mapping").$type<FieldMapping>(),
   /** The last validation of `mapping` against the live table (mapping.ts validateMapping). */
   mappingCheck: jsonb("mapping_check").$type<MappingCheck & { checkedAt: string }>(),
+  /** Which content rows to work with: Baserow filters and a limit (rowFilter.ts). NULL = every row. scripts/add-social-row-filter.ts */
+  rowFilter: jsonb("row_filter").$type<RowFilter>(),
   /** True only after a validation found every review field writable. Writes to Baserow wait on it. */
   writesEnabled: boolean("writes_enabled").notNull().default(false),
   schedule: jsonb("schedule").$type<ScheduleSettings>(),

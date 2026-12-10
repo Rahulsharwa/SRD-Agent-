@@ -1,12 +1,19 @@
+import { createHash } from "node:crypto";
 import { safeMessage } from "./redact";
 import type { BaserowField, BaserowRow } from "./mapping";
+import { baserowFiltersParam, type RowFilter } from "./rowFilter";
 import type { FetchLike } from "./zernio";
 
 /**
  * Baserow REST transport for the social content table (a separate connection
- * from the Imported Leads CRM's, Settings → Social Media). Database token in
- * `Authorization: Token …`; `user_field_names=true` everywhere so rows are
- * keyed by field name, matching the explicit mapping (mapping.ts).
+ * from the Imported Leads CRM's, Settings → Social Media). Two ways in, as in
+ * n8n's Baserow credentials:
+ *  - a database token (`Authorization: Token …`), the recommended one;
+ *  - the account's email and password, exchanged for a short-lived JWT
+ *    (POST /api/user/token-auth/, `Authorization: JWT …`), which also lets
+ *    us show database names (GET /api/applications/).
+ * `user_field_names=true` everywhere so rows are keyed by field name,
+ * matching the explicit mapping (mapping.ts).
  *
  * Reads never modify anything. Writes are only ever row PATCHes of mapped
  * review fields and creates/patches in the optional dispatch table, and they
@@ -41,34 +48,82 @@ export function socialBaserowOrigin(value: string): string {
   return url.origin;
 }
 
-export type BaserowTableRef = { id: number; name: string; databaseId: number };
+export type BaserowTableRef = { id: number; name: string; databaseId: number; databaseName: string | null };
 export type SocialBaserow = ReturnType<typeof socialBaserow>;
+export type BaserowAuth = { kind: "token"; token: string } | { kind: "password"; email: string; password: string };
 
-export function socialBaserow(origin: string, token: string, options: { fetch?: FetchLike; timeoutMs?: number } = {}) {
+/** JWTs live 10 minutes in Baserow; reuse one for 8 across client instances. */
+const jwtCache = new Map<string, { jwt: string; expiresAt: number }>();
+const JWT_REUSE_MS = 8 * 60_000;
+
+export function socialBaserow(origin: string, authInput: BaserowAuth | string, options: { fetch?: FetchLike; timeoutMs?: number } = {}) {
   const base = socialBaserowOrigin(origin);
+  const auth: BaserowAuth = typeof authInput === "string" ? { kind: "token", token: authInput } : authInput;
+  const secrets = auth.kind === "token" ? [auth.token] : [auth.password];
   const doFetch: FetchLike = options.fetch ?? ((input, init) => fetch(input, init));
+  const timeout = () => AbortSignal.timeout(options.timeoutMs ?? 15_000);
+  const cacheKey = auth.kind === "password" ? createHash("sha256").update(`${base}\u0000${auth.email}\u0000${auth.password}`).digest("hex") : "";
 
-  async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  async function login(): Promise<string> {
+    if (auth.kind !== "password") throw new Error("unreachable");
+    const cached = jwtCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return cached.jwt;
     let response: Response;
     try {
-      response = await doFetch(`${base}/api/database/${path}`, {
-        method,
-        headers: { Authorization: `Token ${token}`, Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        cache: "no-store", redirect: "error", signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
+      response = await doFetch(`${base}/api/user/token-auth/`, {
+        method: "POST",
+        headers: { Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({ email: auth.email, username: auth.email, password: auth.password }),
+        cache: "no-store", redirect: "error", signal: timeout(),
       });
     } catch {
       throw new BaserowError("Baserow did not respond.", null);
     }
     if (!response.ok) {
+      throw new BaserowError(response.status === 400 || response.status === 401
+        ? "Baserow rejected that email and password."
+        : `Baserow sign-in answered HTTP ${response.status}.`, response.status);
+    }
+    const body = (await response.json().catch(() => null)) as { access_token?: string; token?: string } | null;
+    const jwt = body?.access_token ?? body?.token;
+    if (!jwt) throw new BaserowError("Baserow sign-in returned no token.", response.status);
+    jwtCache.set(cacheKey, { jwt, expiresAt: Date.now() + JWT_REUSE_MS });
+    return jwt;
+  }
+
+  async function authorization(): Promise<string> {
+    return auth.kind === "token" ? `Token ${auth.token}` : `JWT ${await login()}`;
+  }
+
+  /** `path` is relative to /api/ (e.g. "database/rows/table/1/"). */
+  async function call<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
+    let response: Response;
+    try {
+      response = await doFetch(`${base}/api/${path}`, {
+        method,
+        headers: { Authorization: await authorization(), Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        cache: "no-store", redirect: "error", signal: timeout(),
+      });
+    } catch (error) {
+      if (error instanceof BaserowError) throw error;
+      throw new BaserowError("Baserow did not respond.", null);
+    }
+    if (response.status === 401 && auth.kind === "password" && !retried) {
+      jwtCache.delete(cacheKey); // expired early: sign in once more
+      return call<T>(method, path, body, true);
+    }
+    if (!response.ok) {
       const text = await response.text().catch(() => "");
       const status = response.status;
       const message = status === 401 || status === 403
-        ? "Baserow rejected the token or it lacks permission for this table."
+        ? auth.kind === "token"
+          ? "Baserow rejected the token or it lacks permission for this table."
+          : "Baserow rejected the sign-in or the account lacks permission for this table."
         : status === 404
           ? "Baserow could not find that table or row."
           : `Baserow answered HTTP ${status}${text ? `: ${text.slice(0, 200)}` : ""}`;
-      throw new BaserowError(safeMessage(message, [token]), status);
+      throw new BaserowError(safeMessage(message, secrets), status);
     }
     if (response.status === 204) return undefined as T;
     return (await response.json().catch(() => {
@@ -76,27 +131,40 @@ export function socialBaserow(origin: string, token: string, options: { fetch?: 
     })) as T;
   }
 
+  const request = <T>(method: string, path: string, body?: unknown) => call<T>(method, `database/${path}`, body);
+
   return {
     origin: base,
-    /** Validates the token; read-only. */
+    authKind: auth.kind,
+    /** Validates the token, or signs in with the email and password; read-only. */
     async checkToken() {
-      await request<unknown>("GET", "tokens/check/");
+      if (auth.kind === "token") await request<unknown>("GET", "tokens/check/");
+      else await login();
     },
+    /** Every table the credentials can read, with its database (named only when signed in with a password). */
     async tables(): Promise<BaserowTableRef[]> {
-      const rows = await request<{ id: number; name: string; database_id: number }[]>("GET", "tables/all-tables/");
-      return (rows ?? []).map(({ id, name, database_id }) => ({ id, name, databaseId: database_id }));
+      if (auth.kind === "token") {
+        const rows = await request<{ id: number; name: string; database_id: number }[]>("GET", "tables/all-tables/");
+        return (rows ?? []).map(({ id, name, database_id }) => ({ id, name, databaseId: database_id, databaseName: null }));
+      }
+      const apps = await call<{ id: number; name: string; type: string; tables?: { id: number; name: string }[] }[]>("GET", "applications/");
+      return (apps ?? []).filter((app) => app.type === "database")
+        .flatMap((app) => (app.tables ?? []).map((t) => ({ id: t.id, name: t.name, databaseId: app.id, databaseName: app.name })));
     },
     async fields(tableId: number): Promise<BaserowField[]> {
       return (await request<BaserowField[]>("GET", `fields/table/${tableId}/`)) ?? [];
     },
-    async rows(tableId: number, page = 1, size = 100): Promise<{ count: number; next: string | null; results: BaserowRow[] }> {
+    /** One page of rows; `filter` (rowFilter.ts) is applied by Baserow. */
+    async rows(tableId: number, page = 1, size = 100, filter?: RowFilter | null): Promise<{ count: number; next: string | null; results: BaserowRow[] }> {
       const query = new URLSearchParams({ user_field_names: "true", page: String(page), size: String(size) });
+      const filters = baserowFiltersParam(filter);
+      if (filters) query.set("filters", filters);
       return request("GET", `rows/table/${tableId}/?${query}`);
     },
-    async allRows(tableId: number, limit = 1000): Promise<BaserowRow[]> {
+    async allRows(tableId: number, limit = 1000, filter?: RowFilter | null): Promise<BaserowRow[]> {
       const out: BaserowRow[] = [];
       for (let page = 1; out.length < limit; page++) {
-        const batch = await this.rows(tableId, page, 200);
+        const batch = await this.rows(tableId, page, 200, filter);
         out.push(...batch.results);
         if (!batch.next) break;
       }

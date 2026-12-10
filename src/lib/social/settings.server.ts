@@ -6,9 +6,10 @@ import { db } from "@/lib/db";
 import { gridProviderCredentials, gridProviders } from "@/lib/grid/schema";
 import { decryptIntegrationCredentials, encryptIntegrationCredentials } from "@/lib/integrations/credentials";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
-import { BaserowError, socialBaserow, socialBaserowOrigin, type SocialBaserow } from "./baserow";
+import { BaserowError, socialBaserow, socialBaserowOrigin, type BaserowAuth, type SocialBaserow } from "./baserow";
 import { DEFAULT_SCHEDULE, type ScheduleSettings } from "./contract";
-import { DEFAULT_MAPPING, parseMapping, validateMapping, type FieldMapping, type MappingCheck } from "./mapping";
+import { DEFAULT_MAPPING, mapRow, parseMapping, validateMapping, type FieldMapping, type MappingCheck } from "./mapping";
+import { EMPTY_ROW_FILTER, parseRowFilterInput, readStoredRowFilter, RowFilterError, unknownFilterFields, type RowFilter } from "./rowFilter";
 import { maskSecret, safeMessage } from "./redact";
 import { normalizeSlots, parseSchedule, validTimeZone } from "./schedule";
 import { socialSettings } from "./schema";
@@ -107,11 +108,18 @@ export class SocialSettingsError extends Error {
   }
 }
 
+export type BaserowAuthMethod = "token" | "password";
+
 /**
- * Saves the Baserow URL and token after a read-only check (token check and
- * table listing). A blank token keeps the saved one.
+ * Saves the Baserow connection after a read-only check (token check or
+ * sign-in, then the table listing). Like n8n's two Baserow credentials:
+ * a database token, or the account's email and password. A blank secret
+ * keeps the saved one when the method is unchanged.
  */
-export async function saveBaserowConnection(input: { origin?: unknown; token?: unknown }, fetchImpl?: FetchLike): Promise<ConnectionStatus> {
+export async function saveBaserowConnection(
+  input: { origin?: unknown; authMethod?: unknown; token?: unknown; email?: unknown; password?: unknown },
+  fetchImpl?: FetchLike,
+): Promise<ConnectionStatus> {
   const origin = (() => {
     try {
       return socialBaserowOrigin(String(input.origin ?? ""));
@@ -119,13 +127,37 @@ export async function saveBaserowConnection(input: { origin?: unknown; token?: u
       throw new SocialSettingsError(error instanceof Error ? error.message : "Enter a valid Baserow URL.");
     }
   })();
+  const method: BaserowAuthMethod = input.authMethod === "password" ? "password" : "token";
   const existing = await readConnection("baserow");
-  const token = String(input.token ?? "").trim() || existing?.secrets.token || "";
-  if (!token) throw new SocialSettingsError("Enter the Baserow database token.");
-  if (token.length > 512 || /\s/.test(token)) throw new SocialSettingsError("That does not look like a Baserow database token.");
-  const check = await checkBaserow(socialBaserow(origin, token, { fetch: fetchImpl }));
+  const sameMethod = (existing?.config.values.authMethod ?? "token") === method;
+
+  let auth: BaserowAuth;
+  let values: Record<string, string>;
+  let hints: Record<string, string | null>;
+  let secrets: Record<string, string>;
+  if (method === "token") {
+    const token = String(input.token ?? "").trim() || (sameMethod ? existing?.secrets.token : "") || "";
+    if (!token) throw new SocialSettingsError("Enter the Baserow database token.");
+    if (token.length > 512 || /\s/.test(token)) throw new SocialSettingsError("That does not look like a Baserow database token.");
+    auth = { kind: "token", token };
+    values = { origin, authMethod: "token" };
+    hints = { token: maskSecret(token) };
+    secrets = { token };
+  } else {
+    const email = String(input.email ?? "").trim();
+    if (!email || email.length > 254 || /\s/.test(email)) throw new SocialSettingsError("Enter the Baserow username (the account's email).");
+    const sameAccount = sameMethod && existing?.config.values.email === email;
+    const password = String(input.password ?? "") || (sameAccount ? existing?.secrets.password : "") || "";
+    if (!password) throw new SocialSettingsError("Enter the Baserow password.");
+    if (password.length > 256) throw new SocialSettingsError("That password is too long.");
+    auth = { kind: "password", email, password };
+    values = { origin, authMethod: "password", email };
+    hints = { password: "••••••••" };
+    secrets = { email, password };
+  }
+  const check = await checkBaserow(socialBaserow(origin, auth, { fetch: fetchImpl }));
   if (!check.ok) throw new SocialSettingsError(check.message);
-  await writeConnection("baserow", { socialIntegration: "baserow", values: { origin }, hints: { token: maskSecret(token) }, check }, { token });
+  await writeConnection("baserow", { socialIntegration: "baserow", values, hints, check }, secrets);
   return connectionStatus("baserow");
 }
 
@@ -134,7 +166,9 @@ async function checkBaserow(client: SocialBaserow): Promise<CheckResult> {
   try {
     await client.checkToken();
     const tables = await client.tables();
-    return { ok: true, message: `Connected. The token can read ${tables.length} table${tables.length === 1 ? "" : "s"}.`, checkedAt };
+    const databases = new Set(tables.map((t) => t.databaseId)).size;
+    const who = client.authKind === "token" ? "The token" : "The account";
+    return { ok: true, message: `Connected. ${who} can read ${tables.length} table${tables.length === 1 ? "" : "s"} in ${databases} database${databases === 1 ? "" : "s"}.`, checkedAt };
   } catch (error) {
     return { ok: false, message: error instanceof BaserowError ? error.message : "Could not reach Baserow.", checkedAt };
   }
@@ -142,7 +176,11 @@ async function checkBaserow(client: SocialBaserow): Promise<CheckResult> {
 
 export async function baserowClient(fetchImpl?: FetchLike): Promise<SocialBaserow | null> {
   const stored = await readConnection("baserow");
-  return stored ? socialBaserow(stored.config.values.origin, stored.secrets.token, { fetch: fetchImpl }) : null;
+  if (!stored) return null;
+  const auth: BaserowAuth = stored.config.values.authMethod === "password"
+    ? { kind: "password", email: stored.secrets.email, password: stored.secrets.password }
+    : { kind: "token", token: stored.secrets.token };
+  return socialBaserow(stored.config.values.origin, auth, { fetch: fetchImpl });
 }
 
 /** Test connection: reads only (token, tables, and the selected table's fields). Never writes. */
@@ -214,6 +252,8 @@ export type LoadedSettings = {
   tableId: number | null;
   mapping: FieldMapping;
   mappingCheck: (MappingCheck & { checkedAt: string }) | null;
+  /** Which content rows to work with (filters + limit); EMPTY_ROW_FILTER = every row. */
+  rowFilter: RowFilter;
   writesEnabled: boolean;
   schedule: ScheduleSettings;
   zernioProfileId: string | null;
@@ -225,6 +265,7 @@ export async function loadSocialSettings(): Promise<LoadedSettings> {
     tableId: row?.baserowTableId ?? null,
     mapping: row?.mapping ? parseMapping(row.mapping) : DEFAULT_MAPPING,
     mappingCheck: row?.mappingCheck ?? null,
+    rowFilter: row?.rowFilter ? readStoredRowFilter(row.rowFilter) : EMPTY_ROW_FILTER,
     writesEnabled: row?.writesEnabled ?? false,
     schedule: row?.schedule ? parseSchedule(row.schedule) : DEFAULT_SCHEDULE,
     zernioProfileId: row?.zernioProfileId ?? null,
@@ -263,6 +304,9 @@ export async function saveTableAndMapping(input: { tableId?: unknown; mapping?: 
   if (!tables.some((table) => table.id === tableId)) throw new SocialSettingsError("The Baserow token cannot read that table.");
   if (mapping.dispatchTable && !tables.some((table) => table.id === mapping.dispatchTable!.tableId)) throw new SocialSettingsError("The Baserow token cannot read the dispatch table.");
   if (actor) await upsertSettings({ updatedBy: actor });
+  // A filter names the old table's fields: a different table starts from every row.
+  const previous = await loadSocialSettings();
+  if (previous.tableId !== null && previous.tableId !== tableId) await upsertSettings({ rowFilter: null });
   return validateAndStoreMapping(mapping, tableId, client);
 }
 
@@ -272,6 +316,59 @@ function parseMappingInput(value: unknown): FieldMapping {
   const names = JSON.stringify(mapping);
   if (names.length > 20_000) throw new SocialSettingsError("The field mapping is too large.");
   return mapping;
+}
+
+/* -------------------------------------------------------------- row filter */
+
+export type RowPreview = { count: number; shown: { recordId: number; title: string }[]; limit: number | null };
+
+function parseFilterOrThrow(input: unknown): RowFilter {
+  try {
+    return parseRowFilterInput(input);
+  } catch (error) {
+    throw new SocialSettingsError(error instanceof RowFilterError ? error.message : "The row filter is not valid.");
+  }
+}
+
+async function filterContext(input: unknown, fetchImpl?: FetchLike) {
+  const filter = parseFilterOrThrow(input);
+  const client = await baserowClient(fetchImpl);
+  if (!client) throw new SocialSettingsError("Save the Baserow connection first.", 409);
+  const settings = await loadSocialSettings();
+  if (!settings.tableId) throw new SocialSettingsError("Choose the content table first.", 409);
+  const fields = await client.fields(settings.tableId).catch((error) => {
+    throw new SocialSettingsError(error instanceof BaserowError ? error.message : "Could not read the table's fields.", 502);
+  });
+  const unknown = unknownFilterFields(filter, fields.map((f) => f.name));
+  if (unknown.length) throw new SocialSettingsError(`The content table has no field named ${unknown.map((n) => `"${n}"`).join(", ")}.`);
+  return { filter, client, settings, tableId: settings.tableId };
+}
+
+/** Runs a filter against the live table without saving it: how many rows match, and the first few titles. Read-only. */
+export async function previewRowFilter(input: unknown, fetchImpl?: FetchLike): Promise<RowPreview> {
+  const { filter, client, settings, tableId } = await filterContext(input, fetchImpl);
+  try {
+    const page = await client.rows(tableId, 1, 10, filter);
+    return {
+      count: page.count,
+      shown: page.results.slice(0, filter.limit ?? 10).map((row) => {
+        const item = mapRow(row, settings.mapping);
+        return { recordId: item.recordId, title: item.title };
+      }),
+      limit: filter.limit,
+    };
+  } catch (error) {
+    throw new SocialSettingsError(error instanceof BaserowError ? `Baserow refused the filter: ${error.message}` : "Could not run the filter.", 400);
+  }
+}
+
+/** Saves the filter after one successful run against the live table. */
+export async function saveRowFilter(input: unknown, actor: string, fetchImpl?: FetchLike): Promise<RowPreview> {
+  const preview = await previewRowFilter(input, fetchImpl);
+  const filter = parseFilterOrThrow(input);
+  const empty = !filter.conditions.length && !filter.limit;
+  await upsertSettings({ rowFilter: empty ? null : filter, updatedBy: actor });
+  return preview;
 }
 
 export async function saveSchedule(input: { timeZone?: unknown; slots?: unknown; autoPost?: unknown }, actor: string): Promise<ScheduleSettings> {

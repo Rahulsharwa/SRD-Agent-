@@ -110,8 +110,9 @@ export type PostsPage = { posts: PostView[]; tableId: number; writesEnabled: boo
 
 export async function listPosts(baserow: SocialBaserow, now = new Date()): Promise<PostsPage> {
   const settings = await requireTable();
-  const LIMIT = 500;
-  const rows = await baserow.allRows(settings.tableId, LIMIT + 1);
+  // The saved row filter (Settings → Social Media) decides which rows are posts; its limit caps them.
+  const LIMIT = Math.min(settings.rowFilter.limit ?? 500, 500);
+  const rows = await baserow.allRows(settings.tableId, LIMIT + 1, settings.rowFilter);
   const items = rows.slice(0, LIMIT).map((row) => mapRow(row, settings.mapping));
   const recordIds = items.map((item) => item.recordId);
 
@@ -136,7 +137,7 @@ export async function listPosts(baserow: SocialBaserow, now = new Date()): Promi
   return {
     tableId: settings.tableId,
     writesEnabled: settings.writesEnabled,
-    truncated: rows.length > LIMIT,
+    truncated: rows.length > LIMIT && !settings.rowFilter.limit,
     posts: items.map((item) => ({
       ...item,
       review: reviewView(reviews.find((r) => r.recordId === item.recordId)),
