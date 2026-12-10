@@ -423,6 +423,14 @@ function ZernioSection({ status, onChange }: { status: ConnectionStatus; onChang
 function AccountsSection({ accounts, onChange }: { accounts: SocialAccountView[]; onChange: () => Promise<void> }) {
   const dialogs = useDialogs();
   const { busy, error, notice, run } = useAction();
+  const [idDrafts, setIdDrafts] = useState<Partial<Record<SocialPlatform, string>>>({});
+
+  const addById = (platform: SocialPlatform) =>
+    run(`byid-${platform}`, () => socialApi<SocialAccountView>("accounts/by-id", { body: { platform, accountId: (idDrafts[platform] ?? "").trim() } }), (r) => {
+      setIdDrafts((d) => ({ ...d, [platform]: "" }));
+      void onChange();
+      return `${accountLabel(r)} added. Test: ${r.lastCheckMessage ?? r.status}`;
+    });
 
   const connect = (platform: SocialPlatform) =>
     run(`connect-${platform}`, () => socialApi<{ authUrl: string }>("accounts/connect", { body: { platform } }), (r) => {
@@ -433,7 +441,7 @@ function AccountsSection({ accounts, onChange }: { accounts: SocialAccountView[]
     <Frame>
       <FrameHeader
         title="Social accounts"
-        description="Connect through each platform's own authorization in Zernio. Test checks the authorization only; it never posts."
+        description="Connect through each platform's own authorization in Zernio, or paste the Zernio account ID of one already connected there. Test checks the authorization only; it never posts."
         actions={
           <Button.Root variant="neutral" mode="stroke" size="xsmall" disabled={busy !== null}
             onClick={() => void run("sync", () => socialApi("accounts", { body: {} }), () => { void onChange(); return "Accounts re-read from Zernio."; })}>
@@ -462,6 +470,20 @@ function AccountsSection({ accounts, onChange }: { accounts: SocialAccountView[]
                 {info.publishUnavailable && (
                   <p className="text-paragraph-xs text-warning-dark">Publishing unavailable: {info.publishUnavailable}</p>
                 )}
+                <form className="flex gap-1.5" onSubmit={(e) => { e.preventDefault(); if ((idDrafts[platform] ?? "").trim()) void addById(platform); }}>
+                  <TextInput
+                    aria-label={`${info.label} account ID`}
+                    placeholder={`${info.label} account ID (Zernio)`}
+                    value={idDrafts[platform] ?? ""}
+                    onChange={(e) => setIdDrafts((d) => ({ ...d, [platform]: e.target.value }))}
+                    className="h-8 flex-1 font-mono text-paragraph-xs"
+                    spellCheck={false}
+                    autoComplete="off"
+                  />
+                  <Button.Root type="submit" variant="neutral" mode="stroke" size="xsmall" disabled={busy !== null || !(idDrafts[platform] ?? "").trim()}>
+                    {busy === `byid-${platform}` ? "Testing…" : "Add & test"}
+                  </Button.Root>
+                </form>
                 {own.length === 0 ? (
                   <p className="text-paragraph-xs text-text-soft-400">No account connected.</p>
                 ) : (

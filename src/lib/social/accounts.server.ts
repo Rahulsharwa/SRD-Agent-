@@ -111,6 +111,39 @@ export async function completeConnect(platform: SocialPlatform, accountId: strin
   return (await getAccount(view.id)) ?? view;
 }
 
+/** A Zernio account id as Zernio prints it (e.g. 6aec328f4432153044779864). */
+export function normalizeZernioAccountId(input: unknown): string | null {
+  if (typeof input !== "string") return null;
+  const id = input.trim();
+  return /^[A-Za-z0-9_-]{6,64}$/.test(id) ? id : null;
+}
+
+/**
+ * Adds an account the person names by its Zernio account id (one already
+ * authorized in Zernio), then tests it. The id is believed only if this
+ * workspace's Zernio key lists it, on the same platform.
+ */
+export async function connectAccountById(platform: SocialPlatform, rawAccountId: unknown, fetchImpl?: FetchLike): Promise<SocialAccountView> {
+  const accountId = normalizeZernioAccountId(rawAccountId);
+  if (!accountId) throw new SocialSettingsError("Enter the Zernio account ID (letters and digits, e.g. 6aec328f4432153044779864).", 400);
+  const zernio = await client(fetchImpl);
+  const profileId = await ensureProfile(zernio);
+  let accounts: ZernioAccount[];
+  try {
+    accounts = await zernio.listAccounts();
+  } catch (error) {
+    throw new SocialSettingsError(error instanceof ZernioError ? error.message : "Could not reach Zernio.", 502);
+  }
+  const account = accounts.find((candidate) => candidate._id === accountId);
+  if (!account) throw new SocialSettingsError(`Zernio does not list an account with ID ${accountId} for this API key.`, 404);
+  if (account.platform !== platform) {
+    const actual = isSocialPlatform(account.platform) ? PLATFORMS[account.platform].label : account.platform;
+    throw new SocialSettingsError(`Account ${accountId} is a ${actual} account, not ${PLATFORMS[platform].label}.`, 400);
+  }
+  const view = await upsertAccount(account, profileId);
+  return testAccount(view.id, fetchImpl);
+}
+
 async function upsertAccount(account: ZernioAccount, profileId: string): Promise<SocialAccountView> {
   const platform = account.platform as SocialPlatform;
   const [existingDefault] = await db.select({ id: socialAccounts.id }).from(socialAccounts)
