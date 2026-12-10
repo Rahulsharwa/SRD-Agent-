@@ -14,6 +14,7 @@
  */
 import { CALLS_PROMPTS } from "./calls";
 import { CRM_PROMPTS } from "./crm";
+import { EMAIL_PROMPTS } from "./email";
 import { GRID_PROMPTS } from "./grid";
 import { MCP_PROMPTS } from "./mcp";
 import { OUTREACH_PROMPTS } from "./outreach";
@@ -31,6 +32,7 @@ export const PROMPTS = {
   ...CALLS_PROMPTS,
   ...MCP_PROMPTS,
   ...OUTREACH_PROMPTS,
+  ...EMAIL_PROMPTS,
 } satisfies Record<string, PromptDefinition>;
 
 export type PromptName = keyof typeof PROMPTS;

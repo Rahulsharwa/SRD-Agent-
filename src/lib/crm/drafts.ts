@@ -8,6 +8,8 @@ import { db } from "@/lib/db";
 import { companies, people } from "@/lib/leads/schema";
 import { generateCrmDraft, type DraftCompletion, type DraftRevisionRequest, type GenerateCrmDraftInput } from "./ai/draft";
 import { loadCallContextMessages } from "./callHistory";
+import { bookingPageSlots } from "./calendarSlots.server";
+import { ensureWritingPlaybook } from "./writingPlaybook";
 import { draftNow, loadDraftNow, loadDraftSender } from "./draftSender";
 import { AUTO_REPLY_HOLD_MS, isAppliedClassificationStatus } from "./autoFollowUpRules";
 import { appendCrmEvent } from "./events";
@@ -44,7 +46,7 @@ import {
 } from "./schema";
 import { assertCurrentCrmContext } from "./stateMachine";
 import { emailitReplyContext } from "@/lib/outreach/emailit/replyContext";
-import { inOrg } from "@/lib/tenancy/scope";
+import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 
 export type CrmDraft = typeof crmDrafts.$inferSelect;
 
@@ -127,6 +129,8 @@ async function loadDraftSubject(
     .limit(1);
 
   const scheduling = await schedulingReplyContext(tx, record.id);
+  // Two-option close: free times from the Cal.com booking page, unless a scheduling provider handles times or a meeting is booked.
+  const availableSlots = !scheduling && !meeting ? await bookingPageSlots(settings?.bookingUrl, now.timeZone) : [];
   const campaignBrief = await approvedCampaignReplyBrief(record.personId, conversation?.threadId ?? null);
   return {
     knowledge: retrieved.entries,
@@ -175,6 +179,7 @@ async function loadDraftSubject(
     sender,
     now,
     meeting,
+    availableSlots,
     mergeVariables: {
       first_name: profile.person.firstName,
       last_name: profile.person.lastName,
@@ -636,12 +641,22 @@ async function loadFallbackDraftContext(
  * Draft a reply for a record no sequence covers. Same generation, review and
  * failure handling as the sequence path — only the brief differs.
  */
+/** The writing playbook joins Knowledge before the first draft; seeding never blocks a draft. */
+async function seedWritingPlaybook() {
+  try {
+    await ensureWritingPlaybook(currentOrganizationId());
+  } catch (error) {
+    console.error("[crm] could not seed the writing playbook:", error instanceof Error ? error.message : error);
+  }
+}
+
 export async function generateFallbackDraft(
   recordId: string,
   dependencies: { complete?: DraftCompletion } = {},
   revision: DraftRevisionRequest | null = null,
   scheduled: ScheduledFollowUpDraft | null = null,
 ): Promise<CrmDraft | null> {
+  await seedWritingPlaybook();
   const prepared = await withCrmTransaction((tx) => loadFallbackDraftContext(tx, recordId, scheduled));
   if (!prepared) return null;
   try {
@@ -685,6 +700,7 @@ export async function generateDraftForStep(
   if (!regenerating && await skipReminderWithoutMeeting(stepRunId)) {
     throw new CrmConflictError("The meeting this reminder was for is no longer booked or has started; the step was skipped");
   }
+  await seedWritingPlaybook();
   const prepared = await withCrmTransaction((tx) => loadDraftContext(tx, stepRunId, regenerating));
   try {
     const generated = await generateCrmDraft({ ...prepared.promptInput, revision, trace: draftTrace(prepared) }, dependencies);

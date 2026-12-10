@@ -345,8 +345,33 @@ rewritten, not sent.
 | First touch and steps (5, 7–16) | Campaign personalisation | `outreach/personalized-email`, `outreach/step-refine` |
 | Reply classification (23) | CRM ingest | `crm/classify-*` |
 | Replies, objections, follow-ups, booking (10, 13, 14, 20–22, 24–27) | CRM drafts and sequences | `crm/draft-system`, `crm/draft-user`, `crm/draft-channel-rules` |
+| The protected rules (all of the above, for email) | Every email writer | `email/writing-system` |
 | State and next action (28, 33) | CRM state machine, auto follow-ups, suppression | (code, not prompt) |
 
+How it is wired in:
+
+- **`email/writing-system`** (`src/lib/prompts/email.ts`) holds the protected
+  rules (§2, §10, §12 in short). It is added to every CRM email draft's system
+  prompt and to every AI campaign email's instructions. Chat channels
+  (LinkedIn, WhatsApp) keep their own rules and get no bullets.
+- **Quality check** (`src/lib/email/quality.ts`): 2–3 bullets unless the
+  message is short, at most one link, no filler or pressure phrases, no
+  fake "Re:", no repeated bullets. A CRM email draft that fails is rewritten
+  once with the reasons. A campaign email that fails is retried by the agent
+  (up to 3 attempts).
+- **Writing playbook** (`src/lib/crm/writingPlaybookContent.ts`, from
+  §3–6 and §10–12): seeded once per organization as an always-include
+  Knowledge document tagged `writing-playbook`, before its first CRM draft.
+  The organization may edit, deactivate or delete it, and it is never
+  re-created. Writers treat it as guidance on how to write, not as facts.
+- **Two-option close**: when the organization has a Cal.com booking page
+  (`crm_settings.booking_url`) and the Cal.com integration has an API key,
+  each CRM draft gets two free times (`availableSlots`, on different days,
+  at least 12 hours ahead; `src/lib/crm/calendarSlots*.ts`). This is skipped
+  when a scheduling provider already handles times or a meeting is booked.
+
 Wording changes go into these Langfuse prompts, or into the copies in
-`src/lib/prompts/`, never inline in feature code. Organization-specific
-content stays in Knowledge and instructions.
+`src/lib/prompts/`, never inline in feature code. After changing them, run
+`scripts/seed-langfuse-prompts.ts --org <id> --update` for organizations
+that use Langfuse. Organization-specific content stays in Knowledge and
+instructions.

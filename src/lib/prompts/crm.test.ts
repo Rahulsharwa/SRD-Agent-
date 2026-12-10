@@ -7,7 +7,7 @@ const fill = (name: keyof typeof CRM_PROMPTS, variables: Parameters<typeof fillP
 describe("CRM prompts", () => {
   test("each uses only the variables the code passes", () => {
     const passed: Record<keyof typeof CRM_PROMPTS, string[]> = {
-      "crm/draft-system": ["booking_link", "instructions"],
+      "crm/draft-system": ["booking_link", "instructions", "writing_system"],
       "crm/draft-channel-rules": ["email", "linkedin", "whatsapp"],
       "crm/draft-user": ["context_json", "revision"],
       "crm/draft-tool": [],

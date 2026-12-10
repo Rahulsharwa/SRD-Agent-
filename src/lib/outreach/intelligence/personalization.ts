@@ -23,6 +23,7 @@ import { draftText, type DraftRecord, type PersonalizedDraft } from "./types";
 import { IntelligenceError } from "./errors";
 import { uniquenessProblem } from "./uniqueness";
 import { ImportedLeadError } from "@/lib/imported-leads/errors";
+import { emailQualityIssues } from "@/lib/email/quality";
 import { getPromptTemplate } from "@/lib/observability/langfuse";
 import { effectiveVerification, mirrorImportedResearch, researchEvidence } from "@/lib/research/store";
 
@@ -169,8 +170,8 @@ export async function generatePersonalized(context: Context, part: "all" | "subj
   if (part !== "all" && !context.draft) throw new IntelligenceError("Generate a complete current draft before regenerating one part.");
   const claimId = await claimGeneration(context);
   try {
-    const [run, task, peers] = await Promise.all([prepareLeadAgent(context.agent, organization, context.person.id, signal), getPromptTemplate("outreach/personalized-email"),
-      uniquenessPeers(context)]);
+    const [run, task, writing, peers] = await Promise.all([prepareLeadAgent(context.agent, organization, context.person.id, signal), getPromptTemplate("outreach/personalized-email"),
+      getPromptTemplate("email/writing-system"), uniquenessPeers(context)]);
     const schema = part === "all" ? aiDraft : partSchema[part];
     const facts = new Set(context.evidence.facts.map((fact) => fact.id));
     let info: Parameters<Parameters<typeof run>[0]>[1] | null = null;
@@ -179,7 +180,8 @@ export async function generatePersonalized(context: Context, part: "all" | "subj
       return infer({
         schema: schema as z.ZodType<{ subject?: string; body?: string; evidence: string[] }>,
         tool: "submit_personalized_campaign_email",
-        instructions: task.text,
+        // The email writing system (docs/email/writing-system.md) applies to every campaign email.
+        instructions: `${task.text}\n\n${writing.text}`,
         input: { part, facts: context.evidence.facts, strategy: context.strategy.brief, step: context.strategy.steps[context.step - 1],
           priorInteractions: context.interactions, pastEmails: context.history.map((item) => ({ ...item, body: (item.body ?? "").slice(0, 900) })), existing: context.draft && {
             subject: context.draft.subject, body: context.draft.body,
@@ -189,6 +191,11 @@ export async function generatePersonalized(context: Context, part: "all" | "subj
           const candidate = checkedText({ subject: output.subject ?? context.draft?.subject, body: output.body ?? context.draft?.body });
           if (context.history.some((item) => (item.body ?? "").trim().replace(/\s+/g, " ") === candidate.body.trim().replace(/\s+/g, " "))) {
             throw new Error("The new draft repeats a previously sent body.");
+          }
+          if (part !== "subject") {
+            const issues = emailQualityIssues({ subject: part === "body" ? null : candidate.subject, body: candidate.body,
+              previousBodies: context.history.map((item) => item.body ?? "") });
+            if (issues.length) throw new Error(`Follow the email writing system: ${issues.join(" ")}`);
           }
           // Every lead's email is its own (ADR-006 §8): only the parts being written are checked.
           const problem = uniquenessProblem(candidate, {

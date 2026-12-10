@@ -204,6 +204,33 @@ describe("CRM draft generation boundary", () => {
     assert.equal("sendNow" in result, false);
   });
 
+  test("email drafts carry the email writing system and Cal.com slots; other channels do not", () => {
+    const email = buildDraftPrompt(fixture({ availableSlots: ["Monday 14 December at 11:00 (Asia/Kolkata)", "Tuesday 15 December at 10:00 (Asia/Kolkata)"] }));
+    assert.match(email.systemPrompt, /Email writing system/);
+    assert.match(email.systemPrompt, /Exactly 2 or 3 bullet points/);
+    assert.deepEqual(email.snapshot.availableSlots, ["Monday 14 December at 11:00 (Asia/Kolkata)", "Tuesday 15 December at 10:00 (Asia/Kolkata)"]);
+    const whatsapp = buildDraftPrompt(fixture({ channel: "whatsapp" }));
+    assert.doesNotMatch(whatsapp.systemPrompt, /Email writing system/);
+  });
+
+  test("an email draft that breaks a writing rule is rewritten once with the reasons", async () => {
+    const prompts: string[] = [];
+    let call = 0;
+    const answers = [
+      { subject: "Demo", bodyText: "Hi Priya, I hope this email finds you well. Here is a long paragraph about the demo that has no bullet points at all and keeps going for a while.", bodyHtml: null },
+      { subject: "Demo", bodyText: "Hi Priya,\n\nYou asked about the demo.\n\n- 20 minutes on your use case\n- A working example built for teams like yours\n\nWould Tuesday or Wednesday suit better?", bodyHtml: null },
+    ];
+    const result = await generateCrmDraft(fixture(), {
+      complete: async (input) => {
+        prompts.push(input.userPrompt);
+        return { text: JSON.stringify(answers[call++]), provider: "azure", model: "openai/gpt-5.2", request: { model: "openai/gpt-5.2", provider: { allow_fallbacks: false, only: ["azure"] } }, response: {} };
+      },
+    });
+    assert.equal(call, 2);
+    assert.match(prompts[1]!, /follows the email writing system/);
+    assert.match(result.bodyText, /- 20 minutes/);
+  });
+
   test("rejects a completion that did not honor exact provider/model pinning", async () => {
     const wrong: DraftCompletion = async () => ({
       text: JSON.stringify({ subject: "Hello", bodyText: "Body", bodyHtml: null }),

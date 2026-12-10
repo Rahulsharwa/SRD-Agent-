@@ -6,6 +6,7 @@ import { getPrompt } from "@/lib/observability/langfuse";
 import type { PromptName } from "@/lib/prompts/registry";
 import { fillPrompt } from "@/lib/prompts/template";
 import { codeTemplates, type PromptTemplates } from "@/lib/prompts/templates";
+import { emailQualityIssues } from "@/lib/email/quality";
 import { resolveTemplates } from "@/lib/prompts/templates.server";
 import { crmChannelLabel } from "../channels";
 import type { CrmChannel } from "../schema";
@@ -24,6 +25,7 @@ const OUTPUT_KEYS = new Set(["subject", "bodyText", "bodyHtml", "addressTo"]);
 /** The prompts a draft is built from (src/lib/prompts/crm.ts). */
 export const DRAFT_PROMPTS = [
   "crm/draft-system",
+  "email/writing-system",
   "crm/draft-channel-rules",
   "crm/draft-user",
 ] as const satisfies readonly PromptName[];
@@ -125,6 +127,11 @@ export type DraftPromptInput = {
    * the model opens by referring to the earlier exchange on `from`.
    */
   switchedChannel?: { from: CrmChannel; to: CrmChannel } | null;
+  /**
+   * Free times on the organization's booking calendar (Cal.com), already
+   * formatted in its time zone, for the two-option close. Absent when unknown.
+   */
+  availableSlots?: readonly string[] | null;
 };
 
 /** What the caller adds to the draft's Langfuse trace (record ids; never secrets). */
@@ -426,6 +433,7 @@ export function buildDraftPrompt(input: DraftPromptInput, templates: DraftTempla
   }
   if (input.now) snapshot.now = { ...input.now };
   if (input.meeting) snapshot.meeting = { ...input.meeting };
+  if (input.availableSlots?.length && !input.meeting) snapshot.availableSlots = [...input.availableSlots];
   if (input.switchedChannel && input.switchedChannel.from !== input.switchedChannel.to) {
     if (input.switchedChannel.to !== input.channel) throw new Error("CRM draft switchedChannel.to must be the draft's channel");
     snapshot.switchedChannel = { from: input.switchedChannel.from, to: input.switchedChannel.to };
@@ -452,7 +460,11 @@ export function buildDraftPrompt(input: DraftPromptInput, templates: DraftTempla
   }
 
   return {
-    systemPrompt: fillPrompt(templates["crm/draft-system"], { instructions: input.instructions?.trim(), booking_link: Boolean(input.bookingLink) }),
+    systemPrompt: fillPrompt(templates["crm/draft-system"], {
+      instructions: input.instructions?.trim(), booking_link: Boolean(input.bookingLink),
+      // The email writing system (docs/email/writing-system.md) shapes email drafts only; chat channels keep their own rules.
+      writing_system: input.channel === "email" ? fillPrompt(templates["email/writing-system"], {}) : undefined,
+    }),
     userPrompt: fillPrompt(templates["crm/draft-user"], {
       revision: Boolean(revision),
       context_json: JSON.stringify(snapshot, null, 2),
@@ -575,7 +587,7 @@ export async function generateCrmDraft(
   dependencies: { complete?: DraftCompletion } = {},
 ): Promise<GeneratedCrmDraft> {
   const { templates, prompts } = await resolveTemplates(DRAFT_PROMPTS);
-  const prompt = buildDraftPrompt(input, templates);
+  let prompt = buildDraftPrompt(input, templates);
   const timeoutMs = Math.floor(input.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   const maxOutputTokens = Math.floor(input.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS);
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error("CRM draft timeout must be positive");
@@ -583,8 +595,8 @@ export async function generateCrmDraft(
     throw new Error("CRM draft maxOutputTokens must be positive");
   }
 
-  const completion = await (dependencies.complete ?? completeDraftWithOpenRouter)({
-    ...prompt,
+  const complete = (built: BuiltDraftPrompt, revised: boolean) => (dependencies.complete ?? completeDraftWithOpenRouter)({
+    ...built,
     // Validated inside the completion so an off-schema call is retried
     // rather than failing the job; validated again below for the result.
     accept: (text) => { validateDraftOutput(text, input.channel); },
@@ -602,10 +614,25 @@ export async function generateCrmDraft(
         sequenceStepId: input.sequenceStep.id ?? null,
         stepPosition: input.sequenceStep.position,
         stepType: input.sequenceStep.stepType,
-        revision: Boolean(input.revision),
+        revision: Boolean(input.revision) || revised,
       },
     },
   });
+  let completion = await complete(prompt, false);
+  // Email drafts get one rewrite when they break a checkable writing rule
+  // (src/lib/email/quality.ts); the rewrite is kept whatever it does.
+  if (input.channel === "email") {
+    const first = validateDraftOutput(completion.text, input.channel);
+    const issues = emailQualityIssues({
+      subject: first.subject, body: first.bodyText, reply: input.recentConversation.length > 0,
+      previousBodies: input.recentConversation.filter((message) => message.direction === "outbound").map((message) => message.bodyText ?? ""),
+    });
+    if (issues.length) {
+      const feedback = ["Rewrite this draft so it follows the email writing system:", ...issues, input.revision?.reviewerFeedback ?? ""].filter(Boolean).join(" ");
+      prompt = buildDraftPrompt({ ...input, revision: { previousDraft: { subject: first.subject, bodyText: first.bodyText }, reviewerFeedback: feedback } }, templates);
+      completion = await complete(prompt, true);
+    }
+  }
   if (input.requestedModel && (
     completion.provider !== input.requestedModel.provider
     || completion.model !== input.requestedModel.modelId
