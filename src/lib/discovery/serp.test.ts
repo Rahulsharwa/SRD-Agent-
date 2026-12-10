@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { parseSerpPage, serpRequest } from "./serp";
+import { parseSerpPage, profileDetails, serpRequest } from "./serp";
 
 test("uses the actor's single-page request and deterministic geography", () => {
   expect(serpRequest({ industry: "Automotive", position: "Procurement Manager", countryCode: "IN" }, 2)).toEqual({
@@ -44,4 +44,12 @@ test("an empty page the actor answered for is the end of the results", () => {
   const raw = [{ page_number: 3, search_term: "GCCs Head of L&D India site:linkedin.com/in", results: [], related_keywords: { keywords: [] } }];
   expect(parseSerpPage(raw, 3)).toMatchObject({ state: "covered", profiles: [], next: null, returned: 0 });
   expect(parseSerpPage(raw, 2)).toMatchObject({ reason: "unexpected_page" });
+});
+
+test("reads the company from 'at', the snippet's Experience, or the title's last part", () => {
+  const url = "https://www.linkedin.com/in/x";
+  expect(profileDetails(url, "Manish Verma - VP HR at Citi - LinkedIn")).toMatchObject({ name: "Manish Verma", jobTitle: "VP HR", company: "Citi" });
+  expect(profileDetails(url, "Jyothi Sridhar - Training Head - Mphasis | LinkedIn")).toMatchObject({ jobTitle: "Training Head", company: "Mphasis" });
+  expect(profileDetails(url, "Dimple Kaloya - CHRO", "Experience: Mahindra Group · Location: Mumbai")).toMatchObject({ company: "Mahindra Group", location: "Mumbai" });
+  expect(profileDetails(url, "Amit Shukla - L&D Solutions - Building teams that learn faster and ...")).toMatchObject({ company: null });
 });

@@ -52,7 +52,7 @@ export async function executionMonitor(campaignId: string, executionId?: string)
       FROM discovery_batches WHERE organization_id = ${org} AND execution_id = ${selected.id}`) : [],
     selected ? db.execute<{ reference: string; source_ref: string; crm_id: string | null; name: string | null;
       title: string | null; company: string | null; headline: string | null; location: string | null }>(sql`
-      SELECT a.reference, a.source_ref, p.full_name AS name, p.title, co.name AS company,
+      SELECT a.reference, a.source_ref, p.full_name AS name, p.title, coalesce(co.name, p.raw->>'companyName') AS company,
         p.raw->>'headline' AS headline, p.raw->>'location' AS location, (
         SELECT r.id FROM crm_records r JOIN crm_pipelines p ON p.id = r.pipeline_id AND p.organization_id = r.organization_id
         WHERE r.person_id = i.person_id AND r.organization_id = a.organization_id AND p.is_default
@@ -85,3 +85,17 @@ export async function executionMonitor(campaignId: string, executionId?: string)
 }
 
 export type ExecutionMonitor = Awaited<ReturnType<typeof executionMonitor>>;
+
+/** Each campaign's latest run, for the campaign list: status, when, and how many profiles it saved. */
+export async function latestRuns(campaignIds: readonly string[]) {
+  if (!campaignIds.length) return new Map<string, { status: string; mode: string; created_at: string; saved: number }>();
+  const org = currentOrganizationId();
+  const rows = await db.execute<{ campaign_id: string; status: string; mode: string; created_at: string; saved: number }>(sql`
+    SELECT DISTINCT ON (e.campaign_id) e.campaign_id, e.status, e.mode, e.created_at,
+      (SELECT count(*)::int FROM discovery_attributions a WHERE a.organization_id = e.organization_id
+        AND a.execution_id = e.id AND a.disposition = 'profile_saved') AS saved
+    FROM discovery_executions e
+    WHERE e.organization_id = ${org} AND e.campaign_id IN (${sql.join(campaignIds.map((id) => sql`${id}`), sql`, `)})
+    ORDER BY e.campaign_id, e.created_at DESC, e.id DESC`);
+  return new Map(rows.map((row) => [row.campaign_id, row]));
+}

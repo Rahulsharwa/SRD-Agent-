@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import * as Badge from "@/components/alignui/badge";
 import { PageContainer, PageHeader } from "@/components/page/PageHeader";
 import { ExecutionPanel } from "@/components/discovery/ExecutionPanel";
 import { executionMonitor } from "@/lib/discovery/execution/monitor";
 import { discoveryFixturesEnabled } from "@/lib/discovery/execution/fixture-config";
-import { apifyToken } from "@/lib/discovery/execution/live-runner";
+import { apifyConnected } from "@/lib/discovery/execution/live-runner";
 import { DiscoveryEditor } from "@/components/discovery/Editor";
 import { can, requirePageOrgContext } from "@/lib/auth/context";
 import { methodInfo } from "@/lib/discovery/config";
@@ -22,32 +23,32 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     throw error;
   });
   const { campaign, config } = item;
-  const monitor = await runInOrganization(org.organizationId, () => executionMonitor(id.data));
+  const [monitor, apify] = await runInOrganization(org.organizationId, () =>
+    Promise.all([executionMonitor(id.data), config.method === "keyword" ? apifyConnected() : false]));
   const canEdit = can(org, { integrations: ["manage"] });
   const status = monitor.history[0]?.status;
   const editingLocked = status && status !== "cancelled" && status !== "completed";
+  const approval = { draft: { label: "Draft", color: "gray" }, awaiting_approval: { label: "Awaiting approval", color: "orange" },
+    approved: { label: "Approved", color: "green" } } as const;
+  const tone = approval[campaign.approvalStatus];
+  const editor = <DiscoveryEditor key={`${campaign.id}:${campaign.revision}:${campaign.approvalStatus}`} initial={config} campaignId={campaign.id}
+    revision={campaign.revision} status={campaign.approvalStatus} canEdit={canEdit && !editingLocked} />;
+  const runs = <ExecutionPanel key={["execution", campaign.id, campaign.revision, campaign.approvalStatus].join(":")} campaignId={campaign.id}
+    monitor={monitor} fixtures={discoveryFixturesEnabled()} live={apify} canEdit={canEdit} />;
+  // Once approved, the run and its results are what people come back for; before that, the setup is.
+  const runFirst = monitor.approved || monitor.history.length > 0;
   return <PageContainer className="max-w-4xl space-y-5">
     <PageHeader title={campaign.name} description={methodInfo[campaign.method].label} back={{ href: "/lead-discovery/campaigns", label: "Discovery campaigns" }}
-      badge={<span className="rounded-md bg-bg-weak-50 px-2 py-1 text-label-xs capitalize">{campaign.approvalStatus.replaceAll("_", " ")}</span>} />
-    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      {([["Discovery", campaign.discoveryStatus], ["Enrichment", campaign.enrichmentStatus],
-        ["CRM sync", campaign.synchronizationStatus], ["Research", campaign.researchStatus]] as const).map(([label, value]) => (
-        <div key={label} className="rounded-lg border border-stroke-soft-200 p-3">
-          <dt className="text-label-sm">{label}</dt><dd className="text-paragraph-xs capitalize text-text-sub-600">{value.replaceAll("_", " ")}</dd>
-        </div>
-      ))}
-    </dl>
-    {editingLocked && <p className="text-paragraph-sm text-text-sub-600">Complete or cancel the current run to edit this revision.</p>}
-    <DiscoveryEditor key={`${campaign.id}:${campaign.revision}:${campaign.approvalStatus}`} initial={config} campaignId={campaign.id}
-      revision={campaign.revision} status={campaign.approvalStatus} canEdit={canEdit && !editingLocked} />
-    <ExecutionPanel key={["execution", campaign.id, campaign.revision, campaign.approvalStatus].join(":")} campaignId={campaign.id}
-      monitor={monitor} fixtures={discoveryFixturesEnabled()} live={config.method === "keyword" && !!await apifyToken()} canEdit={canEdit} />
-    <details className="rounded-xl border border-stroke-soft-200 p-4">
-      <summary className="cursor-pointer text-label-sm">Revision history</summary>
-      <ul className="mt-2 space-y-2">{item.history.map((entry) => <li key={entry.revision}>
-        <details><summary className="cursor-pointer text-paragraph-sm">Revision {entry.revision} · {entry.config.name}</summary>
-          <pre className="whitespace-pre-wrap break-words py-2 text-paragraph-xs">{JSON.stringify(entry.config, null, 2)}</pre></details>
+      badge={<Badge.Root variant="lighter" size="medium" color={tone.color}>{tone.label}</Badge.Root>} />
+    {editingLocked && <p className="rounded-lg bg-bg-weak-50 p-3 text-paragraph-sm text-text-sub-600">The setup is locked while a run is in progress. Stop or finish the run to edit it.</p>}
+    {runFirst ? <>{runs}{editor}</> : <>{editor}{runs}</>}
+    {item.history.length > 1 && <details className="rounded-xl border border-stroke-soft-200 bg-bg-white-0">
+      <summary className="cursor-pointer px-4 py-3 text-label-sm text-text-sub-600">Revision history</summary>
+      <ul className="divide-y divide-stroke-soft-200 border-t border-stroke-soft-200">{item.history.map((entry) => <li key={entry.revision} className="px-4 py-2">
+        <details><summary className="cursor-pointer text-paragraph-sm">Revision {entry.revision} · {entry.config.name}
+          <span className="ml-2 text-paragraph-xs text-text-sub-600">{new Date(entry.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}</span></summary>
+          <pre className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-bg-weak-50 p-3 text-paragraph-xs">{JSON.stringify(entry.config, null, 2)}</pre></details>
       </li>)}</ul>
-    </details>
+    </details>}
   </PageContainer>;
 }

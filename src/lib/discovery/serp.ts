@@ -46,13 +46,18 @@ export function profileDetails(profileUrl: string, title = "", description = "",
   const headline = dash > 0 ? squash(cleanTitle.slice(dash + 3)) || null : null;
   let jobTitle: string | null = null;
   let company: string | null = null;
-  if (headline) {
-    const first = squash(headline.split(/\s[|•·]\s|\s-\s/)[0] ?? "");
-    const at = /^(.*?)\s+(?:at|@)\s+(.+)$/i.exec(first);
-    jobTitle = (at ? at[1] : first) || null;
-    company = at ? squash(at[2]) || null : null;
-  }
   const text = squash(description);
+  if (headline) {
+    const parts = headline.split(/\s[|•·]\s|\s[-–—]\s/).map(squash).filter(Boolean);
+    const at = /^(.*?)\s+(?:at|@)\s+(.+)$/i.exec(parts[0] ?? "");
+    jobTitle = (at ? at[1] : parts[0]) || null;
+    // "Title at Company", else the snippet's "Experience: Company", else LinkedIn's usual
+    // "Name - Title - Company" title. A cut-off ("…") or sentence-long part is not a company.
+    const experience = /Experience:\s*([^·|]+?)(?:\s*[·|]|\.\s|$)/i.exec(text)?.[1];
+    const cutOff = /(\.{3}|…)\s*$/.test(squash(title)) && parts.length === 2;
+    const candidate = at?.[2] ?? experience ?? (cutOff ? undefined : parts[1]);
+    company = candidate && candidate.length <= 80 && !/(\.{3}|…)$/.test(candidate) ? squash(candidate) : null;
+  }
   let location = /Location:\s*([^·|]+?)(?:\s*[·|]|\.\s|$)/i.exec(text)?.[1] ?? null;
   if (!location && country) {
     const escaped = country.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

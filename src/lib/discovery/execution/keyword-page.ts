@@ -95,8 +95,14 @@ export async function saveKeywordPage(tx: LeadTransaction, run: Execution, batch
       }
       if (cap > 0 && count.total + saved >= cap) {
         reason = "profile_limit";
-      } else if (page.next === null && work.page < work.maxPages && saved === 0 && duplicates > 0) {
-        // A duplicate-only response is insufficient evidence of a terminal page.
+      } else if (live && page.returned === 0 && page.next === null && !work.emptyRetried) {
+        // Google now and then answers a page with nothing at all (the same search gave results
+        // minutes earlier). Search it once more before taking it as the end of this keyword.
+        next = work.page;
+        reason = "empty_page_retry";
+      } else if (!live && page.next === null && work.page < work.maxPages && saved === 0 && duplicates > 0) {
+        // A duplicate-only fixture response is insufficient evidence of a terminal page. Live, the actor
+        // itself says there is no next page, and failing here would halt every keyword after this one.
         status = "failed";
         reason = "exhaustion_unconfirmed";
       } else if (work.page >= work.maxPages) reason = "page_limit";
@@ -113,7 +119,8 @@ export async function saveKeywordPage(tx: LeadTransaction, run: Execution, batch
   }
 
   const finalStatus: PageStatus = next === null ? status : "queued";
-  const candidate = next === null ? batch.candidate : { keyword: { ...work, page: next } };
+  const candidate = next === null ? batch.candidate
+    : { keyword: { ...work, page: next, emptyRetried: next === work.page ? true : undefined } };
   await tx.execute(sql`UPDATE discovery_batches SET status = ${finalStatus}, disposition = ${reason},
     provider_ref = ${next === null ? providerRef : null}, candidate = ${JSON.stringify(candidate)}::jsonb,
     operation_version = operation_version + ${next === null ? 0 : 1}, attempt = ${next === null ? batch.attempt : 0},

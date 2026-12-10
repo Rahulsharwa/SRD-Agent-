@@ -16,7 +16,7 @@ export default async function Page() {
   const { total, metrics } = await runInOrganization(org.organizationId, () => listDiscoveryCampaigns());
   const editable = can(org, { integrations: ["manage"] });
   return <PageContainer className="space-y-6">
-    <PageHeader title="Lead Discovery" description="Build and approve discovery campaigns for your workspace."
+    <PageHeader title="Lead Discovery" description="Find LinkedIn prospects by keyword, company or profile list, then save them to People and the CRM."
       actions={<><Link className={buttonClass} href="/lead-discovery/saved-searches">Saved searches</Link>
         <Link className={primaryClass} href="/lead-discovery/campaigns">Discovery campaigns</Link></>} />
     <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -28,11 +28,11 @@ export default async function Page() {
     <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-stroke-soft-200 bg-bg-white-0 p-5">
       <div>
         <h2 className="flex items-center gap-2 text-label-md"><RiSparklingLine className="size-5 text-primary-base" aria-hidden />AI Discovery Strategist</h2>
-        <p className="mt-1 text-paragraph-sm text-text-sub-600">Review keyword and company suggestions in a saved campaign.</p>
+        <p className="mt-1 text-paragraph-sm text-text-sub-600">Suggests keywords and companies from your organization targeting, inside each campaign.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {can(org, { aiSettings: ["manage"] }) && <Link className={buttonClass} href="/agent-workflows?agent=discovery">Configure strategist</Link>}
-        <Link className={buttonClass} href="/analytics/api-usage?provider=discovery-fixture&agent=discovery">Discovery usage</Link>
+        <Link className={buttonClass} href="/analytics/api-usage?provider=apify&agent=discovery">Search usage</Link>
       </div>
     </section>
     <div className="grid gap-4 md:grid-cols-3">
@@ -46,9 +46,5 @@ export default async function Page() {
         </section>;
       })}
     </div>
-    <section className="rounded-xl border border-stroke-soft-200 p-4">
-      <h2 className="text-label-md">Execution</h2>
-      <p className="mt-1 text-paragraph-sm text-text-sub-600">Prepare, review and approve search criteria. Live discovery, enrichment, CRM sync and research are unavailable.</p>
-    </section>
   </PageContainer>;
 }

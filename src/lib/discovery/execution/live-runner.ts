@@ -27,6 +27,11 @@ export async function apifyToken() {
   return (await loadProviderConnection("apify"))?.secret ?? null;
 }
 
+/** Whether this organization can run live keyword discovery (must run inside its scope). */
+export async function apifyConnected() {
+  return Boolean(await apifyToken());
+}
+
 async function executionStatus(executionId: string) {
   const [row] = await db.execute<{ status: ExecutionStatus; mode: string }>(sql`SELECT status, mode
     FROM discovery_executions WHERE id = ${executionId} AND organization_id = ${currentOrganizationId()}`);

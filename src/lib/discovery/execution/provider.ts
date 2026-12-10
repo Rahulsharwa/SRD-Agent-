@@ -4,7 +4,9 @@ import type { KeywordSpec } from "../keyword";
 import type { KeywordPage } from "./keyword-provider";
 
 export type Candidate = {
-  keyword?: { spec: KeywordSpec; page: number; maxPages: number; resultsPerPage: number; maxProfiles: number; maxProfilesPerKeyword?: number };
+  keyword?: { spec: KeywordSpec; page: number; maxPages: number; resultsPerPage: number; maxProfiles: number; maxProfilesPerKeyword?: number;
+    /** This page already came back empty once and is being searched again. */
+    emptyRetried?: boolean };
   keywordResult?: KeywordPage;
   professionalId?: string;
   profileUrl?: string;

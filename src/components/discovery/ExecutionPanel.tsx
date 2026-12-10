@@ -1,15 +1,17 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { RiPauseLine, RiPlayLine, RiRefreshLine, RiStopLine } from "@remixicon/react";
+import * as Badge from "@/components/alignui/badge";
 import { buttonClass, inputClass, primaryClass } from "@/components/v2/controls";
 import type { ExecutionMonitor } from "@/lib/discovery/execution/monitor";
+import { ProfileList } from "./ProfileList";
+import { batchStatus, isMoving, money, runStatus, runSummary, stopReason } from "./runView";
 
 type Action = "approve_signalhire" | "start" | "pause" | "resume" | "cancel" | "retry" | "advance" | "review_identity";
-const label = (value: string) => value.replaceAll("_", " ");
-const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 6 });
-const amount = (value: string | null) => value === null ? "—" : usd.format(Number(value) / 1_000_000);
+const POLL_MS = 5_000;
+const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 export function ExecutionPanel({ campaignId, monitor, fixtures, live, canEdit }: {
   campaignId: string; monitor: ExecutionMonitor; fixtures: boolean; live: boolean; canEdit: boolean;
@@ -17,177 +19,193 @@ export function ExecutionPanel({ campaignId, monitor, fixtures, live, canEdit }:
   const router = useRouter();
   const [view, setView] = useState(monitor);
   const [selectedProfiles, setSelectedProfiles] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<Action | "load" | null>(null);
   const [error, setError] = useState("");
   const startKey = useRef<string | null>(null);
   const execution = view.selected;
   const status = execution?.status;
   const terminal = !status || status === "completed" || status === "cancelled";
+  const liveRun = execution?.mode === "live";
+  const real = liveRun || execution?.mode === "live_recovery";
+  const moving = isMoving(status);
+  const controlsShown = canEdit && (live || fixtures || liveRun);
+  const endpoint = "/api/lead-discovery/campaigns/" + campaignId + "/execution";
   const approval = view.signalHire;
   const canApprove = Boolean(approval && canEdit && view.approved && view.revision === execution?.revision);
   const approvedIds = new Set(approval?.approvedIds);
-  const availableIds = approval?.profileIds.filter(id => !approvedIds.has(id)) ?? [];
+  const availableIds = approval?.profileIds.filter((id) => !approvedIds.has(id)) ?? [];
   const allSelected = availableIds.length > 0 && selectedProfiles.length === availableIds.length;
-  const endpoint = "/api/lead-discovery/campaigns/" + campaignId + "/execution";
-  const liveRun = execution?.mode === "live";
-  const real = liveRun || execution?.mode === "live_recovery";
-  const moving = status === "queued" || status === "running" || status === "reconciling" || status === "cancelling";
-  const controlsShown = canEdit && (live || fixtures || liveRun);
+  const summary = runSummary(view);
+  const executionId = execution?.id;
 
-  // A live run works in the background, a page every few seconds: follow it.
+  // A live run works in the background, a page every few seconds: follow it while it moves.
   useEffect(() => {
-    if (!liveRun || !moving || !execution) return;
+    if (!liveRun || !moving || !executionId) return;
+    let active = true;
     const timer = setInterval(() => {
-      void fetch(endpoint + "?executionId=" + execution.id).then((response) => response.ok ? response.json() : null)
-        .then((result) => { if (result) setView(result); }).catch(() => undefined);
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [endpoint, execution, liveRun, moving]);
+      fetch(endpoint + "?executionId=" + executionId).then((response) => response.ok ? response.json() : null)
+        .then((result) => { if (active && result) setView(result); }).catch(() => undefined);
+    }, POLL_MS);
+    return () => { active = false; clearInterval(timer); };
+  }, [endpoint, executionId, liveRun, moving]);
 
   async function request(action?: Action, id?: string, batchId?: string) {
-    setBusy(true);
+    setBusy(action ?? "load");
     setError("");
     try {
       const target = id ? endpoint + "?executionId=" + id : endpoint;
       if (action === "start") startKey.current ??= crypto.randomUUID();
       const payload = action === "start" ? { action, revision: view.revision, requestKey: startKey.current }
-        : { action, executionId: execution?.id, ...(batchId ? { batchId } : {}),
+        : { action, executionId, ...(batchId ? { batchId } : {}),
           ...(action === "approve_signalhire" ? { snapshot: approval?.snapshot, selection: allSelected ? "all" : selectedProfiles } : {}),
           ...(action === "retry" ? { expectedAttempt: view.batches.find((batch) => batch.status === "failed")?.attempt } : {}) };
       const response = await fetch(target, action ? {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
       } : undefined);
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Could not load execution status.");
+      if (!response.ok) throw new Error(result.error ?? "Could not load the run.");
       setView(result);
       setSelectedProfiles([]);
       if (action === "start") startKey.current = null;
       if (action) router.refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not load execution status.");
+      setError(cause instanceof Error ? cause.message : "Could not load the run.");
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
-  const controls: { action: Action; title: string; show: boolean }[] = [
-    { action: "start", title: live ? "Start discovery" : "Start fixture run", show: terminal && view.approved },
-    { action: "advance", title: liveRun ? "Keep running" : status === "reconciling" || status === "cancelling" ? "Reconcile fixture batch" : "Process next fixture batch",
-      show: moving },
-    { action: "pause", title: "Pause", show: status === "queued" || status === "running" || status === "reconciling" },
-    { action: "resume", title: "Resume", show: status === "paused" },
-    { action: "retry", title: "Retry failed batch", show: status === "failed" },
-    { action: "cancel", title: "Cancel run", show: !terminal && status !== "cancelling" },
+  const controls: { action: Action; title: string; show: boolean; icon?: typeof RiPlayLine; primary?: boolean }[] = [
+    { action: "start", title: live ? (execution ? "Run again" : "Start discovery") : "Start fixture run", show: terminal && view.approved, icon: RiPlayLine, primary: true },
+    { action: "pause", title: "Pause", show: status === "queued" || status === "running" || status === "reconciling", icon: RiPauseLine },
+    { action: "resume", title: "Resume", show: status === "paused", icon: RiPlayLine, primary: true },
+    { action: "retry", title: "Retry failed keyword", show: status === "failed", icon: RiRefreshLine, primary: true },
+    { action: "cancel", title: "Stop run", show: !terminal && status !== "cancelling", icon: RiStopLine },
+    // Live: restarts the background driver after a server restart (a no-op while it runs).
+    { action: "advance", title: liveRun ? "Continue" : status === "reconciling" || status === "cancelling" ? "Reconcile fixture batch" : "Process next fixture batch",
+      show: moving, primary: !liveRun },
   ];
+  const visible = controls.filter((control) => control.show);
+  const state = runStatus(status);
 
-  return <section id="discovery-execution" className="space-y-4 rounded-xl border border-stroke-soft-200 bg-bg-white-0 p-5" aria-labelledby="execution-heading">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 id="execution-heading" className="text-label-md">Execution</h2>
-      <button type="button" className={buttonClass} disabled={busy}
-        onClick={() => void request(undefined, execution?.id)}>Refresh status</button>
-    </div>
-    <p className="text-paragraph-sm text-text-sub-600">{liveRun ? "Searches Google for LinkedIn profiles through Apify, one page of about 10 at a time, 5 seconds apart. Each keyword runs to its page or profile limit before the next starts; every new profile is saved to People and the CRM."
-      : execution?.mode === "live_recovery" ? "Recovered from verified Apify runs. Profiles are linked to their CRM records."
-      : live ? "Start discovery to search Google for LinkedIn profiles through your Apify connection."
-      : "Live discovery needs an Apify connection. Fixture runs use sample identities and simulated costs."}</p>
-    {view.history.length > 0 && <label>Execution history
-      <select className={inputClass} value={execution?.id ?? ""} disabled={busy} onChange={(event) => void request(undefined, event.target.value)}>
-        {view.history.map((entry) => <option key={entry.id} value={entry.id}>
-          {new Date(entry.created_at).toISOString().slice(0, 16).replace("T", " ")} UTC · Revision {entry.revision} · {label(entry.status)}
-        </option>)}
-      </select>
-    </label>}
+  return <section id="discovery-execution" className="space-y-5 rounded-xl border border-stroke-soft-200 bg-bg-white-0 p-5" aria-labelledby="execution-heading">
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 id="execution-heading" className="text-label-md">Discovery run</h2>
+          <Badge.Root variant="lighter" size="medium" color={state.color}>{moving && <Badge.Dot />}{state.label}</Badge.Root>
+          {execution && !real && <Badge.Root variant="lighter" size="medium" color="gray">Sample data</Badge.Root>}
+        </div>
+        <p className="max-w-prose text-paragraph-sm text-text-sub-600">{intro(execution?.mode, live, Boolean(execution))}</p>
+      </div>
+      {controlsShown && visible.length > 0 && <div className="flex flex-wrap gap-2">
+        {visible.map(({ action, title, icon: Icon, primary }) =>
+          <button type="button" className={primary ? primaryClass : buttonClass} key={action} disabled={busy !== null}
+            onClick={() => void request(action)}>{Icon && <Icon className="size-4" aria-hidden />}{busy === action ? "Working…" : title}</button>)}
+      </div>}
+    </header>
+    {!view.approved && <p className="rounded-lg bg-bg-weak-50 p-3 text-paragraph-sm text-text-sub-600">Approve the current revision to start discovery.</p>}
+    {error && <p role="alert" className="rounded-lg bg-error-lighter p-3 text-paragraph-sm text-error-dark">{error}</p>}
+
     {execution ? <>
-      <p role="status" className="text-label-sm capitalize">{liveRun ? "Live discovery" : execution.mode === "live_recovery" ? "Live Apify results" : "Fixture run"} · {label(execution.status)} · Revision {execution.revision}</p>
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {Object.entries(view.counts ?? {}).map(([key, total]) => <div key={key}>
-          <dt className="text-paragraph-xs capitalize text-text-sub-600">{key === "reservations" ? "Identity reservations" : key === "review" ? "Needs identity review" : key}</dt>
-          <dd className="text-label-md">{total}</dd>
+      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-stroke-soft-200 bg-stroke-soft-200 sm:grid-cols-4">
+        {([
+          ["Profiles saved", String(summary.saved)],
+          ["Keywords done", `${summary.done} of ${summary.keywords}`],
+          ["Pages searched", String(summary.pages)],
+          [real ? "Spent" : "Simulated cost", money(summary.spent)],
+        ] as const).map(([label, value]) => <div key={label} className="bg-bg-white-0 p-3">
+          <dt className="text-paragraph-xs text-text-sub-600">{label}</dt>
+          <dd className="mt-0.5 text-label-lg tabular-nums">{value}</dd>
         </div>)}
       </dl>
-      <div className="space-y-2 border-t border-stroke-soft-200 pt-3">
-        <h3 className="text-label-sm">{real ? "Campaign usage" : "Campaign fixture budget"}</h3>
-        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {([
-            [real && execution.budget_micros === null ? "No spending cap" : "Approved cap", execution.budget_micros], ["Reserved", view.budget.reserved],
-            ["In flight", view.budget.in_flight], ["Settled", view.budget.settled],
-            ["Released", view.budget.released], ["Remaining", view.budget.remaining],
-          ] as const).map(([key, value]) => <div key={key}>
-            <dt className="text-paragraph-xs text-text-sub-600">{key}</dt><dd className="text-label-sm">{amount(value)}</dd>
-          </div>)}
-        </dl>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-paragraph-sm">
-          <caption className="pb-2 text-left text-label-sm">Batch history</caption>
-          <thead><tr>{["Batch", "Status", "Attempts", "Estimate", "Settled"].map((name) => <th key={name} scope="col" className="p-2">{name}</th>)}</tr></thead>
-          <tbody>{view.batches.map((batch) => <tr key={batch.id} className="border-t border-stroke-soft-200">
-            <th scope="row" className="p-2 font-normal">
-              {batch.position}. {batch.reference ?? "Fixture profile"}
-              {batch.chunk_size !== null && <div className="mt-1 text-paragraph-xs text-text-sub-600">
-                {batch.chunk_size} profiles per processing batch · {batch.profile_cap === 0 ? "No profile-count limit" : `Up to ${batch.profile_cap} profiles per keyword`}
-              </div>}
-              {batch.pages > 0 && <div className="mt-1 text-paragraph-xs text-text-sub-600">
-                {batch.pages} pages processed{batch.chunk_size !== null && ` · ${batch.saved} unique saved · ${batch.duplicates} duplicates skipped · ${batch.invalid} invalid`}
-              </div>}
-            </th>
-            <td className="p-2">
-              <span className="capitalize">{label(batch.status)}{batch.disposition && " · " + label(batch.disposition)}</span>
+      {moving && summary.current && <p role="status" className="text-paragraph-sm text-text-sub-600">
+        Searching keyword {summary.current.position} of {summary.keywords}: <span className="text-text-strong-950">{keywordLabel(summary.current.reference)}</span>
+        {` · page ${summary.current.pages + 1}`}
+      </p>}
+      {summary.duplicates > 0 && <p className="text-paragraph-xs text-text-sub-600">{summary.duplicates} profiles were already in People and were skipped.</p>}
+
+      <section aria-labelledby="keywords-heading" className="space-y-2">
+        <h3 id="keywords-heading" className="text-label-sm">Keywords</h3>
+        <ol className="divide-y divide-stroke-soft-200 rounded-lg border border-stroke-soft-200">
+          {view.batches.map((batch) => {
+            const tone = batchStatus(batch.status);
+            const why = batch.status === "completed" || batch.status === "failed" ? stopReason(batch.disposition) : null;
+            return <li key={batch.id} className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2 text-paragraph-sm sm:grid-cols-[1.5rem_minmax(0,1fr)_auto_auto]">
+              <span className="text-right text-paragraph-xs tabular-nums text-text-soft-400">{batch.position}</span>
+              <span className="truncate" title={batch.reference ?? undefined}>{keywordLabel(batch.reference)}</span>
+              <span className="col-start-2 row-start-2 text-paragraph-xs tabular-nums text-text-sub-600 sm:col-start-3 sm:row-start-1">
+                {batch.pages > 0 ? `${batch.pages} ${batch.pages === 1 ? "page" : "pages"} · ${batch.saved} new` : batch.status === "queued" ? "Not started" : "Page 1"}{why && ` · ${why}`}
+              </span>
+              <span className="col-start-3 row-start-1 sm:col-start-4"><Badge.Root variant="lighter" size="medium" color={tone.color}>{tone.label}</Badge.Root></span>
               {controlsShown && (batch.disposition === "ambiguous" || batch.disposition === "insufficient") &&
-                <button type="button" className="mt-1 block underline" disabled={busy}
-                  aria-label={"Review and keep batch " + batch.position + " excluded"}
+                <button type="button" className="text-paragraph-xs underline" disabled={busy !== null}
+                  aria-label={"Review and keep keyword " + batch.position + " excluded"}
                   onClick={() => void request("review_identity", undefined, batch.id)}>Keep excluded</button>}
-            </td>
-            <td className="p-2">{batch.attempt}</td><td className="p-2">{amount(batch.estimate_micros)}</td><td className="p-2">{amount(batch.settled_micros)}</td>
-          </tr>)}</tbody>
-        </table>
-      </div>
-      {view.keywordProfiles.length > 0 && <details open={real} className="rounded-lg border border-stroke-soft-200 p-3">
-        <summary className="cursor-pointer text-label-sm">{real ? `Discovered profiles (${view.keywordProfiles.length})` : "Saved fixture profiles"}</summary>
-        {approval && approval.count > 0 && <div className="my-3 space-y-2 rounded-lg border border-stroke-soft-200 p-3">
-          <h4 className="text-label-sm">SignalHire enrichment approval</h4>
-          <p role="status" className="text-paragraph-sm">{approvedIds.size} of {approval.count} profiles approved.</p>
-          {canApprove && availableIds.length > 0 && <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={buttonClass} disabled={busy}
-              onClick={() => setSelectedProfiles(allSelected ? [] : availableIds)}>
-              {allSelected ? "Clear selection" : "Select all available profiles"}
-            </button>
-            <button type="button" className={primaryClass} disabled={busy || !selectedProfiles.length}
-              onClick={() => void request("approve_signalhire")}>
-              Approve {selectedProfiles.length} selected for SignalHire
-            </button>
-          </div>}
+            </li>;
+          })}
+        </ol>
+      </section>
+
+      <section aria-labelledby="profiles-heading" className="space-y-2">
+        <h3 id="profiles-heading" className="text-label-sm">{real ? "Profiles found" : "Sample profiles"} <span className="text-text-sub-600">({view.keywordProfiles.length})</span></h3>
+        {approval && approval.count > 0 && <div className="flex flex-wrap items-center gap-2 rounded-lg bg-bg-weak-50 p-3 text-paragraph-sm">
+          <span role="status" className="flex-1">SignalHire enrichment: {approvedIds.size} of {approval.count} approved.</span>
+          {canApprove && availableIds.length > 0 && <>
+            <button type="button" className={buttonClass} disabled={busy !== null}
+              onClick={() => setSelectedProfiles(allSelected ? [] : availableIds)}>{allSelected ? "Clear selection" : "Select all"}</button>
+            <button type="button" className={primaryClass} disabled={busy !== null || !selectedProfiles.length}
+              onClick={() => void request("approve_signalhire")}>Approve {selectedProfiles.length} for SignalHire</button>
+          </>}
         </div>}
-        <ul className="mt-2 divide-y divide-stroke-soft-200">{view.keywordProfiles.map(({ reference, source_ref, crm_id, name, title, company, location }) =>
-          <li key={source_ref} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-paragraph-sm">
-            {canApprove && !approvedIds.has(source_ref) && <input type="checkbox" disabled={busy}
-              aria-label={`Select ${reference} for SignalHire`} checked={selectedProfiles.includes(source_ref)}
-              onChange={(event) => setSelectedProfiles(event.target.checked
-                ? [...selectedProfiles, source_ref] : selectedProfiles.filter(id => id !== source_ref))} />}
-            <div className="min-w-0 flex-1">
-              {name && <div className="text-label-sm">{name}</div>}
-              {(title || company || location) && <div className="text-paragraph-xs text-text-sub-600">
-                {[title && company ? `${title} at ${company}` : title ?? company, location].filter(Boolean).join(" · ")}
-              </div>}
-              <a className="break-all text-paragraph-xs underline" href={reference} target="_blank" rel="noreferrer">{reference}</a>
-            </div>
-            {approvedIds.has(source_ref) && <span>Approved</span>}
-            {real && crm_id && <Link className="underline" href={`/crm/records/${crm_id}`}>Open CRM record</Link>}
-          </li>)}</ul>
-      </details>}
-      <details className="rounded-lg border border-stroke-soft-200 p-3">
-        <summary className="cursor-pointer text-label-sm">Checkpoint history</summary>
-        <ol className="mt-2 space-y-1">{view.checkpoints.map((entry) => <li key={entry.id} className="text-paragraph-sm">
-          <time dateTime={entry.created_at}>{new Date(entry.created_at).toISOString().slice(0, 19).replace("T", " ")} UTC</time>
-          <span className="ml-2 capitalize">{label(entry.event)}{entry.page && " · page " + entry.page}</span>
-        </li>)}</ol>
+        {view.keywordProfiles.length === 0
+          ? <p className="rounded-lg border border-dashed border-stroke-soft-200 p-6 text-center text-paragraph-sm text-text-sub-600">
+            {moving ? "Profiles appear here as each page is saved." : "This run saved no new profiles."}</p>
+          : <ProfileList profiles={view.keywordProfiles} showCrm={real}
+            selection={canApprove ? { available: new Set(availableIds), approved: approvedIds, chosen: selectedProfiles,
+              disabled: busy !== null, onChange: setSelectedProfiles } : undefined} />}
+      </section>
+
+      <details className="group rounded-lg border border-stroke-soft-200">
+        <summary className="cursor-pointer px-3 py-2 text-label-sm text-text-sub-600 group-open:border-b group-open:border-stroke-soft-200">Run details</summary>
+        <div className="space-y-4 p-3">
+          {view.history.length > 1 && <label className="block text-paragraph-sm">Earlier runs
+            <select className={inputClass} value={executionId ?? ""} disabled={busy !== null} onChange={(event) => void request(undefined, event.target.value)}>
+              {view.history.map((entry) => <option key={entry.id} value={entry.id}>
+                {when(entry.created_at)} · revision {entry.revision} · {runStatus(entry.status).label}
+              </option>)}
+            </select>
+          </label>}
+          <dl className="grid grid-cols-2 gap-3 text-paragraph-sm sm:grid-cols-3">
+            {([
+              ["Spending cap", execution.budget_micros === null ? "None" : money(execution.budget_micros)],
+              ["Reserved now", money(view.budget.reserved)], ["In flight", money(view.budget.in_flight)],
+              ["Settled", money(view.budget.settled)], ["Released", money(view.budget.released)],
+              ["Remaining", view.budget.remaining === null ? "No cap" : money(view.budget.remaining)],
+            ] as const).map(([key, value]) => <div key={key}>
+              <dt className="text-paragraph-xs text-text-sub-600">{key}</dt><dd className="tabular-nums">{value}</dd>
+            </div>)}
+          </dl>
+          <ol className="max-h-64 space-y-1 overflow-y-auto text-paragraph-xs text-text-sub-600">{view.checkpoints.map((entry) => <li key={entry.id}>
+            <time dateTime={entry.created_at} className="tabular-nums">{when(entry.created_at)}</time>
+            <span className="ml-2 capitalize text-text-strong-950">{entry.event.replaceAll("_", " ")}{entry.page && " · page " + entry.page}</span>
+          </li>)}</ol>
+          <button type="button" className={buttonClass} disabled={busy !== null} onClick={() => void request(undefined, executionId)}>
+            <RiRefreshLine className="size-4" aria-hidden />{busy === "load" ? "Refreshing…" : "Refresh"}</button>
+        </div>
       </details>
-    </> : <p className="text-paragraph-sm text-text-sub-600">No execution history yet.</p>}
-    {controlsShown && <div className="flex flex-wrap gap-2">
-      {controls.filter((control) => control.show).map(({ action, title }) =>
-        <button type="button" className={action === "start" || action === "advance" ? primaryClass : buttonClass} key={action} disabled={busy}
-          onClick={() => void request(action)}>{title}</button>)}
-    </div>}
-    {error && <p role="alert" className="text-paragraph-sm text-error-base">{error}</p>}
+    </> : <p className="rounded-lg border border-dashed border-stroke-soft-200 p-6 text-center text-paragraph-sm text-text-sub-600">
+      No runs yet.{view.approved && controlsShown ? " Start discovery to search your keywords." : ""}</p>}
   </section>;
+}
+
+function intro(mode: string | undefined, live: boolean, ran: boolean) {
+  if (mode === "live" || (!ran && live)) return "Searches Google for LinkedIn profiles through Apify, about 10 a page, one page every few seconds. Each keyword runs to its limit before the next starts, and every new person is saved to People and the CRM.";
+  if (mode === "live_recovery") return "Recovered from verified Apify runs. Profiles are linked to their CRM records.";
+  return "Connect Apify (Settings → Integrations) to search live. Fixture runs use sample people and simulated costs.";
+}
+
+/** "site:linkedin.com/in IT services Head of L&D India" → "IT services Head of L&D India". */
+function keywordLabel(reference: string | null) {
+  return reference?.replace(/^site:linkedin\.com\/in\s+/i, "") ?? "Sample profile";
 }
