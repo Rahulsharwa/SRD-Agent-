@@ -1,7 +1,7 @@
 import "server-only";
 
 import { HeadBucketCommand, S3Client } from "@aws-sdk/client-s3";
-import { google } from "googleapis";
+import { auth as googleAuth } from "@googleapis/gmail";
 import type { PlatformCredentials, PlatformKey } from "./catalog";
 import { googleServiceAccount, r2Client } from "./clients";
 
@@ -116,7 +116,7 @@ async function verifyGoogle(credentials: PlatformCredentials["google"]): Promise
   // A token for the service account itself proves the key is genuine and
   // live. It cannot prove domain-wide delegation — that is per mailbox, and
   // is what "Test connection" on an email account checks.
-  const auth = new google.auth.JWT({
+  const auth = new googleAuth.JWT({
     email: key.client_email,
     key: key.private_key,
     scopes: ["https://www.googleapis.com/auth/cloud-platform"],

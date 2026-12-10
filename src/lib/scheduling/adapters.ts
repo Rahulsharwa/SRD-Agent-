@@ -1,6 +1,6 @@
 import "server-only";
 
-import { google } from "googleapis";
+import { auth as googleAuth, calendar as googleCalendarApi } from "@googleapis/calendar";
 import { z } from "zod";
 import { requirePlatformCredentials } from "@/lib/platform/credentials";
 import { googleServiceAccount } from "@/lib/platform/clients";
@@ -82,7 +82,7 @@ export async function calendlySlots(token: string, type: string, start: string, 
 
 export async function googleCalendar(subject: string) {
   const key = googleServiceAccount(await requirePlatformCredentials("google"));
-  return google.calendar({ version: "v3", auth: new google.auth.JWT({
+  return googleCalendarApi({ version: "v3", auth: new googleAuth.JWT({
     email: key.client_email, key: key.private_key, subject,
     scopes: ["https://www.googleapis.com/auth/calendar.events", "https://www.googleapis.com/auth/calendar.freebusy"],
   }) });

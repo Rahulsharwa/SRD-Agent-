@@ -5,7 +5,7 @@
  * admin has already authorized for our client ID, so no per-mailbox OAuth
  * consent or password is needed.
  */
-import { google } from "googleapis";
+import { auth as googleAuth, gmail as googleGmail, type gmail_v1 } from "@googleapis/gmail";
 import { trackSdkRequest } from "@/lib/api-usage/track";
 import MailComposer from "nodemailer/lib/mail-composer";
 import { encode } from "js-base64";
@@ -20,7 +20,7 @@ export const SEND_ID_HEADER = "X-AgentSDR-Send-Id";
 
 async function jwtFor(subject: string, scopes: string[]) {
   const key = googleServiceAccount(await requirePlatformCredentials("google"));
-  return new google.auth.JWT({
+  return new googleAuth.JWT({
     email: key.client_email,
     key: key.private_key,
     scopes,
@@ -40,7 +40,7 @@ export type MailboxConnectionTest =
 export async function testMailboxConnection(emailAddress: string): Promise<MailboxConnectionTest> {
   try {
     const auth = await jwtFor(emailAddress, ["https://www.googleapis.com/auth/gmail.readonly"]);
-    const gmail = google.gmail({ version: "v1", auth });
+    const gmail = googleGmail({ version: "v1", auth });
     const profile = await trackSdkRequest("gmail", "get_profile", () => gmail.users.getProfile({ userId: "me" }));
     return {
       ok: true,
@@ -164,7 +164,7 @@ export async function sendEmail(params: SendEmailParams): Promise<SendEmailResul
   } catch (err) {
     throw new EmailSendError("auth", err);
   }
-  const gmail = google.gmail({ version: "v1", auth });
+  const gmail = googleGmail({ version: "v1", auth });
 
   let res: { data: { id?: string | null; threadId?: string | null } };
   try {
@@ -183,7 +183,7 @@ export async function sendEmail(params: SendEmailParams): Promise<SendEmailResul
   let messageId: string | null = null;
   try {
     const authReader = await jwtFor(from, ["https://www.googleapis.com/auth/gmail.readonly"]);
-    const gmailReader = google.gmail({ version: "v1", auth: authReader });
+    const gmailReader = googleGmail({ version: "v1", auth: authReader });
     const meta = await trackSdkRequest("gmail", "get_message_metadata", () => gmailReader.users.messages.get({
       userId: "me",
       id: res.data.id ?? "",
@@ -221,7 +221,7 @@ export async function findSentMessage(
   search: { to: string; subject: string | null; sendId: string; after: Date; requireSendId?: boolean },
 ): Promise<SentMessage | null> {
   const auth = await jwtFor(from, ["https://www.googleapis.com/auth/gmail.readonly"]);
-  const gmail = google.gmail({ version: "v1", auth });
+  const gmail = googleGmail({ version: "v1", auth });
   // Two minutes of slack for clock skew between this server and Gmail.
   const earliest = search.after.getTime() - 2 * 60 * 1000;
   const list = await trackSdkRequest("gmail", "list_messages", () => gmail.users.messages.list({
@@ -262,7 +262,7 @@ export type WatchResult = { ok: true; expiration: string | null; historyId: stri
 export async function registerWatch(emailAddress: string, topicName: string): Promise<WatchResult> {
   try {
     const auth = await jwtFor(emailAddress, ["https://www.googleapis.com/auth/gmail.readonly"]);
-    const gmail = google.gmail({ version: "v1", auth });
+    const gmail = googleGmail({ version: "v1", auth });
     const res = await trackSdkRequest("gmail", "watch_mailbox", () => gmail.users.watch({
       userId: "me",
       requestBody: { topicName, labelIds: ["INBOX"] },
@@ -299,11 +299,11 @@ export type InboundMessage = {
  * into text). A blank text/plain part does not count: Outlook auto-replies
  * carry an empty one ("\r\n") beside the HTML that holds the message.
  */
-export function extractBodyText(payload: import("googleapis").gmail_v1.Schema$MessagePart | undefined): string | null {
+export function extractBodyText(payload: gmail_v1.Schema$MessagePart | undefined): string | null {
   return findPart(payload, "text/plain") ?? findPart(payload, "text/html");
 }
 
-function findPart(payload: import("googleapis").gmail_v1.Schema$MessagePart | undefined, mimeType: string): string | null {
+function findPart(payload: gmail_v1.Schema$MessagePart | undefined, mimeType: string): string | null {
   if (!payload) return null;
   if (payload.mimeType === mimeType && payload.body?.data) {
     const text = Buffer.from(payload.body.data, "base64").toString("utf-8");
@@ -335,7 +335,7 @@ export async function fetchNewInboundMessages(
   startHistoryId: string,
 ): Promise<{ messages: InboundMessage[]; newHistoryId: string | null }> {
   const auth = await jwtFor(emailAddress, ["https://www.googleapis.com/auth/gmail.readonly"]);
-  const gmail = google.gmail({ version: "v1", auth });
+  const gmail = googleGmail({ version: "v1", auth });
 
   const messageIds = new Set<string>();
   let newHistoryId: string | null = startHistoryId;
@@ -413,7 +413,7 @@ export async function fetchMessageRecipients(
   gmailMessageId: string,
 ): Promise<{ to: EmailAddress[]; cc: EmailAddress[]; replyTo: EmailAddress[] } | null> {
   const auth = await jwtFor(emailAddress, ["https://www.googleapis.com/auth/gmail.readonly"]);
-  const gmail = google.gmail({ version: "v1", auth });
+  const gmail = googleGmail({ version: "v1", auth });
   try {
     const msg = await trackSdkRequest("gmail", "get_message", () => gmail.users.messages.get({
       userId: "me",
@@ -436,7 +436,7 @@ export async function fetchMessageRecipients(
 
 export async function readGmailOutreachReplies(from: string, threadId: string, sentMessageId: string) {
   const auth = await jwtFor(from, ["https://www.googleapis.com/auth/gmail.readonly"]);
-  const client = google.gmail({ version: "v1", auth });
+  const client = googleGmail({ version: "v1", auth });
   const { data } = await trackSdkRequest("gmail", "get_thread", () =>
     client.users.threads.get({ userId: "me", id: threadId, format: "full" }));
   const messages = data.messages ?? [];
