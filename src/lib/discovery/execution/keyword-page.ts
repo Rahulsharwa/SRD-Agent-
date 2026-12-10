@@ -16,8 +16,9 @@ type PageStatus = "queued" | "completed" | "failed" | "cancelled";
 
 /**
  * A live run keeps what Google showed about each new profile: the Person is
- * created (name, job title, company, headline, location in raw) and put on
- * the default CRM pipeline. In a savepoint, so one conflicting identity costs
+ * created (name, job title, company, headline, location in raw) and queued
+ * for the lead pipeline (enrich → verify → research → CRM + Baserow); a
+ * fixture run puts it on the default CRM pipeline directly. In a savepoint, so one conflicting identity costs
  * only that profile. Returns the person id, or null when it could not be saved.
  */
 async function savePerson(tx: LeadTransaction, run: Execution, batch: Batch, profile: SerpProfile, page: number) {
@@ -32,7 +33,14 @@ async function savePerson(tx: LeadTransaction, run: Execution, batch: Batch, pro
           discoveryKeyword: [keyword.industry, keyword.position, keyword.countryCode].join(" | "), discoveryPage: page,
         },
       });
-      await addDiscoveryProspectToCrm(sp, { personId: person.id, campaignId: run.campaign_id, executionId: run.id });
+      if (run.mode === "live") {
+        // Phases 2-5 take it from here (src/lib/discovery/pipeline/); the CRM record is phase 5's.
+        await sp.execute(sql`INSERT INTO discovery_leads (organization_id, campaign_id, execution_id, person_id, linkedin_url)
+          VALUES (${currentOrganizationId()}, ${run.campaign_id}, ${run.id}, ${person.id}, ${profile.profileUrl})
+          ON CONFLICT (organization_id, campaign_id, person_id) DO NOTHING`);
+      } else {
+        await addDiscoveryProspectToCrm(sp, { personId: person.id, campaignId: run.campaign_id, executionId: run.id });
+      }
       return person.id;
     });
   } catch {

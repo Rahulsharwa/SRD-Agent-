@@ -54,7 +54,7 @@ export const PLATFORM_JOBS: readonly PlatformJob[] = [
     name: "discovery-live",
     schedule: everyMinutes(2),
     get enabled() { return process.env.NODE_ENV === "production" && process.env.PAUSE_DISCOVERY_LIVE !== "true"; },
-    description: "Resume live AI Keyword Discovery runs (Apify Google search) that lost their driver",
+    description: "Resume live AI Keyword Discovery runs (Apify Google search) and lead pipelines (enrich → verify → research → sync) that lost their driver",
   },
   {
     name: "linkedin-run-outreach",

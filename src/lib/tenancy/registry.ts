@@ -88,6 +88,7 @@ export const SCOPED_TABLES: readonly ScopedTable[] = [
   snake("discovery_search_identities"),
   snake("discovery_search_history"),
   snake("discovery_recommendation_sets"),
+  snake("discovery_leads"),
   // Sending rules
   snake("channel_settings"),
   // Public API keys

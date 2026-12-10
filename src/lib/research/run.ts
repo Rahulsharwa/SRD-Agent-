@@ -9,7 +9,7 @@ import { emailDigest } from "@/lib/imported-leads/activity";
 import { normalizedEmail, type Lead } from "@/lib/imported-leads/config";
 import { ImportedLeadError } from "@/lib/imported-leads/errors";
 import { researchLead } from "@/lib/imported-leads/operations";
-import { checkEmailWithProvider } from "@/lib/imported-leads/research-providers";
+import { checkEmailWithProvider, type SourceEvidence } from "@/lib/imported-leads/research-providers";
 import { initialOutreachContext } from "@/lib/initial-outreach/drafts";
 import { runResearch } from "./agent";
 import { freshness } from "./verify";
@@ -24,7 +24,14 @@ const str = (value: unknown) => typeof value === "string" ? value.trim() : "";
  * leads, and mirrored; everyone else is researched into the store. The
  * recipient's email is checked with the configured verifier when it is new.
  */
-export async function researchPerson(personId: string, organization: string, signal: AbortSignal) {
+export type ResearchInputs = {
+  /** Evidence already bought from SignalHire (the discovery pipeline's phase 2). */
+  signalHire?: { evidence: SourceEvidence | null; note: string };
+  /** The address already verified (phase 3): stored as checked instead of checking again. */
+  verifiedEmail?: { email: string; status: string; checkedAt: Date };
+};
+
+export async function researchPerson(personId: string, organization: string, signal: AbortSignal, inputs: ResearchInputs = {}) {
   const [row] = await db.select({ person: people, company: companies }).from(people)
     .leftJoin(companies, and(inOrg(companies), eq(people.companyId, companies.id)))
     .where(and(inOrg(people), eq(people.id, personId)));
@@ -58,6 +65,9 @@ export async function researchPerson(personId: string, organization: string, sig
   const checkEmail = async () => {
     if (!email) return { digest: null, status: null, checkedAt: null };
     const digest = emailDigest(email);
+    if (inputs.verifiedEmail && normalizedEmail(inputs.verifiedEmail.email) === email) {
+      return { digest, status: inputs.verifiedEmail.status, checkedAt: inputs.verifiedEmail.checkedAt };
+    }
     // A recent check of the same address stands; anything else is checked again.
     if (previous?.emailDigest === digest && previous.emailStatus && previous.emailCheckedAt && freshness(previous.emailCheckedAt) === "fresh") {
       return { digest, status: previous.emailStatus, checkedAt: previous.emailCheckedAt };
@@ -68,7 +78,7 @@ export async function researchPerson(personId: string, organization: string, sig
 
   try {
     const stored = await runResearch({
-      contact, usageLeadId: person.id, organization, signal,
+      contact, usageLeadId: person.id, organization, signal, signalHire: inputs.signalHire,
       firstParty: [{ label: "AgentSDR person record", url: linkedin || undefined, text: JSON.stringify(record) }],
     }, async (gathered) => storePersonResearch(personId, gathered, await checkEmail()));
     return summarize(stored);

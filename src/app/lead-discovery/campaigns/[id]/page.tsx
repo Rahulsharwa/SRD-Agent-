@@ -2,10 +2,12 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import * as Badge from "@/components/alignui/badge";
 import { PageContainer, PageHeader } from "@/components/page/PageHeader";
+import { CampaignPhases } from "@/components/discovery/CampaignPhases";
 import { ExecutionPanel } from "@/components/discovery/ExecutionPanel";
 import { executionMonitor } from "@/lib/discovery/execution/monitor";
 import { discoveryFixturesEnabled } from "@/lib/discovery/execution/fixture-config";
 import { apifyConnected } from "@/lib/discovery/execution/live-runner";
+import { pipelineView } from "@/lib/discovery/pipeline/view.server";
 import { DiscoveryEditor } from "@/components/discovery/Editor";
 import { can, requirePageOrgContext } from "@/lib/auth/context";
 import { methodInfo } from "@/lib/discovery/config";
@@ -23,8 +25,9 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     throw error;
   });
   const { campaign, config } = item;
-  const [monitor, apify] = await runInOrganization(org.organizationId, () =>
-    Promise.all([executionMonitor(id.data), config.method === "keyword" ? apifyConnected() : false]));
+  const keyword = config.method === "keyword";
+  const [monitor, apify, pipeline] = await runInOrganization(org.organizationId, () =>
+    Promise.all([executionMonitor(id.data), keyword ? apifyConnected() : false, keyword ? pipelineView(id.data, "all") : null]));
   const canEdit = can(org, { integrations: ["manage"] });
   const status = monitor.history[0]?.status;
   const editingLocked = status && status !== "cancelled" && status !== "completed";
@@ -33,8 +36,12 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const tone = approval[campaign.approvalStatus];
   const editor = <DiscoveryEditor key={`${campaign.id}:${campaign.revision}:${campaign.approvalStatus}`} initial={config} campaignId={campaign.id}
     revision={campaign.revision} status={campaign.approvalStatus} canEdit={canEdit && !editingLocked} />;
-  const runs = <ExecutionPanel key={["execution", campaign.id, campaign.revision, campaign.approvalStatus].join(":")} campaignId={campaign.id}
+  const execution = <ExecutionPanel key={["execution", campaign.id, campaign.revision, campaign.approvalStatus].join(":")} campaignId={campaign.id}
     monitor={monitor} fixtures={discoveryFixturesEnabled()} live={apify} canEdit={canEdit} />;
+  const discovering = monitor.selected?.mode === "live" && ["queued", "running", "reconciling", "cancelling"].includes(monitor.selected.status);
+  // Keyword campaigns run five phases: find → enrich → verify → research → CRM & Baserow.
+  const runs = keyword ? <CampaignPhases campaignId={campaign.id} initial={pipeline} found={0} discovering={discovering} canEdit={canEdit}>
+    {execution}</CampaignPhases> : execution;
   // Once approved, the run and its results are what people come back for; before that, the setup is.
   const runFirst = monitor.approved || monitor.history.length > 0;
   return <PageContainer className="max-w-4xl space-y-5">

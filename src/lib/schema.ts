@@ -108,3 +108,4 @@ export * from "./scheduling/schema";
 export * from "./discovery/schema";
 export * from "./discovery/strategist-schema";
 export * from "./discovery/execution/schema";
+export * from "./discovery/pipeline/schema";

@@ -36,6 +36,8 @@ export type GatheredResearch = {
  */
 export async function runResearch<T>(input: {
   contact: Lead; usageLeadId: string; firstParty: SourceEvidence[]; organization: string; signal: AbortSignal;
+  /** SignalHire's answer when the caller already has it (the discovery pipeline), so it is not bought twice. */
+  signalHire?: { evidence: SourceEvidence | null; note: string };
 }, write: (result: GatheredResearch) => Promise<T>): Promise<T> {
   const { contact } = input;
   const [execute, task] = await Promise.all([
@@ -48,7 +50,7 @@ export async function runResearch<T>(input: {
     const apify = await apifyResearch(contact).catch(() => ({ evidence: [], profile: "", note: "Apify could not complete the configured actor run." }));
     sources.push(...apify.evidence.slice(0, 12));
     const profileUrl = profileInput || apify.profile;
-    const signalhire = await signalHireResearch(contact, profileUrl)
+    const signalhire = input.signalHire ? { ...input.signalHire, patch: {} } : await signalHireResearch(contact, profileUrl)
       .catch(() => ({ evidence: null, patch: {}, note: "SignalHire could not enrich this profile." }));
     if (signalhire.evidence?.text) sources.push(signalhire.evidence);
     const numbered: NumberedSource[] = sources.map((source, index) => ({ ...source, id: index + 1, kind: index < input.firstParty.length ? "first_party" : "external" }));

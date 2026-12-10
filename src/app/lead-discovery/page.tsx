@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { RiBuilding2Line, RiFileUploadLine, RiSearchLine, RiSparklingLine } from "@remixicon/react";
 import { PageContainer, PageHeader } from "@/components/page/PageHeader";
+import { PHASES } from "@/components/discovery/phases";
 import { buttonClass, primaryClass } from "@/components/v2/controls";
 import { can, requirePageOrgContext } from "@/lib/auth/context";
 import { methodInfo, methods } from "@/lib/discovery/config";
@@ -9,6 +10,8 @@ import { runInOrganization } from "@/lib/tenancy/scope";
 
 export const metadata = { title: "Lead Discovery" };
 const icons = { keyword: RiSearchLine, company: RiBuilding2Line, profile: RiFileUploadLine };
+const blurb = { discover: "Google search for LinkedIn profiles", enrich: "SignalHire: role, emails, phones", verify: "EmailVerify picks one valid email",
+  research: "AI research on the lead and company", sync: "CRM pipeline and Baserow table" } as const;
 const action = { keyword: "Create keyword campaign", company: "Create company campaign", profile: "Create profile campaign" };
 
 export default async function Page() {
@@ -16,7 +19,7 @@ export default async function Page() {
   const { total, metrics } = await runInOrganization(org.organizationId, () => listDiscoveryCampaigns());
   const editable = can(org, { integrations: ["manage"] });
   return <PageContainer className="space-y-6">
-    <PageHeader title="Lead Discovery" description="Find LinkedIn prospects by keyword, company or profile list, then save them to People and the CRM."
+    <PageHeader title="Lead Discovery" description="Find LinkedIn prospects, enrich and verify them, research them, and sync them to the CRM and Baserow."
       actions={<><Link className={buttonClass} href="/lead-discovery/saved-searches">Saved searches</Link>
         <Link className={primaryClass} href="/lead-discovery/campaigns">Discovery campaigns</Link></>} />
     <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -25,6 +28,16 @@ export default async function Page() {
           <dt className="text-paragraph-sm text-text-sub-600">{label}</dt><dd className="mt-1 text-title-h5">{value}</dd>
         </div>)}
     </dl>
+    <section aria-labelledby="phases-heading" className="space-y-3 rounded-xl border border-stroke-soft-200 bg-bg-white-0 p-5">
+      <h2 id="phases-heading" className="text-label-md">How a keyword campaign works</h2>
+      <ol className="grid gap-3 sm:grid-cols-5">
+        {PHASES.map((phase, index) => <li key={phase.key} className="flex gap-2.5 sm:flex-col sm:gap-1.5">
+          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-bg-weak-50 text-label-xs tabular-nums text-text-sub-600">{index + 1}</span>
+          <span><span className="block text-label-sm">{phase.label}</span>
+            <span className="block text-paragraph-xs text-text-sub-600">{blurb[phase.key]}</span></span>
+        </li>)}
+      </ol>
+    </section>
     <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-stroke-soft-200 bg-bg-white-0 p-5">
       <div>
         <h2 className="flex items-center gap-2 text-label-md"><RiSparklingLine className="size-5 text-primary-base" aria-hidden />AI Discovery Strategist</h2>

@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { ensureCrmDefaults } from "@/lib/crm/defaults";
 import { currentOrganizationId, runInOrganization } from "@/lib/tenancy/scope";
 import { loadProviderConnection } from "@/lib/v2/provider-config";
+import { kickPipeline } from "../pipeline/pipeline.server";
 import { liveKeywordAdapter } from "./live-keyword";
 import type { ExecutionStatus } from "./types";
 import { advanceFixture } from "./worker";
@@ -54,6 +55,8 @@ export async function driveLiveExecution(campaignId: string, executionId: string
     if (!run || run.mode !== "live" || !moving.includes(run.status)) return run?.status ?? "missing";
     const result = await advanceFixture(campaignId, executionId, adapter);
     options.onStep?.(result);
+    // New profiles flow on to enrichment while the search continues.
+    if (result !== "idle" && result !== "blocked") kickPipeline(campaignId);
     if (result === "blocked") return "blocked" as const;
     idle = result === "idle" ? idle + 1 : 0;
     if (idle >= MAX_IDLE_STEPS) return "idle" as const;

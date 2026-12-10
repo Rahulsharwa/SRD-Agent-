@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { organizations, users } from "@/lib/auth/schema";
 import type { DiscoveryConfig, DiscoveryMethod } from "./config";
 
@@ -20,6 +20,12 @@ export const discoveryCampaigns = pgTable("discovery_campaigns", {
   enrichmentStatus: text("enrichment_status").notNull().default("not_started").$type<DiscoveryPhaseStatus>(),
   synchronizationStatus: text("synchronization_status").notNull().default("not_started").$type<DiscoveryPhaseStatus>(),
   researchStatus: text("research_status").notNull().default("not_started").$type<DiscoveryPhaseStatus>(),
+  // The lead pipeline (phases 2-5, src/lib/discovery/pipeline/): paused by a person, or by
+  // the pipeline itself when SignalHire runs out of credits (the note says why).
+  pipelinePaused: boolean("pipeline_paused").notNull().default(false),
+  pipelineNote: text("pipeline_note"),
+  /** Per-phase switches; a phase that is off holds its leads (missing key = on). */
+  pipelinePhases: jsonb("pipeline_phases").$type<Partial<Record<"enrich" | "verify" | "research" | "sync", boolean>>>().notNull().default({}),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [

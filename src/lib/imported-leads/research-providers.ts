@@ -118,7 +118,8 @@ export async function signalHireResearch(lead: Lead, profile: string) {
   return { note: "", evidence, patch };
 }
 
-export async function checkEmailWithProvider(email: string) {
+/** EmailVerify's own answer for one address ({ status, subStatus } as it gave them). */
+export async function verifyEmailStatus(email: string) {
   const connection = await loadProviderConnection("emailverify");
   if (!connection) throw new ImportedLeadError("Connect EmailVerify in Tools Settings.");
   const url = new URL("https://app.emailverify.io/api/v1/validate");
@@ -143,7 +144,11 @@ export async function checkEmailWithProvider(email: string) {
   if (!response.ok) throw new ImportedLeadError(`EmailVerify returned HTTP ${response.status}.`);
   const parsed = z.object({ email: z.string(), status: z.string(), sub_status: z.string().max(80) }).safeParse(await response.json().catch(() => null));
   if (!parsed.success || normalizedEmail(parsed.data.email) !== email) throw new ImportedLeadError("EmailVerify returned an unexpected result.");
-  const { status, sub_status: subStatus } = parsed.data;
+  return { status: parsed.data.status, subStatus: parsed.data.sub_status };
+}
+
+export async function checkEmailWithProvider(email: string) {
+  const { status, subStatus } = await verifyEmailStatus(email);
   if (status === "valid" && subStatus === "permitted") return { status: "Verified", note: "EmailVerify confirmed the address as permitted." };
   return { status: status === "invalid" ? "Invalid" : "Review", note: "EmailVerify did not confirm this address as permitted." };
 }

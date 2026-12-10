@@ -140,6 +140,7 @@ const OWNED_TABLES = [
   "discovery_search_identities",
   "discovery_search_history",
   "discovery_recommendation_sets",
+  "discovery_leads",
   "grid_rows",
   "grid_tables",
   "grid_workbooks",

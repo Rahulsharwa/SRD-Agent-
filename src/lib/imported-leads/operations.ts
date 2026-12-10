@@ -11,7 +11,7 @@ import { ImportedLeadError } from "./errors";
 import { prepareLeadAgent } from "./model";
 import { importedLeadVerifications } from "./schema";
 import { checkEmailWithProvider } from "./research-providers";
-import { runResearch } from "@/lib/research/agent";
+import { runResearch, type ResearchOutput } from "@/lib/research/agent";
 import { mirrorImportedResearch } from "@/lib/research/store";
 
 const draft = z.object({ subject: z.string().trim().min(1).max(200), bodyText: z.string().trim().min(1).max(5000) });
@@ -114,7 +114,6 @@ export async function researchLead(connection: BaserowConnection, lead: Lead, or
       contact: lead, usageLeadId: `baserow:${connection.target}:${lead.id}`, organization, signal,
       firstParty: [{ label: "Imported CRM contact", url: profileInput || undefined, text: JSON.stringify(identity) }],
     }, async ({ output, numbered, notes, enrichment: proposed }) => {
-      const evidenceText = [output.buyingSignalQuote.trim(), ...output.intent.evidence.map((id) => `[${id}] ${numbered[id - 1].label}`)].filter(Boolean).join("\n");
       const sources = numbered.map(({ id, label, url, text }) => ({ label, url, text, id }));
       return withCrmWrite(connection, async () => {
         const current = await refreshContact(connection, lead);
@@ -133,25 +132,7 @@ export async function researchLead(connection: BaserowConnection, lead: Lead, or
         const row = await connection.update(lead.id, {
           ...enrichment,
           ...(enrichment.Email ? { "Email Verification": "Unverified", "Verified Email": "", "Verified At": "", "Verification Notes": "" } : {}),
-          "Research Summary": output.summary,
-          "Company Research": output.companyResearch,
-          "Contact Research": output.contactResearch,
-          "Sales Intelligence": output.salesIntelligence,
-          "ICP Fit": output.icpFit.value,
-          "ICP Reason": formatReason(output.icpFit),
-          "Lead Temperature": output.temperature.value,
-          "Temperature Reason": formatReason(output.temperature),
-          "Buying Intent": output.intent.value,
-          "Intent Reason": formatReason(output.intent),
-          "Intent Evidence": evidenceText,
-          "Research Confidence": numbered.length < 2 ? "Low" : output.confidence,
-          "Recommended Service": output.recommendedService,
-          "Recommended Sales Approach": output.salesApproach,
-          "Suggested Email Angle": output.emailAngle,
-          "Research Sources": JSON.stringify(sources),
-          "Research Status": notes.length || numbered.length < 2 ? "Partial" : "Complete",
-          "Research Notes": notes.join("\n"),
-          "Researched At": new Date().toISOString(),
+          ...researchReportFields(output, sources, notes),
         });
         return { row, facts: output.facts, numbered };
       });
@@ -170,6 +151,32 @@ export async function researchLead(connection: BaserowConnection, lead: Lead, or
     }
     throw error;
   }
+}
+
+/** A research report as the Baserow CRM table's report columns (imported leads and the discovery pipeline). */
+export function researchReportFields(output: Omit<ResearchOutput, "facts">, sources: { id: number; label: string; url?: string; text: string }[], notes: string[], researchedAt = new Date()): Lead["fields"] {
+  const label = (id: number) => sources.find((source) => source.id === id)?.label ?? "source";
+  return {
+    "Research Summary": output.summary,
+    "Company Research": output.companyResearch,
+    "Contact Research": output.contactResearch,
+    "Sales Intelligence": output.salesIntelligence,
+    "ICP Fit": output.icpFit.value,
+    "ICP Reason": formatReason(output.icpFit),
+    "Lead Temperature": output.temperature.value,
+    "Temperature Reason": formatReason(output.temperature),
+    "Buying Intent": output.intent.value,
+    "Intent Reason": formatReason(output.intent),
+    "Intent Evidence": [output.buyingSignalQuote.trim(), ...output.intent.evidence.map((id) => `[${id}] ${label(id)}`)].filter(Boolean).join("\n"),
+    "Research Confidence": sources.length < 2 ? "Low" : output.confidence,
+    "Recommended Service": output.recommendedService,
+    "Recommended Sales Approach": output.salesApproach,
+    "Suggested Email Angle": output.emailAngle,
+    "Research Sources": JSON.stringify(sources),
+    "Research Status": notes.length || sources.length < 2 ? "Partial" : "Complete",
+    "Research Notes": notes.join("\n"),
+    "Researched At": researchedAt.toISOString(),
+  };
 }
 
 function formatReason(value: { reason: string; evidence: number[] }) {
