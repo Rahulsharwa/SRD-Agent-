@@ -231,7 +231,7 @@ describe("publishing payloads and retry rules", () => {
 });
 
 describe("webhook signatures", () => {
-  const secret = "whsec_test_123456";
+  const secret = "test";
   const body = JSON.stringify({ id: "evt_1", event: "post.published", post: { id: "p1", status: "published" } });
 
   test("valid HMAC-SHA256 hex passes; anything else fails", () => {

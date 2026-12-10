@@ -7852,3 +7852,147 @@ CREATE TABLE IF NOT EXISTS public.discovery_recommendation_sets (
   CONSTRAINT discovery_recommendation_sets_config_fk FOREIGN KEY (organization_id, campaign_id, revision) REFERENCES public.discovery_config_versions (organization_id, campaign_id, revision)
 );
 CREATE INDEX IF NOT EXISTS discovery_recommendation_history ON public.discovery_recommendation_sets (organization_id, campaign_id, created_at DESC);
+
+-- Social Media approval, publishing and analytics
+CREATE TABLE IF NOT EXISTS public.social_settings (
+     organization_id uuid PRIMARY KEY REFERENCES public.organizations(id),
+     baserow_table_id integer,
+     mapping jsonb,
+     mapping_check jsonb,
+     writes_enabled boolean NOT NULL DEFAULT false,
+     schedule jsonb,
+     zernio_profile_id text,
+     updated_by text,
+     updated_at timestamptz NOT NULL DEFAULT now()
+   );
+
+CREATE TABLE IF NOT EXISTS public.social_accounts (
+     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+     organization_id uuid NOT NULL REFERENCES public.organizations(id),
+     platform text NOT NULL,
+     zernio_account_id text NOT NULL,
+     zernio_profile_id text,
+     username text,
+     display_name text,
+     status text NOT NULL DEFAULT 'unknown',
+     is_default boolean NOT NULL DEFAULT false,
+     last_checked_at timestamptz,
+     last_check_message text,
+     connected_at timestamptz NOT NULL DEFAULT now(),
+     disconnected_at timestamptz,
+     updated_at timestamptz NOT NULL DEFAULT now()
+   );
+
+CREATE UNIQUE INDEX IF NOT EXISTS social_accounts_org_zernio_uq ON public.social_accounts (organization_id, zernio_account_id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS social_accounts_org_default_uq ON public.social_accounts (organization_id, platform) WHERE is_default AND disconnected_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS public.social_reviews (
+     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+     organization_id uuid NOT NULL REFERENCES public.organizations(id),
+     table_id integer NOT NULL,
+     record_id integer NOT NULL,
+     status text NOT NULL,
+     revision text NOT NULL,
+     feedback text,
+     reviewer_user_id text,
+     reviewer_name text,
+     reviewed_at timestamptz,
+     content_updated_at timestamptz,
+     invalidated boolean NOT NULL DEFAULT false,
+     updated_at timestamptz NOT NULL DEFAULT now()
+   );
+
+CREATE UNIQUE INDEX IF NOT EXISTS social_reviews_org_record_uq ON public.social_reviews (organization_id, table_id, record_id);
+
+CREATE TABLE IF NOT EXISTS public.social_dispatches (
+     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+     organization_id uuid NOT NULL REFERENCES public.organizations(id),
+     table_id integer NOT NULL,
+     record_id integer NOT NULL,
+     asset_id text NOT NULL,
+     platform text NOT NULL,
+     social_account_id uuid NOT NULL REFERENCES public.social_accounts(id),
+     status text NOT NULL,
+     revision text NOT NULL,
+     snapshot jsonb NOT NULL,
+     approved_at timestamptz,
+     scheduled_for timestamptz,
+     idempotency_key uuid NOT NULL DEFAULT gen_random_uuid(),
+     first_attempt_at timestamptz,
+     zernio_post_id text,
+     platform_post_id text,
+     post_url text,
+     published_at timestamptz,
+     last_error text,
+     last_error_category text,
+     last_failure_definitive boolean NOT NULL DEFAULT false,
+     retry_count integer NOT NULL DEFAULT 0,
+     attempt_count integer NOT NULL DEFAULT 0,
+     last_attempt_at timestamptz,
+     next_attempt_at timestamptz,
+     locked_until timestamptz,
+     baserow_row_id integer,
+     created_at timestamptz NOT NULL DEFAULT now(),
+     updated_at timestamptz NOT NULL DEFAULT now(),
+     CONSTRAINT social_dispatches_status_ck CHECK (status IN ('waiting_approval', 'scheduled', 'publishing', 'published', 'failed', 'cancelled'))
+   );
+
+CREATE UNIQUE INDEX IF NOT EXISTS social_dispatches_combo_uq ON public.social_dispatches (organization_id, table_id, record_id, platform, social_account_id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS social_dispatches_account_slot_uq ON public.social_dispatches (organization_id, social_account_id, scheduled_for) WHERE status IN ('scheduled', 'publishing');
+
+CREATE UNIQUE INDEX IF NOT EXISTS social_dispatches_org_post_uq ON public.social_dispatches (organization_id, zernio_post_id) WHERE zernio_post_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS social_dispatches_due_idx ON public.social_dispatches (organization_id, status, scheduled_for);
+
+CREATE TABLE IF NOT EXISTS public.social_outbox (
+     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+     organization_id uuid NOT NULL REFERENCES public.organizations(id),
+     kind text NOT NULL,
+     target text NOT NULL,
+     status text NOT NULL DEFAULT 'pending',
+     attempts integer NOT NULL DEFAULT 0,
+     next_attempt_at timestamptz NOT NULL DEFAULT now(),
+     last_error text,
+     created_at timestamptz NOT NULL DEFAULT now(),
+     done_at timestamptz
+   );
+
+CREATE UNIQUE INDEX IF NOT EXISTS social_outbox_pending_uq ON public.social_outbox (organization_id, kind, target) WHERE status = 'pending';
+
+CREATE INDEX IF NOT EXISTS social_outbox_due_idx ON public.social_outbox (organization_id, status, next_attempt_at);
+
+CREATE TABLE IF NOT EXISTS public.social_webhook_events (
+     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+     organization_id uuid NOT NULL REFERENCES public.organizations(id),
+     provider_event_id text NOT NULL,
+     event text NOT NULL,
+     payload jsonb NOT NULL,
+     status text NOT NULL DEFAULT 'received',
+     attempts integer NOT NULL DEFAULT 0,
+     error text,
+     received_at timestamptz NOT NULL DEFAULT now(),
+     processed_at timestamptz
+   );
+
+CREATE UNIQUE INDEX IF NOT EXISTS social_webhook_events_org_event_uq ON public.social_webhook_events (organization_id, provider_event_id);
+
+CREATE TABLE IF NOT EXISTS public.social_analytics_snapshots (
+     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+     organization_id uuid NOT NULL REFERENCES public.organizations(id),
+     dispatch_id uuid NOT NULL REFERENCES public.social_dispatches(id),
+     social_account_id uuid NOT NULL REFERENCES public.social_accounts(id),
+     table_id integer NOT NULL,
+     record_id integer NOT NULL,
+     platform text NOT NULL,
+     zernio_post_id text NOT NULL,
+     platform_post_id text,
+     metrics jsonb NOT NULL,
+     unavailable jsonb NOT NULL,
+     provider_synced_at timestamptz,
+     raw jsonb,
+     fetched_at timestamptz NOT NULL DEFAULT now()
+   );
+
+CREATE INDEX IF NOT EXISTS social_analytics_org_dispatch_idx ON public.social_analytics_snapshots (organization_id, dispatch_id, fetched_at);
