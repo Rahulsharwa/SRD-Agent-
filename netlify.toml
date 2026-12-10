@@ -1,0 +1,15 @@
+# Netlify serves AgentSDR's web app and APIs; a worker container (the Docker
+# image) runs the background engines. See docs/deploy-netlify.md.
+#
+# Secrets and per-environment values are set in the Netlify UI
+# (Site configuration → Environment variables), never here.
+# Node comes from .nvmrc; Netlify's Next.js runtime is detected automatically.
+
+[build]
+  # Builds the Call Recorder zip (served at /downloads/call-recorder), then Next.
+  command = "bun run build"
+  publish = ".next"
+
+[build.environment]
+  BUN_VERSION = "1.3.14"
+  NEXT_TELEMETRY_DISABLED = "1"

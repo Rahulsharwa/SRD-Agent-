@@ -19,6 +19,18 @@ export async function register() {
     return;
   }
 
+  // On serverless (Netlify functions) or with BACKGROUND_WORKERS=false, none
+  // of the loops below start: every function instance would run its own
+  // copy and send twice. A worker container runs them instead
+  // (src/lib/runtime/backgroundWork.ts, docs/deploy-netlify.md). CRM job
+  // handlers are still registered: registration only maps job kinds to code.
+  const { backgroundWorkersEnabled } = await import("./lib/runtime/backgroundWork");
+  if (!backgroundWorkersEnabled()) {
+    const { registerDefaultCrmJobHandlers } = await import("./lib/crm/handlers");
+    registerDefaultCrmJobHandlers();
+    return;
+  }
+
   // Outreach remains production-only: it is not backed by a distributed
   // claim lock and duplicate dev hot-reload loops could double-send messages.
   if (process.env.NODE_ENV === "production") {

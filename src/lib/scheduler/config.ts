@@ -1,4 +1,5 @@
 import { isDemoMode } from "@/lib/demo/mode";
+import { backgroundWorkersEnabled } from "@/lib/runtime/backgroundWork";
 
 type Environment = Record<string, string | undefined>;
 
@@ -17,5 +18,7 @@ const OFF = new Set(["0", "false", "no", "off"]);
 export function internalSchedulerEnabled(env: Environment = process.env): boolean {
   if (env.NODE_ENV !== "production") return false;
   if (isDemoMode(env)) return false;
+  // Serverless (Netlify) or BACKGROUND_WORKERS=false: another instance runs the jobs.
+  if (!backgroundWorkersEnabled(env)) return false;
   return !OFF.has(env.INTERNAL_SCHEDULER?.trim().toLowerCase() ?? "");
 }
