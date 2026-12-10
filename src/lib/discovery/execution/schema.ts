@@ -29,7 +29,7 @@ export const discoveryExecutions = pgTable("discovery_executions", {
   uniqueIndex("discovery_one_active_execution").on(t.campaignId)
     .where(sql`${t.status} IN ('queued','running','paused','cancelling','reconciling','failed')`),
   index("discovery_execution_history").on(t.organizationId, t.campaignId, t.createdAt.desc()),
-  check("discovery_executions_mode_check", sql`${t.mode} = 'fixture'`),
+  check("discovery_executions_mode_check", sql`${t.mode} = 'fixture' OR (${t.mode} = 'live_recovery' AND ${t.status} = 'completed')`),
   check("discovery_executions_budget_micros_check", sql`${t.budgetMicros} >= 0`),
   check("discovery_executions_status_check", sql`${t.status} IN ('queued','running','paused','cancelling','cancelled','completed','failed','reconciling')`),
 ]);

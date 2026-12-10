@@ -8,6 +8,7 @@ import {
   RiFilter3Line,
   RiGlobalLine,
   RiGroupLine,
+  RiShareLine,
   RiKey2Line,
   RiRobot2Line,
   RiTeamLine,
@@ -88,6 +89,7 @@ export const SETTINGS_NAV: { label: string; items: SettingsNavItem[] }[] = [
           { href: "/settings/whatsapp-rules", label: "Sending rules", icon: RiEqualizerLine },
         ],
       },
+      { href: "/settings/social-media", label: "Social Media", icon: RiShareLine },
     ],
   },
   {

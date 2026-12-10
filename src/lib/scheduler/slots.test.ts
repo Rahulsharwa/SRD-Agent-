@@ -105,7 +105,9 @@ describe("daily", () => {
 
 describe("registry", () => {
   test("in-process jobs and their schedules", () => {
-    expect(PLATFORM_JOBS.filter((j) => j.enabled).map((j) => j.name)).toEqual(["linkedin-run-outreach", "linkedin-replay-webhooks", "crm-auto-follow-ups", "crm-due-follow-up-drafts", "history-prune"]);
+    expect(PLATFORM_JOBS.filter((j) => j.enabled).map((j) => j.name)).toEqual(["linkedin-run-outreach", "linkedin-replay-webhooks", "crm-auto-follow-ups", "crm-due-follow-up-drafts", "social-publishing", "social-analytics", "history-prune"]);
+    expect(platformJob("social-publishing").schedule).toEqual({ kind: "interval", minutes: 1 });
+    expect(platformJob("social-analytics").schedule).toEqual({ kind: "interval", minutes: 60 });
     expect(platformJob("linkedin-run-outreach").schedule).toEqual({ kind: "interval", minutes: 30 });
     expect(platformJob("linkedin-replay-webhooks").schedule).toEqual({ kind: "interval", minutes: 10 });
     expect(platformJob("linkedin-run-search-queue").enabled).toBe(false);

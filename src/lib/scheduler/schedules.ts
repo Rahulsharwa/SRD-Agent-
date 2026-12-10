@@ -23,7 +23,9 @@ export type PlatformJobName =
   | "crm-auto-follow-ups"
   | "crm-due-follow-up-drafts"
   | "history-prune"
-  | "discovery-fixtures";
+  | "discovery-fixtures"
+  | "social-publishing"
+  | "social-analytics";
 
 export type PlatformJob = {
   name: PlatformJobName;
@@ -82,6 +84,20 @@ export const PLATFORM_JOBS: readonly PlatformJob[] = [
     schedule: everyMinutes(5),
     enabled: true,
     description: "Draft the follow-ups reps scheduled (Follow up later) once their date comes, from the rep's note",
+  },
+  {
+    // Webhook events, stuck claims, due dispatches (organizations with
+    // auto-post on), then the Baserow outbox. PAUSE_SOCIAL_PUBLISHING=true stops it.
+    name: "social-publishing",
+    schedule: everyMinutes(1),
+    enabled: true,
+    description: "Social Media: publish due dispatches through Zernio and sync their status to Baserow",
+  },
+  {
+    name: "social-analytics",
+    schedule: everyMinutes(60),
+    enabled: true,
+    description: "Social Media: snapshot Zernio metrics for posts published in the last 90 days (each at most every 6 h)",
   },
   {
     name: "history-prune",

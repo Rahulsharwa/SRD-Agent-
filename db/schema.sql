@@ -7676,7 +7676,7 @@ CREATE TABLE IF NOT EXISTS public.discovery_executions (
   campaign_id uuid NOT NULL,
   revision integer NOT NULL,
   request_key uuid NOT NULL,
-  mode text NOT NULL DEFAULT 'fixture' CHECK (mode = 'fixture'),
+  mode text NOT NULL DEFAULT 'fixture' CHECK (mode = 'fixture' OR (mode = 'live_recovery' AND status = 'completed')),
   status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','paused','cancelling','cancelled','completed','failed','reconciling')),
   budget_micros bigint CHECK (budget_micros >= 0),
   created_at timestamptz NOT NULL DEFAULT now(),

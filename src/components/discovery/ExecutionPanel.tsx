@@ -1,11 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { buttonClass, inputClass, primaryClass } from "@/components/v2/controls";
 import type { ExecutionMonitor } from "@/lib/discovery/execution/monitor";
 
-type Action = "start" | "pause" | "resume" | "cancel" | "retry" | "advance" | "review_identity";
+type Action = "approve_signalhire" | "start" | "pause" | "resume" | "cancel" | "retry" | "advance" | "review_identity";
 const label = (value: string) => value.replaceAll("_", " ");
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 6 });
 const amount = (value: string | null) => value === null ? "—" : usd.format(Number(value) / 1_000_000);
@@ -15,12 +16,18 @@ export function ExecutionPanel({ campaignId, monitor, fixtures, canEdit }: {
 }) {
   const router = useRouter();
   const [view, setView] = useState(monitor);
+  const [selectedProfiles, setSelectedProfiles] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const startKey = useRef<string | null>(null);
   const execution = view.selected;
   const status = execution?.status;
   const terminal = !status || status === "completed" || status === "cancelled";
+  const approval = view.signalHire;
+  const canApprove = Boolean(approval && canEdit && view.approved && view.revision === execution?.revision);
+  const approvedIds = new Set(approval?.approvedIds);
+  const availableIds = approval?.profileIds.filter(id => !approvedIds.has(id)) ?? [];
+  const allSelected = availableIds.length > 0 && selectedProfiles.length === availableIds.length;
   const endpoint = "/api/lead-discovery/campaigns/" + campaignId + "/execution";
 
   async function request(action?: Action, id?: string, batchId?: string) {
@@ -31,6 +38,7 @@ export function ExecutionPanel({ campaignId, monitor, fixtures, canEdit }: {
       if (action === "start") startKey.current ??= crypto.randomUUID();
       const payload = action === "start" ? { action, revision: view.revision, requestKey: startKey.current }
         : { action, executionId: execution?.id, ...(batchId ? { batchId } : {}),
+          ...(action === "approve_signalhire" ? { snapshot: approval?.snapshot, selection: allSelected ? "all" : selectedProfiles } : {}),
           ...(action === "retry" ? { expectedAttempt: view.batches.find((batch) => batch.status === "failed")?.attempt } : {}) };
       const response = await fetch(target, action ? {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
@@ -38,6 +46,7 @@ export function ExecutionPanel({ campaignId, monitor, fixtures, canEdit }: {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Could not load execution status.");
       setView(result);
+      setSelectedProfiles([]);
       if (action === "start") startKey.current = null;
       if (action) router.refresh();
     } catch (cause) {
@@ -63,7 +72,7 @@ export function ExecutionPanel({ campaignId, monitor, fixtures, canEdit }: {
       <button type="button" className={buttonClass} disabled={busy}
         onClick={() => void request(undefined, execution?.id)}>Refresh status</button>
     </div>
-    <p className="text-paragraph-sm text-text-sub-600">Live discovery is unavailable. Fixture runs use sample identities and simulated costs.</p>
+    <p className="text-paragraph-sm text-text-sub-600">{execution?.mode === "live_recovery" ? "Recovered from verified Apify runs. Profiles are linked to their CRM records." : "Live discovery is unavailable. Fixture runs use sample identities and simulated costs."}</p>
     {view.history.length > 0 && <label>Execution history
       <select className={inputClass} value={execution?.id ?? ""} disabled={busy} onChange={(event) => void request(undefined, event.target.value)}>
         {view.history.map((entry) => <option key={entry.id} value={entry.id}>
@@ -72,7 +81,7 @@ export function ExecutionPanel({ campaignId, monitor, fixtures, canEdit }: {
       </select>
     </label>}
     {execution ? <>
-      <p role="status" className="text-label-sm capitalize">Fixture run · {label(execution.status)} · Revision {execution.revision}</p>
+      <p role="status" className="text-label-sm capitalize">{execution.mode === "live_recovery" ? "Live Apify results" : "Fixture run"} · {label(execution.status)} · Revision {execution.revision}</p>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {Object.entries(view.counts ?? {}).map(([key, total]) => <div key={key}>
           <dt className="text-paragraph-xs capitalize text-text-sub-600">{key === "reservations" ? "Identity reservations" : key === "review" ? "Needs identity review" : key}</dt>
@@ -80,7 +89,7 @@ export function ExecutionPanel({ campaignId, monitor, fixtures, canEdit }: {
         </div>)}
       </dl>
       <div className="space-y-2 border-t border-stroke-soft-200 pt-3">
-        <h3 className="text-label-sm">Campaign fixture budget</h3>
+        <h3 className="text-label-sm">{execution.mode === "live_recovery" ? "Campaign usage" : "Campaign fixture budget"}</h3>
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {([
             ["Approved cap", execution.budget_micros], ["Reserved", view.budget.reserved],
@@ -116,10 +125,32 @@ export function ExecutionPanel({ campaignId, monitor, fixtures, canEdit }: {
           </tr>)}</tbody>
         </table>
       </div>
-      {view.keywordProfiles.length > 0 && <details className="rounded-lg border border-stroke-soft-200 p-3">
-        <summary className="cursor-pointer text-label-sm">Saved fixture profiles</summary>
-        <ul className="mt-2 space-y-1">{view.keywordProfiles.map(({ reference }) =>
-          <li key={reference} className="break-all text-paragraph-sm">{reference}</li>)}</ul>
+      {view.keywordProfiles.length > 0 && <details open={execution.mode === "live_recovery"} className="rounded-lg border border-stroke-soft-200 p-3">
+        <summary className="cursor-pointer text-label-sm">{execution.mode === "live_recovery" ? "Discovered profiles" : "Saved fixture profiles"}</summary>
+        {approval && approval.count > 0 && <div className="my-3 space-y-2 rounded-lg border border-stroke-soft-200 p-3">
+          <h4 className="text-label-sm">SignalHire enrichment approval</h4>
+          <p role="status" className="text-paragraph-sm">{approvedIds.size} of {approval.count} profiles approved.</p>
+          {canApprove && availableIds.length > 0 && <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={buttonClass} disabled={busy}
+              onClick={() => setSelectedProfiles(allSelected ? [] : availableIds)}>
+              {allSelected ? "Clear selection" : "Select all available profiles"}
+            </button>
+            <button type="button" className={primaryClass} disabled={busy || !selectedProfiles.length}
+              onClick={() => void request("approve_signalhire")}>
+              Approve {selectedProfiles.length} selected for SignalHire
+            </button>
+          </div>}
+        </div>}
+        <ul className="mt-2 space-y-1">{view.keywordProfiles.map(({ reference, source_ref, crm_id }) =>
+          <li key={source_ref} className="flex flex-wrap items-center gap-2 break-all text-paragraph-sm">
+            {canApprove && !approvedIds.has(source_ref) && <input type="checkbox" disabled={busy}
+              aria-label={`Select ${reference} for SignalHire`} checked={selectedProfiles.includes(source_ref)}
+              onChange={(event) => setSelectedProfiles(event.target.checked
+                ? [...selectedProfiles, source_ref] : selectedProfiles.filter(id => id !== source_ref))} />}
+            <a className="underline" href={reference} target="_blank" rel="noreferrer">{reference}</a>
+            {approvedIds.has(source_ref) && <span>Approved</span>}
+            {execution.mode === "live_recovery" && crm_id && <Link className="ml-auto underline" href={`/crm/records/${crm_id}`}>Open CRM record</Link>}
+          </li>)}</ul>
       </details>}
       <details className="rounded-lg border border-stroke-soft-200 p-3">
         <summary className="cursor-pointer text-label-sm">Checkpoint history</summary>

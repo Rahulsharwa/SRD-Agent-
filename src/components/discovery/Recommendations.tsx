@@ -79,16 +79,16 @@ export function Recommendations({ campaignId, revision, method, canEdit, dirty }
 
   const rows = method === "keyword"
     ? set?.payload.keywords.map((row) => ({ title: row.industry, detail: row.position + " · " + row.country,
-      novelty: row.novelty, score: row.icpScore, confidence: row.confidence, rationale: row.rationale, evidence: row.evidence }))
+      novelty: row.novelty, confidence: row.confidence, rationale: row.rationale, evidence: row.evidence }))
     : set?.payload.companies.map((row) => ({ title: row.name, detail: [row.domain, row.geography, row.industry].filter(Boolean).join(" · ") || "Domain, geography and industry unknown",
-      novelty: null, score: null, confidence: row.confidence, rationale: row.rationale, evidence: row.evidence }));
+      novelty: null, confidence: row.confidence, rationale: row.rationale, evidence: row.evidence }));
   const selectable = rows?.flatMap((row, index) => row.novelty && blocked(row.novelty) ? [] : [index]) ?? [];
   return <section className="space-y-4 rounded-xl border border-stroke-soft-200 bg-bg-white-0 p-4" aria-label="Discovery Strategist">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="flex items-center gap-2 text-label-md"><RiSparklingLine size={18} aria-hidden />Discovery Strategist</h3>
       <Link className="text-paragraph-sm underline" href="/agent-workflows?agent=discovery">Configure agent</Link>
     </div>
-    <p className="text-paragraph-sm text-text-sub-600">Fixture recommendations for the saved revision. Scores are AI assessments. No live search or charges.</p>
+    <p className="text-paragraph-sm text-text-sub-600">Suggestions are derived locally from approved organization targeting.</p>
     {canEdit && method === "company" && <label className="block text-paragraph-sm">Candidate companies (name | optional domain | geography | industry)
       <textarea className={inputClass} rows={3} value={candidates} onChange={(event) => setCandidates(event.target.value)} />
     </label>}
@@ -100,9 +100,11 @@ export function Recommendations({ campaignId, revision, method, canEdit, dirty }
     </details>}
     {set && <>
       <p className="text-paragraph-xs text-text-sub-600">
-        {set.model} · {set.prompt_version ? "Published prompt v" + set.prompt_version : "Starter prompt"} · {set.profile_version ? "Approved knowledge v" + set.profile_version : "No approved knowledge"}
-        {" · "}{set.payload.tokens.input + set.payload.tokens.output} simulated tokens · <Link href="/analytics/api-usage?provider=discovery-fixture&agent=discovery" className="underline">API usage ledger</Link>
+        {set.prompt_version ? "Published prompt v" + set.prompt_version : "Starter prompt"} · {set.profile_version ? "Approved knowledge v" + set.profile_version : "No approved knowledge"}
+         · <Link href="/analytics/api-usage?provider=discovery-local&agent=discovery" className="underline">API usage ledger</Link>
       </p>
+      {set.payload.warnings.some((warning) => warning.startsWith("Add organization targeting details")) &&
+      <Link href="/settings/organization-intelligence" className={buttonClass}>Add organization targeting details</Link>}
       {set.payload.warnings.length > 0 && <ul className="list-inside list-disc rounded-lg bg-bg-weak-50 p-3 text-paragraph-sm">{set.payload.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
       {rows?.length ? <>
         <div className="flex flex-wrap items-center gap-2 text-paragraph-sm">
@@ -118,7 +120,7 @@ export function Recommendations({ campaignId, revision, method, canEdit, dirty }
               <td className="p-2"><input type="checkbox" aria-label={"Select " + row.title} checked={selected.includes(index)}
                 disabled={!canEdit || !selectable.includes(index)} onChange={(event) => setSelected(event.target.checked ? [...selected, index] : selected.filter((value) => value !== index))} /></td>
               <th scope="row" className="p-2 font-medium">{row.title}<p className="font-normal text-text-sub-600">{row.detail}</p></th>
-              <td className="p-2">{row.score === null ? "Unverified" : row.score + "% ICP"}<p className="text-paragraph-xs">{row.confidence}% confidence</p></td>
+              <td className="p-2">{method === "company" ? "Unverified" : "ICP fit: approved industry, buyer role and market match"}<p className="text-paragraph-xs">Relevance confidence: {row.confidence === null ? "Not enough information" : row.confidence + "%"}</p></td>
               <td className="p-2">{row.novelty && <History row={row.novelty} />}<p>{row.rationale}</p>
                 <p className="text-paragraph-xs text-text-sub-600">{row.evidence.map((id) => set.payload.evidence[id]).join(" · ")}</p></td>
             </tr>)}</tbody>

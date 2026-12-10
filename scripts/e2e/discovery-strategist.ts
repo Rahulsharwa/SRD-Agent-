@@ -31,6 +31,9 @@ try {
   await sql`insert into organizations (id,name,slug) values (${org},'Fixture workspace',${org}),(${other},'Other workspace',${other})`;
   const profile = blankProfile("Fixture Industrial Services");
   profile.sales.icp = "Industrial procurement in India";
+  profile.sales.industries = "Engineering, Industrial Manufacturing, Automotive, Machine Tools, Metal Fabrication";
+  profile.sales.positions = "Procurement Manager, Operations Director";
+  profile.sales.preferredMarkets = "India";
   profile.services.push({ ...blankFields(SERVICE_FIELDS), name: "Fixture services" });
   await run(() => approveOrganizationProfile(profile, 0, owner));
   const first = await run(() => createPromptDraft("discovery", 0, starterPrompt("discovery"), owner));
@@ -51,7 +54,7 @@ try {
   const campaign = await run(() => createDiscoveryCampaign(keyword([]), owner));
   const request = { campaignId: campaign.id, revision: 1, requestId: randomUUID(), userId: owner, candidateNames: [] };
   const before = await sql`select (select count(*) from discovery_executions) runs, (select count(*) from outreach_leads) enrollments,
-    (select count(*) from outreach_emails) emails, (select count(*) from api_usage_events where provider <> 'discovery-fixture') external`;
+    (select count(*) from outreach_emails) emails, (select count(*) from api_usage_events where provider NOT IN ('discovery-fixture', 'discovery-local')) external`;
   const results = await Promise.all([run(() => generateRecommendations(request)), run(() => generateRecommendations(request))]);
   assert.deepEqual(results[0].payload, results[1].payload);
   const result = results[0];
@@ -61,7 +64,7 @@ try {
   assert.equal(result.model, "fixture/configured-test-model");
   assert.equal((await run(() => searchNovelty(result.payload.keywords[0].spec))).status, "new");
   await assert.rejects(run(() => generateRecommendations({ ...request, requestId: randomUUID() }, () => ({ keywords: [], companies: [{}] }))), /invalid/);
-  await assert.rejects(run(() => generateRecommendations({ ...request, requestId: randomUUID() }, () => { throw new Error("synthetic failure"); })), /did not return/);
+  await assert.rejects(run(() => generateRecommendations({ ...request, requestId: randomUUID() }, () => { throw new Error("synthetic failure"); })), /could not generate/);
   await assert.rejects(runInOrganization(other, () => applyRecommendations(campaign.id, 1, request.requestId, [0], owner)), /unavailable/);
   const saved = await run(() => applyRecommendations(campaign.id, 1, result.id, [0, 2, 4, 6], owner));
   const data = await run(() => getDiscoveryCampaign(campaign.id));
@@ -74,9 +77,9 @@ try {
   assert.equal((await run(() => searchNovelty(data.config.method === "keyword" ? data.config.keywords[0] : result.payload.keywords[0].spec))).status, "approved");
   const [usage] = await sql`select count(*)::int n, sum(total_tokens)::int tokens, count(actual_cost)::int billed
     from api_usage_events where request_id = ${request.requestId} and organization_id = ${org}`;
-  assert.equal(usage.n, 1); assert.ok(usage.tokens > 0); assert.equal(usage.billed, 0);
+  assert.equal(usage.n, 1); assert.equal(usage.tokens, null); assert.equal(usage.billed, 0);
   assert.deepEqual(await sql`select (select count(*) from discovery_executions) runs, (select count(*) from outreach_leads) enrollments,
-    (select count(*) from outreach_emails) emails, (select count(*) from api_usage_events where provider <> 'discovery-fixture') external`, before);
+    (select count(*) from outreach_emails) emails, (select count(*) from api_usage_events where provider NOT IN ('discovery-fixture', 'discovery-local')) external`, before);
   console.log("PASS ten recommendations, request replay, four ordered selections, scoped approval, malformed output, and usage ledger");
 
   const execution = await run(() => startExecution(campaign.id, 2, randomUUID(), owner, []));
@@ -107,9 +110,9 @@ try {
     titles: ["Procurement Director"], equivalents: [{ title: "Procurement Director", equivalent: "Head of Procurement" }], maxEmployeesPerCompany: 20,
   }, owner));
   const proposal = await run(() => generateRecommendations({ ...request, campaignId: company.id, requestId: randomUUID(), candidateNames: ["Sample Co | sample.example | India | Engineering"] }));
-  assert.equal(proposal.payload.companies[1].verified, false);
-  assert.equal(proposal.payload.companies[1].domain, "sample.example");
-  await run(() => applyRecommendations(company.id, 1, proposal.id, [1], owner));
+  assert.equal(proposal.payload.companies[0].verified, false);
+  assert.equal(proposal.payload.companies[0].domain, "sample.example");
+  await run(() => applyRecommendations(company.id, 1, proposal.id, [0], owner));
   const current = (await run(() => getDiscoveryCampaign(company.id))).config;
   assert.equal(current.method, "company");
   if (current.method !== "company") throw new Error("Unexpected method");
@@ -117,4 +120,10 @@ try {
   assert.deepEqual(current.titles, ["Procurement Director"]);
   assert.equal(current.equivalents[0].equivalent, "Head of Procurement");
   console.log("PASS supplied company suggestions preserve approved campaign-wide titles");
+  await run(() => approveOrganizationProfile({ ...profile, sales: { ...profile.sales, preferredMarkets: "Germany" } }, 1, owner));
+  const pinned = await run(() => generateRecommendations({ ...request, revision: 2, requestId: randomUUID() }));
+  assert.equal(pinned.profile_version, 1);
+  assert.ok(pinned.payload.keywords.every(({ countryCode }) => countryCode === "IN"));
+  console.log("PASS campaign keeps its pinned approved targeting after the organization publishes a new revision");
+
 } finally { await sql.end(); }

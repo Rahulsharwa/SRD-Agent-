@@ -19,13 +19,13 @@ const validCost = (value: number | null): value is number => value !== null && N
 type Lease = { run: Execution; batch: Batch; token: string; reconcile: boolean };
 type WorkResult = "idle" | "blocked" | "processed" | "pending";
 
-export async function campaignSpend(tx: Pick<LeadTransaction, "execute">, campaignId: string) {
+export async function campaignSpend(tx: Pick<LeadTransaction, "execute">, campaignId: string, mode: Execution["mode"] = "fixture") {
   const [totals] = await tx.execute<{ reserved: string; in_flight: string; settled: string; released: string }>(sql`
     SELECT coalesce(sum(b.held_micros) FILTER (WHERE b.status = 'reserved'), 0) AS reserved,
       coalesce(sum(b.held_micros) FILTER (WHERE b.status IN ('in_flight','reconciling')), 0) AS in_flight,
       coalesce(sum(b.settled_micros), 0) AS settled, coalesce(sum(b.released_micros), 0) AS released
     FROM discovery_batches b JOIN discovery_executions e ON e.organization_id = b.organization_id AND e.id = b.execution_id
-    WHERE e.organization_id = ${currentOrganizationId()} AND e.campaign_id = ${campaignId}`);
+    WHERE e.organization_id = ${currentOrganizationId()} AND e.campaign_id = ${campaignId} AND e.mode = ${mode}`);
   return totals;
 }
 

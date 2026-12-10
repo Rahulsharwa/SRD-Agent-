@@ -101,6 +101,14 @@ export const SCOPED_TABLES: readonly ScopedTable[] = [
   snake("station_message_jobs"),
   snake("whatsapp_accounts"),
   snake("whatsapp_campaigns"),
+  // Social Media (src/lib/social/schema.ts)
+  snake("social_settings"),
+  snake("social_accounts"),
+  snake("social_reviews"),
+  snake("social_dispatches"),
+  snake("social_outbox"),
+  snake("social_webhook_events"),
+  snake("social_analytics_snapshots"),
   // LinkedIn (ex-Prisma, camelCase columns)
   pascal("LinkedInAccount"),
   pascal("Campaign"),

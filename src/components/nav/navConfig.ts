@@ -22,6 +22,9 @@ import {
   RiMailFill,
   RiRouteLine,
   RiSettings3Line,
+  RiShareLine,
+  RiCalendarScheduleLine,
+  RiArticleLine,
   RiTimeLine,
   RiTodoLine,
   RiUserSearchLine,
@@ -161,6 +164,14 @@ export const NAV_SECTIONS: NavSection[] = [
           link("/calling/messages", "Messages", RiChat3Line, { badge: "whatsappUnread" }),
         ],
       },
+    ],
+  },
+  {
+    label: "Social Media",
+    entries: [
+      link("/social/posts", "Posts", RiArticleLine),
+      link("/social/schedule", "Schedule & Auto Post", RiCalendarScheduleLine),
+      link("/analytics/social", "Social analytics", RiShareLine),
     ],
   },
   {

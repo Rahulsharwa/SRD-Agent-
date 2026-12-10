@@ -14,15 +14,16 @@ import { keywordSearch, recentSearchMemory, searchNovelty, type Novelty } from "
 import { companyCandidate, strategistOutput, type CompanyCandidate, type StrategistOutput } from "./recommendation-schema";
 import { discoveryCampaigns } from "./schema";
 import { DiscoveryError, getDiscoveryCampaign, saveDiscoveryConfiguration } from "./store";
-import { strategistFixture } from "./strategist-fixtures";
+import { organizationRecommendations } from "./targeting";
 
 type ProposedKeyword = StrategistOutput["keywords"][number] & { spec: KeywordSpec; novelty: Novelty };
 export type RecommendationPayload = {
   keywords: ProposedKeyword[];
   companies: Array<StrategistOutput["companies"][number] & { verified: false }>;
+  source: "approved-targeting";
   warnings: string[];
   evidence: Record<string, string>;
-  tokens: { input: number; output: number; simulated: true };
+  tokens: null;
 };
 type Recommendation = {
   id: string; revision: number; model: string; provider: string; prompt_version: number | null;
@@ -31,7 +32,7 @@ type Recommendation = {
 
 export async function recommendationHistory(campaignId: string, revision?: number, requestId?: string) {
   return db.execute<Recommendation>(sql`SELECT id, revision, model, provider, prompt_version, profile_version, model_version, payload, created_at
-    FROM discovery_recommendation_sets WHERE organization_id = ${currentOrganizationId()} AND campaign_id = ${campaignId}
+    FROM discovery_recommendation_sets WHERE organization_id = ${currentOrganizationId()} AND campaign_id = ${campaignId} AND payload->>'source' = 'approved-targeting'
     ${revision === undefined ? sql`` : sql`AND revision = ${revision}`}
     ${requestId === undefined ? sql`` : sql`AND id = ${requestId}`}
     ORDER BY created_at DESC LIMIT 20`);
@@ -39,24 +40,28 @@ export async function recommendationHistory(campaignId: string, revision?: numbe
 
 export async function generateRecommendations(input: {
   campaignId: string; revision: number; requestId: string; userId: string; candidateNames: string[];
-}, modelResponse: (input: Parameters<typeof strategistFixture>[0], context: unknown) => unknown = strategistFixture) {
+}, modelResponse: (input: Parameters<typeof organizationRecommendations>[0], context: unknown) => unknown = organizationRecommendations) {
   const started = Date.now();
   const { campaignId, revision, requestId } = input;
+  const current = await getDiscoveryCampaign(campaignId);
+  if (current.campaign.revision !== revision) throw new DiscoveryError("This configuration changed. Reload before generating suggestions.");
+  if (current.config.method === "profile") throw new DiscoveryError("Profile import does not use recommendations.", 422);
   const previous = (await recommendationHistory(campaignId, revision, requestId))[0];
   if (previous) return previous;
-  const [current, profile, prompt, modelHistory, byok, memory, crm] = await Promise.all([
-    getDiscoveryCampaign(campaignId), approvedOrganizationProfile(), currentPublishedPrompt("discovery"),
+  const [pin] = await db.execute<{ profile_version: number }>(sql`SELECT profile_version FROM discovery_recommendation_sets
+    WHERE organization_id = ${currentOrganizationId()} AND campaign_id = ${campaignId}
+      AND payload->>'source' = 'approved-targeting' AND profile_version IS NOT NULL ORDER BY created_at, id LIMIT 1`);
+  const [profile, prompt, modelHistory, byok, memory, crm] = await Promise.all([
+    approvedOrganizationProfile(pin?.profile_version), currentPublishedPrompt("discovery"),
     agentModelHistory("discovery"), getByokSettings(), recentSearchMemory(),
     db.execute<{ category: string; count: number }>(sql`SELECT category_key AS category, count(*)::int AS count FROM crm_records
       WHERE organization_id = ${currentOrganizationId()} AND category_key IS NOT NULL GROUP BY category_key ORDER BY category_key`),
   ]);
-  if (current.campaign.revision !== revision) throw new DiscoveryError("This configuration changed. Reload before generating suggestions.");
-  if (current.config.method === "profile") throw new DiscoveryError("Profile import does not use recommendations.", 422);
 
   const [configured] = modelHistory;
   const selected = configured?.settings.primary ?? byok.defaultModel;
-  const model = selected?.modelId ?? "fixture/discovery-strategist";
-  const provider = selected?.provider ?? "fixture";
+  const model = selected?.modelId ?? "approved-targeting";
+  const provider = selected?.provider ?? "local";
   const evidence: Record<string, string> = { campaign: "Current campaign revision " + revision };
   if (profile) evidence.profile = "Approved Organization Intelligence v" + profile.version;
   if (crm.length) evidence.crm = "Workspace CRM qualification aggregates";
@@ -74,11 +79,6 @@ export async function generateRecommendations(input: {
   const candidates = [...candidatesByName.values()];
   candidates.forEach((_, index) => { evidence["candidate:" + index] = "Operator-supplied company"; });
 
-  const warnings = [
-    ...(!profile ? ["No approved Organization Intelligence profile. Business facts have not been inferred."] : []),
-    ...(profile && !profile.profile.sales.icp ? ["The approved profile has no ICP. Alignment scores are illustrative."] : []),
-    ...(profile && !profile.profile.services.length ? ["The approved profile has no products or services."] : []),
-  ];
   const instructions = prompt ?? starterPrompt("discovery");
   const context = {
     date: new Date().toISOString(), organization: profile?.profile ?? null, campaign: current.config,
@@ -86,14 +86,12 @@ export async function generateRecommendations(input: {
     protectedRules: "Recommend preparation only. Use supplied evidence. Never change filters or select an execution, provider operation or recipient.",
     systemPrompt: instructions.systemPrompt, userPrompt: instructions.userPrompt,
   };
-  // Production model requests remain disabled. This injectable boundary makes malformed/mock responses testable.
+  // This boundary accepts a mock in tests. The default generator uses approved targeting locally.
   let response: unknown;
   let modelError = false;
   try {
     response = modelResponse({
-      method: current.config.method, candidates, evidence: Object.keys(evidence),
-      country: current.config.method === "keyword" && current.config.keywords[0]?.countryCode
-        ? countryName(current.config.keywords[0].countryCode) : undefined,
+      method: current.config.method, candidates, profile: profile?.profile,
     }, context);
   } catch { modelError = true; }
   const parsed = strategistOutput.safeParse(response);
@@ -105,12 +103,12 @@ export async function generateRecommendations(input: {
       }));
   if (!valid || !parsed.success) {
     await db.insert(apiUsageEvents).values({
-      organizationId: currentOrganizationId(), provider: "discovery-fixture", agent: "discovery", action: "recommendations",
+      organizationId: currentOrganizationId(), provider: "discovery-local", agent: "discovery", action: "recommendations",
       campaignId, executionId: requestId, requestId, model, promptVersion: prompt?.version, profileVersion: profile?.version,
-      status: modelError ? "transport_error" : "provider_error", errorCode: modelError ? "fixture_model_failure" : "invalid_fixture_output", latencyMs: Date.now() - started,
-      pricingSnapshot: { simulated: true, selectedProvider: provider },
+      status: modelError ? "transport_error" : "provider_error", errorCode: modelError ? "local_generation_failure" : "invalid_output", latencyMs: Date.now() - started,
+      pricingSnapshot: { local: true, selectedProvider: provider },
     });
-    throw new DiscoveryError(modelError ? "The fixture model did not return a result." : "The strategist returned invalid or unsupported evidence. No recommendations were saved.", 422);
+    throw new DiscoveryError(modelError ? "The strategist could not generate a result." : "The strategist returned invalid or unsupported evidence. No recommendations were saved.", 422);
   }
   const exclusion = (value?: string) => new Set((value ?? "").split(/[,;\n]/).map(normalizeTerm).filter(Boolean));
   const sales = profile?.profile.sales;
@@ -130,16 +128,19 @@ export async function generateRecommendations(input: {
     const novelty = await searchNovelty(spec);
     keywords.push({ ...row, country: countryName(code), countryCode: code, spec, novelty });
   }
-  const tokens = { input: Math.ceil(JSON.stringify(context).length / 4), output: Math.ceil(JSON.stringify(parsed.data).length / 4), simulated: true as const };
-  const payload: RecommendationPayload = { keywords,
+  const payload: RecommendationPayload = { source: "approved-targeting", keywords,
     companies: [...new Map(parsed.data.companies.filter((company) => !excludedCompanies.has(normalizeTerm(company.name))).map((company) => [normalizeTerm(company.name), { ...company, verified: false as const }])).values()],
-    warnings: [...new Set([...warnings, ...parsed.data.missingInformation])], evidence, tokens };
+    warnings: parsed.data.missingInformation, evidence, tokens: null };
 
   return db.transaction(async (tx) => {
     const org = currentOrganizationId();
     const [row] = await tx.select({ revision: discoveryCampaigns.revision }).from(discoveryCampaigns)
       .where(and(inOrg(discoveryCampaigns), eq(discoveryCampaigns.id, campaignId))).for("update");
     if (row?.revision !== revision) throw new DiscoveryError("This configuration changed. Reload before generating suggestions.");
+    const [currentPin] = await tx.execute<{ profile_version: number }>(sql`SELECT profile_version FROM discovery_recommendation_sets
+      WHERE organization_id = ${org} AND campaign_id = ${campaignId} AND payload->>'source' = 'approved-targeting'
+      AND profile_version IS NOT NULL ORDER BY created_at, id LIMIT 1`);
+    if (currentPin && currentPin.profile_version !== profile?.version) throw new DiscoveryError("The campaign targeting revision changed. Generate suggestions again.");
     const [saved] = await tx.execute<Recommendation>(sql`INSERT INTO discovery_recommendation_sets
       (organization_id, id, campaign_id, revision, prompt_version, profile_version, model_version, model, provider, requested_by, payload)
       VALUES (${org}, ${requestId}, ${campaignId}, ${revision}, ${prompt?.version ?? null}, ${profile?.version ?? null},
@@ -153,10 +154,10 @@ export async function generateRecommendations(input: {
       return duplicate;
     }
     await tx.insert(apiUsageEvents).values({
-      organizationId: org, provider: "discovery-fixture", agent: "discovery", action: "recommendations",
+      organizationId: org, provider: "discovery-local", agent: "discovery", action: "recommendations",
       campaignId, executionId: requestId, requestId, model, promptVersion: prompt?.version, profileVersion: profile?.version,
-      inputTokens: tokens.input, outputTokens: tokens.output, totalTokens: tokens.input + tokens.output, latencyMs: Date.now() - started,
-      status: "success", pricingSnapshot: { simulated: true, selectedProvider: provider },
+      latencyMs: Date.now() - started,
+      status: "success", pricingSnapshot: { local: true, selectedProvider: provider },
     });
     return saved;
   });

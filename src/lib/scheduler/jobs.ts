@@ -67,6 +67,16 @@ export async function startPlatformJob(name: PlatformJobName): Promise<StartedJo
       const summary = await runDueFollowUpDrafts();
       return { body: { ok: true, summary }, done: finished };
     }
+    case "social-publishing": {
+      const { runSocialPublishing } = await import("@/lib/social/publisher.server");
+      const summary = await runSocialPublishing();
+      return { body: { ok: true, ...summary }, done: finished };
+    }
+    case "social-analytics": {
+      const { runSocialAnalytics } = await import("@/lib/social/publisher.server");
+      const summary = await runSocialAnalytics();
+      return { body: { ok: true, ...summary }, done: finished };
+    }
     case "history-prune": {
       // Shared history, once a day for the whole platform (it used to ride
       // along with the LinkedIn daily reset, which is now per organization).

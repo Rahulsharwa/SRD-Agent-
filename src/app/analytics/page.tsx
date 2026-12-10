@@ -29,6 +29,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Se
       </section>
       <div className="mb-5"><Link href="/analytics/api-usage" className="inline-flex items-center gap-1.5 text-label-sm text-primary-base hover:underline">
         API Usage &amp; Cost <RiArrowRightLine aria-hidden />
+      </Link>
+      <Link href="/analytics/social" className="ml-5 inline-flex items-center gap-1.5 text-label-sm text-primary-base hover:underline">
+        Social Media <RiArrowRightLine aria-hidden />
       </Link></div>
       <AnalyticsClient initialView={view} initialRange={range ?? serializeRange(DEFAULT_RANGE)} />
     </div>

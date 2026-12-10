@@ -6,6 +6,7 @@ export type Execution = {
   id: string;
   campaign_id: string;
   revision: number;
+  mode: "fixture" | "live_recovery";
   status: ExecutionStatus;
   budget_micros: string | null;
   created_at: string;

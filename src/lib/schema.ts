@@ -29,6 +29,9 @@ export * from "./scheduler/schema";
 
 // API keys for the public API (/api/v1/*, src/lib/publicApi/).
 export * from "./publicApi/schema";
+
+// Social Media approval, publishing and analytics (src/lib/social/).
+export * from "./social/schema";
 export * from "./v2/schema";
 export * from "./organization-intelligence/schema";
 export * from "./api-usage/schema";

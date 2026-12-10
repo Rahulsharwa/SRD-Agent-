@@ -39,6 +39,10 @@ const PUBLIC = [
   // Cal.com bookings for AI calling campaigns; checks the organization's
   // webhook secret (x-cal-signature-256) itself. See aiCampaigns/booking.ts.
   "/api/webhooks/calcom",
+  // Zernio social-post and account events; refuses any delivery not signed
+  // (X-Zernio-Signature) with the organization's own webhook secret, and
+  // every delivery when none is saved. See src/app/api/webhooks/zernio.
+  "/api/webhooks/zernio",
   "/api/webhooks/calendly",
   "/api/webhooks/meeting-confirmation",
   // Called by the WhatsApp call-recorder Chrome extension's service worker,

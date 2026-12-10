@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { currentOrganizationId } from "@/lib/tenancy/scope";
 import { DiscoveryError } from "../store";
 import type { Batch, Execution } from "./types";
+import { signalHireApproval } from "./signalhire-approval";
 import { campaignSpend } from "./worker";
 
 export async function executionMonitor(campaignId: string, executionId?: string) {
@@ -12,7 +13,7 @@ export async function executionMonitor(campaignId: string, executionId?: string)
   const [campaign] = await db.execute<{ revision: number; approved_revision: number | null }>(sql`
     SELECT revision, approved_revision FROM discovery_campaigns WHERE organization_id = ${org} AND id = ${campaignId}`);
   if (!campaign) throw new DiscoveryError("Discovery campaign unavailable.", 404);
-  const columns = sql`id, campaign_id, revision, status, budget_micros, created_at`;
+  const columns = sql`id, campaign_id, revision, mode, status, budget_micros, created_at`;
   const history = await db.execute<Execution>(sql`SELECT ${columns}
     FROM discovery_executions WHERE organization_id = ${org} AND campaign_id = ${campaignId} ORDER BY created_at DESC, id DESC LIMIT 20`);
   const [selected] = executionId
@@ -21,7 +22,7 @@ export async function executionMonitor(campaignId: string, executionId?: string)
     : history;
   if (executionId && !selected) throw new DiscoveryError("Discovery execution unavailable.", 404);
 
-  const [batches, checkpoints, spend, report, keywordProfiles, keywordCounts] = await Promise.all([
+  const [batches, checkpoints, spend, report, keywordProfiles, keywordCounts, signalHire] = await Promise.all([
     selected ? db.execute<Pick<Batch, "id" | "position" | "reference" | "status" | "attempt" | "disposition" | "estimate_micros" | "settled_micros"> & {
       chunk_size: number | null; profile_cap: number | null; pages: number; saved: number; duplicates: number; invalid: number;
     }>(sql`
@@ -40,7 +41,7 @@ export async function executionMonitor(campaignId: string, executionId?: string)
     selected ? db.execute<{ id: string; event: string; created_at: string; batch_id: string | null; actor_id: string | null; page: string | null }>(sql`
       SELECT id, event, created_at, batch_id, actor_id, details->>'page' AS page FROM discovery_checkpoints
       WHERE organization_id = ${org} AND execution_id = ${selected.id} ORDER BY id DESC LIMIT 30`) : [],
-    campaignSpend(db, campaignId),
+    campaignSpend(db, campaignId, selected?.mode),
     selected ? db.execute<{ reservations: number; duplicates: number; review: number; pending: number; completed: number; failed: number }>(sql`
       SELECT count(DISTINCT identity_id)::int AS reservations,
         count(*) FILTER (WHERE disposition IN ('duplicate','existing'))::int AS duplicates,
@@ -49,16 +50,22 @@ export async function executionMonitor(campaignId: string, executionId?: string)
         count(*) FILTER (WHERE status = 'completed')::int AS completed,
         count(*) FILTER (WHERE status = 'failed')::int AS failed
       FROM discovery_batches WHERE organization_id = ${org} AND execution_id = ${selected.id}`) : [],
-    selected ? db.execute<{ reference: string }>(sql`
-      SELECT reference FROM discovery_attributions WHERE organization_id = ${org}
-        AND execution_id = ${selected.id} AND disposition = 'profile_saved'
-      ORDER BY discovered_at, source_ref LIMIT 100`) : [],
+    selected ? db.execute<{ reference: string; source_ref: string; crm_id: string | null }>(sql`
+      SELECT a.reference, a.source_ref, (
+        SELECT r.id FROM crm_records r JOIN crm_pipelines p ON p.id = r.pipeline_id AND p.organization_id = r.organization_id
+        WHERE r.person_id = i.person_id AND r.organization_id = a.organization_id AND p.is_default
+        LIMIT 1
+      ) AS crm_id
+      FROM discovery_attributions a LEFT JOIN discovery_identities i ON i.id = a.identity_id AND i.organization_id = a.organization_id
+      WHERE a.organization_id = ${org} AND a.execution_id = ${selected.id} AND a.disposition = 'profile_saved'
+      ORDER BY a.discovered_at, a.source_ref LIMIT ${selected.mode === "live_recovery" ? null : 100}`) : [],
     selected ? db.execute<{ reservations: number; duplicates: number; review: number }>(sql`
       SELECT count(DISTINCT identity_id)::int AS reservations,
         count(*) FILTER (WHERE disposition IN ('duplicate','existing'))::int AS duplicates,
         count(*) FILTER (WHERE disposition IN ('ambiguous','insufficient'))::int AS review
       FROM discovery_attributions WHERE organization_id = ${org} AND execution_id = ${selected.id}
         AND source_ref LIKE 'keyword:%'`) : [],
+    selected?.mode === "live_recovery" && selected.status === "completed" ? signalHireApproval(selected.id) : null,
   ]);
   const ceiling = selected?.budget_micros;
   const balance = ceiling == null ? null : BigInt(ceiling) - BigInt(spend.reserved) - BigInt(spend.in_flight) - BigInt(spend.settled);
@@ -70,7 +77,7 @@ export async function executionMonitor(campaignId: string, executionId?: string)
     counts.review += keywordCounts[0].review;
   }
   return { revision: campaign.revision, approved: campaign.approved_revision === campaign.revision,
-    selected: selected ?? null, history, batches, checkpoints, keywordProfiles, counts, budget: { ...spend, remaining } };
+    selected: selected ?? null, history, batches, checkpoints, keywordProfiles, signalHire, counts, budget: { ...spend, remaining } };
 }
 
 export type ExecutionMonitor = Awaited<ReturnType<typeof executionMonitor>>;

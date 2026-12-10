@@ -46,6 +46,8 @@ Drizzle table definitions live in domain-scoped files, not one central schema:
 - `src/lib/scheduler/schema.ts` — the in-process scheduler's slot claims
   (`scheduled_job_runs`, platform-wide; see `src/lib/scheduler/`)
 - `src/lib/publicApi/schema.ts` - API keys for the public API (`api_keys`)
+- `src/lib/social/schema.ts` — Social Media approval, publishing and analytics
+  (`social_*`; design in `docs/social-media.md`)
 - `src/lib/auth/schema.ts` — Better Auth: users, sessions, accounts,
   verifications, organizations, members, invitations, teams, team_members
 

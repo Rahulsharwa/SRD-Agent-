@@ -3,10 +3,10 @@ import { countryCodeFor, materialFilters } from "./keyword";
 
 const term = z.string().trim().min(1).max(160);
 const evidence = z.array(z.string().regex(/^(profile|campaign|memory|crm|candidate)(:[a-z0-9-]{1,80})?$/)).max(8);
-const common = { rationale: z.string().trim().min(1).max(600), confidence: z.number().int().min(0).max(100), evidence };
+const common = { rationale: z.string().trim().min(1).max(600), confidence: z.number().int().min(0).max(100).nullable(), evidence };
 export const keywordRecommendation = z.strictObject({
   ...common, industry: term, position: term, country: term,
-  countryCode: z.string().length(2).optional(), filters: materialFilters.optional(), icpScore: z.number().int().min(0).max(100),
+  countryCode: z.string().length(2).optional(), filters: materialFilters.optional(), icpScore: z.number().int().min(0).max(100).nullable(),
 }).refine((row) => {
   const code = countryCodeFor(row.country);
   return Boolean(code && (!row.countryCode || row.countryCode.toUpperCase() === code));

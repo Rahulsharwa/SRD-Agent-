@@ -160,6 +160,24 @@ export async function getOrCreateCrmRecordForCall(
   return result;
 }
 
+/** Add an unclassified prospect without creating a conversation or starting outreach. */
+export async function addDiscoveryProspectToCrm(
+  tx: CrmTransaction,
+  input: { personId: string; campaignId: string; executionId: string },
+) {
+  const result = await upsertCrmRecord(tx, input.personId, undefined);
+  if (result.created) await appendCrmEvent(tx, {
+    personId: input.personId,
+    crmRecordId: result.record.id,
+    pipelineId: result.record.pipelineId,
+    eventType: "record.created",
+    actorType: "integration",
+    toData: { cause: "lead_discovery", campaignId: input.campaignId, executionId: input.executionId },
+    contextVersion: result.record.contextVersion,
+  });
+  return result;
+}
+
 async function upsertCrmRecord(
   tx: CrmTransaction,
   personId: string,

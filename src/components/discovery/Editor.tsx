@@ -167,7 +167,7 @@ export function DiscoveryEditor({ initial, campaignId, revision, status, canEdit
       <h3 className="text-label-sm">Review revision {revision}</h3>
       {dirty && <p className="text-paragraph-sm">Save your edits as a new revision before review.</p>}
       {!dirty && issues.length > 0 && <ul className="list-disc pl-5 text-paragraph-sm">{issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>}
-      {status === "approved" && !dirty && <p role="status" className="text-paragraph-sm">Revision {revision} approved. Live execution has not started.</p>}
+      {status === "approved" && !dirty && <p role="status" className="text-paragraph-sm">Revision {revision} approved.</p>}
       {canEdit && status !== "approved" && <button className={primaryClass} type="button" disabled={Boolean(busy) || dirty || issues.length > 0}
         onClick={() => void perform(status === "awaiting_approval" ? "approve" : "review")}>
         {status === "awaiting_approval" ? "Approve revision" : "Submit for review"}
