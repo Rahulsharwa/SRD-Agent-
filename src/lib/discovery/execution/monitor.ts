@@ -50,15 +50,19 @@ export async function executionMonitor(campaignId: string, executionId?: string)
         count(*) FILTER (WHERE status = 'completed')::int AS completed,
         count(*) FILTER (WHERE status = 'failed')::int AS failed
       FROM discovery_batches WHERE organization_id = ${org} AND execution_id = ${selected.id}`) : [],
-    selected ? db.execute<{ reference: string; source_ref: string; crm_id: string | null }>(sql`
-      SELECT a.reference, a.source_ref, (
+    selected ? db.execute<{ reference: string; source_ref: string; crm_id: string | null; name: string | null;
+      title: string | null; company: string | null; headline: string | null; location: string | null }>(sql`
+      SELECT a.reference, a.source_ref, p.full_name AS name, p.title, co.name AS company,
+        p.raw->>'headline' AS headline, p.raw->>'location' AS location, (
         SELECT r.id FROM crm_records r JOIN crm_pipelines p ON p.id = r.pipeline_id AND p.organization_id = r.organization_id
         WHERE r.person_id = i.person_id AND r.organization_id = a.organization_id AND p.is_default
         LIMIT 1
       ) AS crm_id
       FROM discovery_attributions a LEFT JOIN discovery_identities i ON i.id = a.identity_id AND i.organization_id = a.organization_id
+      LEFT JOIN people p ON p.id = i.person_id AND p.organization_id = a.organization_id
+      LEFT JOIN companies co ON co.id = p.company_id AND co.organization_id = a.organization_id
       WHERE a.organization_id = ${org} AND a.execution_id = ${selected.id} AND a.disposition = 'profile_saved'
-      ORDER BY a.discovered_at, a.source_ref LIMIT ${selected.mode === "live_recovery" ? null : 100}`) : [],
+      ORDER BY a.discovered_at, a.source_ref LIMIT ${selected.mode === "fixture" ? 100 : null}`) : [],
     selected ? db.execute<{ reservations: number; duplicates: number; review: number }>(sql`
       SELECT count(DISTINCT identity_id)::int AS reservations,
         count(*) FILTER (WHERE disposition IN ('duplicate','existing'))::int AS duplicates,

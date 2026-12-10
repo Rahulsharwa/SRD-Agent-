@@ -24,6 +24,7 @@ export type PlatformJobName =
   | "crm-due-follow-up-drafts"
   | "history-prune"
   | "discovery-fixtures"
+  | "discovery-live"
   | "social-publishing"
   | "social-analytics";
 
@@ -46,6 +47,14 @@ export const PLATFORM_JOBS: readonly PlatformJob[] = [
     schedule: everyMinutes(1),
     get enabled() { return discoveryFixtureScheduleEnabled(); },
     description: "Advance synthetic discovery batches on an explicitly enabled local QA database",
+  },
+  {
+    // A live keyword run is driven in-process from the click that starts it;
+    // this picks up runs whose driver was lost to a restart or deploy.
+    name: "discovery-live",
+    schedule: everyMinutes(2),
+    get enabled() { return process.env.NODE_ENV === "production" && process.env.PAUSE_DISCOVERY_LIVE !== "true"; },
+    description: "Resume live AI Keyword Discovery runs (Apify Google search) that lost their driver",
   },
   {
     name: "linkedin-run-outreach",

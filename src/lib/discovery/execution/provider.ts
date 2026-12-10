@@ -30,7 +30,7 @@ export type ProviderOutcome =
   | { state: "complete"; providerRef: string; actualMicros: number | null };
 
 export interface DiscoveryAdapter<Result = unknown> {
-  readonly name: "discovery-fixture";
+  readonly name: "discovery-fixture" | "apify-serp";
   estimate(candidate: Candidate): number | null;
   submit(operation: ProviderOperation): Promise<ProviderOutcome>;
   status(operation: ProviderOperation): Promise<ProviderOutcome>;

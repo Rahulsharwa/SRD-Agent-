@@ -22,9 +22,9 @@ export type SerpTransport = (input: string, init: RequestInit) => Promise<Respon
 /** Explicitly injected transport keeps this adapter out of paid execution until the controller is connected. */
 export function apifySerpAdapter(token: string, transport: SerpTransport) {
   if (!token || /[\r\n]/.test(token)) throw new Error("Invalid server-side Apify credential.");
-  async function request(path: string, body?: object) {
+  async function request(path: string, body?: object, timeoutMs = 20000) {
     const response = await transport("https://api.apify.com/v2/" + path, {
-      method: body ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(20000),
+      method: body ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(timeoutMs),
       headers: { Authorization: "Bearer " + token, Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
@@ -33,10 +33,13 @@ export function apifySerpAdapter(token: string, transport: SerpTransport) {
   }
   const identifier = (value: string) => z.string().regex(/^[a-zA-Z0-9]+$/).parse(value);
   return {
-    async submit(input: ReturnType<typeof serpRequest>, approvedCapMicros: number) {
+    /** Starts the actor; with `waitForFinishSecs` Apify holds the reply until the run ends (at most that long), as run-sync does. */
+    async submit(input: ReturnType<typeof serpRequest>, approvedCapMicros: number, waitForFinishSecs = 0) {
       if (!Number.isSafeInteger(approvedCapMicros) || approvedCapMicros <= 0) throw new Error("A positive authorized charge cap is required.");
+      const wait = Math.max(0, Math.min(60, Math.floor(waitForFinishSecs)));
       try {
-        return runEnvelope.parse(await request("actors/" + actor + "/runs?maxTotalChargeUsd=" + (approvedCapMicros / 1000000), input)).data;
+        return runEnvelope.parse(await request("acts/" + actor + "/runs?maxTotalChargeUsd=" + (approvedCapMicros / 1000000) + (wait ? "&waitForFinish=" + wait : ""),
+          input, 20000 + wait * 1000)).data;
       } catch (error) {
         if (error instanceof SerpProviderError && error.status && error.status >= 400 && error.status < 500 && error.status !== 408) throw error;
         throw new SerpProviderError("submission_unknown");
@@ -45,8 +48,8 @@ export function apifySerpAdapter(token: string, transport: SerpTransport) {
     async status(runId: string) {
       return runEnvelope.parse(await request("actor-runs/" + identifier(runId))).data;
     },
-    async results(datasetId: string, page: number) {
-      return parseSerpPage(await request("datasets/" + identifier(datasetId) + "/items"), page);
+    async results(datasetId: string, page: number, country?: string) {
+      return parseSerpPage(await request("datasets/" + identifier(datasetId) + "/items"), page, country);
     },
   };
 }

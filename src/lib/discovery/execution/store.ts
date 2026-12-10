@@ -35,7 +35,7 @@ export async function setExecutionStatus(tx: LeadTransaction, run: Execution, st
 }
 
 export async function startExecution(campaignId: string, revision: number, requestKey: string, actorId: string,
-  batches?: readonly FixtureBatch[]) {
+  batches?: readonly FixtureBatch[], mode: "fixture" | "live" = "fixture") {
   return db.transaction(async (tx) => {
     const org = currentOrganizationId();
     const [campaign] = await tx.execute<{ config: DiscoveryConfig; revision: number; approved_revision: number | null }>(sql`
@@ -44,16 +44,17 @@ export async function startExecution(campaignId: string, revision: number, reque
       WHERE c.organization_id = ${org} AND c.id = ${campaignId} FOR UPDATE OF c`);
     if (!campaign) throw new DiscoveryError("Discovery campaign unavailable.", 404);
     if (campaign.revision !== revision || campaign.approved_revision !== revision) {
-      throw new DiscoveryError("Approve the current revision before starting a fixture execution.");
+      throw new DiscoveryError("Approve the current revision before starting a run.");
     }
     const [prior] = await tx.execute<Execution>(sql`SELECT * FROM discovery_executions WHERE organization_id = ${org}
       AND campaign_id = ${campaignId} AND (request_key = ${requestKey} OR ${active})
       ORDER BY (request_key = ${requestKey}) DESC LIMIT 1`);
     if (prior) return prior;
     const cap = campaign.config.budgetUsdCents;
+    if (mode === "live" && campaign.config.method !== "keyword") throw new DiscoveryError("Live runs are available for AI Keyword Discovery only.", 422);
     const [run] = await tx.execute<Execution>(sql`INSERT INTO discovery_executions
-      (organization_id, campaign_id, revision, request_key, budget_micros)
-      VALUES (${org}, ${campaignId}, ${revision}, ${requestKey}, ${cap === null ? null : cap * 10_000}) RETURNING *`);
+      (organization_id, campaign_id, revision, request_key, budget_micros, mode)
+      VALUES (${org}, ${campaignId}, ${revision}, ${requestKey}, ${cap === null ? null : cap * 10_000}, ${mode}) RETURNING *`);
     const config = campaign.config;
     const limits = config.method === "keyword" ? config.serp ?? defaultSerpLimits : defaultSerpLimits;
     const jobs = batches ? batches.slice(0, config.maxProfiles) : config.method === "keyword"
@@ -70,7 +71,7 @@ export async function startExecution(campaignId: string, revision: number, reque
         ON CONFLICT (execution_id, source_ref) DO NOTHING`);
     }
     await setExecutionStatus(tx, run, "queued");
-    await checkpoint(tx, run.id, "started", { actorId, details: { revision, mode: "fixture" } });
+    await checkpoint(tx, run.id, "started", { actorId, details: { revision, mode } });
     return run;
   });
 }

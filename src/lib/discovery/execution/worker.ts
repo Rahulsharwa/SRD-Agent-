@@ -81,11 +81,13 @@ export async function claimBatch(campaignId: string, executionId: string,
       }
       if (batch.status !== "reserved") {
         estimate = (adapter ?? (batch.candidate.keyword ? mockKeywordProvider : fixtureAdapter)).estimate(batch.candidate);
-        const spend = await campaignSpend(tx, campaignId);
+        const spend = await campaignSpend(tx, campaignId, run.mode);
         const cap = run.budget_micros === null ? null : BigInt(run.budget_micros);
         const used = BigInt(spend.reserved) + BigInt(spend.in_flight) + BigInt(spend.settled);
-        const failure = !validCost(estimate) ? "cost_unknown" : estimate > 0 &&
-          (cap === null || used + BigInt(estimate) > cap) ? "budget_unavailable" : null;
+        // A live run without a budget is bounded by its page and profile limits instead (as in n8n);
+        // fixture runs keep requiring an approved cap.
+        const overCap = cap === null ? run.mode !== "live" : used + BigInt(estimate ?? 0) > cap;
+        const failure = !validCost(estimate) ? "cost_unknown" : estimate > 0 && overCap ? "budget_unavailable" : null;
         if (failure === "budget_unavailable" && batch.candidate.keyword) {
           await tx.execute(sql`UPDATE discovery_batches SET status = 'skipped', disposition = 'budget_limit'
             WHERE organization_id = ${org} AND execution_id = ${run.id} AND status = 'queued'`);

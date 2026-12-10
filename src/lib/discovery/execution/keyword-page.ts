@@ -3,18 +3,47 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { apiUsageEvents } from "@/lib/api-usage/schema";
-import type { LeadTransaction } from "@/lib/leads/records";
+import { addDiscoveryProspectToCrm } from "@/lib/crm/records";
+import { upsertPerson, type LeadTransaction } from "@/lib/leads/records";
 import { currentOrganizationId } from "@/lib/tenancy/scope";
 import { reserveIdentity } from "./identity";
 import type { KeywordPage } from "./keyword-provider";
+import type { SerpProfile } from "../serp";
 import { checkpoint } from "./store";
 import type { Batch, Execution } from "./types";
 
 type PageStatus = "queued" | "completed" | "failed" | "cancelled";
 
+/**
+ * A live run keeps what Google showed about each new profile: the Person is
+ * created (name, job title, company, headline, location in raw) and put on
+ * the default CRM pipeline. In a savepoint, so one conflicting identity costs
+ * only that profile. Returns the person id, or null when it could not be saved.
+ */
+async function savePerson(tx: LeadTransaction, run: Execution, batch: Batch, profile: SerpProfile, page: number) {
+  try {
+    return await tx.transaction(async (sp) => {
+      const keyword = batch.candidate.keyword!.spec;
+      const person = await upsertPerson(sp, {
+        source: "lead_discovery", linkedinUrl: profile.profileUrl, fullName: profile.name, title: profile.jobTitle,
+        company: profile.company ? { name: profile.company } : null,
+        raw: {
+          headline: profile.headline, location: profile.location, discoveryCampaignId: run.campaign_id, discoveryExecutionId: run.id,
+          discoveryKeyword: [keyword.industry, keyword.position, keyword.countryCode].join(" | "), discoveryPage: page,
+        },
+      });
+      await addDiscoveryProspectToCrm(sp, { personId: person.id, campaignId: run.campaign_id, executionId: run.id });
+      return person.id;
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function saveKeywordPage(tx: LeadTransaction, run: Execution, batch: Batch, page: KeywordPage | undefined,
   status: Exclude<PageStatus, "queued">, actual: number, providerRef: string | null) {
   const org = currentOrganizationId();
+  const live = run.mode === "live";
   const work = batch.candidate.keyword!;
   const cap = work.maxProfilesPerKeyword ?? work.maxProfiles;
   const prefix = batch.source_ref + ":";
@@ -46,6 +75,14 @@ export async function saveKeywordPage(tx: LeadTransaction, run: Execution, batch
               WHERE organization_id = ${org} AND identity_id = ${reservation.identityId} AND disposition = 'profile_saved' LIMIT 1`);
             disposition = previous ? "duplicate" : "profile_saved";
           }
+          if (disposition === "profile_saved" && live) {
+            const details = page.people?.find((person) => person.profileUrl === profileUrl) ?? { profileUrl, name: null, headline: null, jobTitle: null, company: null, location: null };
+            const personId = await savePerson(tx, run, batch, details, work.page);
+            if (personId) {
+              await tx.execute(sql`UPDATE discovery_identities SET person_id = ${personId}
+                WHERE organization_id = ${org} AND id = ${reservation.identityId}`);
+            } else disposition = "ambiguous";
+          }
           if (disposition === "duplicate" || disposition === "existing") duplicates++;
           const profileKey = createHash("sha256").update(profileUrl).digest("hex");
           const reference = disposition === "deleted" || disposition === "suppressed" ? null : profileUrl;
@@ -67,7 +104,7 @@ export async function saveKeywordPage(tx: LeadTransaction, run: Execution, batch
       else { next = page.next; reason = "next_page"; }
       if (status === "completed") {
         await checkpoint(tx, run.id, "keyword_page_saved", { batchId: batch.id,
-          details: { page: work.page, providerRef, signature: page.signature, returned: page.returned, saved, duplicates, invalid: page.invalid, sponsored: page.sponsored, reason, next, simulated: true } });
+          details: { page: work.page, providerRef, signature: page.signature, returned: page.returned, saved, duplicates, invalid: page.invalid, sponsored: page.sponsored, reason, next, simulated: !live } });
       }
     }
   } else if (status === "completed") {
@@ -87,8 +124,10 @@ export async function saveKeywordPage(tx: LeadTransaction, run: Execution, batch
   await tx.insert(apiUsageEvents).values({
     organizationId: org, provider: "apify", action: "discovery_keyword_page", executionId: run.id,
     campaignId: run.campaign_id, requestId: `${batch.id}:${batch.operation_version}`,
-    status: `fixture_${status}`, latencyMs: 0, retryCount: Math.max(0, batch.attempt - 1),
-    pricingSnapshot: { simulated: true, actualUsdMicros: actual, estimatedUsdMicros: Number(batch.estimate_micros) },
+    status: live ? status : `fixture_${status}`, latencyMs: 0, retryCount: Math.max(0, batch.attempt - 1),
+    // Live pages carry the real Apify charge; fixture costs stay out of the billable columns.
+    ...(live ? { actualCost: String(actual / 1_000_000), estimatedCost: String(Number(batch.estimate_micros) / 1_000_000) } : {}),
+    pricingSnapshot: { simulated: !live, actualUsdMicros: actual, estimatedUsdMicros: Number(batch.estimate_micros) },
   });
   await checkpoint(tx, run.id, "budget_settled", { batchId: batch.id, details: { status, reason, page: work.page, actualMicros: actual } });
   return finalStatus;

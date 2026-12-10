@@ -35,6 +35,11 @@ export async function startPlatformJob(name: PlatformJobName): Promise<StartedJo
       const executions = await runScheduledDiscoveryFixtures();
       return { body: { ok: true, executions }, done: finished };
     }
+    case "discovery-live": {
+      const { resumeLiveExecutions } = await import("@/lib/discovery/execution/live-runner");
+      const executions = await resumeLiveExecutions();
+      return { body: { ok: true, executions }, done: finished };
+    }
     case "linkedin-run-outreach": {
       const { runId, done } = await startTrackedJob("run-outreach", () => runOutreach({}));
       return { body: { ok: true, runId }, done };

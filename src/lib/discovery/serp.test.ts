@@ -20,6 +20,7 @@ test("canonicalizes individual profiles and excludes sponsored and company URLs"
 test("does not infer exhaustion from empty, malformed or incomplete payloads", () => {
   expect(parseSerpPage([], 1)).toMatchObject({ reason: "empty_response" });
   expect(parseSerpPage([{ results: [] }], 1)).toMatchObject({ reason: "exhaustion_unknown" });
+  expect(parseSerpPage([{ page_number: 3, results: [] }], 3)).toMatchObject({ reason: "exhaustion_unknown" });
   expect(parseSerpPage([{ results: [], next_page: null }], 1)).toMatchObject({ state: "covered", next: null });
 });
 
@@ -37,4 +38,10 @@ test("uses bearer auth and never resubmits an ambiguous provider response", asyn
   await expect(adapter.submit(serpRequest({ industry: "Automotive", position: "Manager", countryCode: "IN" }, 1), 1000))
     .rejects.toMatchObject({ reason: "submission_unknown" });
   expect(calls).toBe(1);
+});
+
+test("an empty page the actor answered for is the end of the results", () => {
+  const raw = [{ page_number: 3, search_term: "GCCs Head of L&D India site:linkedin.com/in", results: [], related_keywords: { keywords: [] } }];
+  expect(parseSerpPage(raw, 3)).toMatchObject({ state: "covered", profiles: [], next: null, returned: 0 });
+  expect(parseSerpPage(raw, 2)).toMatchObject({ reason: "unexpected_page" });
 });

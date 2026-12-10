@@ -6,7 +6,8 @@ export type Execution = {
   id: string;
   campaign_id: string;
   revision: number;
-  mode: "fixture" | "live_recovery";
+  /** fixture: simulated provider; live: real Apify searches; live_recovery: imported from earlier Apify runs. */
+  mode: "fixture" | "live" | "live_recovery";
   status: ExecutionStatus;
   budget_micros: string | null;
   created_at: string;
