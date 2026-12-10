@@ -38,13 +38,15 @@ export function Recommendations({ campaignId, revision, method, canEdit, dirty }
   const pendingKey = useRef<string | null>(null);
   const path = "/api/lead-discovery/campaigns/" + campaignId + "/recommendations";
   useEffect(() => {
-    const controller = new AbortController();
-    fetch(path, { signal: controller.signal }).then(async (response) => {
+    // An answer that arrives after unmount (or a campaign change) is ignored rather than
+    // aborted: aborting surfaced as an uncaught AbortError in the dev overlay.
+    let active = true;
+    fetch(path).then(async (response) => {
       if (!response.ok) throw new Error("Could not load discovery history.");
       const { sets, keywords } = await response.json();
-      if (!controller.signal.aborted) { setSet(sets[0] ?? null); setHistory(keywords); }
-    }).catch((cause: unknown) => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Could not load discovery history."); });
-    return () => controller.abort();
+      if (active) { setSet(sets[0] ?? null); setHistory(keywords); }
+    }).catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : "Could not load discovery history."); });
+    return () => { active = false; };
   }, [path]);
 
   useEffect(() => {

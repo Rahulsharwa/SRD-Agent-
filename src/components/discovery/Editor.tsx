@@ -127,7 +127,7 @@ export function DiscoveryEditor({ initial, campaignId, revision, status, canEdit
         <label className="sm:col-span-2">Description<textarea className={inputClass} value={config.description} maxLength={2000}
           onChange={(e) => setConfig({ ...config, description: e.target.value })} /></label>
         {config.method === "keyword" ? <label>Maximum profiles per keyword
-          <input className={inputClass} type="number" required min={0} max={5000} value={config.maxProfilesPerKeyword ?? config.maxProfiles}
+          <input className={inputClass} type="number" required min={0} max={5000} value={Number.isFinite(config.maxProfilesPerKeyword ?? config.maxProfiles) ? (config.maxProfilesPerKeyword ?? config.maxProfiles) : ""}
             onChange={event => setConfig({ ...config, maxProfilesPerKeyword: event.target.valueAsNumber })} />
           <span className="block text-paragraph-xs">0 means no profile-count limit.</span>
         </label> : <label>Maximum profiles<input className={inputClass} type="number" required min={1} max={5000} value={config.maxProfiles || ""}
