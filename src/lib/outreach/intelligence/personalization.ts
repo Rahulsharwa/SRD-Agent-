@@ -18,7 +18,7 @@ import { reportFields } from "@/lib/imported-leads/config";
 import { isPersonDoNotContact } from "@/lib/crm/policies";
 import { isSuppressed } from "../suppression";
 import { outreachCampaigns, outreachEmailDrafts, outreachEmails, outreachLeads, type OutreachHoldReason } from "../schema";
-import { canSendPersonalized, checkedText, draftFingerprint, MAX_AUTOMATIC_ATTEMPTS, nextAttemptAt, sendDecision, updateDraftHistory, writtenDraftStatus } from "./policy";
+import { canSendPersonalized, checkedText, plainEmailBody, draftFingerprint, MAX_AUTOMATIC_ATTEMPTS, nextAttemptAt, sendDecision, updateDraftHistory, writtenDraftStatus } from "./policy";
 import { draftText, type DraftRecord, type PersonalizedDraft } from "./types";
 import { IntelligenceError } from "./errors";
 import { uniquenessProblem } from "./uniqueness";
@@ -188,7 +188,7 @@ export async function generatePersonalized(context: Context, part: "all" | "subj
           } },
         validate: (output) => {
           if (output.evidence.some((id) => !facts.has(id))) throw new Error("Unknown evidence ID.");
-          const candidate = checkedText({ subject: output.subject ?? context.draft?.subject, body: output.body ?? context.draft?.body });
+          const candidate = checkedText({ subject: output.subject ?? context.draft?.subject, body: output.body !== undefined ? plainEmailBody(output.body) : context.draft?.body });
           if (context.history.some((item) => (item.body ?? "").trim().replace(/\s+/g, " ") === candidate.body.trim().replace(/\s+/g, " "))) {
             throw new Error("The new draft repeats a previously sent body.");
           }
@@ -205,7 +205,7 @@ export async function generatePersonalized(context: Context, part: "all" | "subj
         },
       });
     }));
-    const content = checkedText({ subject: result.subject ?? context.draft?.subject, body: result.body ?? context.draft?.body });
+    const content = checkedText({ subject: result.subject ?? context.draft?.subject, body: result.body !== undefined ? plainEmailBody(result.body) : context.draft?.body });
     const meta = info as Parameters<Parameters<typeof run>[0]>[1] | null;
     return await storeDraft(context, content, [...new Set(result.evidence)], force || part !== "all", {
       claimId, provenance: { model: meta?.model ?? null, agentPromptVersion: meta?.agentPromptVersion ?? null, profileVersion: meta?.profileVersion ?? null,

@@ -29,6 +29,22 @@ export function canSendPersonalized(strategy: CampaignIntelligence, draft: Perso
   return Boolean(strategy.approvedAt && draft && (strategy.mode === "automatic" || draft.approvedAt));
 }
 
+/**
+ * A model's email body with harmless Markdown turned into plain text: list
+ * markers and heading/quote marks dropped (the line itself stays), **bold**
+ * and __bold__ unwrapped, code fences removed. Models add these despite the
+ * prompt, and the send path is plain text, so a draft is not failed for
+ * formatting the reader would never see. Links are left alone on purpose:
+ * checkedText still refuses them.
+ */
+export function plainEmailBody(body: string) {
+  return body
+    .replace(/^[ \t]*`{3}.*$\n?/gm, "")
+    .replace(/^[ \t]*(?:[-*•]|#{1,6}|>)[ \t]+/gm, "")
+    .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+    .replace(/__([^_\n]+)__/g, "$1");
+}
+
 export function checkedText(value: unknown) {
   const draft = draftText.parse(value);
   if (/\bhttps?:\/\//i.test(draft.body) || /\{[{%#]/.test(draft.body + draft.subject)) throw new Error("Remove links and template expressions from the draft.");
