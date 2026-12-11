@@ -1,132 +1,127 @@
-# Deploying on Netlify (web) + a worker container (background)
+# Deploying on Netlify
 
 AgentSDR was built as one always-on server (the Docker image,
-`output: "standalone"`). Netlify runs Next.js as short-lived functions, so
-the deployment is split in two:
+`output: "standalone"`). Netlify runs Next.js as short-lived functions and
+keeps no process alive, so two things work differently there:
 
-| Part | Where | Runs |
-| --- | --- | --- |
-| **Web** | Netlify (`netlify.toml`) | pages, `/api/*`, webhooks, the public API, MCP, sign-in |
-| **Worker** | the Docker image on any always-on host (Render, Fly, Railway, a VPS) | outreach send tick, WhatsApp campaign sender, AI calling engine, scheduled jobs (LinkedIn outreach, CRM auto follow-ups, Social auto-post and analytics, history prune), grid worker, CRM worker |
+| On a server (Docker, VPS) | On Netlify |
+| --- | --- |
+| `src/instrumentation.ts` starts the background loops at boot | loops are off; a **scheduled function** runs one **background pass** a minute |
+| bundled or any PostgreSQL | a hosted PostgreSQL reachable from AWS (Neon) |
 
-Both connect to the **same PostgreSQL** with the **same secrets**.
+Moving to a VPS later is docs/deploy-vps.md.
 
-## Why the in-process loops are off on Netlify
+## The background pass
 
-`src/instrumentation.ts` starts the loops above when a server boots. On
-Netlify, every function instance would boot its own copy. The email,
-WhatsApp and calling senders have no distributed lock, so they would send
-twice.
+The loops are the outreach send tick, the WhatsApp campaign sender, the AI
+calling engine, the scheduled jobs (daily rollovers, LinkedIn outreach, CRM
+auto follow-ups, Social auto-post and analytics, history prune), and the CRM
+and grid workers. On Netlify every function instance would start its own
+copy, and the email and WhatsApp senders have no lock of their own, so they
+would send twice. `src/lib/runtime/backgroundWork.ts` turns them off
+automatically on Netlify/Lambda, and anywhere `BACKGROUND_WORKERS=false` is set.
 
-`src/lib/runtime/backgroundWork.ts` therefore turns all of them off:
+Instead, `netlify/functions/background-tick.mts` (schedule `* * * * *`) calls
+`POST /api/runtime/background-pass` with `Authorization: Bearer $CRON_SECRET`,
+and that runs `src/lib/runtime/backgroundPass.ts`:
 
-- **Automatically** on Netlify and other Lambda-based runtimes. This cannot be
-  overridden.
-- **Explicitly** wherever `BACKGROUND_WORKERS=false` is set.
+- It claims the minute in `scheduled_job_runs` (job `background-pass`). A
+  second call in the same minute does nothing, so passes never overlap.
+- It runs each engine once, in turn; a failing step does not stop the rest.
+- It stops starting new steps after 20 s, inside the scheduled function's
+  ~30 s limit. What did not fit runs next minute.
+- The scheduled jobs go through `runSchedulerPass`, which uses the same slot
+  claims as the loop. `INTERNAL_SCHEDULER=false` still hands them to an
+  external cron.
 
-The worker leaves the variable unset (or `true`), so it runs everything.
-Production-only rules (`NODE_ENV=production`) and the `PAUSE_*` switches
-still apply on the worker.
+Its results are in the function logs (`netlify logs --function background-tick`)
+and in `scheduled_job_runs`. Scheduled functions run only on the published
+production deploy.
+
+What the pass cannot replace:
+
+- **"Call now" and the rep dialer** relay audio in memory
+  (`src/lib/calls/repRelay.server.ts`) and need one long-lived process. They
+  need the VPS.
+- **Cloud calling stations** run in `services/call-worker` (Playwright), which
+  is its own always-on service whatever hosts the app.
+- Ticks that ran every 20–30 s in-process (WhatsApp, AI calling) run once a
+  minute.
 
 ## 1. Database
 
-Use a hosted PostgreSQL that both Netlify and the worker can reach, such as
-Neon, Supabase, RDS, or the existing production database.
+A hosted PostgreSQL that AWS us-east-2 can reach. Neon is what this
+deployment uses: the **pooled** connection string (`-pooler` host) as
+`DATABASE_URL`, with `DB_POOL_MAX=2`, since each function instance opens its
+own pool.
 
-- **Pooling.** Each Netlify function instance opens its own pool. Use the
-  provider's **pooled** connection string (PgBouncer, or Neon's `-pooler`
-  host) for Netlify, and set `DB_POOL_MAX=2` there. Also check
-  `max_connections`; see "The connection pool is a hard constraint" in
-  CLAUDE.md.
-- **Fresh database.** Run `bun scripts/db/setup.ts` once against it. This is
-  the same fresh-install schema the Docker image applies.
-- **Existing database.** Run the newer one-shot migrations in `scripts/` that
-  it lacks, for example `bun run scripts/create-social-media-tables.ts`.
+- **Fresh database:** `bun scripts/db/setup.ts` against it once.
+- **From an existing one:** `pg_dump --no-owner --no-privileges -Fc` and
+  `pg_restore --no-owner --no-privileges` (Neon's direct host for both).
+- **Schema changes later:** the one-shot scripts in `scripts/`, run with the
+  database's owner credentials.
 
-## 2. Netlify site (web)
+Netlify Database (`@netlify/database`) is provisioned for this site as well,
+and `src/lib/db.ts` falls back to its `NETLIFY_DB_URL` when `DATABASE_URL` is
+unset. It is not used: Netlify hands out only read-only credentials and takes
+writes only as migration files applied at deploy, which does not fit the
+`scripts/` migrations.
 
-1. In the Netlify project (*agentsdroutreach*), connect the GitHub repository
-   `Kandid-ai/AgentSDR`, branch `main`. Alternatively, deploy from a checkout
-   with `netlify deploy --build --prod` after `netlify login` and
-   `netlify link`.
-2. Leave the build settings to `netlify.toml`:
-   - command: `bun run build`
-   - publish directory: `.next`
-   - Bun 1.3.14; Node from `.nvmrc`
-   - Netlify detects its Next.js runtime itself.
-3. Under **Site configuration → Environment variables**, add the variables
-   below, scoped to *Builds* and *Functions*.
-4. Deploy. Then open `https://<site>/sign-in`. The first account created
-   becomes the owner of the initial organization.
+## 2. Netlify site
 
-## 3. Worker (background)
-
-Run the Docker image (`Dockerfile`, or `ghcr.io/kandid-ai/agentsdr:<tag>`)
-with the shared variables below and **without** `BACKGROUND_WORKERS=false`.
-`docker-compose.external-db.yml` is the template for an external database.
-
-The worker also serves the app on port 3000, but nobody needs to visit it.
-Keep it private if the host allows. Its public URL variables point at the
-Netlify site, so the links it puts in emails (unsubscribe, booking) and the
-webhooks it registers go to Netlify.
+1. The site is *agentsdroutreach*. Deploy from a clean checkout of a commit,
+   never from a working folder: `.env.local` would otherwise be bundled with
+   its local database and dev secrets.
+   ```sh
+   git worktree add --detach /tmp/agentsdr-deploy HEAD
+   cd /tmp/agentsdr-deploy && bun install --frozen-lockfile
+   mkdir -p .netlify && cp <repo>/.netlify/state.json .netlify/
+   NETLIFY=true npx netlify-cli deploy --prod
+   ```
+   A git-connected build (Rahulsharwa/SRD-Agent-, `main`) does the same with
+   no worktree.
+2. Build settings come from `netlify.toml`: `bun run build`, publish `.next`,
+   Bun 1.3.14, Node from `.nvmrc`; Netlify detects its Next.js runtime.
+3. **Visitor access** (Site configuration → Access & security) must be off.
+   Netlify's login wall otherwise answers every request, including webhooks
+   and the background pass, with its own 401.
 
 ## Environment variables
 
-**Same value on Netlify and on the worker.** These must also match whatever
-already encrypted data lives in the database:
+Set with `netlify env:set NAME value --secret` for secrets. Changes reach the
+site at the next deploy.
 
 | Variable | Notes |
 | --- | --- |
-| `DATABASE_URL` | Netlify: the pooled URL. Worker: direct or pooled. |
-| `DATABASE_SSL` | as your provider requires |
+| `DATABASE_URL` | Neon pooled URL |
+| `DB_POOL_MAX` | `2` |
 | `BETTER_AUTH_SECRET` | session signing; also encrypts the OAuth JWT key |
-| `INTEGRATION_CREDENTIALS_KEY` | decrypts every saved integration; a different value makes them unreadable |
+| `INTEGRATION_CREDENTIALS_KEY` | decrypts every saved integration; must be the value the data was written with |
 | `UNSUBSCRIBE_SECRET` | signs unsubscribe links |
-| `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL` | the Netlify site's https URL, e.g. `https://agentsdroutreach.netlify.app` or your custom domain |
+| `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL` | `https://agentsdroutreach.netlify.app` (or the custom domain) |
+| `CRON_SECRET` | authorizes the background pass; the scheduled function reads it too |
+| `BACKGROUND_WORKERS` | `false` (implied on Netlify; set to be explicit) |
 | `RESEND_API_KEY`, `AUTH_EMAIL_FROM` | auth mail (without them, mail is only logged) |
 | `AUTH_SIGNUP` | `invite-only` (default) or `open` |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional Google sign-in; the redirect URI is on the Netlify URL |
-| `CRON_SECRET`, `OUTREACH_TICK_SECRET`, `CALL_WORKER_SECRET`, `EMAILIT_OUTREACH_WEBHOOK_SECRETS` | if you use those features |
-| `GEMINI_API_KEY` | AI voice agent trial (token mint runs on the web) |
-
-**Netlify only:**
-
-| Variable | Value |
-| --- | --- |
-| `BACKGROUND_WORKERS` | `false` (already implied on Netlify; set it anyway, to be explicit) |
-| `DB_POOL_MAX` | `2` |
-
-**Worker only:** tuning knobs as needed. Examples are
-`OUTREACH_TICK_INTERVAL_MS`, `CRM_WORKER_CONCURRENCY`, `GRID_WORKER_*` and the
-`PAUSE_*` switches.
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional Google sign-in |
+| `CALL_WORKER_SECRET`, `GEMINI_API_KEY`, `EMAILIT_OUTREACH_WEBHOOK_SECRETS`, `OUTREACH_TICK_SECRET` | if those features are used |
+| `BASEROW_ALLOWED_ORIGINS` | a self-hosted Baserow's https origin; Baserow Cloud (api.baserow.io) is always allowed |
 
 Platform integrations (Unipile, Gmail, R2, GoLogin, Cal.com, Langfuse,
-Baserow, Zernio) are **not** environment variables. Connect them in the app's
-Settings after the first deploy. Saving Unipile registers its webhooks
-against the Netlify URL.
+Baserow, Zernio) are not environment variables: they are saved per
+organization in Settings, encrypted with `INTEGRATION_CREDENTIALS_KEY`.
+Re-save Unipile once on a new URL so its webhooks are registered there, and
+point Cal.com and Zernio webhooks at the Netlify domain. A Baserow connection
+must use an origin Netlify can reach (Baserow Cloud or a public instance),
+never `http://localhost:8080`.
 
-## After the first deploy
+## Known limits
 
-- **Webhooks.** Register the Zernio webhook in Settings → Social Media.
-  Unipile and Cal.com webhook URLs use the Netlify domain automatically
-  (Unipile) or as you paste them (Cal.com).
-- **Rotate the Zernio key** that was shared in chat before connecting it.
-- **Check the worker.** Its log should show the outreach, WhatsApp and AI
-  calling ticks and the scheduler starting. Netlify's function logs should
-  show none of them.
-
-## Known limits of the split
-
-- **"Call now" and the rep dialer** relay audio through an in-memory relay
-  (`src/lib/calls/repRelay.server.ts`), which needs one long-lived instance.
-  On Netlify the two sides of a call can land in different function
-  instances, and the relay's long streams outlive function time limits.
-  These two features need the relay routes served by the worker, for example
-  on a worker subdomain. That is not set up yet.
-- **Function time limits.** Netlify cuts off a synchronous function after a
-  fixed time: 10 s by default, raisable on paid plans. Slow routes can be cut
-  off. Examples are large imports, long AI drafting, and Baserow reads of
-  big tables. Work queued to the worker is unaffected.
-- **Per-instance caches.** In-memory caches are per function instance: the
-  30 s integration cache, the 60 s Langfuse cache, and the Sending-rules
-  cache. A change still takes effect within those windows.
+- **Function time limits.** A request that runs past Netlify's limit is cut
+  off: large imports, long AI drafting, Baserow reads of big tables.
+- **Per-instance caches.** The 30 s integration cache, 60 s Langfuse cache and
+  Sending-rules cache are per function instance; a change still lands within
+  those windows.
+- **Work started without waiting for it** (`void promise` after a response),
+  such as bulk generation jobs, can be frozen with the function. The pass
+  resumes queued and stale generation jobs each minute.

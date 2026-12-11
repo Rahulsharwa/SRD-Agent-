@@ -1,0 +1,22 @@
+# HTTPS in front of the app and Baserow on a VPS (docker-compose.vps.yml).
+# Caddy fetches and renews the certificates itself.
+{
+	email {$ACME_EMAIL}
+}
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+	# The rep call relay streams audio for minutes: no buffering, no timeout.
+	reverse_proxy app:3000 {
+		flush_interval -1
+		transport http {
+			read_timeout 0
+			write_timeout 0
+		}
+	}
+}
+
+{$BASEROW_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy baserow:80
+}

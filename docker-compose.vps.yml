@@ -1,0 +1,55 @@
+# One VPS (e.g. SSD Nodes) runs everything: the app with its background loops,
+# PostgreSQL, Baserow, and Caddy for HTTPS. Layer it on the base file and the
+# build file:
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml:docker-compose.vps.yml
+#   docker compose up -d --build
+#
+# Settings come from .env beside these files (see docs/deploy-vps.md):
+# APP_DOMAIN, BASEROW_DOMAIN, ACME_EMAIL, and the secrets the base file names.
+# Point both domains' DNS A records at the VPS before starting: Caddy fetches
+# their certificates on first start.
+services:
+  app:
+    ports: !reset []
+    environment:
+      APP_URL: https://${APP_DOMAIN:?Set APP_DOMAIN in .env}
+      # Unlike Netlify, this host keeps a process alive, so the loops run in it.
+      BACKGROUND_WORKERS: "true"
+      # The app may call this Baserow (Imported Leads, Social Media).
+      BASEROW_ALLOWED_ORIGINS: https://${BASEROW_DOMAIN:?Set BASEROW_DOMAIN in .env}
+      CRON_SECRET: ${CRON_SECRET:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      AUTH_EMAIL_FROM: ${AUTH_EMAIL_FROM:-}
+
+  baserow:
+    image: baserow/baserow:2.4.3
+    restart: unless-stopped
+    environment:
+      BASEROW_PUBLIC_URL: https://${BASEROW_DOMAIN}
+    volumes:
+      - baserow-data:/baserow/data
+
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      BASEROW_DOMAIN: ${BASEROW_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env (Let's Encrypt notices)}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
+      - baserow
+
+volumes:
+  baserow-data:
+  caddy-data:
+  caddy-config:
