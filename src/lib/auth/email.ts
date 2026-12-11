@@ -2,14 +2,15 @@ import "server-only";
 
 /**
  * Transactional email for authentication — verification, password reset,
- * invitations — through Resend's REST API (POST /emails). This is platform
- * infrastructure, one sender for every organization, so it is configured in
- * env rather than in an organization's Integrations:
+ * invitations — through Emailit (POST /v2/emails) or Resend (POST /emails).
+ * This is platform infrastructure, one sender for every organization, so it
+ * is configured in env rather than in an organization's Integrations:
  *
- *   RESEND_API_KEY   — re_…
- *   AUTH_EMAIL_FROM  — "AgentSDR <auth@yourdomain>" on a domain verified in Resend
+ *   EMAILIT_API_KEY  — an Emailit sending key; used when set
+ *   RESEND_API_KEY   — re_…; used when no Emailit key is set
+ *   AUTH_EMAIL_FROM  — "AgentSDR <auth@yourdomain>" on a domain verified there
  *
- * Without RESEND_API_KEY the message is written to the server log instead
+ * Without either key the message is written to the server log instead
  * of being sent — so sign-up and invitations work on a laptop, and an
  * operator who has not set up email yet can still complete their own
  * verification from the logs rather than being locked out. In production
@@ -21,30 +22,40 @@ let warnedNoEmailService = false;
 
 export type AuthEmail = { to: string; subject: string; text: string; html: string };
 
+type AuthMailer = { name: string; url: string; apiKey: string };
+
+/** Emailit when its key is set, else Resend, else none (logged). */
+export function authMailer(env: Record<string, string | undefined> = process.env): AuthMailer | null {
+  if (env.EMAILIT_API_KEY) return { name: "Emailit", url: "https://api.emailit.com/v2/emails", apiKey: env.EMAILIT_API_KEY };
+  if (env.RESEND_API_KEY) return { name: "Resend", url: "https://api.resend.com/emails", apiKey: env.RESEND_API_KEY };
+  return null;
+}
+
 export async function sendAuthEmail(email: AuthEmail): Promise<void> {
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) {
+  const mailer = authMailer();
+  if (!mailer) {
     if (process.env.NODE_ENV === "production" && !warnedNoEmailService) {
       warnedNoEmailService = true;
       console.warn(
-        "[auth/email] RESEND_API_KEY is not set: verification, password-reset and invitation emails are written to this log instead of being sent. Set RESEND_API_KEY and AUTH_EMAIL_FROM before inviting anyone.",
+        "[auth/email] Neither EMAILIT_API_KEY nor RESEND_API_KEY is set: verification, password-reset and invitation emails are written to this log instead of being sent. Set one of them and AUTH_EMAIL_FROM before inviting anyone.",
       );
     }
-    console.log(`[auth/email] (not sent — no RESEND_API_KEY) to=${email.to} subject="${email.subject}"\n${email.text}`);
+    console.log(`[auth/email] (not sent — no EMAILIT_API_KEY or RESEND_API_KEY) to=${email.to} subject="${email.subject}"\n${email.text}`);
     return;
   }
   const from = process.env.AUTH_EMAIL_FROM;
   if (!from) throw new Error("AUTH_EMAIL_FROM is not set — e.g. AgentSDR <auth@yourdomain.com>");
 
-  const response = await fetch("https://api.resend.com/emails", {
+  // Both take the same JSON body for a plain message.
+  const response = await fetch(mailer.url, {
     method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${mailer.apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({ from, to: email.to, subject: email.subject, text: email.text, html: email.html }),
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
-    throw new Error(`Resend refused the email (${response.status}): ${detail.slice(0, 200)}`);
+    throw new Error(`${mailer.name} refused the email (${response.status}): ${detail.slice(0, 200)}`);
   }
 }
 
