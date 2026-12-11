@@ -88,7 +88,6 @@ already encrypted data lives in the database:
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional Google sign-in; the redirect URI is on the Netlify URL |
 | `CRON_SECRET`, `OUTREACH_TICK_SECRET`, `CALL_WORKER_SECRET`, `EMAILIT_OUTREACH_WEBHOOK_SECRETS` | if you use those features |
 | `GEMINI_API_KEY` | AI voice agent trial (token mint runs on the web) |
-| `APOLLO_API_KEY` | prospecting qualification only |
 
 **Netlify only:**
 

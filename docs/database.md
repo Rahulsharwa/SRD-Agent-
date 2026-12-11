@@ -18,7 +18,7 @@ the entry point (`drizzle.config.ts` points at it) and re-exports the rest.
 | `src/lib/outreach/schema.ts` | Email campaigns, leads, mailboxes, emails, send queue, suppression list |
 | `src/lib/crm/schema.ts` | CRM workflow, conversations, sequences, knowledge |
 | `src/lib/inbox/schema.ts` | Master Inbox and inbound-delivery diagnostics |
-| `src/lib/qualification/schema.ts` | Domain qualification |
+| `src/lib/qualification/schema.ts` | Domain qualification (feature removed; tables kept, unused) |
 | `src/lib/grid/schema.ts` | Tables (enrichment), providers and their encrypted credentials |
 | `src/lib/calls/schema.ts` | WhatsApp calls placed from the app (`call_sessions`) and call campaigns |
 | `src/lib/whatsapp/schema.ts` | WhatsApp accounts, chats and messages |

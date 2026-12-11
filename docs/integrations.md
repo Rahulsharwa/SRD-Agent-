@@ -51,10 +51,9 @@ Connecting, editing and disconnecting an integration needs the **owner** or
 | Resend (per instance) | Verification, password-reset and invitation email | Environment: `RESEND_API_KEY`, `AUTH_EMAIL_FROM` | [Resend](integrations/resend.mdx) |
 | Google sign-in (per instance) | The "Continue with Google" button | Environment: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | [Google sign-in](integrations/google-sign-in.mdx) |
 
-Two things are deliberately **not** stored in the database: the HTTP column's
-bearer token (read from an environment variable whose name the user chooses; see
-[configuration.md](configuration.md#user-named-variables-tables-http-column)),
-and the prospecting master `APOLLO_API_KEY`.
+One thing is deliberately **not** stored in the database: the HTTP column's
+bearer token, read from an environment variable whose name the user chooses; see
+[configuration.md](configuration.md#user-named-variables-tables-http-column).
 
 AI assistants (Claude, Claude Code, any MCP client) are not an integration you
 connect: they connect to AgentSDR, per person, at `/api/mcp`. See

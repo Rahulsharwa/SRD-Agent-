@@ -18,16 +18,12 @@ describe("sidebar active item", () => {
   });
 });
 
-describe("legacy prospecting and preview modules", () => {
-  test("prospecting is out of the sidebar but its pages light Settings", () => {
+describe("removed prospecting and preview modules", () => {
+  test("prospecting (removed) is linked from nowhere", () => {
     expect(allLinks().some((l) => l.href === "/domains" || l.href === "/campaigns")).toBe(false);
-    expect(activeHref("/domains")).toBe(SETTINGS_HOME);
-    expect(activeHref("/campaigns/abc")).toBe(SETTINGS_HOME);
+    expect(paletteItems().some((i) => i.href === "/domains" || i.href === "/campaigns")).toBe(false);
+    expect(activeHref("/settings/members")).toBe(SETTINGS_HOME);
     expect(activeHref("/outreach/campaigns")).toBe("/outreach/campaigns");
-  });
-  test("⌘K still reaches prospecting through Settings → Legacy", () => {
-    const hrefs = paletteItems().filter((i) => i.keywords === "Legacy").map((i) => i.href);
-    expect(hrefs).toEqual(["/domains", "/campaigns"]);
   });
   test("discovery campaigns and saved-search previews have independent navigation", () => {
     expect(allLinks().find((l) => l.href === "/lead-discovery")?.tag).toBeUndefined();

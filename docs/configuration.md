@@ -480,21 +480,6 @@ and sending stops without touching any data. Remove it and restart to resume.
 `.env.example` lists them as `false`; `PAUSE_WHATSAPP_OUTBOUND` is read by the
 code but is not in `.env.example`, so add it yourself.
 
-## Prospecting (domain qualification)
-
-Used only by the Domains / qualification feature, which is slated for removal.
-Apollo for Tables is a separate per-organization connection, see
-[Enrichment providers](integrations/enrichment-providers.mdx). Read in
-`src/lib/qualification/config.ts`.
-
-| Variable | Required | Default | What it does |
-|---|---|---|---|
-| `APOLLO_API_KEY` | For qualification | empty | A **master** Apollo API key. The `mixed_people/api_search` endpoint needs one; other keys get `403`. Get it in Apollo under your API settings. Without it, qualification cannot call Apollo. |
-| `APOLLO_BASE_URL` | No | `https://api.apollo.io/api/v1` | Apollo API base. |
-| `APOLLO_THROTTLE_MS` | No | `0` | Minimum milliseconds between Apollo search calls. The endpoint allows roughly 600 an hour; use about `6000` in production. |
-| `ADS_PROVIDER` | No | `mock` | Ads-check provider. The stage is deferred; leave unset. |
-| `ADS_API_KEY`, `ADS_BASE_URL` | No | empty | Credentials for the deferred ads stage. |
-
 ## User-named variables (Tables HTTP column)
 
 The HTTP column in Tables can authenticate with a bearer token read from an

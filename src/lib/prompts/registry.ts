@@ -18,7 +18,6 @@ import { EMAIL_PROMPTS } from "./email";
 import { GRID_PROMPTS } from "./grid";
 import { MCP_PROMPTS } from "./mcp";
 import { OUTREACH_PROMPTS } from "./outreach";
-import { QUALIFICATION_PROMPTS } from "./qualification";
 import { SHARED_PROMPTS } from "./shared";
 import { TRANSCRIPTION_PROMPTS } from "./transcription";
 import type { PromptDefinition } from "./types";
@@ -27,7 +26,6 @@ export const PROMPTS = {
   ...SHARED_PROMPTS,
   ...CRM_PROMPTS,
   ...GRID_PROMPTS,
-  ...QUALIFICATION_PROMPTS,
   ...TRANSCRIPTION_PROMPTS,
   ...CALLS_PROMPTS,
   ...MCP_PROMPTS,

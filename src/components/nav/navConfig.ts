@@ -195,7 +195,7 @@ export const NAV_FOOTER: NavEntry[] = [
       link("/linkedin/webhooks", "LinkedIn webhooks", RiWebhookLine),
     ],
   },
-  link(SETTINGS_HOME, "Settings", RiSettings3Line, { match: ["/settings", "/domains", "/campaigns"], badge: "accountsNeedingAttention", badgeStyle: "dot" }),
+  link(SETTINGS_HOME, "Settings", RiSettings3Line, { match: ["/settings"], badge: "accountsNeedingAttention", badgeStyle: "dot" }),
 ];
 
 /**

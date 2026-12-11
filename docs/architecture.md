@@ -87,7 +87,7 @@ docs/                    This documentation
 | `crm/` | CRM: pipelines, records, conversations, classification and drafting jobs, sequences, knowledge, AI instructions, worker |
 | `inbox/` | Master Inbox queries, notes, tasks and inbound-delivery diagnostics |
 | `analytics/` | Dashboard queries per channel |
-| `qualification/` | Domain qualification (prospecting); slated for removal |
+| `qualification/` | Only the tables of the removed Prospecting feature (`schema.ts`, `types.ts`) |
 | `migration/` | Kill switches (`PAUSE_*`) from the unified-People migration |
 | `email/`, `format/`, `http/` | Small shared helpers (HTML to text, contact formatting, request validation) |
 | `db.ts`, `schema.ts`, `queries.ts` | The single Drizzle pool; the schema entry point that re-exports every domain schema; shared queries |
@@ -97,8 +97,7 @@ docs/                    This documentation
 Route handlers are grouped by domain: `auth` (Better Auth), `grid`, `leads`,
 `outreach`, `linkedin`, `whatsapp`, `calling`, `calls`, `call-recorder`
 (the extension), `crm`, `analytics`, `ai`, `settings`, `webhooks` (Unipile),
-plus a few older ones (`campaigns`, `categories`, `domains`, `qualify`,
-`targeted-domains`, `apps`, `export`, `nav`, `dev`). Which of these are public
+plus `nav` (the sidebar counts). Which of these are public
 is listed at the top of `src/proxy.ts`.
 
 ## Request flow
@@ -192,7 +191,7 @@ scope, and never reads keys from `process.env`. See
 | WhatsApp calling | `call_sessions`, `call_campaigns`, `call_campaign_contacts`, `call_messages` |
 | CRM | `crm_pipelines`, `crm_records`, `crm_conversations`, `crm_conversation_messages`, `crm_classifications`, `crm_drafts`, `crm_jobs`, `crm_tasks`, `crm_notes`, `crm_sequences` and its step, version and run tables, `crm_knowledge_documents` and versions, `crm_settings`, `crm_categories`, `crm_subcategories`, `crm_status_config`, `crm_person_contact_policies`, `crm_send_attempts`, `crm_events`, `crm_identity_exceptions` |
 | Master Inbox | `crm_leads`, `crm_messages`, `crm_email_drafts`, `crm_lead_ccs`, `crm_webhook_events` |
-| Prospecting | `campaigns`, `targeted_domains`, `qualification_jobs`, `domains`, `clean_domains` |
+| Prospecting (removed; tables kept, unused) | `campaigns`, `targeted_domains`, `qualification_jobs`, `domains`, `clean_domains` |
 
 `people.id` is the permanent identity shared by every channel. `people` and
 `companies` gain user-defined columns at runtime. Details and the rules for

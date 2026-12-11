@@ -62,15 +62,10 @@ const SILENT_WRITES: RegExp[] = [
 ];
 
 /**
- * GETs that start work: model calls or the qualification job runner.
- * Refused like a mutation. (The OpenRouter model list answers from a fixed
+ * GETs that start work (model calls). Refused like a mutation. (The OpenRouter model list answers from a fixed
  * catalog in the demo instead: src/lib/demo/openrouterCatalog.ts.)
  */
-const ACTIVE_GETS: RegExp[] = [
-  /^\/api\/debug-env/,
-  /^\/api\/qualify/,
-  /^\/api\/campaigns\/[^/]+\/stream$/,
-];
+const ACTIVE_GETS: RegExp[] = [];
 
 export type DemoBlock =
   | { kind: "enter" }
