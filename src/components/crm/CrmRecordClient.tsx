@@ -52,7 +52,7 @@ import {
   secondaryButtonClass,
 } from "./CrmLayout";
 import { RecordBody } from "./CrmSkeletons";
-import { asList, asObject, crmFetch, displayName, errorMessage, formatDate, relativeDate } from "./crm-utils";
+import { asList, asObject, crmFetch, CrmFetchError, displayName, errorMessage, formatDate, relativeDate } from "./crm-utils";
 import { ClassificationPicker, DISCARD_LEAD_REASON, DISCARD_LEAD_SUCCESS, DiscardLeadDialog, formatMeetingRange, MeetingOutcomeButtons, FollowUpDialog, followUpSuccessMessage, RegenerateDraftDialog, humanize } from "./ActionRowTools";
 import { ReferralCard } from "./ReferralCard";
 import type { Referral } from "@/lib/crm/referralTypes";
@@ -149,6 +149,7 @@ export default function CrmRecordClient({ recordId, variant = "page" }: { record
   const [data, setData] = useState<Data>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [missing, setMissing] = useState(false);
   const [workspaceRef, workspaceHeight] = useWorkspaceHeight<HTMLDivElement>(Boolean(data.id));
   const [notice, setNotice] = useState("");
   // Bumped after a call starts so the Calls card below refetches without the
@@ -164,8 +165,11 @@ export default function CrmRecordClient({ recordId, variant = "page" }: { record
     setError("");
     // The Action required table starts this request while the pointer rests
     // on a row, so the first load usually finds it already in flight.
-    try { setData(asObject(await (takeRecordWorkspace(recordId) ?? crmFetch(`/records/${recordId}`)))); }
-    catch (cause) { setError(errorMessage(cause)); }
+    try { setData(asObject(await (takeRecordWorkspace(recordId) ?? crmFetch(`/records/${recordId}`)))); setMissing(false); }
+    catch (cause) {
+      if (cause instanceof CrmFetchError && cause.status === 404) setMissing(true);
+      else setError(errorMessage(cause));
+    }
     finally { setLoading(false); }
   }, [recordId]);
 
@@ -192,6 +196,7 @@ export default function CrmRecordClient({ recordId, variant = "page" }: { record
   // Only the first load blanks the page; a reload after an action keeps the
   // workspace on screen, dimmed, so the reader does not lose their place.
   if (loading && !data.id) return <RecordBody />;
+  if (missing && !data.id) return <div className="space-y-6"><PageHeader back={variant === "page" ? BACK : undefined} title="Conversation" /><EmptyState icon={RiUserLine} title="This conversation isn't here" description="It may have been merged into another record or deleted, or it belongs to another organization." action={<Button.Root asChild variant="neutral" mode="stroke" size="small"><Link href="/crm/actions">Back to Action required</Link></Button.Root>} /></div>;
   if (error && !data.id) return <div className="space-y-6"><PageHeader back={variant === "page" ? BACK : undefined} title="Conversation" /><ErrorState message={error} onRetry={() => void load()} /></div>;
 
   const person = asObject(data.person);

@@ -29,9 +29,11 @@ export function ResetPasswordForm({ token, invalid }: { token: string | null; in
   if (invalid) {
     return (
       <AuthShell title="Link expired" subtitle="This password reset link is invalid or has expired.">
-        <Link href="/forgot-password" className={linkClass}>
-          Request a new link
-        </Link>
+        <p className="text-center text-paragraph-sm">
+          <Link href="/forgot-password" className={linkClass}>
+            Request a new link
+          </Link>
+        </p>
       </AuthShell>
     );
   }

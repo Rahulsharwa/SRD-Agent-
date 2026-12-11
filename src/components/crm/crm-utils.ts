@@ -102,6 +102,13 @@ export function relativeDate(value: unknown): string {
   return days < 0 ? `${Math.abs(days)}d overdue` : `in ${days}d`;
 }
 
+/** A failed CRM request, carrying the HTTP status (404 means the record isn't in this organization). */
+export class CrmFetchError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
 export async function crmFetch<T = unknown>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   if (init?.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
@@ -112,7 +119,7 @@ export async function crmFetch<T = unknown>(path: string, init?: RequestInit): P
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = typeof body?.error === "string" ? body.error : `Request failed (${response.status})`;
-    throw new Error(message);
+    throw new CrmFetchError(message, response.status);
   }
   return body as T;
 }
