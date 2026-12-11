@@ -264,18 +264,20 @@ export default function CampaignListClient({ campaigns, canManageInitialOutreach
           title="Campaigns"
           description="All time. Select a campaign to see its sends, leads and sequence."
           actions={
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+              <div className="min-w-0 max-w-full overflow-x-auto">
               <SegmentedControl.Root value={tab} onValueChange={(v) => setTab(v as Tab)}>
-                <SegmentedControl.List className="w-auto">
+                <SegmentedControl.List className="w-max">
                   {TABS.map((t) => (
-                    <SegmentedControl.Trigger key={t} value={t} className="gap-1.5 px-3">
+                    <SegmentedControl.Trigger key={t} value={t} className="shrink-0 gap-1.5 whitespace-nowrap px-3">
                       {TAB_LABEL[t]}
                       <span className="tabular-nums text-text-soft-400">{counts[t] ?? 0}</span>
                     </SegmentedControl.Trigger>
                   ))}
                 </SegmentedControl.List>
               </SegmentedControl.Root>
-              <Input.Root size="small" className="w-56">
+              </div>
+              <Input.Root size="small" className="w-full sm:w-56">
                 <Input.Wrapper>
                   <Input.Icon as={RiSearchLine} />
                   <Input.Input type="search" aria-label="Search campaigns" placeholder="Search campaigns…" value={search} onChange={(e) => setSearch(e.target.value)} />
