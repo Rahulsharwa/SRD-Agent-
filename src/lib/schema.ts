@@ -32,6 +32,9 @@ export * from "./publicApi/schema";
 
 // Social Media approval, publishing and analytics (src/lib/social/).
 export * from "./social/schema";
+
+// Optional modules each organization shows (src/lib/modules/).
+export * from "./modules/schema";
 export * from "./v2/schema";
 export * from "./organization-intelligence/schema";
 export * from "./api-usage/schema";

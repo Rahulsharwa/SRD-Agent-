@@ -9,6 +9,8 @@ import { ErrorState } from "./kit/ErrorState";
 import { parseRange, RANGE_PRESETS, resolveRange, serializeRange, type RangeSelection } from "./range";
 import { CHANNEL_META, formatDay } from "./theme";
 import { views, type ViewProps } from "./views";
+import { useModules } from "@/components/modules/useModules";
+import { MODULE_KEYS, type ModuleKey } from "@/lib/modules/modules";
 
 /**
  * The Analytics shell: title, view tabs, one date-range control, and the
@@ -35,6 +37,9 @@ type Cached = { data: AnalyticsResponse; key: string; updatedAt: number };
 
 export default function AnalyticsClient({ initialView, initialRange }: { initialView: AnalyticsView; initialRange: string }) {
   const [view, setView] = useState<AnalyticsView>(initialView);
+  // A hidden module's channel (Settings → Modules) has no tab.
+  const modules = useModules();
+  const tabs = VIEW_TABS.filter(({ view: v }) => !(MODULE_KEYS as readonly string[]).includes(v) || modules[v as ModuleKey]);
   const [selection, setSelection] = useState<RangeSelection>(() => parseRange(initialRange));
   const env = useSyncExternalStore(noopSubscribe, readEnv, () => null);
   const [tz, today] = env ? env.split("|") : [null, null];
@@ -117,7 +122,7 @@ export default function AnalyticsClient({ initialView, initialRange }: { initial
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-stroke-soft-200">
         <div role="tablist" aria-label="Analytics views" className="-mb-px flex gap-5 overflow-x-auto">
-          {VIEW_TABS.map(({ view: tabView, label, icon: Icon, color }) => {
+          {tabs.map(({ view: tabView, label, icon: Icon, color }) => {
             const active = tabView === view;
             return (
               <button key={tabView} role="tab" type="button" aria-selected={active} onClick={() => changeView(tabView)} className={cn("relative flex h-10 shrink-0 items-center gap-2 text-label-sm outline-none transition-colors focus-visible:text-text-strong-950", active ? "text-text-strong-950" : "text-text-sub-600 hover:text-text-strong-950")}>

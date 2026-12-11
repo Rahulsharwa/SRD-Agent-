@@ -109,6 +109,7 @@ const OWNED_TABLES = [
   "grid_providers",
   "channel_settings",
   "api_keys",
+  "organization_modules",
   // Social Media (src/lib/social/schema.ts)
   "social_settings",
   "social_accounts",

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { RequiresModule } from "@/components/modules/RequiresModule";
 
 /**
  * WhatsApp Calling pages share the LinkedIn section's padded, scrolling
@@ -17,10 +18,13 @@ export const metadata: Metadata = {
   description: "Call leads over WhatsApp and follow up",
 };
 
+// Reads the database (is the WhatsApp module on?), so the segment renders per request.
+export const dynamic = "force-dynamic";
+
 export default function CallingLayout({ children }: { children: React.ReactNode }) {
   return (
     <main className="relative h-full overflow-auto bg-bg-white-0 px-4 py-5 text-text-strong-950 sm:px-6 sm:py-6 lg:px-8">
-      {children}
+      <RequiresModule module="whatsapp">{children}</RequiresModule>
     </main>
   );
 }

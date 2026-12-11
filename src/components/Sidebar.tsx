@@ -29,12 +29,13 @@ import * as Tooltip from "@/components/alignui/tooltip";
 import { SETTINGS_HOME } from "@/components/settings/settingsNav";
 import { CommandPalette } from "@/components/nav/CommandPalette";
 import { ThemeToggleButton } from "@/components/theme/ThemeSwitch";
-import { activeHref, activeHrefFrom, isOpenedFromPage, NAV_FOOTER, NAV_SECTIONS, type NavBadges, type NavEntry, type NavGroup, type NavLink } from "@/components/nav/navConfig";
+import { activeHref, activeHrefFrom, isOpenedFromPage, NAV_FOOTER, visibleEntries, visibleSections, type NavBadges, type NavEntry, type NavGroup, type NavLink } from "@/components/nav/navConfig";
 import { requestOpenView, useFunnelViewList } from "@/components/crm/funnelViewEvents";
 import { VIEW_ICONS } from "@/components/crm/viewIcons";
 import { viewIconKey } from "@/lib/crm/boardViews";
 import { APP_VERSION, bugReportUrl, SUPPORT_LINKS } from "@/lib/support";
 import { useDemoMode } from "@/components/demo/DemoProvider";
+import { useModules } from "@/components/modules/useModules";
 import { cn } from "@/utils/cn";
 
 /**
@@ -269,6 +270,10 @@ export default function Sidebar({ mobile = false, onClose }: { mobile?: boolean;
   if (!isOpenedFromPage(pathname) && section?.pathname !== pathname) setSection({ pathname, href: activeHref(pathname) });
   const current = activeHrefFrom(pathname, section?.href);
   const badges = useBadges(pathname);
+  // Hidden modules (LinkedIn, WhatsApp; Settings → Organization → Modules) are left out.
+  const modules = useModules();
+  const sections = visibleSections(modules);
+  const footer = visibleEntries(NAV_FOOTER, modules);
   const [storedCollapsed, setCollapsed] = useState(false);
   // The phone drawer is always the full sidebar.
   const collapsed = !mobile && storedCollapsed;
@@ -431,7 +436,7 @@ export default function Sidebar({ mobile = false, onClose }: { mobile?: boolean;
 
         {/* Sections */}
         <nav aria-label="Main" className={cn("flex-1 overflow-y-auto pb-3", collapsed ? "px-3" : "px-3")}>
-          {NAV_SECTIONS.map((section, i) => (
+          {sections.map((section, i) => (
             <div key={section.label ?? i} className={cn(i > 0 && "mt-4")}>
               {section.label && (collapsed ? <div className="mx-2 mb-2 border-t border-stroke-soft-200" /> : <p className="mb-1 px-2 text-paragraph-xs text-text-soft-400">{section.label}</p>)}
               <div className="space-y-0.5">{section.entries.map((e) => renderEntry(e))}</div>
@@ -441,7 +446,7 @@ export default function Sidebar({ mobile = false, onClose }: { mobile?: boolean;
 
         {/* Pinned: developer links, settings, workspace */}
         <div className={cn("shrink-0 space-y-0.5 border-t border-stroke-soft-200 pt-2", collapsed ? "px-3" : "px-3")}>
-          {NAV_FOOTER.map((e) => renderEntry(e, true))}
+          {footer.map((e) => renderEntry(e, true))}
           <HelpRow collapsed={collapsed} compact />
         </div>
         <div className={cn("shrink-0 p-3", collapsed && "flex justify-center")}>

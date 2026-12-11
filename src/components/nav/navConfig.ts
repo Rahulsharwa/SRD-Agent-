@@ -33,7 +33,8 @@ import {
 } from "@remixicon/react";
 import { HUE } from "@/components/analytics/theme";
 import { APP_VERSION, bugReportUrl, SUPPORT_LINKS } from "@/lib/support";
-import { SETTINGS_HOME, SETTINGS_NAV } from "@/components/settings/settingsNav";
+import { SETTINGS_HOME, SETTINGS_NAV, visibleSettingsNav } from "@/components/settings/settingsNav";
+import { isPathVisible, type ModuleState } from "@/lib/modules/modules";
 
 /**
  * The app's navigation, shared by the sidebar and the ⌘K palette.
@@ -197,6 +198,28 @@ export const NAV_FOOTER: NavEntry[] = [
   link(SETTINGS_HOME, "Settings", RiSettings3Line, { match: ["/settings", "/domains", "/campaigns"], badge: "accountsNeedingAttention", badgeStyle: "dot" }),
 ];
 
+/**
+ * The entries an organization sees: links of a hidden module (LinkedIn,
+ * WhatsApp; src/lib/modules/modules.ts) are dropped, and so is a group left
+ * with no links.
+ */
+export function visibleEntries(entries: NavEntry[], modules: ModuleState): NavEntry[] {
+  const out: NavEntry[] = [];
+  for (const entry of entries) {
+    if (entry.kind === "link") {
+      if (isPathVisible(entry.href, modules)) out.push(entry);
+      continue;
+    }
+    const children = entry.children.filter((child) => isPathVisible(child.href, modules));
+    if (children.length) out.push(children.length === entry.children.length ? entry : { ...entry, children });
+  }
+  return out;
+}
+
+export function visibleSections(modules: ModuleState): NavSection[] {
+  return NAV_SECTIONS.map((section) => ({ ...section, entries: visibleEntries(section.entries, modules) })).filter((section) => section.entries.length);
+}
+
 export function allLinks(): NavLink[] {
   const entries = [...NAV_SECTIONS.flatMap((s) => s.entries), ...NAV_FOOTER];
   return entries.flatMap((e) => (e.kind === "group" ? e.children : [e]));
@@ -239,7 +262,13 @@ export function activeHref(pathname: string): string | undefined {
 /** Every destination for the ⌘K palette: nav pages, settings screens, and "create" shortcuts. */
 export type PaletteItem = { href: string; label: string; group: string; icon: RemixiconComponentType; keywords?: string; /** Opens in a new tab instead of navigating in the app. */ external?: boolean };
 
-export function paletteItems(): PaletteItem[] {
+/** Every palette destination; with `modules`, none of a hidden module. */
+export function paletteItems(modules?: ModuleState): PaletteItem[] {
+  const all = allPaletteItems(modules);
+  return modules ? all.filter((item) => item.external || isPathVisible(item.href, modules)) : all;
+}
+
+function allPaletteItems(modules?: ModuleState): PaletteItem[] {
   const items: PaletteItem[] = [];
   for (const section of NAV_SECTIONS) {
     for (const e of section.entries) {
@@ -252,7 +281,7 @@ export function paletteItems(): PaletteItem[] {
   for (const e of NAV_FOOTER) {
     if (e.kind === "group") for (const c of e.children) items.push({ href: c.href, label: c.label, group: e.label, icon: c.icon });
   }
-  for (const g of SETTINGS_NAV) {
+  for (const g of modules ? visibleSettingsNav(modules) : SETTINGS_NAV) {
     for (const s of g.items) {
       if (!s.tabs) items.push({ href: s.href, label: s.label, group: "Settings", icon: s.icon, keywords: g.label });
       else for (const t of s.tabs) items.push({ href: t.href, label: `${s.label} · ${t.label}`, group: "Settings", icon: t.icon, keywords: g.label });
