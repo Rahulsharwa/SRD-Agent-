@@ -24,17 +24,19 @@ export function SocialEngagementCard({ className }: { className?: string }) {
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    const controller = new AbortController();
-    fetch("/api/social/analytics", { signal: controller.signal })
+    // A stale answer is ignored rather than aborted: aborting surfaces as a
+    // runtime AbortError in the dev overlay (effects run twice in dev).
+    let stale = false;
+    fetch("/api/social/analytics")
       .then(async (response) => {
         const body = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(typeof body?.error === "string" ? body.error : "Could not load social engagement.");
-        setData(body as SocialEngagementSummary);
+        if (!stale) setData(body as SocialEngagementSummary);
       })
       .catch((cause: unknown) => {
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Could not load social engagement.");
+        if (!stale) setError(cause instanceof Error ? cause.message : "Could not load social engagement.");
       });
-    return () => controller.abort();
+    return () => { stale = true; };
   }, [attempt]);
 
   const metric = (value: number | null | undefined) => (value === null || value === undefined ? "—" : formatCompact(value));
