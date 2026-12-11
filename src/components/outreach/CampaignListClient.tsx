@@ -238,14 +238,9 @@ export default function CampaignListClient({ campaigns, canManageInitialOutreach
         actions={
           <div className="flex flex-wrap gap-2">
           {canManageInitialOutreach && (
-            <>
-              <Button.Root variant="neutral" mode="stroke" size="small" asChild>
-                <Link href="/settings/email-connection">Connect Google Workspace</Link>
-              </Button.Root>
-              <Button.Root variant="neutral" mode="stroke" size="small" asChild>
-                <Link href="/outreach/emailit">Connect Emailit</Link>
-              </Button.Root>
-            </>
+            <Button.Root variant="neutral" mode="ghost" size="small" asChild>
+              <Link href="/settings/email-connection">Sending accounts</Link>
+            </Button.Root>
           )}
           <Button.Root variant="primary" mode="filled" size="small" asChild>
             <Link href="/outreach/campaigns/new">

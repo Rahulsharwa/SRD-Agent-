@@ -7,14 +7,10 @@ import {
   RiBarChart2Line,
   RiListOrdered2,
   RiMailLine,
-  RiMailSendLine,
   RiPauseCircleLine,
   RiPlayCircleLine,
   RiSparkling2Line,
-  RiStackLine,
   RiTeamLine,
-  RiUserAddLine,
-  RiTimeLine,
 } from "@remixicon/react";
 
 import * as Badge from "@/components/alignui/badge";
@@ -23,7 +19,7 @@ import { PageContainer, PageHeader } from "@/components/page/PageHeader";
 import { PageTabs } from "@/components/page/PageTabs";
 import { CampaignPriorityBadge, CampaignPrioritySelect } from "@/components/page/CampaignPriority";
 import { campaignPriorityOf, type CampaignPriority } from "@/lib/campaigns/priority";
-import { StatRow } from "@/components/page/StatRow";
+import { KpiCell, KpiStrip } from "@/components/analytics/kit/KpiStrip";
 import AnalyticsTab from "./AnalyticsTab";
 import LeadsTab from "./LeadsTab";
 import { CampaignConfiguration } from "./emailit/CampaignConfiguration";
@@ -99,6 +95,7 @@ export default function CampaignDetailClient({
   pulse,
   otherCampaigns,
   canManageInitialOutreach,
+  booking,
 }: {
   campaign: Campaign;
   stats: Stats;
@@ -109,6 +106,7 @@ export default function CampaignDetailClient({
   pulse: CampaignPulse;
   otherCampaigns: OtherCampaign[];
   canManageInitialOutreach: boolean;
+  booking?: React.ReactNode;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<TabId>("analytics");
@@ -241,21 +239,18 @@ export default function CampaignDetailClient({
       {priorityError && <p role="alert" className="mt-2 text-paragraph-sm text-error-base">{priorityError}</p>}
 
       {canManageInitialOutreach ? (
-        <CampaignConfiguration campaignId={campaign.id} updatedAt={campaign.updatedAt?.toISOString()} />
+        <CampaignConfiguration campaignId={campaign.id} updatedAt={campaign.updatedAt?.toISOString()}>{booking}</CampaignConfiguration>
       ) : (
         <p className="mt-3 text-paragraph-sm text-text-sub-600">Email provider · {campaign.emailitMailboxId ? "Emailit" : "Google Workspace"}</p>
       )}
 
       {/* Today, regardless of tab. */}
-      <StatRow
-        className="mt-5"
-        items={[
-          { label: "Follow-ups today", value: pulse.followUpsToday.toLocaleString("en-US"), icon: RiMailSendLine, hint: "Later steps due to send today" },
-          { label: "New leads reached today", value: pulse.newLeadsReachedToday.toLocaleString("en-US"), icon: RiUserAddLine, hint: "First emails sent today" },
-          { label: "Sequence steps", value: String(pulse.activeSequences), icon: RiStackLine },
-          { label: "Next email", value: campaign.status === "active" ? untilNext(pulse.nextSendAt) : campaign.status === "paused" ? "Paused" : "—", icon: RiTimeLine, hint: campaign.status === "active" ? "The next queued send" : "Sends run while the campaign is active" },
-        ]}
-      />
+      <KpiStrip className="mt-6" columns={4}>
+        <KpiCell label="Follow-ups today" value={pulse.followUpsToday.toLocaleString("en-US")} context="Later steps due today" />
+        <KpiCell label="New leads reached today" value={pulse.newLeadsReachedToday.toLocaleString("en-US")} context="First emails sent today" />
+        <KpiCell label="Sequence steps" value={String(pulse.activeSequences)} context={pulse.activeSequences ? "In this campaign" : "None written yet"} />
+        <KpiCell label="Next email" value={campaign.status === "active" ? untilNext(pulse.nextSendAt) : campaign.status === "paused" ? "Paused" : "—"} context={campaign.status === "active" ? "The next queued send" : "Sends run while the campaign is active"} />
+      </KpiStrip>
 
       <PageTabs
         className="mt-6"

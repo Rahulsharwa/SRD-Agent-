@@ -44,13 +44,20 @@ async function renderCampaign(id: string, canManageInitialOutreach: boolean) {
     .filter((c) => c.id !== id)
     .map((c) => ({ id: c.id, name: c.name, status: c.status, mailboxIds: c.mailboxIds }));
 
+  const MODE: Record<string, string> = { manual: "booked by hand", automatic: "the prospect confirms", link: "booking link" };
+  const CONF: Record<string, string> = { provider: "provider's default call", zoom: "Zoom", meet: "Google Meet", teams: "Teams" };
+  const mode = campaign.scheduling?.bookingMode ?? scheduling.config.bookingMode;
+  const conferencing = campaign.scheduling?.conferencing ?? scheduling.config.conferencing;
+  const bookingSummary = [
+    scheduling.provider === "calendly" ? "Calendly" : scheduling.provider === "google" ? "Google Calendar" : "No calendar connected",
+    campaign.scheduling?.calendly?.name || scheduling.config.eventName || "default meeting type",
+    MODE[mode] ?? mode,
+    CONF[conferencing] ?? conferencing,
+  ].join(" · ");
+
   return (
     <div className="flex h-full overflow-hidden bg-bg-white-0">
       <div className="min-w-0 flex-1 overflow-y-auto">
-        <section className="border-b border-stroke-soft-200 px-5 py-3 text-paragraph-sm">
-          <Link href="/settings/scheduling">Scheduling settings</Link> · {scheduling.provider === "calendly" ? "Calendly" : scheduling.provider === "google" ? "Google Calendar" : "No provider"} · {campaign.scheduling?.calendly?.name || scheduling.config.eventName || "Default meeting type"} · {campaign.scheduling?.bookingMode ?? scheduling.config.bookingMode} · {campaign.scheduling?.conferencing ?? scheduling.config.conferencing}
-          {canManageInitialOutreach && <CampaignSchedulingSettings campaignId={id} initial={campaign.scheduling} />}
-        </section>
         <CampaignDetailClient
           campaign={campaign}
           stats={stats}
@@ -61,6 +68,16 @@ async function renderCampaign(id: string, canManageInitialOutreach: boolean) {
           pulse={pulse}
           otherCampaigns={otherCampaigns}
           canManageInitialOutreach={canManageInitialOutreach}
+          booking={
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="text-label-sm text-text-strong-950">Meeting booking</h3>
+                <Link href="/settings/scheduling" className="text-label-xs text-text-sub-600 hover:text-text-strong-950 hover:underline">Scheduling settings</Link>
+              </div>
+              <p className="text-paragraph-sm text-text-sub-600">{bookingSummary}</p>
+              {canManageInitialOutreach && <CampaignSchedulingSettings campaignId={id} initial={campaign.scheduling} summary="Change for this campaign" />}
+            </div>
+          }
         />
       </div>
     </div>

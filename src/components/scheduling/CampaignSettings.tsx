@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { buttonClass, inputClass } from "@/components/v2/controls";
 import type { CampaignScheduling } from "@/lib/scheduling/policy";
 import { schedulingRequest } from "./client";
 
-export function CampaignSchedulingSettings({ campaignId, initial }: { campaignId: string; initial: CampaignScheduling | null }) {
+export function CampaignSchedulingSettings({ campaignId, initial, summary }: { campaignId: string; initial: CampaignScheduling | null; summary?: ReactNode }) {
   const [eventType, setEventType] = useState(initial?.calendly?.uri ?? "");
   const [bookingMode, setBookingMode] = useState(initial?.bookingMode ?? "");
   const [conferencing, setConferencing] = useState(initial?.conferencing ?? "");
@@ -18,9 +18,10 @@ export function CampaignSchedulingSettings({ campaignId, initial }: { campaignId
     catch (error) { setNotice(error instanceof Error ? error.message : "Scheduling settings could not be saved."); }
     finally { setBusy(false); }
   }
-  return <details className="mt-2">
-    <summary className="cursor-pointer">Campaign booking options</summary>
-    <form className="my-2 flex flex-wrap items-end gap-2" onSubmit={(event) => {
+  const field = "space-y-1 text-label-sm text-text-strong-950";
+  return <details className="group">
+    <summary className="cursor-pointer text-label-sm text-text-sub-600">{summary ?? "Campaign booking options"}</summary>
+    <form className="mt-3 grid gap-3 sm:grid-cols-3" onSubmit={(event) => {
       event.preventDefault();
       void run(async () => {
         await schedulingRequest("", "POST", { action: "campaign", campaignId, eventType,
@@ -28,22 +29,24 @@ export function CampaignSchedulingSettings({ campaignId, initial }: { campaignId
         setNotice("Campaign booking options saved.");
       });
     }}>
-      <label>Meeting type<select className={inputClass} value={eventType} onChange={(e) => setEventType(e.target.value)}>
+      <label className={field}><span className="block">Meeting type</span><select className={inputClass} value={eventType} onChange={(e) => setEventType(e.target.value)}>
         <option value="">Workspace default</option>
         {choices.map((type) => <option key={type.uri} value={type.uri}>{type.name}</option>)}
       </select></label>
-      <label>Booking mode<select className={inputClass} value={bookingMode} onChange={(e) => setBookingMode(e.target.value as typeof bookingMode)}>
+      <label className={field}><span className="block">Booking mode</span><select className={inputClass} value={bookingMode} onChange={(e) => setBookingMode(e.target.value as typeof bookingMode)}>
         <option value="">Workspace default</option><option value="manual">Manual</option><option value="automatic">Prospect confirmation</option><option value="link">Calendly link</option>
       </select></label>
-      <label>Conferencing<select className={inputClass} value={conferencing} onChange={(e) => setConferencing(e.target.value as typeof conferencing)}>
+      <label className={field}><span className="block">Conferencing</span><select className={inputClass} value={conferencing} onChange={(e) => setConferencing(e.target.value as typeof conferencing)}>
         <option value="">Workspace default</option><option value="provider">Provider default</option><option value="zoom">Zoom</option><option value="meet">Google Meet</option><option value="teams">Teams</option>
       </select></label>
+      <div className="flex flex-wrap gap-2 sm:col-span-3">
       <button className={buttonClass} disabled={busy}>Save options</button>
       <button type="button" className={buttonClass} disabled={busy} onClick={() => void run(async () => {
         const data = await schedulingRequest<{ eventTypes: { uri: string; name: string; duration: number; scheduling_url: string }[] }>("?eventTypes");
         setChoices(data.eventTypes.map((item) => ({ ...item, bookingUrl: item.scheduling_url })));
       })}>Load Calendly event types</button>
+      </div>
     </form>
-    {notice && <p role="status">{notice}</p>}
+    {notice && <p role="status" className="mt-2 text-paragraph-sm text-text-sub-600">{notice}</p>}
   </details>;
 }
