@@ -26,6 +26,9 @@ import { ProgressList, type ProgressTone } from "../kit/ProgressList";
 import { SectionHeading } from "../kit/SectionHeading";
 import { CHANNEL_META, formatCompact, formatMinutes, formatPercent } from "../theme";
 import { ConversionCard } from "./ConversionCard";
+import { SocialEngagementCard } from "./SocialEngagementCard";
+import { useModules } from "@/components/modules/useModules";
+import type { ModuleKey } from "@/lib/modules/modules";
 import { AiAssistantCard, PipelineCard, SentimentCard, StageMovesCard, WorkflowCard } from "./CrmCards";
 import type { ViewProps } from "./types";
 
@@ -79,14 +82,25 @@ export function OverviewView({ data, loading, onSelectView }: ViewProps<"overvie
       <ChartCard className="lg:col-span-4" title="Conversion funnel" description="From first touch to customer." loading={loading} footer="Counts for this period — not one cohort followed through.">
         <FunnelChart stages={data.funnel} />
       </ChartCard>
+
+      <SectionHeading className="mt-2 lg:col-span-12" title="Social media" description="How the posts AgentSDR published are doing." />
+      <SocialEngagementCard className="lg:col-span-12" />
     </div>
   );
 }
 
+/** LinkedIn and WhatsApp are modules; a channel whose module is off is not shown. */
+function useVisibleChannel() {
+  const modules = useModules();
+  return (channel: string) => !(channel in modules) || modules[channel as ModuleKey];
+}
+
 function ChannelTable({ data, loading, onSelectView }: { data: OverviewAnalytics; loading: boolean; onSelectView?: (view: AnalyticsView) => void }) {
-  const maxRate = Math.max(...data.channels.map((c) => c.replyRate ?? 0), 0.0001);
+  const visible = useVisibleChannel();
+  const channels = data.channels.filter((c) => visible(c.channel));
+  const maxRate = Math.max(...channels.map((c) => c.replyRate ?? 0), 0.0001);
   return (
-    <Frame className="lg:col-span-8">
+    <Frame className="lg:col-span-8 lg:self-start">
       <FrameHeader title="Channels" description="How each channel performed in this period. Select a row to open it." />
       <FramePanel className={cn("p-2 transition-opacity sm:p-3", loading && "opacity-60")}>
       <Table.Root>
@@ -102,7 +116,7 @@ function ChannelTable({ data, loading, onSelectView }: { data: OverviewAnalytics
           </Table.Row>
         </Table.Header>
         <Table.Body spacing={4}>
-          {data.channels.map((row) => {
+          {channels.map((row) => {
             const meta = CHANNEL_META[row.channel];
             const Icon = meta.icon;
             return (
@@ -137,26 +151,28 @@ function ChannelTable({ data, loading, onSelectView }: { data: OverviewAnalytics
   );
 }
 
-type AttentionItem = { key: keyof OverviewAnalytics["attention"]; label: string; hint: string; href: string; icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>; tone: ProgressTone };
+type AttentionItem = { key: keyof OverviewAnalytics["attention"]; module?: ModuleKey; label: string; hint: string; href: string; icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>; tone: ProgressTone };
 
 const ATTENTION: AttentionItem[] = [
   { key: "actionRequired", label: "Action required", hint: "Conversations waiting on you", href: "/crm/actions", icon: RiInboxLine, tone: "serious" },
   { key: "overdue", label: "Follow-ups due", hint: "Follow-ups drafted or past their time", href: "/crm/actions", icon: RiAlarmWarningLine, tone: "critical" },
   { key: "draftsAwaitingReview", label: "Drafts to review", hint: "AI replies waiting for approval", href: "/crm/actions", icon: RiDraftLine, tone: "warning" },
   { key: "mailboxesFailing", label: "Failing mailboxes", hint: "Email accounts that can't send", href: "/outreach/emailit", icon: RiMailForbidLine, tone: "critical" },
-  { key: "linkedinDisconnected", label: "LinkedIn disconnected", hint: "Accounts that need reconnecting", href: "/settings/linkedin-accounts", icon: RiLinkedinBoxLine, tone: "critical" },
-  { key: "whatsappDisconnected", label: "WhatsApp disconnected", hint: "Numbers that need relinking", href: "/settings/whatsapp-accounts", icon: RiWhatsappLine, tone: "critical" },
+  { key: "linkedinDisconnected", module: "linkedin", label: "LinkedIn disconnected", hint: "Accounts that need reconnecting", href: "/settings/linkedin-accounts", icon: RiLinkedinBoxLine, tone: "critical" },
+  { key: "whatsappDisconnected", module: "whatsapp", label: "WhatsApp disconnected", hint: "Numbers that need relinking", href: "/settings/whatsapp-accounts", icon: RiWhatsappLine, tone: "critical" },
 ];
 
 function AttentionCard({ attention, loading }: { attention: OverviewAnalytics["attention"]; loading: boolean }) {
-  const anyOpen = ATTENTION.some((item) => attention[item.key] > 0);
+  const modules = useModules();
+  const items = ATTENTION.filter((item) => !item.module || modules[item.module]);
+  const anyOpen = items.some((item) => attention[item.key] > 0);
   return (
     <Frame className="lg:col-span-4">
       <FrameHeader title="Needs attention" description="Right now, regardless of the date range." />
       <FramePanel className={cn("transition-opacity", loading && "opacity-60")}>
         {anyOpen ? (
           <ProgressList
-            items={ATTENTION.map((item) => ({
+            items={items.map((item) => ({
               key: item.key,
               label: item.label,
               value: attention[item.key],

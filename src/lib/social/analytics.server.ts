@@ -50,7 +50,7 @@ export type SocialAnalyticsOverview = {
   titlesFrom: "baserow" | "snapshot";
 };
 
-export async function socialAnalyticsOverview(): Promise<SocialAnalyticsOverview> {
+export async function socialAnalyticsOverview(options: { titles?: boolean } = {}): Promise<SocialAnalyticsOverview> {
   // Latest snapshot per dispatch.
   const latest = await db
     .selectDistinctOn([socialAnalyticsSnapshots.dispatchId], {
@@ -76,7 +76,8 @@ export async function socialAnalyticsOverview(): Promise<SocialAnalyticsOverview
       sql`NOT EXISTS (SELECT 1 FROM social_analytics_snapshots s WHERE s.dispatch_id = ${socialDispatches.id})`,
     ));
 
-  const titles = await currentTitles();
+  // The Analytics overview skips Baserow: approved titles are enough there.
+  const titles = options.titles === false ? null : await currentTitles();
   const rows: AnalyticsPostRow[] = latest.map(({ snapshot, dispatch, account }) => ({
     dispatchId: snapshot.dispatchId,
     recordId: snapshot.recordId,
