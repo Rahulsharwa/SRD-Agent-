@@ -155,6 +155,56 @@ async function tick() {
   }
 }
 
+/**
+ * One awaited pass, for serverless hosts that cannot keep the loop above
+ * running (src/lib/runtime/backgroundPass.ts, called once a minute). It claims
+ * the same slots as the loop, so the two never run a slot twice, but it keeps
+ * no memory between calls: each pass reads the recorded runs again. A job that
+ * has never run starts only at a slot that began in the last two minutes,
+ * which keeps the loop's "first run is the next slot" rule. Everything it
+ * starts is awaited, because a function is frozen once it answers.
+ */
+export async function runSchedulerPass(now = new Date()): Promise<{ ran: string[] }> {
+  const ran: string[] = [];
+  const recorded = await lastStarts(PLATFORM_JOBS.map((job) => job.name), true);
+  if (!recorded) return { ran };
+  const fresh = (job: string, slot: Date) => recorded.has(job) || now.getTime() - slot.getTime() < 120_000;
+
+  const work: Promise<void>[] = [];
+  for (const job of PLATFORM_JOBS) {
+    if (!job.enabled) continue;
+    try {
+      const slot = latestDueSlot(job.schedule, now);
+      if (!fresh(job.name, slot)) continue;
+      if ((await claimSlot(job.name, slot)) !== "claimed") continue;
+      const blocked = job.endpoint ? migrationMutationBlockReason(job.endpoint, "POST") : null;
+      if (blocked) {
+        await finishSlot(job.name, slot, `not run: ${blocked}`);
+        continue;
+      }
+      ran.push(job.name);
+      work.push(execute(job.name, slot, () => runPlatform(job)));
+    } catch (error) {
+      console.error(`[scheduler] ${job.name}: could not claim its slot:`, error);
+    }
+  }
+
+  try {
+    for (const day of await organizationDays(now)) {
+      const job = rolloverJobName(day.organizationId);
+      if (!fresh(job, day.slot)) continue;
+      if ((await claimSlot(job, day.slot)) !== "claimed") continue;
+      ran.push(job);
+      await execute(job, day.slot, () => runDailyRollover(day.organizationId), `${job} (${day.dayStartsAt} ${day.timeZone})`);
+    }
+  } catch (error) {
+    console.error("[scheduler] daily rollover pass failed:", error);
+  }
+
+  await Promise.allSettled(work);
+  return { ran };
+}
+
 /** Starts the scheduler. Idempotent; only the first call has any effect. */
 export function startInternalScheduler() {
   if (started) return;

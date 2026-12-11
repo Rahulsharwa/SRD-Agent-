@@ -11,8 +11,18 @@ import * as schema from "./schema";
 // database credentials (the Docker build context carries no .env). A
 // missing DATABASE_URL still fails loudly — at the first query.
 
+/**
+ * DATABASE_URL, else NETLIFY_DB_URL: the connection string Netlify sets
+ * itself for a site with Netlify Database (docs/deploy-netlify.md). An
+ * explicit DATABASE_URL always wins, so moving to another host is only a
+ * matter of setting it.
+ */
+export function databaseUrl(env: Record<string, string | undefined> = process.env): string | undefined {
+  return env.DATABASE_URL || env.NETLIFY_DB_URL || undefined;
+}
+
 function createDb() {
-  const connectionString = process.env.DATABASE_URL;
+  const connectionString = databaseUrl();
   if (!connectionString) {
     throw new Error("DATABASE_URL is not set — copy .env.example to .env.local and fill it in");
   }

@@ -72,7 +72,7 @@ const PUBLIC = [
  * cookie. The outreach equivalents are in PUBLIC above because they carry
  * their own OUTREACH_TICK_SECRET check inside the route.
  */
-const CRON_PATHS = ["/api/linkedin/jobs"];
+const CRON_PATHS = ["/api/linkedin/jobs", "/api/runtime/background-pass"];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

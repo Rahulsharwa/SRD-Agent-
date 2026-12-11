@@ -16,9 +16,17 @@ const OFF = new Set(["0", "false", "no", "off"]);
  * old behaviour.
  */
 export function internalSchedulerEnabled(env: Environment = process.env): boolean {
+  // Serverless (Netlify) or BACKGROUND_WORKERS=false: another instance runs the jobs.
+  return scheduledJobsEnabled(env) && backgroundWorkersEnabled(env);
+}
+
+/**
+ * Whether the scheduled jobs run here at all, whoever drives them: this
+ * process's loop, or the once-a-minute background pass on serverless hosts
+ * (src/lib/runtime/backgroundPass.ts).
+ */
+export function scheduledJobsEnabled(env: Environment = process.env): boolean {
   if (env.NODE_ENV !== "production") return false;
   if (isDemoMode(env)) return false;
-  // Serverless (Netlify) or BACKGROUND_WORKERS=false: another instance runs the jobs.
-  if (!backgroundWorkersEnabled(env)) return false;
   return !OFF.has(env.INTERNAL_SCHEDULER?.trim().toLowerCase() ?? "");
 }
