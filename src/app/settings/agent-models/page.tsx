@@ -6,7 +6,7 @@ import { agentModelChoices, agentModelHistory, type AgentModelHistory } from "@/
 import { can, requirePageOrgContext } from "@/lib/auth/context";
 import { runInOrganization } from "@/lib/tenancy/scope";
 
-export const metadata = { title: "AI Models" };
+export const metadata = { title: "AI models" };
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ agent?: string }> }) {
   const initialRole = agentModelRole.safeParse((await searchParams).agent).data ?? "research";
@@ -21,7 +21,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
     return { models, history: Object.fromEntries(history) as Record<AgentModelRole, AgentModelHistory> };
   }) : null;
   return (
-    <SettingsPage title="AI Models" description="Configure and test model choices for each agent.">
+    <SettingsPage title="AI models" description="Configure and test model choices for each agent.">
       {data ? (
         <>
           {data.models === null && <p className="mb-3 text-paragraph-sm text-error-base">The OpenRouter catalogue could not be loaded. Reload to retry.</p>}

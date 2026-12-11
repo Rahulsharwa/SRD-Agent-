@@ -5,13 +5,13 @@ import { SettingsPage } from "@/components/settings/SettingsPage";
 import { Callout } from "@/components/settings/SettingsKit";
 import { SendingSettings } from "@/components/initial-outreach/SendingSettings";
 
-export const metadata = { title: "Initial Outreach Sending" };
+export const metadata = { title: "Initial outreach" };
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ campaign?: string }> }) {
   const org = await requirePageOrgContext();
   const settings = can(org, { integrations: ["manage"] }) ? await runInOrganization(org.organizationId, initialSendingSettings) : null;
   const campaign = (await searchParams).campaign;
-  return <SettingsPage title="Initial Outreach Sending" description="Choose a workspace default and campaign overrides.">
+  return <SettingsPage title="Initial outreach" description="Choose a workspace default and campaign overrides.">
     {settings ? <SendingSettings initial={settings} initialCampaign={settings.campaigns.find(({ id }) => id === campaign)?.id ?? ""} />
       : <Callout tone="info">Only owners and admins can change sending modes.</Callout>}
   </SettingsPage>;

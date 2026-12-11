@@ -5,7 +5,7 @@ import { USAGE_VIEWS, apiUsageReport, type UsageView } from "@/lib/api-usage/rep
 import { requirePageOrgContext } from "@/lib/auth/context";
 import { runInOrganization } from "@/lib/tenancy/scope";
 
-export const metadata = { title: "API Usage & Cost" };
+export const metadata = { title: "API usage and cost" };
 const endpoint = "/analytics/api-usage";
 const money = (value: string | null) => value === null ? "Unavailable" : `$${Number(value).toLocaleString("en-US", { maximumFractionDigits: 10, minimumFractionDigits: 2 })}`;
 
@@ -27,7 +27,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     ["Failed requests", metrics.calls - metrics.successful], ["AI requests blocked by budgets", metrics.blocked], ["Average latency", metrics.latency === null ? "Unavailable" : `${metrics.latency} ms`],
   ];
   return (
-    <PageContainer><PageHeader title="API Usage & Cost" description="Review recorded requests, token usage, and reported costs. Date filters use UTC."
+    <PageContainer><PageHeader title="API usage and cost" description="Review recorded requests, token usage, and reported costs. Date filters use UTC."
       actions={<><Link href="/settings/api-usage" className={buttonClass}>Spending controls</Link><Link href="/analytics" className={buttonClass}>Analytics dashboard</Link></>} />
       <div className="mt-6">
       <div className="space-y-4">

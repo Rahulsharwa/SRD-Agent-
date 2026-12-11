@@ -89,11 +89,11 @@ export async function runPromptPreview(task: Task) {
   const definition = agents[task.agent];
   const [config, organization] = await Promise.all([agentModelSettings(role), approvedOrganizationProfile()]);
   const runtime = await getOpenRouterRuntime(config.primary ?? undefined, 30_000).catch(() => {
-    throw new PromptPreviewError("Connect OpenRouter and enable a model for this role in AI Models.");
+    throw new PromptPreviewError("Connect OpenRouter and enable a model for this role in Settings → AI models.");
   });
   const models = await agentModelChoices();
   const model = models.find((item) => selectionKey({ provider: item.provider, modelId: item.id }) === selectionKey(runtime.selection));
-  if (!model) throw new PromptPreviewError("Choose a tool-capable text model in AI Models.");
+  if (!model) throw new PromptPreviewError("Choose a tool-capable text model in Settings → AI models.");
   const id = randomUUID();
   await startPromptRun({
     id, agent: task.agent, purpose: task.kind, promptVersion: task.version,

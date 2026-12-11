@@ -5,6 +5,7 @@ import Link from "next/link";
 import { RiAddLine, RiSearchLine } from "@remixicon/react";
 import { Field } from "@/components/settings/SettingsKit";
 import { buttonClass, inputClass, primaryClass } from "@/components/v2/controls";
+import { PageTabs } from "@/components/page/PageTabs";
 import {
   blankFields, blankProfile, PROFILE_SECTIONS, SERVICE_FIELDS,
   type OrganizationProfile, type ProfileHistory, type ProfileRevision, type WebsiteProposal,
@@ -145,10 +146,8 @@ export function OrganizationIntelligence({ current, revisions, organizationName 
         {error && <p role="alert" className="text-error-base">{error}</p>}
       </div>
       <fieldset disabled={Boolean(busy)} className="space-y-4">
-        <nav className="flex flex-wrap gap-2" aria-label="Profile sections">
-          {tabs.map(([id, label]) => <button key={id} type="button" aria-pressed={section === id}
-            className={section === id ? primaryClass : buttonClass} onClick={() => setSection(id)}>{label}</button>)}
-        </nav>
+        <PageTabs label="Profile sections" value={section} onChange={setSection}
+          tabs={tabs.map(([value, label]) => ({ value, label }))} />
         {section === "company" && (
           <section className={panel}>
             <FormFields labels={PROFILE_SECTIONS.company.fields} values={draft.company}
@@ -158,7 +157,7 @@ export function OrganizationIntelligence({ current, revisions, organizationName 
               }} />
             <div className="flex flex-wrap items-center gap-3">
               <button className={buttonClass} type="button" disabled={!companyWebsite} onClick={() => void analyze()}>
-                <RiSearchLine aria-hidden />{busy === "analysis" ? "Analysing…" : "Analyse My Company Website"}
+                <RiSearchLine aria-hidden />{busy === "analysis" ? "Analysing…" : "Analyse company website"}
               </button>
               <Link href="/settings/ai" className="text-label-sm text-primary-base hover:underline">Open AI provider settings</Link>
             </div>

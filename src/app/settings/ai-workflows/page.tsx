@@ -5,7 +5,7 @@ import { runInOrganization } from "@/lib/tenancy/scope";
 import { AGENTS, type AgentId, type WorkflowDocument } from "@/lib/v2/workflow";
 import { workflowDocument } from "@/lib/v2/workflow-store";
 
-export const metadata = { title: "AI Agents & Workflows" };
+export const metadata = { title: "AI agents and workflows" };
 
 export default async function Page() {
   const ctx = await requirePageOrgContext();
@@ -15,7 +15,7 @@ export default async function Page() {
   ) as Record<AgentId, WorkflowDocument>) : null;
 
   return (
-    <SettingsPage title="AI Agents & Workflows" description="Design, review, and version the three SDR workflows. Publishing saves the configuration for future use.">
+    <SettingsPage title="AI agents and workflows" description="Design, review, and version the three SDR workflows. Publishing saves the configuration for future use.">
       {documents ? <WorkflowEditor key={ctx.organizationId} documents={documents} /> : (
         <p className="rounded-xl border border-stroke-soft-200 bg-bg-weak-50 p-4 text-paragraph-sm text-text-sub-600">
           An organization owner or admin can manage workflows.

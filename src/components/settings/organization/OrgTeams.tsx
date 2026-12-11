@@ -128,7 +128,9 @@ export function OrgTeams() {
       )}
 
       {teams.length === 0 ? (
-        <p className="text-paragraph-sm text-text-sub-600">No teams yet.</p>
+        <p className="rounded-xl border border-dashed border-stroke-soft-200 px-4 py-6 text-center text-paragraph-sm text-text-sub-600">
+          No teams yet. Create one above to group people.
+        </p>
       ) : (
         teams.map((team) => {
           const ids = teamMembers[team.id] ?? [];

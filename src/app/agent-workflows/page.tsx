@@ -23,7 +23,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
   ) : null;
   return (
     <PageContainer><PageHeader title="Agent Workflows" description="Configure prompts and test results in the sandbox before publishing."
-      actions={<Link href={agent === "discovery" ? "/settings/agent-models?agent=discovery" : "/settings/agent-models"} className={buttonClass}>AI Models</Link>} />
+      actions={<Link href={agent === "discovery" ? "/settings/agent-models?agent=discovery" : "/settings/agent-models"} className={buttonClass}>AI models</Link>} />
       <div className="mt-6">
       {data ? <AgentPromptEditor key={`${ctx.organizationId}-${agent}`} agent={agent} initial={data[0]}
         agentModel={(data[1].primary ?? data[3].defaultModel)?.modelId ?? null}

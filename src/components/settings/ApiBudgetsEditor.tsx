@@ -67,8 +67,9 @@ export function ApiBudgetsEditor({ initial }: { initial: BudgetStatus[] }) {
         })}
       </section>}
       <fieldset disabled={working} className="space-y-3 rounded-xl border border-stroke-soft-200 p-4">
-        <h3 className="text-label-md">Budget rules (USD)</h3>
+        <h3 className="text-label-md text-text-strong-950">Budget rules (USD)</h3>
         <p className="text-paragraph-sm text-text-sub-600">Controls use costs recorded for the current UTC period. Requests already running can finish.</p>
+        {rules.length === 0 && <p className="rounded-lg border border-dashed border-stroke-soft-200 px-3 py-4 text-center text-paragraph-sm text-text-sub-600">No limits yet, so AI requests are never paused for cost. Add a rule to be warned or to pause at a daily or monthly amount.</p>}
         {rules.map((rule, index) => <div key={index} className="grid gap-2 border-t border-stroke-soft-200 pt-3 sm:grid-cols-3">
           <label className="text-label-xs">Period
             <select className={inputClass} value={rule.period} onChange={(event) => edit(index, { period: event.target.value as BudgetRule["period"] })}>
@@ -97,7 +98,7 @@ export function ApiBudgetsEditor({ initial }: { initial: BudgetStatus[] }) {
         <div className="flex flex-wrap gap-2">
           <button className={buttonClass} type="button" disabled={rules.length >= 30} onClick={() =>
             setRules((current) => [...current, { period: "monthly", scope: "all", limit: 10, target: "", action: "notify" }])}>Add rule</button>
-          <button className={primaryClass} type="button" onClick={() => void request()}>Save spending controls</button>
+          <button className={primaryClass} type="button" onClick={() => void request()}>{working ? "Saving…" : "Save spending controls"}</button>
         </div>
         <div aria-live="polite" className="text-paragraph-sm">{notice && <p>{notice}</p>}{error && <p role="alert" className="text-error-base">{error}</p>}</div>
       </fieldset>

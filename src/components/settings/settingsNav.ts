@@ -44,7 +44,7 @@ export const SETTINGS_NAV: { label: string; items: SettingsNavItem[] }[] = [
     label: "Organization",
     items: [
       { href: "/settings/organization", label: "General", icon: RiBuilding2Line },
-      { href: "/settings/organization-intelligence", label: "Organization Intelligence", icon: RiBuilding2Line },
+      { href: "/settings/organization-intelligence", label: "Organization intelligence", icon: RiBuilding2Line },
       { href: "/settings/members", label: "Members", icon: RiGroupLine },
       { href: "/settings/modules", label: "Modules", icon: RiApps2Line },
       { href: "/settings/teams", label: "Teams", icon: RiTeamLine },
@@ -100,7 +100,7 @@ export const SETTINGS_NAV: { label: string; items: SettingsNavItem[] }[] = [
       { href: "/settings/instructions", label: "Instructions", icon: RiQuillPenLine },
       { href: "/settings/knowledge", label: "Knowledge", icon: RiBookOpenLine },
       { href: "/settings/ai", label: "AI provider", icon: RiCpuLine },
-      { href: "/settings/agent-models", label: "AI Models", icon: RiCpuLine },
+      { href: "/settings/agent-models", label: "AI models", icon: RiCpuLine },
       { href: "/settings/ai-workflows", label: "Visual workflow drafts", icon: RiFlowChart },
     ],
   },
@@ -116,10 +116,10 @@ export const SETTINGS_NAV: { label: string; items: SettingsNavItem[] }[] = [
     items: [
       { href: "/settings/integration-overview", label: "Connections overview", icon: RiPlugLine },
       { href: "/settings/tools", label: "Tools", icon: RiPlugLine },
-      { href: "/settings/api-usage", label: "API Usage & Cost", icon: RiEqualizerLine },
+      { href: "/settings/api-usage", label: "API usage and cost", icon: RiEqualizerLine },
       {
         href: "/settings/data-sources/baserow",
-        label: "Data Sources",
+        label: "Data sources",
         icon: RiDatabase2Line,
         tabs: [{ href: "/settings/data-sources/baserow", label: "Baserow", icon: RiDatabase2Line }],
       },

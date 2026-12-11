@@ -115,7 +115,7 @@ export async function reviewCampaign(id: string) {
   const pricing = preferred ? models.find((model) => selectionKey({ provider: model.provider, modelId: model.id }) === selectionKey(preferred))?.pricing : null;
   const inputRate = Number(pricing?.prompt ?? NaN);
   const outputRate = Number(pricing?.completion ?? NaN);
-  if (!preferred && intelligence.mode === "automatic") blockers.push("Select an Initial Outreach model in AI Models.");
+  if (!preferred && intelligence.mode === "automatic") blockers.push("Select an Initial Outreach model in Settings → AI models.");
   if (intelligence.mode === "automatic") {
     try {
       await enforceInferenceBudget("openrouter", "outreach");

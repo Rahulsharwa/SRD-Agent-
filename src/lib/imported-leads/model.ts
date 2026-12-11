@@ -22,7 +22,7 @@ export async function prepareLeadAgent(agent: AgentId, organizationName: string,
   if (!profile) throw new ImportedLeadError("Approve the Organization Intelligence profile first.", 409);
   const [settings, choices] = await Promise.all([getByokSettings(), agentModelChoices()]);
   const preferred = config.primary ?? settings.defaultModel;
-  if (!preferred) throw new ImportedLeadError("Connect OpenRouter and select a model in AI Models.", 409);
+  if (!preferred) throw new ImportedLeadError("Connect OpenRouter and select a model in Settings → AI models.", 409);
   const managedAlternatives = !config.primary && preferred.provider === OPENROUTER_MANAGED_PROVIDER
     ? (settings.modelsByProvider[preferred.provider] ?? []).map((modelId) => ({ provider: preferred.provider, modelId }))
     : [];
@@ -31,7 +31,7 @@ export async function prepareLeadAgent(agent: AgentId, organizationName: string,
     const model = choices.find((choice) => selectionKey({ provider: choice.provider, modelId: choice.id }) === selectionKey(selection));
     return model ? [{ selection, model }] : [];
   }).filter(({ selection }, index, list) => list.findIndex((route) => selectionKey(route.selection) === selectionKey(selection)) === index);
-  if (!routes.length) throw new ImportedLeadError("Select an enabled model that supports tools in AI Models.", 409);
+  if (!routes.length) throw new ImportedLeadError("Select an enabled model that supports tools in Settings → AI models.", 409);
   const name = profile.profile.company.name || organizationName;
   const profileContext = JSON.stringify(profile.profile).slice(0, 20_000);
 
@@ -88,12 +88,12 @@ export async function prepareLeadAgent(agent: AgentId, organizationName: string,
             if (providerStatus === 401 || providerStatus === 403) throw new ImportedLeadError("OpenRouter rejected the request. Check the API key and model permissions in AI Settings.", 409);
             if (providerStatus === 402) throw new ImportedLeadError("OpenRouter reported insufficient credits.", 409);
             if (error instanceof Error && error.message.includes("ran out of output tokens")) {
-              throw new ImportedLeadError(`The model ${modelId} ran out of output tokens. Raise the limit in AI Models and try again.`);
+              throw new ImportedLeadError(`The model ${modelId} ran out of output tokens. Raise the limit in Settings → AI models and try again.`);
             }
             throw new ImportedLeadError(`The model ${modelId} could not produce a valid ${agent === "followUp" ? "follow-up" : agent} result. Check the published prompt and model settings, then retry.`);
           }
         }
-        throw new ImportedLeadError("OpenRouter could not route this request to an enabled model. Choose an available model that supports tools in AI Models.", 409);
+        throw new ImportedLeadError("OpenRouter could not route this request to an enabled model. Choose an available model that supports tools in Settings → AI models.", 409);
       }, info));
       await finishPromptRun(id, "succeeded", modelId);
       return output;
