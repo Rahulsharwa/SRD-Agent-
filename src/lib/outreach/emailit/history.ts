@@ -69,7 +69,10 @@ async function matchReply(tx: Transaction, sender: string, addresses: string[], 
   }).from(outreachLeads).innerJoin(outreachCampaigns, eq(outreachLeads.campaignId, outreachCampaigns.id))
     .innerJoin(people, eq(outreachLeads.personId, people.id)).innerJoin(outreachEmails, eq(outreachEmails.leadId, outreachLeads.id))
     .where(and(inOrg(outreachCampaigns), inOrg(people), eq(outreachCampaigns.emailitMailboxId, mailboxId),
-      sql`lower(${people.email}) = ${sender}`, conditions));
+      // A lead at name+tag@host answers from name@host (Gmail and most
+      // providers reply from the plain address). Safe because every stage
+      // below also requires the reply to belong to that lead's own thread.
+      sql`(lower(${people.email}) = ${sender} or regexp_replace(lower(${people.email}), '\\+[^@]*@', '@') = ${sender})`, conditions));
   const tokens = routingTokens(addresses, domain);
   const stages = [
     tokens.length ? inArray(outreachLeads.emailitRoute, tokens) : undefined,
