@@ -1117,3 +1117,13 @@ table td:nth-child(5) a[href*="linkedin.com/company/"]::after {
     --chart-muted-strong: #717784;
   }
 }
+
+/* Keyboard focus, everywhere. An element that sets outline-none must show its
+   own focus (a ring, shadow or border on focus); the ones that don't (links
+   that only underline, rows that only change colour) get the standard outline
+   here. Unlayered on purpose, so it wins over the outline-none utility. Text
+   fields are left out: they sit in wrappers that ring on focus-within. */
+[class*="outline-none"]:not(input, textarea, select, [contenteditable]):not([class*="focus-visible:ring"], [class*="focus:ring"], [class*="focus-visible:shadow"], [class*="focus:shadow"], [class*="focus-visible:border"], [class*="focus:border"], [class*="focus-visible:outline"]):focus-visible {
+  outline: 2px solid var(--color-primary-base);
+  outline-offset: 2px;
+}

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Callout } from "@/components/settings/SettingsKit";
 import { AgentPromptEditor } from "@/components/settings/AgentPromptEditor";
 import { PageContainer, PageHeader } from "@/components/page/PageHeader";
 import { buttonClass } from "@/components/v2/controls";
@@ -27,7 +28,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
       {data ? <AgentPromptEditor key={`${ctx.organizationId}-${agent}`} agent={agent} initial={data[0]}
         agentModel={(data[1].primary ?? data[3].defaultModel)?.modelId ?? null}
         configuratorModel={(data[2].primary ?? data[3].defaultModel)?.modelId ?? null} profileVersion={data[4]?.version ?? null} />
-        : <p>Only an organization owner or admin can configure agent prompts.</p>}
+        : <Callout tone="info">Only an organization owner or admin can configure agent prompts.</Callout>}
     </div></PageContainer>
   );
 }
