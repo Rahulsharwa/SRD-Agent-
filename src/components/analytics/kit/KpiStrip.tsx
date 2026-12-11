@@ -15,13 +15,14 @@ import { Sparkline } from "./Sparkline";
  * up to 6), `children`.
  *
  * KpiCell props:
- * - icon: a Remix icon component shown in a small chip
+ * - icon: accepted for older callers and not drawn: the label and the number
+ *   lead, not a decorative chip
  * - label, value (pre-formatted string: "1,284", "38%", "3h 12m")
  * - metric: { value, previous } -> delta pill; omit for none. `upIsGood`
  *   (default true) flips green/red, e.g. for bounces.
  * - context: line under the value ("vs 2,854 previous period", "of 2,061 contacted")
  * - hint: tooltip text that defines the metric (every KPI should explain itself)
- * - spark: number[] trend, drawn in the de-emphasis gray, top-right beside the icon
+ * - spark: number[] trend, drawn in the de-emphasis gray, top-right beside the label
  * - selected / onSelect: optional switcher behaviour (button with aria-pressed)
  */
 export function KpiStrip({ children, columns, className }: { children: React.ReactNode; columns: number; className?: string }) {
@@ -40,7 +41,6 @@ export function KpiStrip({ children, columns, className }: { children: React.Rea
 }
 
 export function KpiCell({
-  icon: Icon,
   label,
   value,
   metric,
@@ -63,22 +63,11 @@ export function KpiCell({
   onSelect?: () => void;
 }) {
   return (
-    <div className={cn("relative flex flex-col gap-3 bg-bg-white-0 p-4 sm:p-5", selected && "bg-bg-weak-50")}>
-      {onSelect && <button type="button" onClick={onSelect} aria-pressed={Boolean(selected)} aria-label={`Show ${label}`} className="absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-base" />}
-      <div className="flex items-center justify-between gap-2">
-        {Icon ? (
-          <span className="flex size-8 items-center justify-center rounded-lg bg-bg-weak-50 ring-1 ring-inset ring-stroke-soft-200">
-            <Icon className="size-4 text-text-sub-600" />
-          </span>
-        ) : (
-          <span />
-        )}
-        {/* Top-right, beside the icon, so the context line below keeps the full width. */}
-        {spark && spark.length > 1 && <Sparkline data={spark} type="line" color="var(--chart-muted)" highlightLast height={28} className="hidden w-20 shrink-0 sm:block" />}
-      </div>
-      <div>
-        <div className="flex items-center gap-1.5">
-          <p className="text-paragraph-sm text-text-sub-600">{label}</p>
+    <div className={cn("relative flex flex-col gap-2 bg-bg-white-0 p-4 sm:p-5", selected && "bg-bg-weak-50 shadow-[inset_0_-2px_0_var(--color-primary-base)]")}>
+      {onSelect && <button type="button" onClick={onSelect} aria-pressed={Boolean(selected)} aria-label={`Show ${label}`} className="absolute inset-0 outline-none hover:bg-bg-weak-50/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-base" />}
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <p className="truncate text-label-sm text-text-sub-600">{label}</p>
           {hint && (
             <Tooltip.Provider delayDuration={150}>
               <Tooltip.Root>
@@ -94,10 +83,12 @@ export function KpiCell({
             </Tooltip.Provider>
           )}
         </div>
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <p className="text-title-h4 font-semibold leading-none tracking-tight text-text-strong-950">{value}</p>
-          {metric && <DeltaPill metric={metric} upIsGood={upIsGood} />}
-        </div>
+        {/* Top-right, beside the label, so the context line below keeps the full width. */}
+        {spark && spark.length > 1 && <Sparkline data={spark} type="line" color="var(--chart-muted)" highlightLast height={24} className="hidden w-20 shrink-0 sm:block" />}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <p className="text-title-h4 font-semibold leading-none tracking-tight tabular-nums text-text-strong-950">{value}</p>
+        {metric && <DeltaPill metric={metric} upIsGood={upIsGood} />}
       </div>
       <p className="min-h-4 text-paragraph-xs text-text-sub-600">{context}</p>
     </div>

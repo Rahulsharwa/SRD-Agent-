@@ -1,6 +1,7 @@
 "use client";
 
-import { RiArrowDownSLine, RiCalendarLine, RiCheckLine, RiDashboard3Line, RiRefreshLine } from "@remixicon/react";
+import Link from "next/link";
+import { RiArrowDownSLine, RiCalendarLine, RiCheckLine, RiCoinsLine, RiDashboard3Line, RiRefreshLine, RiShareLine } from "@remixicon/react";
 import { createElement, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
 import * as Popover from "@/components/alignui/popover";
 import { ANALYTICS_CHANNELS, dayCount, MAX_ANALYTICS_RANGE_DAYS, type AnalyticsResponse, type AnalyticsView } from "@/lib/analytics/contract";
@@ -23,6 +24,12 @@ import { MODULE_KEYS, type ModuleKey } from "@/lib/modules/modules";
 const VIEW_TABS: Array<{ view: AnalyticsView; label: string; icon: ComponentType<{ className?: string }>; color?: string }> = [
   { view: "overview", label: "Overview", icon: RiDashboard3Line },
   ...ANALYTICS_CHANNELS.map((channel) => ({ view: channel, label: CHANNEL_META[channel].label, icon: CHANNEL_META[channel].icon, color: CHANNEL_META[channel].color })),
+];
+
+/** Reports with pages of their own, reached from the same tab row. */
+const OTHER_REPORTS = [
+  { href: "/analytics/social", label: "Social", icon: RiShareLine },
+  { href: "/analytics/api-usage", label: "API usage & cost", icon: RiCoinsLine },
 ];
 
 /** "tz|YYYY-MM-DD" in the browser, or null on the server (avoids a hydration mismatch). */
@@ -135,8 +142,17 @@ export default function AnalyticsClient({ initialView, initialRange }: { initial
             );
           })}
         </div>
-        <div className="flex items-center gap-2 pb-2 text-paragraph-xs text-text-soft-400">
-          {entry && <span>{updatedLabel(entry.updatedAt, now)}</span>}
+        <div className="flex items-center gap-5">
+          {/* Separate pages, so links beside the tablist rather than tabs in it. */}
+          <nav aria-label="Other reports" className="-mb-px flex gap-5 overflow-x-auto">
+            {OTHER_REPORTS.map(({ href, label, icon: Icon }) => (
+              <Link key={href} href={href} className="relative flex h-10 shrink-0 items-center gap-2 text-label-sm text-text-sub-600 outline-none transition-colors hover:text-text-strong-950">
+                <Icon className="size-[18px] shrink-0 text-text-soft-400" aria-hidden="true" />
+                {label}
+              </Link>
+            ))}
+          </nav>
+          {entry && <span className="hidden pb-0.5 text-paragraph-xs text-text-soft-400 lg:inline">{updatedLabel(entry.updatedAt, now)}</span>}
         </div>
       </div>
 
