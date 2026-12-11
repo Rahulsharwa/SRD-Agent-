@@ -278,7 +278,7 @@ export function AgentVoiceRehearsal({ campaignId, contactId, stepId, brief, name
       {log.length > 0 && (
         <details className="text-paragraph-xs text-text-sub-600">
           <summary className="cursor-pointer select-none">Timing log</summary>
-          <ol className="mt-2 max-h-48 space-y-0.5 overflow-y-auto font-mono text-[11px] leading-4">
+          <ol className="mt-2 max-h-48 space-y-0.5 overflow-y-auto font-mono text-paragraph-xs leading-4">
             {log.map((step, index) => (
               <li key={index}>{step}</li>
             ))}

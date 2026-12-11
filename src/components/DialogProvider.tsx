@@ -142,7 +142,7 @@ export default function DialogProvider({ children }: { children: React.ReactNode
                 {request.options.label && (
                   <label
                     htmlFor="dialog-prompt-input"
-                    className="mb-1.5 block text-subheading-2xs uppercase tracking-wide text-text-soft-400"
+                    className="mb-1.5 block text-label-xs text-text-soft-400"
                   >
                     {request.options.label}
                   </label>

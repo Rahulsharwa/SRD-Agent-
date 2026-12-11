@@ -76,7 +76,7 @@ export function AuthShowcase({ className }: { className?: string }) {
 
       {/* Status line, table and chips: one column, centred, bleeding off the right edge. */}
       <div className="absolute inset-y-0 left-[8%] right-0 flex flex-col justify-center gap-6 py-10">
-        <div className={cn(glass, "flex items-center gap-2.5 self-start rounded-full py-1.5 pl-1.5 pr-3 text-[13px]")}>
+        <div className={cn(glass, "flex items-center gap-2.5 self-start rounded-full py-1.5 pl-1.5 pr-3 text-paragraph-sm")}>
           <AppIcon small className="size-6" />
           <span className="font-medium">AgentSDR sorted 24 replies overnight</span>
           <RiArrowRightSLine className="size-4 text-white/60" />
@@ -84,15 +84,15 @@ export function AuthShowcase({ className }: { className?: string }) {
 
         <div className="w-[max(780px,100%)] shrink-0 overflow-hidden rounded-xl bg-white text-zinc-900 shadow-[0_30px_80px_-20px_rgb(2_6_23/0.7),0_0_0_1px_rgb(255_255_255/0.4)]">
           <div className="flex items-center gap-3 border-b border-zinc-200/80 px-5 py-3.5">
-            <span className="text-[15px] font-semibold tracking-[-0.01em]">Replies</span>
-            <span className="text-[13px] text-zinc-500">24 new today</span>
-            <div className="ml-6 flex gap-1 text-[12px] font-medium">
+            <span className="text-label-md font-semibold tracking-[-0.01em]">Replies</span>
+            <span className="text-paragraph-sm text-zinc-500">24 new today</span>
+            <div className="ml-6 flex gap-1 text-label-xs">
               <span className="rounded-md bg-zinc-900 px-2 py-1 text-white">All</span>
               <span className="rounded-md px-2 py-1 text-zinc-500">Interested 9</span>
               <span className="rounded-md px-2 py-1 text-zinc-500">Meetings 3</span>
             </div>
           </div>
-          <div className={cn(COLUMNS, "border-b border-zinc-200/80 bg-zinc-50 px-5 py-2 text-[12px] font-medium text-zinc-500")}>
+          <div className={cn(COLUMNS, "border-b border-zinc-200/80 bg-zinc-50 px-5 py-2 text-label-xs text-zinc-500")}>
             <span>Lead</span>
             <span>Channel</span>
             <span>Category</span>
@@ -102,9 +102,9 @@ export function AuthShowcase({ className }: { className?: string }) {
             {REPLIES.map((r) => {
               const ch = CHANNEL[r.channel];
               return (
-                <div key={r.name} className={cn(COLUMNS, "items-center border-b border-zinc-100 px-5 py-2.5 text-[13px] last:border-b-0")}>
+                <div key={r.name} className={cn(COLUMNS, "items-center border-b border-zinc-100 px-5 py-2.5 text-paragraph-sm last:border-b-0")}>
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold", r.tint)}>{initials(r.name)}</span>
+                    <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-full text-label-xs font-semibold", r.tint)}>{initials(r.name)}</span>
                     <span className="min-w-0">
                       <span className="block truncate font-medium leading-tight">{r.name}</span>
                       <span className="block truncate text-[11.5px] leading-tight text-zinc-500">{r.role}</span>
@@ -115,7 +115,7 @@ export function AuthShowcase({ className }: { className?: string }) {
                     {ch.label}
                   </span>
                   <span>
-                    <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-[12px] font-medium ring-1 ring-inset", CATEGORY[r.category])}>{r.category}</span>
+                    <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-label-xs ring-1 ring-inset", CATEGORY[r.category])}>{r.category}</span>
                   </span>
                   <span className="truncate pr-5 text-zinc-700">{r.reply}</span>
                 </div>
@@ -124,7 +124,7 @@ export function AuthShowcase({ className }: { className?: string }) {
             {/* The list carries on below the fold. */}
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-b from-white/0 to-white" />
           </div>
-          <div className="flex items-center gap-3 border-t border-zinc-200/80 bg-zinc-50 px-5 py-2.5 text-[12px] text-zinc-500">
+          <div className="flex items-center gap-3 border-t border-zinc-200/80 bg-zinc-50 px-5 py-2.5 text-paragraph-xs text-zinc-500">
             <span>
               <span className="font-medium text-zinc-800">24</span> classified
             </span>
@@ -141,7 +141,7 @@ export function AuthShowcase({ className }: { className?: string }) {
 
         <div className="flex gap-2.5 whitespace-nowrap">
           {CHIPS.map(({ Icon, label }) => (
-            <span key={label} className={cn(glass, "flex items-center gap-2 rounded-lg px-3.5 py-2.5 text-[15px] font-medium")}>
+            <span key={label} className={cn(glass, "flex items-center gap-2 rounded-lg px-3.5 py-2.5 text-label-md")}>
               <Icon className="size-[18px] text-white/80" />
               {label}
             </span>

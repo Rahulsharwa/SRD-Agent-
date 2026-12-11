@@ -37,10 +37,10 @@ export function Field({
   return (
     <div>
       <div className="mb-2 flex items-baseline justify-between gap-3">
-        <label htmlFor={id} className="text-sm font-medium text-text-strong-950">
+        <label htmlFor={id} className="text-label-sm text-text-strong-950">
           {label}
         </label>
-        {labelAside && <span className="text-xs">{labelAside}</span>}
+        {labelAside && <span className="text-paragraph-xs">{labelAside}</span>}
       </div>
       <div className="relative">
         <input
@@ -48,7 +48,7 @@ export function Field({
           type={isPassword && revealed ? "text" : type}
           aria-describedby={hint ? `${id}-hint` : undefined}
           className={cn(
-            "h-11 w-full rounded-lg border border-white/12 bg-white/[0.03] px-3.5 text-sm text-white placeholder:text-text-soft-400 transition-colors hover:border-white/20 focus:border-white/30 focus:bg-white/[0.05] focus:outline-none focus:ring-2 focus:ring-primary-alpha-24",
+            "h-11 w-full rounded-lg border border-white/12 bg-white/[0.03] px-3.5 text-paragraph-sm text-white placeholder:text-text-soft-400 transition-colors hover:border-white/20 focus:border-white/30 focus:bg-white/[0.05] focus:outline-none focus:ring-2 focus:ring-primary-alpha-24",
             isPassword && "pr-11",
             className,
           )}
@@ -67,7 +67,7 @@ export function Field({
         )}
       </div>
       {hint && (
-        <p id={`${id}-hint`} className="mt-1.5 text-xs text-text-sub-600">
+        <p id={`${id}-hint`} className="mt-1.5 text-paragraph-xs text-text-sub-600">
           {hint}
         </p>
       )}
@@ -77,7 +77,7 @@ export function Field({
 
 export function ErrorCallout({ children }: { children: React.ReactNode }) {
   return (
-    <div role="alert" className="rounded-lg border border-error-light bg-error-lighter px-3 py-2.5 text-sm text-error-dark">
+    <div role="alert" className="rounded-lg border border-error-light bg-error-lighter px-3 py-2.5 text-paragraph-sm text-error-dark">
       {children}
     </div>
   );
@@ -85,7 +85,7 @@ export function ErrorCallout({ children }: { children: React.ReactNode }) {
 
 export function InfoCallout({ children }: { children: React.ReactNode }) {
   return (
-    <div role="status" className="rounded-lg border border-primary-alpha-24 bg-primary-alpha-10 px-3 py-2.5 text-sm text-primary-base">
+    <div role="status" className="rounded-lg border border-primary-alpha-24 bg-primary-alpha-10 px-3 py-2.5 text-paragraph-sm text-primary-base">
       {children}
     </div>
   );
@@ -107,7 +107,7 @@ export function SubmitButton({
     <button
       type="submit"
       disabled={loading || disabled}
-      className="h-11 w-full rounded-lg bg-bg-strong-950 text-sm font-medium text-text-white-0 shadow-[inset_0_-1px_0_rgb(0_0_0/0.12)] transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-base focus-visible:ring-offset-2 focus-visible:ring-offset-bg-white-0 disabled:cursor-not-allowed disabled:opacity-60"
+      className="h-11 w-full rounded-lg bg-bg-strong-950 text-label-sm text-text-white-0 shadow-[inset_0_-1px_0_rgb(0_0_0/0.12)] transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-base focus-visible:ring-offset-2 focus-visible:ring-offset-bg-white-0 disabled:cursor-not-allowed disabled:opacity-60"
     >
       {loading ? (
         <span className="flex items-center justify-center gap-2">
@@ -132,7 +132,7 @@ export function SecondaryButton({
       type="button"
       disabled={loading || props.disabled}
       className={cn(
-        "flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-white/12 bg-white/[0.03] text-sm font-medium text-text-strong-950 transition-colors hover:border-white/20 hover:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-base disabled:cursor-not-allowed disabled:opacity-50",
+        "flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-white/12 bg-white/[0.03] text-label-sm text-text-strong-950 transition-colors hover:border-white/20 hover:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-base disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       {...props}

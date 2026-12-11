@@ -64,7 +64,7 @@ export function NodeInspector({ node, edge, disabled, expanded, update, remove }
               <summary className="cursor-pointer text-label-xs text-text-sub-600">Insert a variable</summary>
               <div className="mt-2 flex flex-wrap gap-1">
                 {VARIABLES.map((variable) => <button type="button" key={variable} onClick={() => insert(variable)}
-                  className="rounded bg-bg-weak-50 px-1.5 py-1 font-mono text-[11px] text-primary-base hover:underline">{variable}</button>)}
+                  className="rounded bg-bg-weak-50 px-1.5 py-1 font-mono text-paragraph-xs text-primary-base hover:underline">{variable}</button>)}
               </div>
             </details>
           </>

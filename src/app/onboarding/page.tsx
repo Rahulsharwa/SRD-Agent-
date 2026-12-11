@@ -75,7 +75,7 @@ export default function OnboardingPage() {
                 {o.name}
               </SecondaryButton>
             ))}
-            <div className="mt-2 text-xs uppercase tracking-widest text-text-soft-400">Or create a new one</div>
+            <div className="mt-2 text-label-xs text-text-soft-400">Or create a new one</div>
           </div>
         )}
         <form onSubmit={create} className="flex flex-col gap-4">

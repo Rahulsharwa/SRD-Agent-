@@ -231,7 +231,7 @@ export function LeadDetails({ id, canEdit, canResearch }: { id: number; canEdit:
         {message ? <div className="grid overflow-hidden rounded-xl border border-stroke-soft-200 md:grid-cols-[13rem_minmax(0,1fr)]">
           <div aria-label="Sequence messages" className="flex flex-wrap gap-1 bg-bg-weak-50 p-2 md:flex-col">
             {messages.map(({ subject }, index) => <button type="button" key={index} aria-pressed={messageIndex === index}
-              className={`min-w-0 rounded-lg px-3 py-2 text-left text-label-sm ${messageIndex === index ? "bg-bg-white-0 text-primary-base shadow-sm" : "text-text-sub-600 hover:bg-bg-white-0"}`}
+              className={`min-w-0 rounded-lg px-3 py-2 text-left text-label-sm ${messageIndex === index ? "bg-bg-white-0 text-primary-base shadow-regular-xs" : "text-text-sub-600 hover:bg-bg-white-0"}`}
               onClick={() => setMessageIndex(index)}>
               {index ? `Follow-up ${index}` : "Initial email"}<span className="block truncate text-paragraph-xs text-text-sub-600">{subject}</span>
             </button>)}

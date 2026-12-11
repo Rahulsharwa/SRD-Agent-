@@ -131,7 +131,7 @@ export function WhatsappMessageList({
                     </p>
                   ))}
                   {message.body && <p className="whitespace-pre-wrap break-words">{message.body}</p>}
-                  <div className="mt-0.5 flex items-center justify-end gap-1 text-[11px] leading-4 text-text-soft-400">
+                  <div className="mt-0.5 flex items-center justify-end gap-1 text-paragraph-xs leading-4 text-text-soft-400">
                     <span className="tabular-nums" suppressHydrationWarning>{formatMessageTime(message.sentAt)}</span>
                     <Ticks message={message} />
                   </div>

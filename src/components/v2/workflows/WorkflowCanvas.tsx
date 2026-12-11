@@ -32,7 +32,7 @@ function GraphNode({ data, selected }: NodeProps<CanvasNode>) {
       <span className="sdr-flow-glyph"><Icon size={17} aria-hidden /></span>
       <div className="min-w-0">
         <p className="truncate font-semibold">{data.name || "Untitled node"}</p>
-        <p className="mt-0.5 truncate text-[10px] text-text-sub-600">{NODE_LABELS[data.kind]}</p>
+        <p className="mt-0.5 truncate text-paragraph-xs text-text-sub-600">{NODE_LABELS[data.kind]}</p>
       </div>
       <Handle type="source" id="right" position={Position.Right} style={{ top: "64%" }} />
       <Handle type="source" id="left-output" position={Position.Left} style={{ top: "66%" }} />

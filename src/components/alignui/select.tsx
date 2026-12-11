@@ -144,7 +144,7 @@ const GroupLabel = React.forwardRef<
 >(({ className, ...rest }, forwardedRef) => (
   <SelectPrimitive.Label
     ref={forwardedRef}
-    className={cn('px-2 pb-1 pt-2 text-subheading-xs uppercase text-text-soft-400', className)}
+    className={cn('px-2 pb-1 pt-2 text-label-xs text-text-soft-400', className)}
     {...rest}
   />
 ));

@@ -670,7 +670,7 @@ export function InlineDraftEditor({ action, onMutate, onClose, busy }: { action:
     <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
       <div className="min-w-0 rounded-xl bg-bg-weak-50 p-3.5 ring-1 ring-inset ring-stroke-soft-200">
         <div className="mb-2 flex items-baseline justify-between gap-3">
-          <p className="text-label-xs uppercase tracking-wide text-text-soft-400">Their message</p>
+          <p className="text-label-xs text-text-soft-400">Their message</p>
           <p className="text-paragraph-xs text-text-soft-400">{formatDate(inbound.sentAt ?? record.lastInboundAt)}</p>
         </div>
         {inboundSubject && <p className="mb-1 text-label-sm text-text-strong-950">{inboundSubject}</p>}

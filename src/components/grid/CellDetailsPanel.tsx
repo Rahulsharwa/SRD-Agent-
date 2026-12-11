@@ -126,12 +126,12 @@ export default function CellDetailsPanel({
   };
 
   return (
-    <aside className="fixed inset-y-0 right-0 z-[80] flex w-[min(520px,100vw)] flex-col border-l border-stroke-soft-200 bg-bg-white-0 shadow-2xl">
+    <aside className="fixed inset-y-0 right-0 z-[80] flex w-[min(520px,100vw)] flex-col border-l border-stroke-soft-200 bg-bg-white-0 shadow-regular-md">
       <header className="flex h-[60px] shrink-0 items-center gap-3 border-b border-stroke-soft-200 px-5">
         <RiFlashlightLine className="size-5 text-text-strong-950" />
         <div className="min-w-0 flex-1">
-          <h2 className="text-[16px] font-semibold text-text-strong-950">Cell details</h2>
-          <p className="truncate text-[11px] text-text-sub-600">{details?.sourceColumnName ?? selection.column.name}</p>
+          <h2 className="text-label-md font-semibold text-text-strong-950">Cell details</h2>
+          <p className="truncate text-paragraph-xs text-text-sub-600">{details?.sourceColumnName ?? selection.column.name}</p>
         </div>
         <button type="button" onClick={onClose} aria-label="Close cell details" className="rounded-lg p-2 text-text-sub-600 hover:bg-bg-weak-50">
           <RiCloseLine className="size-5" />
@@ -139,7 +139,7 @@ export default function CellDetailsPanel({
       </header>
 
       {details?.run && (
-        <div className="grid shrink-0 grid-cols-2 gap-x-4 gap-y-2 border-b border-stroke-soft-200 bg-bg-white-0 px-4 py-3 text-[12px]">
+        <div className="grid shrink-0 grid-cols-2 gap-x-4 gap-y-2 border-b border-stroke-soft-200 bg-bg-white-0 px-4 py-3 text-paragraph-xs">
           <div><span className="text-text-soft-400">Provider</span><p className="truncate font-medium text-text-strong-950" title={details.run.provider ?? undefined}>{details.run.provider ?? "Unavailable"}</p></div>
           <div><span className="text-text-soft-400">Outcome</span><p className={`font-medium capitalize ${details.run.outcome === "error" ? "text-error-dark" : "text-text-strong-950"}`}>{details.run.outcome}</p></div>
           <div><span className="text-text-soft-400">Latency</span><p className="font-medium text-text-strong-950">{details.run.latencyMs === null ? "Unavailable" : `${details.run.latencyMs} ms`}</p></div>
@@ -151,24 +151,24 @@ export default function CellDetailsPanel({
       <div className="shrink-0 bg-bg-weak-50 px-4 pt-4">
         <div className="mb-3 flex rounded-lg border border-stroke-soft-200 bg-bg-white-0 p-1">
           {(["response", "request"] as const).map((item) => (
-            <button key={item} type="button" onClick={() => { setPayload(item); setSearch(""); setSelected(null); }} className={`flex-1 rounded-md px-3 py-1.5 text-[12px] font-medium capitalize ${payload === item ? "bg-bg-strong-950 text-text-white-0" : "text-text-sub-600 hover:bg-bg-weak-50"}`}>{item}</button>
+            <button key={item} type="button" onClick={() => { setPayload(item); setSearch(""); setSelected(null); }} className={`flex-1 rounded-md px-3 py-1.5 text-label-xs capitalize ${payload === item ? "bg-bg-strong-950 text-text-white-0" : "text-text-sub-600 hover:bg-bg-weak-50"}`}>{item}</button>
           ))}
         </div>
         <label className="flex items-center gap-2 rounded-lg border border-stroke-soft-200 bg-bg-white-0 px-3 py-2.5 focus-within:border-primary-base">
           <RiSearchLine className="size-5 text-text-soft-400" />
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${payload} fields`} className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-text-soft-400" />
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${payload} fields`} className="min-w-0 flex-1 bg-transparent text-paragraph-sm outline-none placeholder:text-text-soft-400" />
         </label>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto bg-bg-weak-50 p-4">
-        {!details && !error && <div className="flex h-40 items-center justify-center gap-2 text-[13px] text-text-sub-600"><RiLoader4Line className="size-4 animate-spin" />Loading API result…</div>}
-        {error && <div className="rounded-lg border border-error-light bg-error-lighter px-3 py-2 text-[13px] text-error-dark">{error}</div>}
-        {details && !details.run && <div className="rounded-lg border border-stroke-soft-200 bg-bg-white-0 p-4 text-[13px] text-text-sub-600">No API result exists for this cell yet. Run this column first.</div>}
+        {!details && !error && <div className="flex h-40 items-center justify-center gap-2 text-paragraph-sm text-text-sub-600"><RiLoader4Line className="size-4 animate-spin" />Loading API result…</div>}
+        {error && <div className="rounded-lg border border-error-light bg-error-lighter px-3 py-2 text-paragraph-sm text-error-dark">{error}</div>}
+        {details && !details.run && <div className="rounded-lg border border-stroke-soft-200 bg-bg-white-0 p-4 text-paragraph-sm text-text-sub-600">No API result exists for this cell yet. Run this column first.</div>}
         {details?.run && searchResults && (
           <div className="space-y-1.5">
             {searchResults.length ? searchResults.map((entry) => (
               <JsonRow key={entry.pointer} entry={entry} selected={selected?.pointer === entry.pointer} onSelect={setSelected} />
-            )) : <p className="px-2 py-8 text-center text-[13px] text-text-sub-600">No matching fields</p>}
+            )) : <p className="px-2 py-8 text-center text-paragraph-sm text-text-sub-600">No matching fields</p>}
           </div>
         )}
         {details?.run && !searchResults && (
@@ -178,13 +178,13 @@ export default function CellDetailsPanel({
 
       {selected && details?.run && (
         <div className="shrink-0 border-t border-stroke-soft-200 bg-bg-white-0 p-3">
-          <div className="mb-2 truncate text-[11px] text-text-sub-600" title={selected.pointer}>{selected.pointer}</div>
+          <div className="mb-2 truncate text-paragraph-xs text-text-sub-600" title={selected.pointer}>{selected.pointer}</div>
           <div className="flex gap-2">
-            <button type="button" onClick={() => void copySelected()} className="flex items-center gap-1.5 rounded-lg border border-stroke-soft-200 px-3 py-2 text-[13px] font-medium text-text-strong-950 hover:bg-bg-weak-50">
+            <button type="button" onClick={() => void copySelected()} className="flex items-center gap-1.5 rounded-lg border border-stroke-soft-200 px-3 py-2 text-label-sm text-text-strong-950 hover:bg-bg-weak-50">
               {copied ? <RiCheckLine className="size-4 text-success-dark" /> : <RiFileCopyLine className="size-4" />}{copied ? "Copied" : "Copy"}
             </button>
             {payload === "response" && details.canAddResponseColumn && (
-              <button type="button" disabled={adding} onClick={() => void addSelected()} className="ml-auto flex items-center gap-1.5 rounded-lg bg-primary-base px-3 py-2 text-[13px] font-semibold text-white hover:bg-primary-darker disabled:bg-primary-alpha-24">
+              <button type="button" disabled={adding} onClick={() => void addSelected()} className="ml-auto flex items-center gap-1.5 rounded-lg bg-primary-base px-3 py-2 text-label-sm font-semibold text-white hover:bg-primary-darker disabled:bg-primary-alpha-24">
                 {adding ? <RiLoader4Line className="size-4 animate-spin" /> : <RiAddLine className="size-4" />}Add to column
               </button>
             )}
@@ -193,7 +193,7 @@ export default function CellDetailsPanel({
       )}
 
       {details?.run && (
-        <footer className="flex shrink-0 items-center justify-between border-t border-stroke-soft-200 px-4 py-3 text-[12px] text-text-sub-600">
+        <footer className="flex shrink-0 items-center justify-between border-t border-stroke-soft-200 px-4 py-3 text-paragraph-xs text-text-sub-600">
           <span>Updated {new Date(details.run.createdAt).toLocaleString()}</span>
           <span className="capitalize">{details.run.outcome}{details.run.latencyMs !== null ? ` · ${details.run.latencyMs} ms` : ""}{details.run.costCents ? ` · ${details.run.costCents}¢` : ""}</span>
         </footer>
@@ -240,7 +240,7 @@ function JsonBranch({ label, value, pointer, depth, selectedPointer, onSelect }:
         <button type="button" onClick={() => setOpen((current) => !current)} className="p-2 text-text-sub-600">
           {open ? <RiArrowDownSLine className="size-4" /> : <RiArrowRightSLine className="size-4" />}
         </button>
-        <button type="button" onClick={() => onSelect({ label, pointer, value })} className="min-w-0 flex-1 py-2 pr-3 text-left text-[13px]">
+        <button type="button" onClick={() => onSelect({ label, pointer, value })} className="min-w-0 flex-1 py-2 pr-3 text-left text-paragraph-sm">
           <span className="font-medium text-text-strong-950">{humanize(label)}</span><span className="ml-2 text-text-sub-600">{Array.isArray(value) ? "[ ]" : "{ }"} {count}</span>
         </button>
       </div>
@@ -253,7 +253,7 @@ function JsonRow({ entry, selected, onSelect }: { entry: JsonEntry; selected: bo
   const valueType = inferResponseValueType(entry.value, `${entry.label} ${entry.pointer}`);
   const TypeIcon = columnTypeMeta(valueType).icon;
   return (
-    <button type="button" onClick={() => onSelect(entry)} className={`flex w-full items-start gap-2 rounded-lg border bg-bg-white-0 px-3 py-2 text-left text-[13px] ${selected ? "border-primary-base ring-1 ring-primary-base" : "border-stroke-soft-200 hover:border-stroke-sub-300"}`}>
+    <button type="button" onClick={() => onSelect(entry)} className={`flex w-full items-start gap-2 rounded-lg border bg-bg-white-0 px-3 py-2 text-left text-paragraph-sm ${selected ? "border-primary-base ring-1 ring-primary-base" : "border-stroke-soft-200 hover:border-stroke-sub-300"}`}>
       <TypeIcon className="mt-0.5 size-4 shrink-0 text-text-sub-600" />
       <span className="font-medium text-text-strong-950">{humanize(entry.label)}</span>
       <span className="min-w-0 break-all text-text-sub-600">{displayValue(entry.value)}</span>

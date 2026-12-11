@@ -64,7 +64,7 @@ export function ConsentForm({
           // eslint-disable-next-line @next/next/no-img-element -- a third party's logo, arbitrary host
           <img src={client.logo} alt="" className="mx-auto -mt-3 size-12 rounded-xl object-cover" />
         )}
-        <dl className="rounded-lg border border-white/12 bg-white/[0.03] px-4 py-3 text-sm">
+        <dl className="rounded-lg border border-white/12 bg-white/[0.03] px-4 py-3 text-paragraph-sm">
           <div className="flex justify-between gap-4 py-1">
             <dt className="text-text-sub-600">Signed in as</dt>
             <dd className="min-w-0 truncate text-right text-text-strong-950">{userName || userEmail}</dd>
@@ -76,14 +76,14 @@ export function ConsentForm({
           {returnsTo && (
             <div className="flex justify-between gap-4 py-1">
               <dt className="text-text-sub-600">Returns to</dt>
-              <dd className="min-w-0 truncate text-right font-mono text-xs leading-5 text-text-strong-950">{returnsTo}</dd>
+              <dd className="min-w-0 truncate text-right font-mono text-paragraph-xs leading-5 text-text-strong-950">{returnsTo}</dd>
             </div>
           )}
         </dl>
         <div>
-          <p className="text-sm font-medium text-text-strong-950">It will be able to:</p>
+          <p className="text-label-sm text-text-strong-950">It will be able to:</p>
           {offered.length === 0 ? (
-            <p className="mt-2 text-sm text-text-sub-600">Only see who you are — it did not ask for access to AgentSDR data.</p>
+            <p className="mt-2 text-paragraph-sm text-text-sub-600">Only see who you are — it did not ask for access to AgentSDR data.</p>
           ) : (
             <ul className="mt-2 flex flex-col gap-2">
               {offered.map((scope) => {
@@ -99,11 +99,11 @@ export function ConsentForm({
                         onChange={() => toggle(scope)}
                       />
                       <span className="min-w-0">
-                        <span className="block text-sm text-text-strong-950">
+                        <span className="block text-paragraph-sm text-text-strong-950">
                           {API_SCOPES[scope].label}
-                          {required && <span className="ml-1.5 text-xs text-text-sub-600">required</span>}
+                          {required && <span className="ml-1.5 text-paragraph-xs text-text-sub-600">required</span>}
                         </span>
-                        <span className="block text-xs text-text-sub-600">{API_SCOPES[scope].description}</span>
+                        <span className="block text-paragraph-xs text-text-sub-600">{API_SCOPES[scope].description}</span>
                       </span>
                     </label>
                   </li>
@@ -111,7 +111,7 @@ export function ConsentForm({
               })}
             </ul>
           )}
-          <p className="mt-3 text-xs text-text-sub-600">
+          <p className="mt-3 text-paragraph-xs text-text-sub-600">
             Only allow this if you started connecting {appName} yourself just now.{" "}
             Every action is recorded in the CRM timeline as {userName || userEmail} via AI assistant. You can disconnect it
             anytime in Settings → AI assistants.
@@ -123,7 +123,7 @@ export function ConsentForm({
             type="button"
             onClick={() => void answer(true)}
             disabled={pending !== null}
-            className="h-11 w-full rounded-lg bg-bg-strong-950 text-sm font-medium text-text-white-0 transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-base disabled:cursor-not-allowed disabled:opacity-60"
+            className="h-11 w-full rounded-lg bg-bg-strong-950 text-label-sm text-text-white-0 transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-base disabled:cursor-not-allowed disabled:opacity-60"
           >
             {pending === "allow" ? "Connecting..." : "Allow"}
           </button>

@@ -237,7 +237,7 @@ export default function CampaignCsvMappingDialog({ file, endpoint, channel, onCl
                 )}
 
                 <div className="overflow-hidden rounded-xl ring-1 ring-inset ring-stroke-soft-200">
-                  <div className="hidden grid-cols-[minmax(12rem,0.9fr)_minmax(10rem,1fr)_minmax(14rem,1fr)] gap-4 bg-bg-weak-50 px-4 py-2.5 text-subheading-xs uppercase tracking-wide text-text-soft-400 sm:grid">
+                  <div className="hidden grid-cols-[minmax(12rem,0.9fr)_minmax(10rem,1fr)_minmax(14rem,1fr)] gap-4 bg-bg-weak-50 px-4 py-2.5 text-label-xs text-text-soft-400 sm:grid">
                     <span>Source CSV column</span>
                     <span>Example</span>
                     <span>Platform field</span>

@@ -180,7 +180,7 @@ function AgentEditor({ agent, initial, onAgent, onSaved }: {
       </nav>
       {expanded && <div className="fixed inset-0 z-[70] bg-overlay" aria-hidden />}
       <section aria-label={`${activeAgent.name} workflow editor`}
-        className={`@container overflow-hidden rounded-xl border border-stroke-soft-200 bg-bg-white-0 ${expanded ? "fixed inset-2 z-[71] flex flex-col shadow-xl sm:inset-6" : ""}`}>
+        className={`@container overflow-hidden rounded-xl border border-stroke-soft-200 bg-bg-white-0 ${expanded ? "fixed inset-2 z-[71] flex flex-col shadow-regular-md sm:inset-6" : ""}`}>
         <header className="flex flex-wrap items-center gap-2 border-b border-stroke-soft-200 px-3 py-3">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
             <RiGitBranchLine className="size-5 text-primary-base" aria-hidden />

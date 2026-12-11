@@ -17,7 +17,7 @@ export function SeriesStats({ items }: { items: SeriesStat[] }) {
         <li key={item.label} className="flex items-start gap-2">
           <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
           <div>
-            <p className="text-subheading-2xs uppercase text-text-soft-400">{item.label}</p>
+            <p className="text-label-xs text-text-soft-400">{item.label}</p>
             <div className="mt-0.5 flex items-center gap-2">
               <span className="text-title-h6 font-semibold text-text-strong-950">{item.value}</span>
               {item.metric && <DeltaPill metric={item.metric} upIsGood={item.upIsGood} />}

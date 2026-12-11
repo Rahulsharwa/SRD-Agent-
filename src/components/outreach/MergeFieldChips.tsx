@@ -145,12 +145,12 @@ export default function MergeFieldChips({
                         <span className="min-w-0">
                           <span className="block truncate text-paragraph-sm text-text-strong-950">{f.label}</span>
                           {totalLeads !== null && f.missing > 0 && (
-                            <span className="block text-[11px] text-warning-base">
+                            <span className="block text-paragraph-xs text-warning-base">
                               {f.missing === totalLeads ? "No lead has it" : `Missing for ${f.missing} of ${totalLeads}`}
                             </span>
                           )}
                         </span>
-                        <span className="max-w-36 shrink-0 truncate font-mono text-[11px] text-text-soft-400">{`{{${f.token}}}`}</span>
+                        <span className="max-w-36 shrink-0 truncate font-mono text-paragraph-xs text-text-soft-400">{`{{${f.token}}}`}</span>
                       </button>
                     </li>
                   ))
@@ -230,7 +230,7 @@ function FallbackStep({
         placeholder={field.token === "firstName" ? "there" : "e.g. your team"}
         className="mt-1 w-full rounded-lg border border-stroke-soft-200 bg-bg-white-0 px-2.5 py-1.5 text-paragraph-sm text-text-strong-950 outline-none focus:border-primary-base placeholder:text-text-soft-400"
       />
-      <p className="mt-2 truncate font-mono text-[11px] text-text-soft-400">
+      <p className="mt-2 truncate font-mono text-paragraph-xs text-text-soft-400">
         Inserts {mergeFieldToken(field.token, fallback)}
       </p>
       <Button.Root type="button" variant="primary" mode="filled" size="xsmall" className="mt-3 w-full" onClick={onInsert}>

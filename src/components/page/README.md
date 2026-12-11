@@ -42,6 +42,64 @@ these already provides.
 - Works at 390 px wide with no horizontal page scroll: wide tables go in an
   `overflow-x-auto` wrapper with a `min-w-[…]` on the table.
 
+## Design tokens
+
+Everything below already exists in `src/app/globals.css` (AlignUI). Use these
+and nothing else; `designSystem.test.ts` fails on hand-picked text sizes,
+stock shadows, raw palette colours, uppercase labels and gradients.
+
+**Type: one role per size.** No `text-[13px]`, `text-sm`, `uppercase` or
+`tracking-wide`; labels are sentence case.
+
+| Role | Class |
+|---|---|
+| Page title | `text-title-h5` (in `PageHeader`) |
+| Section heading inside a page | `text-label-md`, or `text-label-sm` for a divider (`SectionHeading`) |
+| Card / dialog title | `text-label-sm`, dialog title `text-label-md` |
+| Body, form values | `text-paragraph-sm` |
+| Help, meta, table sub-lines | `text-paragraph-xs` |
+| Field labels, buttons, tabs, column heads | `text-label-sm`; compact `text-label-xs` |
+| The one big number of a figure | `text-title-h4`–`h6`, `tabular-nums` |
+
+Weight comes with the family (label = 500, paragraph = 400). Add
+`font-semibold` only to a title-like label. Nothing smaller than 12px except a
+glyph inside an icon or avatar.
+
+**Spacing:** Tailwind's 4px steps, in this rhythm: inside a control 2–3,
+between related items 2–3, card padding 4 (`sm:5`), between cards 4 (`lg:5`),
+between page sections 6–8.
+
+**Colour roles:** text `text-text-strong-950` (ink), `-sub-600` (secondary),
+`-soft-400` (meta, placeholders; still ≥ 4.5:1); surfaces `bg-bg-white-0`
+(panel), `bg-bg-weak-50` (sunken / frame); lines `stroke-soft-200`, stronger
+`stroke-sub-300`; action `primary-*`; state `error-*`, `warning-*`,
+`success-*`, `information-*`, always with words. AI actions `ai-*`.
+
+**Radii:** frame `rounded-2xl` → card / panel / dialog `rounded-xl` → control
+(button, input, menu) `rounded-lg` → small chip or menu item `rounded-md` →
+pill and dot `rounded-full`.
+
+**Borders and shadows:** a card is a `ring-1 ring-inset ring-stroke-soft-200`
+(or a border), plus at most `shadow-regular-xs`. Only floating layers (menus,
+popovers, dialogs, toasts) take `shadow-regular-md`. No glows, no gradients.
+
+**Buttons:** AlignUI `Button`. One `variant="primary"` per view (the main
+action); `neutral` / `stroke` for secondary; `ghost` for toolbars and rows;
+`error` for destructive. `AiAction` for "ask the AI". A disabled button says
+why (tooltip or the line beside it).
+
+**Forms:** AlignUI `Input` / `Select` / `Textarea`, with a visible label
+(`text-label-sm`), help below in `text-paragraph-xs text-text-sub-600`, and
+the error under the field in `role="alert"` `text-paragraph-xs text-error-base`.
+
+**Focus:** every interactive element shows `focus-visible:ring-2
+focus-visible:ring-primary-base` (AlignUI controls do this already). Never
+`outline-none` without a replacement ring.
+
+**Motion:** state changes only (fade, 150 ms). Spinners only inside the
+control that is working; no shimmer, no decorative pulse. Live indicators
+(a call in progress) may pulse.
+
 ## Type and colour
 
 - Title `text-title-h5`; card titles `text-label-sm`; descriptions

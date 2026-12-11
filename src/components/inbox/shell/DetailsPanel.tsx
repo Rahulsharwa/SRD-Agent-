@@ -279,7 +279,7 @@ export function ContactDetails({
 }
 
 function SectionTitle({ children }: { children: ReactNode }) {
-  return <h3 className="mb-3 text-subheading-2xs uppercase text-text-soft-400">{children}</h3>;
+  return <h3 className="mb-3 text-label-xs text-text-soft-400">{children}</h3>;
 }
 
 function Fact({ label, title, children }: { label: string; title?: string; children: ReactNode }) {

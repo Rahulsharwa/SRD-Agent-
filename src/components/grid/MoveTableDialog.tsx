@@ -155,7 +155,7 @@ export default function MoveTableDialog({
             >
               <WorkbookIcon className="size-4 shrink-0" />
               <span className="flex-1 truncate">{workbook.name}</span>
-              {isCurrent && <span className="shrink-0 text-subheading-2xs uppercase text-text-soft-400">Current</span>}
+              {isCurrent && <span className="shrink-0 text-label-xs text-text-soft-400">Current</span>}
               {isSelected && <RiCheckLine className="size-4 shrink-0" />}
             </button>
           );
@@ -197,7 +197,7 @@ export default function MoveTableDialog({
             </p>
           ) : (
             <>
-              <div className="flex items-center gap-1.5 px-2 py-2 text-subheading-2xs uppercase tracking-wide text-text-soft-400">
+              <div className="flex items-center gap-1.5 px-2 py-2 text-label-xs text-text-soft-400">
                 <RiHome4Line className="size-4" />All Files
               </div>
               {renderBranch("root", 0)}

@@ -26,8 +26,8 @@ export default function LeadsLoading() {
         <div className="h-9 flex-1 rounded-lg bg-bg-weak-50" />
         <div className="h-9 w-36 rounded-lg bg-bg-weak-50" />
       </div>
-      <div className="rounded-xl border border-stroke-soft-200 bg-bg-white-0 shadow-sm overflow-hidden">
-        <table className="w-full text-sm">
+      <div className="rounded-xl border border-stroke-soft-200 bg-bg-white-0 shadow-regular-xs overflow-hidden">
+        <table className="w-full text-paragraph-sm">
           <thead>
             <tr className="border-b border-stroke-soft-200 bg-bg-weak-50 text-left">
               <th className="px-4 py-3 font-semibold text-text-sub-600">Lead</th>

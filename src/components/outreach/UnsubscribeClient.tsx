@@ -33,8 +33,8 @@ export default function UnsubscribeClient({ token }: { token: string | null }) {
   if (!token) {
     return (
       <div className="text-center">
-        <h1 className="text-lg font-bold text-text-strong-950">Invalid link</h1>
-        <p className="text-sm text-text-soft-400 mt-2">This unsubscribe link is missing its token.</p>
+        <h1 className="text-label-lg font-bold text-text-strong-950">Invalid link</h1>
+        <p className="text-paragraph-sm text-text-soft-400 mt-2">This unsubscribe link is missing its token.</p>
       </div>
     );
   }
@@ -47,8 +47,8 @@ export default function UnsubscribeClient({ token }: { token: string | null }) {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.5 12.75l6 6 9-13.5" />
           </svg>
         </div>
-        <h1 className="text-lg font-bold text-text-strong-950">You&apos;re unsubscribed</h1>
-        <p className="text-sm text-text-soft-400 mt-2">
+        <h1 className="text-label-lg font-bold text-text-strong-950">You&apos;re unsubscribed</h1>
+        <p className="text-paragraph-sm text-text-soft-400 mt-2">
           {email} won&apos;t receive any further emails from us.
         </p>
       </div>
@@ -57,15 +57,15 @@ export default function UnsubscribeClient({ token }: { token: string | null }) {
 
   return (
     <div className="text-center">
-      <h1 className="text-lg font-bold text-text-strong-950">Unsubscribe</h1>
-      <p className="text-sm text-text-soft-400 mt-2 mb-6">
+      <h1 className="text-label-lg font-bold text-text-strong-950">Unsubscribe</h1>
+      <p className="text-paragraph-sm text-text-soft-400 mt-2 mb-6">
         Click below to stop receiving emails from this sender.
       </p>
-      {error && <p className="text-xs text-error-dark bg-error-lighter rounded-lg px-3 py-2 mb-4">{error}</p>}
+      {error && <p className="text-paragraph-xs text-error-dark bg-error-lighter rounded-lg px-3 py-2 mb-4">{error}</p>}
       <button
         onClick={handleUnsubscribe}
         disabled={state === "loading"}
-        className="w-full h-10 rounded-lg bg-primary-base text-white text-sm font-medium hover:bg-primary-base disabled:opacity-50 transition-colors"
+        className="w-full h-10 rounded-lg bg-primary-base text-white text-label-sm hover:bg-primary-base disabled:opacity-50 transition-colors"
       >
         {state === "loading" ? "Unsubscribing…" : "Unsubscribe me"}
       </button>

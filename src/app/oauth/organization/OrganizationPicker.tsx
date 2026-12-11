@@ -48,13 +48,13 @@ export function OrganizationPicker({ clientId }: { clientId: string | null }) {
             type="button"
             disabled={choosing !== null}
             onClick={() => void choose(org.id)}
-            className="flex h-12 w-full items-center justify-between gap-3 rounded-lg border border-white/12 bg-white/[0.03] px-4 text-left text-sm font-medium text-text-strong-950 transition-colors hover:border-white/20 hover:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-base disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex h-12 w-full items-center justify-between gap-3 rounded-lg border border-white/12 bg-white/[0.03] px-4 text-left text-label-sm text-text-strong-950 transition-colors hover:border-white/20 hover:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-base disabled:cursor-not-allowed disabled:opacity-60"
           >
             <span className="min-w-0 truncate">{org.name}</span>
             {choosing === org.id ? (
               <Spinner />
             ) : (
-              active?.id === org.id && <span className="shrink-0 text-xs font-normal text-text-sub-600">Current</span>
+              active?.id === org.id && <span className="shrink-0 text-paragraph-xs font-normal text-text-sub-600">Current</span>
             )}
           </button>
         ))}

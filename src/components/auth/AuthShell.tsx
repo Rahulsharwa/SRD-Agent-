@@ -26,9 +26,9 @@ export function AuthShell({
             <AppIcon className="size-12" />
           </div>
           <h1 className="text-center text-[26px] font-semibold leading-tight tracking-[-0.02em] text-white">{title}</h1>
-          {subtitle && <p className="mt-2 text-center text-sm text-text-sub-600">{subtitle}</p>}
+          {subtitle && <p className="mt-2 text-center text-paragraph-sm text-text-sub-600">{subtitle}</p>}
           <div className="mt-8">{children}</div>
-          {footer && <div className="mt-8 text-center text-sm text-text-sub-600">{footer}</div>}
+          {footer && <div className="mt-8 text-center text-paragraph-sm text-text-sub-600">{footer}</div>}
         </div>
       </main>
       <aside className="hidden flex-1 p-3 lg:block">

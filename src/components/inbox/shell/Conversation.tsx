@@ -75,7 +75,7 @@ export function Bubble({
       )}
     >
       {children}
-      {footer && <div className="mt-0.5 flex items-center justify-end gap-1 text-[11px] leading-4 text-text-soft-400">{footer}</div>}
+      {footer && <div className="mt-0.5 flex items-center justify-end gap-1 text-paragraph-xs leading-4 text-text-soft-400">{footer}</div>}
     </div>
   );
 }

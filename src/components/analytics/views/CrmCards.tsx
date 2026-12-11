@@ -60,9 +60,9 @@ function byCategory(rows: Array<{ categoryKey: CrmCategory; value: number }>): D
   return CATEGORY_ORDER.map((k) => ({ key: k, label: CATEGORY_LABEL[k], value: totals.get(k) ?? 0, color: SENTIMENT_KEYS[k].color }));
 }
 
-/** A small uppercase label between a card's donut and its list. */
+/** A small label between a card's donut and its list. */
 function SubHeading({ children }: { children: React.ReactNode }) {
-  return <h3 className="mb-3 mt-5 border-t border-stroke-soft-200 pt-4 text-subheading-2xs uppercase text-text-soft-400">{children}</h3>;
+  return <h3 className="mb-3 mt-5 border-t border-stroke-soft-200 pt-4 text-label-xs text-text-sub-600">{children}</h3>;
 }
 
 export function PipelineCard({ value: pipeline, loading, className }: CardProps<"pipeline">) {

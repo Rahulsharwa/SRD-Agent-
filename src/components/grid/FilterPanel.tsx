@@ -102,7 +102,7 @@ function FilterValueInput({
           commitRef.current(draftRef.current);
         }, VALUE_DEBOUNCE_MS);
       }}
-      className="w-[150px] shrink-0 rounded-lg border border-stroke-soft-200 px-2 py-1.5 text-[13px] text-text-strong-950 outline-none focus:border-primary-base disabled:bg-bg-weak-50 disabled:text-text-disabled-300"
+      className="w-[150px] shrink-0 rounded-lg border border-stroke-soft-200 px-2 py-1.5 text-paragraph-sm text-text-strong-950 outline-none focus:border-primary-base disabled:bg-bg-weak-50 disabled:text-text-disabled-300"
     />
   );
 }
@@ -150,7 +150,7 @@ export default function FilterPanel({
   return (
     <div className="p-3">
       {value.conditions.length === 0 && (
-        <p className="mb-2 px-1 text-[13px] text-text-sub-600">
+        <p className="mb-2 px-1 text-paragraph-sm text-text-sub-600">
           No filters yet — every row is shown.
         </p>
       )}
@@ -209,7 +209,7 @@ export default function FilterPanel({
 
           return (
             <div key={i} className="flex items-center gap-2">
-              <span className="w-11 shrink-0 text-[13px] text-text-sub-600">
+              <span className="w-11 shrink-0 text-paragraph-sm text-text-sub-600">
                 {i === 0 ? (
                   "Where"
                 ) : (
@@ -295,14 +295,14 @@ export default function FilterPanel({
                   <RiMoreLine className="size-4" />
                 </button>
                 {menuFor === i && (
-                  <div className="absolute right-0 top-7 z-10 w-32 rounded-lg border border-stroke-soft-200 bg-bg-white-0 py-1 shadow-lg">
+                  <div className="absolute right-0 top-7 z-10 w-32 rounded-lg border border-stroke-soft-200 bg-bg-white-0 py-1 shadow-regular-md">
                     <button
                       type="button"
                       onClick={() => {
                         removeAt(i);
                         setMenuFor(null);
                       }}
-                      className="w-full px-3 py-1.5 text-left text-[13px] text-error-dark hover:bg-bg-weak-50"
+                      className="w-full px-3 py-1.5 text-left text-paragraph-sm text-error-dark hover:bg-bg-weak-50"
                     >
                       Remove
                     </button>
@@ -319,7 +319,7 @@ export default function FilterPanel({
           type="button"
           onClick={addCondition}
           disabled={!columns.length}
-          className="flex items-center gap-1.5 rounded-lg border border-primary-light px-2.5 py-1.5 text-[13px] font-medium text-text-strong-950 transition hover:bg-bg-weak-50 disabled:opacity-50"
+          className="flex items-center gap-1.5 rounded-lg border border-primary-light px-2.5 py-1.5 text-label-sm text-text-strong-950 transition hover:bg-bg-weak-50 disabled:opacity-50"
         >
           <RiAddLine className="size-4" />
           Add filter
@@ -328,7 +328,7 @@ export default function FilterPanel({
           type="button"
           onClick={addGroup}
           disabled={!columns.length}
-          className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium text-text-strong-950 transition hover:bg-bg-weak-50 disabled:opacity-50"
+          className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-label-sm text-text-strong-950 transition hover:bg-bg-weak-50 disabled:opacity-50"
         >
           <RiAddLine className="size-4" />
           Add filter group
@@ -337,7 +337,7 @@ export default function FilterPanel({
           type="button"
           onClick={() => onChange(EMPTY_FILTERS)}
           disabled={!value.conditions.length}
-          className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium text-error-dark transition hover:bg-error-lighter disabled:opacity-40"
+          className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-label-sm text-error-dark transition hover:bg-error-lighter disabled:opacity-40"
         >
           <RiCloseLine className="size-4" />
           Clear filters

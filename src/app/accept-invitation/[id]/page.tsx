@@ -127,10 +127,10 @@ export default function AcceptInvitationPage({ params }: { params: Promise<{ id:
     return (
       <AuthShell title="You're invited" subtitle={`${who} Sign in or create an account to accept.`}>
         <div className="flex flex-col gap-3">
-          <Link href={`/sign-in?from=${from}`} className="w-full rounded-lg bg-primary-base py-3 text-center text-sm font-medium text-white transition-colors hover:bg-primary-darker">
+          <Link href={`/sign-in?from=${from}`} className="w-full rounded-lg bg-primary-base py-3 text-center text-label-sm text-white transition-colors hover:bg-primary-darker">
             Sign in to accept
           </Link>
-          <Link href={`/sign-up?from=${from}`} className="w-full rounded-lg border border-stroke-soft-200 bg-bg-weak-50 py-3 text-center text-sm font-medium text-white transition-colors hover:bg-bg-soft-200">
+          <Link href={`/sign-up?from=${from}`} className="w-full rounded-lg border border-stroke-soft-200 bg-bg-weak-50 py-3 text-center text-label-sm text-white transition-colors hover:bg-bg-soft-200">
             Create account
           </Link>
         </div>
@@ -146,7 +146,7 @@ export default function AcceptInvitationPage({ params }: { params: Promise<{ id:
           type="button"
           onClick={accept}
           disabled={!!busy}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary-base py-3 text-sm font-medium text-white shadow-lg shadow-primary-alpha-24 transition-colors hover:bg-primary-darker disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary-base py-3 text-label-sm text-white shadow-regular-md shadow-primary-alpha-24 transition-colors hover:bg-primary-darker disabled:cursor-not-allowed disabled:opacity-50"
         >
           {busy === "accept" && <Spinner />}
           Accept

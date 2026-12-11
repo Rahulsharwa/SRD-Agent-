@@ -68,7 +68,7 @@ export function AiBadge({
 }
 
 type AiActionProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  /** True while the AI works: the label stays, a spinner and a sheen show, the button is busy. */
+  /** True while the AI works: the label stays, a spinner shows, the button is busy. */
   working?: boolean;
   size?: "xsmall" | "small" | "medium";
   /** "soft" (tinted, default) for actions beside content; "ghost" for toolbars and menus. */
@@ -100,12 +100,6 @@ export const AiAction = forwardRef<HTMLButtonElement, AiActionProps>(function Ai
       )}
       {...rest}
     >
-      {working && (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 animate-ai-shimmer bg-[linear-gradient(90deg,transparent,var(--color-white-alpha-24),transparent)] bg-[length:200%_100%]"
-        />
-      )}
       {working ? (
         <RiLoader4Line className="size-4 shrink-0 animate-spin text-ai-base" aria-hidden="true" />
       ) : (
