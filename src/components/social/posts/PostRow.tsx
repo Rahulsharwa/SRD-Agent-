@@ -56,7 +56,7 @@ export function PostRow({ post, accounts, timeZone, writesEnabled, defaultOpen, 
         <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-bg-weak-50 ring-1 ring-inset ring-stroke-soft-200">
           {thumb ? (
             // eslint-disable-next-line @next/next/no-img-element -- Baserow file URLs on any host
-            <img src={thumb.url} alt="" loading="lazy" className="size-full object-cover" />
+            <img src={thumb.url} alt="" loading="lazy" className="size-full object-contain" />
           ) : (
             <RiImageLine aria-hidden className="size-5 text-text-soft-400" />
           )}

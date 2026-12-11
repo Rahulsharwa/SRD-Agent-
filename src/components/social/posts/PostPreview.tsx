@@ -15,13 +15,24 @@ export function PostPreview({ content, title }: { content: PlatformContent; titl
     <div className="flex flex-col gap-2">
       <div className="overflow-hidden rounded-xl bg-bg-white-0 ring-1 ring-inset ring-stroke-soft-200">
         {content.media.length > 0 && (
+          // Every image and video is shown whole at its own aspect ratio (a
+          // 4:5 portrait stays 4:5): contained, never cropped or stretched,
+          // and with no letterbox around a single item.
           <div className={cn("grid gap-px bg-stroke-soft-200", content.media.length > 1 && "grid-cols-2")}>
-            {content.media.slice(0, 4).map((m) => m.type === "video" ? (
-              <video key={m.url} src={m.url} controls preload="metadata" className="aspect-square w-full bg-bg-weak-50 object-cover" />
-            ) : (
-              // eslint-disable-next-line @next/next/no-img-element -- Baserow file URLs on any host
-              <img key={m.url} src={m.url} alt={m.name || title} loading="lazy" className="aspect-square w-full bg-bg-weak-50 object-cover" />
-            ))}
+            {content.media.slice(0, 4).map((m) => {
+              const single = content.media.length === 1;
+              const fit = single
+                ? "mx-auto block h-auto max-h-[36rem] w-auto max-w-full object-contain"
+                : "aspect-square w-full bg-bg-weak-50 object-contain";
+              return m.type === "video" ? (
+                <div key={m.url} className="bg-bg-white-0"><video src={m.url} controls preload="metadata" className={fit} /></div>
+              ) : (
+                <div key={m.url} className="bg-bg-white-0">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- Baserow file URLs on any host */}
+                  <img src={m.url} alt={m.name || title} loading="lazy" className={fit} />
+                </div>
+              );
+            })}
           </div>
         )}
         <p className="whitespace-pre-wrap break-words px-4 py-3 text-paragraph-sm text-text-strong-950">
