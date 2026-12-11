@@ -90,6 +90,8 @@ export async function prepareLeadAgent(agent: AgentId, organizationName: string,
             if (error instanceof Error && error.message.includes("ran out of output tokens")) {
               throw new ImportedLeadError(`The model ${modelId} ran out of output tokens. Raise the limit in Settings → AI models and try again.`);
             }
+            // The person sees a generic message; keep the real reason in the server log.
+            console.error(`[agent ${agent}] ${modelId} gave no valid result:`, error instanceof Error ? `${error.message}${error.cause instanceof Error ? ` (cause: ${error.cause.message})` : ""}` : String(error));
             throw new ImportedLeadError(`The model ${modelId} could not produce a valid ${agent === "followUp" ? "follow-up" : agent} result. Check the published prompt and model settings, then retry.`);
           }
         }

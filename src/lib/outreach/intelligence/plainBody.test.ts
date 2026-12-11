@@ -1,14 +1,16 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { checkedText, plainEmailBody } from "./policy";
+import { bulletLines } from "@/lib/email/quality";
 
 describe("plainEmailBody", () => {
-  test("turns a model's bullet list into plain lines that pass the email check", () => {
+  test("turns a model's bullet list into • bullets that pass both the email check and the writing system", () => {
     const body = "Hi Ananya,\n\nTwo ideas:\n\n- Role-tailored tracks across Cloud and AI.\n* Over **5,000** professionals trained.\n• Cohorts sized to each team.\n\nWould a sample outline help?";
     const plain = plainEmailBody(body);
-    assert.equal(plain, "Hi Ananya,\n\nTwo ideas:\n\nRole-tailored tracks across Cloud and AI.\nOver 5,000 professionals trained.\nCohorts sized to each team.\n\nWould a sample outline help?");
+    assert.equal(plain, "Hi Ananya,\n\nTwo ideas:\n\n• Role-tailored tracks across Cloud and AI.\n• Over 5,000 professionals trained.\n• Cohorts sized to each team.\n\nWould a sample outline help?");
     assert.throws(() => checkedText({ subject: "Outline for Lowe's India", body }));
     assert.equal(checkedText({ subject: "Outline for Lowe's India", body: plain }).body, plain);
+    assert.equal(bulletLines(plain).length, 3);
   });
 
   test("drops headings, quotes and code fences, unwraps __bold__", () => {

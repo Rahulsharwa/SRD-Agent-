@@ -30,17 +30,18 @@ export function canSendPersonalized(strategy: CampaignIntelligence, draft: Perso
 }
 
 /**
- * A model's email body with harmless Markdown turned into plain text: list
- * markers and heading/quote marks dropped (the line itself stays), **bold**
- * and __bold__ unwrapped, code fences removed. Models add these despite the
- * prompt, and the send path is plain text, so a draft is not failed for
- * formatting the reader would never see. Links are left alone on purpose:
- * checkedText still refuses them.
+ * A model's email body with harmless Markdown turned into plain text: "- "
+ * and "* " list markers become "• " (the writing system asks for 2-3 bullets,
+ * and checkedText refuses Markdown list markers, so "•" is the one bullet both
+ * accept), heading/quote marks are dropped (the line itself stays), **bold**
+ * and __bold__ unwrapped, code fences removed. Links are left alone on
+ * purpose: checkedText still refuses them.
  */
 export function plainEmailBody(body: string) {
   return body
     .replace(/^[ \t]*`{3}.*$\n?/gm, "")
-    .replace(/^[ \t]*(?:[-*•]|#{1,6}|>)[ \t]+/gm, "")
+    .replace(/^[ \t]*[-*•][ \t]+/gm, "• ")
+    .replace(/^[ \t]*(?:#{1,6}|>)[ \t]+/gm, "")
     .replace(/\*\*([^*\n]+)\*\*/g, "$1")
     .replace(/__([^_\n]+)__/g, "$1");
 }
