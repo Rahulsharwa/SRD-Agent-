@@ -323,6 +323,14 @@ export function PipelineStageBoard({ query, actions, setActions, columns: arrang
 
   return <>
     <NoticeBar notice={notice ?? (columnError ? { tone: "error", text: columnError } : null)} onDismiss={() => { setNotice(null); setColumnError(""); }} className="mt-3 rounded-lg" />
+    {/* One explanation when every stage is empty, instead of the same card in each column. */}
+    {!loading && columns.every((column) => column.count === 0 && !(byColumn.get(column.key) ?? []).length) && (
+      <div className="mt-4 rounded-xl bg-bg-weak-50 px-4 py-3 ring-1 ring-inset ring-stroke-soft-200">
+        <p className="text-paragraph-sm text-text-sub-600">
+          {narrowed ? "No lead in these stages matches the filters." : "No open lead is in these stages yet. Anyone who replies shows up here until their record is closed."}
+        </p>
+      </div>
+    )}
     {/* As many columns as there are stages, so the board scrolls sideways; each column scrolls on its own. */}
     <div ref={attachBoard} style={boardStyle} className="-mx-4 mt-4 flex snap-x items-start gap-4 overflow-x-auto px-4 pb-3 sm:mx-0 sm:px-0" aria-busy={loading || undefined}>
       {columns.map((column) => {
@@ -357,7 +365,7 @@ export function PipelineStageBoard({ query, actions, setActions, columns: arrang
           {loading
             ? <ColumnSkeleton />
             : !cards.length && !hasMore
-            ? <FramePanel className="p-0 sm:p-0"><EmptyState compact icon={RiCheckDoubleLine} title="No leads here" description={narrowed ? "None at this stage fits the filters." : "No open lead is at this stage."} /></FramePanel>
+            ? <p className="mx-1 mb-1 rounded-xl border border-dashed border-stroke-sub-300 px-3 py-6 text-center text-paragraph-xs text-text-sub-600">{narrowed ? "None match the filters" : "No leads"}</p>
             : <div className={cn("space-y-2", COLUMN_CARDS)}>
               {cards.map((action) => {
                 const id = actionId(action);

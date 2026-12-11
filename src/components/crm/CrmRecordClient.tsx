@@ -1,4 +1,6 @@
 "use client";
+
+import Link from "next/link";
 /* eslint-disable react-hooks/set-state-in-effect */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -796,6 +798,20 @@ function ReplyComposer({ record, personEmail, draft, conversations, citations, u
       setSubject(text(draft.subject));
     }
   };
+
+  // Nothing to reply through and no draft to keep: one clear message and the
+  // way to fix it, rather than a form whose every control is dead.
+  if (!conversations.length && !callFollowUp && !draft.id) {
+    return (
+      <Frame className="h-full min-h-0 xl:flex-1">
+        <FramePanel className="space-y-3 p-4 sm:p-5">
+          {Boolean(record.dnc) && <InlineWarning tone="danger" title="Sending is blocked" detail="This person is marked as Do Not Contact. Clear that status before replying." />}
+          <InlineWarning tone="warning" title="No way to reply yet" detail={personEmail ? "Connect the email account or LinkedIn profile this conversation should go out from, then reply here." : "This person has no email address and no LinkedIn conversation. Add an email address to their record, or connect LinkedIn, then reply here."} />
+          <Link href="/settings/integration-overview" className="inline-flex text-label-sm text-primary-base underline-offset-2 hover:underline">Open connections</Link>
+        </FramePanel>
+      </Frame>
+    );
+  }
 
   return (
     // No "Reply" title of its own: the body's label already says "Draft
