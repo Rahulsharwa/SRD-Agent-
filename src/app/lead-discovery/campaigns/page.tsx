@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { z } from "zod";
+import { RiSearchLine } from "@remixicon/react";
 import * as Badge from "@/components/alignui/badge";
+import { Frame, FramePanel } from "@/components/analytics/kit/Frame";
+import { EmptyState } from "@/components/page/EmptyState";
 import { PageContainer, PageHeader } from "@/components/page/PageHeader";
 import { buttonClass, primaryClass } from "@/components/v2/controls";
 import { runStatus } from "@/components/discovery/runView";
@@ -27,15 +30,17 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     <PageHeader title="Discovery campaigns" back={{ href: "/lead-discovery", label: "Lead Discovery" }}
       description="Open a campaign to edit its keywords, run it and see the profiles it found."
       actions={editable ? <Link className={primaryClass} href="/lead-discovery/campaigns/new?method=keyword">New keyword campaign</Link> : undefined} />
-    {!result.rows.length ? <div className="rounded-xl border border-dashed border-stroke-soft-200 p-10 text-center">
-      <p className="text-label-md">{page > 1 ? "No campaigns on this page" : "No campaigns yet"}</p>
-      <p className="mt-1 text-paragraph-sm text-text-sub-600">Create a campaign to start finding LinkedIn prospects.</p>
-    </div>
-      : <div className="overflow-x-auto rounded-xl border border-stroke-soft-200 bg-bg-white-0">
+    {!result.rows.length ? <Frame><FramePanel className="p-0 sm:p-0">
+      <EmptyState icon={RiSearchLine} title={page > 1 ? "No campaigns on this page" : "No campaigns yet"}
+        description="Create a campaign to start finding LinkedIn prospects."
+        action={page > 1 ? <Link className={buttonClass} href="?page=1">Back to the first page</Link>
+          : editable ? <Link className={primaryClass} href="/lead-discovery/campaigns/new?method=keyword">New keyword campaign</Link> : undefined} />
+    </FramePanel></Frame>
+      : <Frame><FramePanel className="overflow-x-auto p-0 sm:p-0">
         <table className="w-full min-w-[40rem] text-left text-paragraph-sm">
-          <thead className="bg-bg-weak-50 text-paragraph-xs text-text-sub-600"><tr>
-            <th scope="col" className="px-4 py-2.5 font-medium">Campaign</th><th scope="col" className="px-4 py-2.5 font-medium">Approval</th>
-            <th scope="col" className="px-4 py-2.5 font-medium">Last run</th><th scope="col" className="px-4 py-2.5 text-right font-medium">Profiles</th>
+          <thead className="text-label-xs text-text-sub-600"><tr>
+            <th scope="col" className="px-4 py-2.5">Campaign</th><th scope="col" className="px-4 py-2.5">Approval</th>
+            <th scope="col" className="px-4 py-2.5">Last run</th><th scope="col" className="px-4 py-2.5 text-right">Profiles</th>
           </tr></thead>
           <tbody>{result.rows.map((campaign) => {
             const run = runs.get(campaign.id);
@@ -43,7 +48,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
             const tone = approval[campaign.approvalStatus];
             return <tr key={campaign.id} className="border-t border-stroke-soft-200 hover:bg-bg-weak-50">
               <td className="px-4 py-3">
-                <Link className="font-medium text-text-strong-950 underline-offset-4 hover:underline" href={`/lead-discovery/campaigns/${campaign.id}`}>{campaign.name}</Link>
+                <Link className="text-label-sm text-text-strong-950 underline-offset-4 hover:underline" href={`/lead-discovery/campaigns/${campaign.id}`}>{campaign.name}</Link>
                 <p className="text-paragraph-xs text-text-sub-600">{methodInfo[campaign.method].label} · revision {campaign.revision}</p>
               </td>
               <td className="px-4 py-3"><Badge.Root variant="lighter" size="medium" color={tone.color}>{tone.label}</Badge.Root></td>
@@ -56,7 +61,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
             </tr>;
           })}</tbody>
         </table>
-      </div>}
+      </FramePanel></Frame>}
     {(page > 1 || page * result.pageSize < result.total) && <nav aria-label="Campaign pages" className="flex items-center gap-3">
       {page > 1 && <Link className={buttonClass} href={`?page=${page - 1}`}>Previous</Link>}
       <span className="text-paragraph-sm text-text-sub-600">Page {page} of {Math.max(1, Math.ceil(result.total / result.pageSize))}</span>
