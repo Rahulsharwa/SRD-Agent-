@@ -31,6 +31,7 @@ import type { SequenceStep } from "./schema";
 import { sendEmail } from "./gmail";
 import { isPlatformConnected } from "@/lib/platform/credentials";
 import { isSuppressed } from "./suppression";
+import { suppressionFreshness } from "@/lib/suppression/freshness.server";
 import { isWithinWorkingHours } from "./workingHours";
 import { channelRules } from "@/lib/channels/rules.server";
 import { pickInRange } from "@/lib/channels/rules";
@@ -220,6 +221,10 @@ async function sendNextStep(
       .where(and(leadsInOrg(), eq(outreachLeads.id, lead.id)));
     return;
   }
+
+  // Baserow suppressions not reconciled recently: wait, leave the lead as it is
+  // (plan §5.1; a no-op until the Baserow sync records reconciliations).
+  if ((await suppressionFreshness(now)).pause) return;
 
   if (await isSuppressed(lead.email)) {
     await db

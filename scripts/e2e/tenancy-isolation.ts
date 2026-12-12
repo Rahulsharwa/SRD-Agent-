@@ -195,6 +195,7 @@ const PARAM_TABLE: [RegExp, Record<string, string>][] = [
   [/^\/api\/grid\/workbooks\//, { workbookId: "grid_workbooks" }],
   [/^\/api\/grid\/tables\//, { tableId: "grid_tables", columnId: "grid_columns" }],
   [/^\/api\/leads\/columns\//, { id: "entity_columns" }],
+  [/^\/api\/leads\/duplicate-reviews\//, { id: "lead_duplicate_reviews" }],
   [/^\/api\/linkedin\/accounts\//, { id: "LinkedInAccount" }],
   [/^\/api\/linkedin\/campaigns\//, { id: "Campaign" }],
   [/^\/api\/linkedin\/leads\//, { id: "Lead" }],

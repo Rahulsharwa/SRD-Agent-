@@ -35,6 +35,8 @@ export * from "./social/schema";
 
 // Baserow connections, quota groups, workspace assignments (src/lib/baserow/).
 export * from "./baserow/schema";
+// Audit trail (audit_events)
+export * from "./audit/schema";
 
 // Optional modules each organization shows (src/lib/modules/).
 export * from "./modules/schema";
@@ -51,7 +53,8 @@ export * from "./research/schema";
 // members, invitations, teams, team_members.
 export * from "./auth/schema";
 
-// The lead database (people, companies, entity_columns, import_runs).
+// The lead database (people, companies, entity_columns, import_runs, and
+// lead_identities / lead_duplicate_reviews, kept in step by triggers on people).
 //
 // These tables are deliberately NOT in OWNED_TABLES: people/companies gain
 // columns at runtime, so the definitions here are structurally incomplete by

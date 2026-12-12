@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyUnsubscribeToken } from "@/lib/outreach/unsubscribeToken";
-import { suppressEmailOutreach, suppressEmailOutreachEverywhere } from "@/lib/outreach/suppression";
+import { suppress, suppressEverywhere, type SuppressInput } from "@/lib/suppression/service";
 import { runInOrganization } from "@/lib/tenancy/scope";
 
 // POST /api/outreach/unsubscribe — { token } — public, no auth (see proxy.ts).
@@ -33,12 +33,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "invalid or expired unsubscribe link" }, { status: 400 });
   }
 
+  // An unsubscribe is the person's: Do Not Contact everywhere (plan §5.1).
+  const input: SuppressInput & { email: string } = {
+    event: "unsubscribe", email: result.email, note: "One-click unsubscribe link", source: "unsubscribe_link",
+    actor: { type: "integration", ref: "unsubscribe-link" },
+  };
   if (result.organizationId) {
-    await runInOrganization(result.organizationId, () =>
-      suppressEmailOutreach(result.email, "unsubscribed", "One-click unsubscribe link"),
-    );
+    await runInOrganization(result.organizationId, () => suppress(input));
   } else {
-    await suppressEmailOutreachEverywhere(result.email, "unsubscribed", "One-click unsubscribe link");
+    await suppressEverywhere(input);
   }
 
   return NextResponse.json({ ok: true, email: result.email });

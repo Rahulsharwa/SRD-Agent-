@@ -170,6 +170,8 @@ export const baserowTables = pgTable("baserow_tables", {
   syncStatus: text("sync_status").notNull().default("not_started"),
   lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
   lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+  /** Last successful reconcile from Baserow: the freshness clock for Leads, CRM Pipeline and Suppressions (plan §5.1). Set by the sync (Phase 7). */
+  lastReconciledAt: timestamp("last_reconciled_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [

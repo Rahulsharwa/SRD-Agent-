@@ -5,7 +5,8 @@ import { inboxContacts, inboxMessages } from "@/lib/inbox/schema";
 import { type StepLogger } from "@/lib/debugLog";
 import { htmlToPlainText, looksLikeHtml } from "@/lib/email/htmlToText";
 import { mailboxes, outreachLeads } from "./schema";
-import { suppressEmailOutreach } from "./suppression";
+import { suppress as suppressAddress } from "@/lib/suppression/service";
+import type { suppressEmailOutreach } from "./suppression";
 import type { InboundMessage } from "./gmail";
 import { upsertPerson, withLeadTransaction } from "@/lib/leads/records";
 import { people } from "@/lib/leads/schema";
@@ -377,6 +378,11 @@ async function attachToThreadConversation(
  * are also routed into the canonical People CRM workflow; unknown senders stay
  * inbox-only and do not create CRM records.
  */
+/** A delivery report's hard bounce: the address alone, through the suppression service (audited). */
+const bounceThroughService: typeof suppressEmailOutreach = async (email, _reason, note) => {
+  await suppressAddress({ event: "hard_bounce", email, note: note ?? "Bounce report", source: "reply_bridge", actor: { type: "integration", ref: "gmail" } });
+};
+
 export async function ingestGmailReply(
   mailboxAddress: string,
   msg: InboundMessage,
@@ -396,7 +402,7 @@ export async function ingestGmailReply(
     return { leadId: null, skipped: true as const };
   }
   if (looksLikeBounceNotification(msg)) {
-    const handled = await handleBounce(mailboxAddress, msg, log, options.suppress ?? suppressEmailOutreach);
+    const handled = await handleBounce(mailboxAddress, msg, log, options.suppress ?? bounceThroughService);
     if (handled) return handled;
   }
   // Skip messages we sent ourselves (shouldn't normally show up under

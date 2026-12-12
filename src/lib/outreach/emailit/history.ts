@@ -8,7 +8,7 @@ import { inboxContacts, inboxMessages } from "@/lib/inbox/schema";
 import { people } from "@/lib/leads/schema";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 import { ingestInboundReplyInTransaction } from "@/lib/crm/conversations";
-import { suppressEmailOutreachInTransaction } from "../suppression";
+import { suppressInTransaction } from "@/lib/suppression/service";
 import { parseAddressHeader } from "../addressHeader";
 import { leadsInOrg } from "../orgScope";
 import { outreachCampaigns, outreachEmails, outreachLeads } from "../schema";
@@ -138,7 +138,8 @@ export async function ingestEmailitMessage(mailbox: { id: string; address: strin
       await tx.update(inboxMessages).set({ raw }).where(and(eq(inboxMessages.contactId, contactId), eq(inboxMessages.providerMessageKey, key)));
     }
     if (!matched || (!created && !assignedId)) return;
-    if (category === "unsubscribe") await suppressEmailOutreachInTransaction(tx, from.email, "unsubscribed", "Emailit inbound request");
+    if (category === "unsubscribe") await suppressInTransaction(tx, { event: "unsubscribe", email: from.email, personId: matched.personId,
+      note: "Emailit inbound request", source: "emailit_inbound", actor: { type: "integration", ref: "emailit" } });
     // Record the stop in the same transaction as the message.
     await tx.update(outreachLeads).set({ nextSendAt: null, emailitReplyCategory: category,
       sequenceStatus: sql`case when ${outreachLeads.sequenceStatus} in ('suppressed','bounced') then ${outreachLeads.sequenceStatus} else ${category === "unsubscribe" ? "suppressed" : "reply_received"} end`,

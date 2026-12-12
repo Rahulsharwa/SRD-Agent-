@@ -385,6 +385,29 @@ export const CHANNEL_RULES = {
       help: "The country assumed for phone numbers typed or imported without a + and country code.",
       default: "",
     },
+    {
+      // Read by src/lib/suppression/freshness.server.ts; applies once Baserow sync runs.
+      key: "suppressionFreshnessWarningMinutes",
+      kind: "number",
+      unit: "minutes",
+      label: "Warn when Baserow suppressions are older than",
+      help: "If the Leads & CRM tables in Baserow have not been reconciled for this long, Settings → Baserow warns.",
+      default: 10,
+      min: 1,
+      max: 1440,
+    },
+    {
+      key: "suppressionFreshnessPauseMinutes",
+      kind: "number",
+      unit: "minutes",
+      label: "Pause email when Baserow suppressions are older than",
+      help: "Email sending waits while the Baserow suppressions AgentSDR knows about are older than this, so a person blocked in Baserow is never emailed.",
+      default: 15,
+      min: 2,
+      max: 1440,
+      safe: { above: 60 },
+      warning: "A long window lets a suppression added in Baserow go unseen for that long.",
+    },
   ],
 } as const satisfies Record<Channel, readonly Rule[]>;
 

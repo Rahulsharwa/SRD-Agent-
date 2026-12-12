@@ -12,6 +12,13 @@ import {
 } from "./repository";
 import { assertWorkflowTransition } from "./stateMachine";
 import { inOrg } from "@/lib/tenancy/scope";
+import { recordAudit } from "@/lib/audit/events";
+import {
+  removePersonAddressBlocksInTransaction,
+  stopPersonEmailOutreachInTransaction,
+  suppressEmailOutreachInTransaction,
+} from "@/lib/outreach/suppression";
+import type { SuppressionReason } from "@/lib/outreach/schema";
 
 export type CrmContactPolicy = typeof crmPersonContactPolicies.$inferSelect;
 
@@ -85,8 +92,23 @@ export type SetPersonDoNotContactInput = ContactPolicyActor & {
   personId: string;
   reason: string;
   source: "human" | "integration" | "inbound_request";
+  /** How the address block is recorded on the suppression list (default `manual`). */
+  suppressionReason?: SuppressionReason;
+  /** Where it came from (`unsubscribe_link`, `complaint`, `crm`, …), for the suppression list and the audit trail. */
+  suppressionSource?: string;
+  /** Another address to block with the person's, e.g. the one that unsubscribed. */
+  alsoBlockEmail?: string | null;
 };
 
+const auditActor = (input: ContactPolicyActor) => input.actorRef ?? input.actorType;
+
+/**
+ * Person scope of the suppression service (plan §5.1, src/lib/suppression):
+ * Do Not Contact on every channel, plus a person-scope block of the person's
+ * current address (and `alsoBlockEmail`), their live email enrollments
+ * stopped, and an audit event. Already Do Not Contact: only new addresses
+ * are blocked.
+ */
 export async function setPersonDoNotContactInTransaction(
   tx: CrmTransaction,
   input: SetPersonDoNotContactInput,
@@ -95,7 +117,19 @@ export async function setPersonDoNotContactInTransaction(
   await assertPersonInOrg(tx, input.personId);
   await lockPersonContactPolicyScope(tx, input.personId);
   const previous = await getPersonContactPolicy(tx, input.personId);
+  const [person] = await tx.select({ email: people.email }).from(people).where(and(inOrg(people), eq(people.id, input.personId))).limit(1);
+  const emails = [...new Set([person?.email, input.alsoBlockEmail].map((e) => normalizeEmail(e)).filter((e): e is string => Boolean(e)))];
+  for (const email of emails) {
+    await suppressEmailOutreachInTransaction(tx, email, input.suppressionReason ?? "manual", reason, "suppressed", {
+      scope: "person", personId: input.personId, source: input.suppressionSource ?? input.source,
+    });
+  }
+  await stopPersonEmailOutreachInTransaction(tx, input.personId);
   if (previous?.doNotContact) return previous;
+  await recordAudit(tx, {
+    actor: auditActor(input), action: "suppression.person_added", targetType: "person", targetId: input.personId,
+    details: { reason, source: input.suppressionSource ?? input.source, addresses: emails.length },
+  });
 
   const now = new Date();
   const [policy] = await tx
@@ -227,6 +261,12 @@ export async function clearPersonDoNotContactInTransaction(
     .where(eq(crmPersonContactPolicies.personId, input.personId))
     .returning();
   if (!policy) throw new Error("DNC clear did not return a row");
+  // The address blocks Do Not Contact added go with it; a bounce or a Suppressions row stays.
+  const unblocked = await removePersonAddressBlocksInTransaction(tx, input.personId);
+  await recordAudit(tx, {
+    actor: auditActor(input), action: "suppression.person_cleared", targetType: "person", targetId: input.personId,
+    details: { reason, source: input.source, addressesUnblocked: unblocked.length },
+  });
 
   const records = await tx
     .select()

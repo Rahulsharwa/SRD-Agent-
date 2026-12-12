@@ -10,9 +10,10 @@ import { ImportedLeadError } from "@/lib/imported-leads/errors";
 import { encryptIntegrationCredential } from "@/lib/integrations/credentials";
 import { unsubscribePostUrl, unsubscribeUrl } from "@/lib/outreach/render";
 import { lockInitialCampaignRecipient } from "@/lib/outreach/initialCampaignClaim";
-import { mailboxes, outreachEmails, outreachLeads, suppressionList } from "@/lib/outreach/schema";
+import { mailboxes, outreachEmails, outreachLeads } from "@/lib/outreach/schema";
+import { suppressInTransaction } from "@/lib/suppression/service";
 import { isSameLocalDay, isWithinWorkingHours } from "@/lib/outreach/workingHours";
-import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
+import { inOrg } from "@/lib/tenancy/scope";
 import { outreachHistoryField, renderEmailHtml, validateEmailHtml } from "./content";
 import { assertApprovedResearch, emailScope, initialDraft, researchDigest, type ComposerContext, type InitialDraft } from "./drafts";
 import { dispatchEmail, gmailReplies, InitialSendFailure, lookupEmailit, lookupGmail, resolveSender } from "./providers";
@@ -192,9 +193,9 @@ export async function applyEmailitStatus(providerId: string, status: string, dra
     }
     if (!["sending", "uncertain", "accepted", "delivered", "bounced", "failed"].includes(row.status)) return null;
     const next = providerDeliveryState(status);
-    if (next === "bounced") {
-      await tx.insert(suppressionList).values({ organizationId: currentOrganizationId(), email: row.recipient,
-        reason: status === "complained" ? "complaint" : "bounced" }).onConflictDoNothing();
+    if (next === "bounced" && row.status !== "bounced") {
+      await suppressInTransaction(tx, { event: status === "complained" ? "complaint" : "hard_bounce", email: row.recipient,
+        note: `Initial outreach delivery event: ${status}`, source: "initial_outreach", actor: { type: "integration", ref: "initial-outreach" } });
     }
     if (row.status === "bounced" || (row.status === "delivered" && next !== "bounced") ||
       (row.status === "failed" && next === "accepted") || (row.status === next && row.providerStatus === status)) return row;

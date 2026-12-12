@@ -196,3 +196,52 @@ export const importRuns = pgTable(
   },
   (t) => [index("import_runs_organization_idx").on(t.organizationId), index("import_runs_created_idx").on(t.createdAt)],
 );
+
+/**
+ * Every identity a person has, kept in step by database triggers on people
+ * and companies (scripts/create-identity-suppression-tables.ts), so any
+ * writer maintains it in the person's own transaction. Email and LinkedIn
+ * values are unique per organization; name + company ("<name>|<company>")
+ * is not — it is what duplicate reviews are made from. Never written from
+ * application code.
+ */
+export const leadIdentities = pgTable(
+  "lead_identities",
+  {
+    organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+    id: uuid("id").primaryKey().defaultRandom(),
+    personId: uuid("person_id").notNull().references(() => people.id, { onDelete: "cascade" }),
+    type: text("type").notNull().$type<"email" | "linkedin" | "name_company">(),
+    value: text("value").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("lead_identities_org_type_value_uq").on(t.organizationId, t.type, t.value).where(sql`type IN ('email', 'linkedin')`),
+    index("lead_identities_org_type_value_idx").on(t.organizationId, t.type, t.value),
+    index("lead_identities_person_idx").on(t.personId),
+  ],
+);
+
+export type DuplicateReviewReason = "same_name_company" | "same_email" | "same_linkedin";
+export type DuplicateReviewStatus = "open" | "not_duplicate" | "duplicate";
+
+/** A person whose identity another person already holds. Opened by the identity triggers; resolved by a person. */
+export const leadDuplicateReviews = pgTable(
+  "lead_duplicate_reviews",
+  {
+    organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+    id: uuid("id").primaryKey().defaultRandom(),
+    personId: uuid("person_id").notNull().references(() => people.id, { onDelete: "cascade" }),
+    matchedPersonIds: uuid("matched_person_ids").array().notNull(),
+    reason: text("reason").notNull().$type<DuplicateReviewReason>(),
+    status: text("status").notNull().default("open").$type<DuplicateReviewStatus>(),
+    resolvedBy: text("resolved_by"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("lead_duplicate_reviews_org_person_reason_uq").on(t.organizationId, t.personId, t.reason),
+    index("lead_duplicate_reviews_org_status_idx").on(t.organizationId, t.status, t.createdAt),
+  ],
+);

@@ -1,4 +1,4 @@
-import { and, eq, desc, inArray } from "drizzle-orm";
+import { and, eq, desc, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { people } from "@/lib/leads/schema";
 import { outreachCampaigns, outreachLeads, outreachMailboxQueue, suppressionList } from "./schema";
@@ -33,17 +33,34 @@ export async function suppressEmailOutreach(
   await db.transaction((tx) => suppressEmailOutreachInTransaction(tx, email, reason, note, sequenceStatus));
 }
 
+export type AddressBlock = {
+  /** 'address' (default): this address only. 'person': part of the person's Do Not Contact; removed when it is cleared. */
+  scope?: "address" | "person";
+  personId?: string | null;
+  source?: string | null;
+};
+
 export async function suppressEmailOutreachInTransaction(
   tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
   email: string,
   reason: SuppressionReason,
   note?: string | null,
   sequenceStatus: Extract<OutreachLeadStatus, "bounced" | "suppressed"> = "suppressed",
+  block: AddressBlock = {},
 ) {
   const normalized = email.trim().toLowerCase();
+  const scope = block.scope ?? "address";
   await tx.insert(suppressionList)
-    .values({ organizationId: currentOrganizationId(), email: normalized, reason, note: note ?? null })
-    .onConflictDoNothing({ target: [suppressionList.organizationId, suppressionList.email] });
+    .values({
+      organizationId: currentOrganizationId(), email: normalized, reason, note: note ?? null,
+      scope, personId: block.personId ?? null, source: block.source ?? null,
+    })
+    // An address block outranks a person-scope one: clearing Do Not Contact must not unblock a bounced address.
+    .onConflictDoUpdate({
+      target: [suppressionList.organizationId, suppressionList.email],
+      set: { scope: "address", reason, note: note ?? null, source: block.source ?? null },
+      setWhere: scope === "address" ? sql`${suppressionList.scope} = 'person'` : sql`false`,
+    });
   const leadIds = tx.select({ id: outreachLeads.id })
     .from(outreachLeads)
     .innerJoin(people, eq(outreachLeads.personId, people.id))
@@ -52,6 +69,24 @@ export async function suppressEmailOutreachInTransaction(
   await tx.update(outreachLeads)
     .set({ sequenceStatus, nextSendAt: null, updatedAt: new Date() })
     .where(and(leadsInOrg(), inArray(outreachLeads.id, leadIds)));
+}
+
+/** Stops a person's live email enrollments (whatever address they are on) and clears their queued sends. */
+export async function stopPersonEmailOutreachInTransaction(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], personId: string) {
+  const leadIds = tx.select({ id: outreachLeads.id }).from(outreachLeads)
+    .where(and(leadsInOrg(), eq(outreachLeads.personId, personId), inArray(outreachLeads.sequenceStatus, ["pending", "initial_sent", "in_follow_up"])));
+  await tx.delete(outreachMailboxQueue).where(inArray(outreachMailboxQueue.leadId, leadIds));
+  await tx.update(outreachLeads)
+    .set({ sequenceStatus: "suppressed", nextSendAt: null, updatedAt: new Date() })
+    .where(and(leadsInOrg(), inArray(outreachLeads.id, leadIds)));
+}
+
+/** Removes the address blocks that were part of a person's Do Not Contact; address-scope blocks (bounces, …) stay. */
+export async function removePersonAddressBlocksInTransaction(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], personId: string): Promise<string[]> {
+  const removed = await tx.delete(suppressionList)
+    .where(and(inOrg(suppressionList), eq(suppressionList.scope, "person"), eq(suppressionList.personId, personId)))
+    .returning({ email: suppressionList.email });
+  return removed.map((r) => r.email);
 }
 
 /**

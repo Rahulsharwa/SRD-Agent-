@@ -9,7 +9,7 @@ import { currentOrganizationId, inOrg, maybeCurrentOrganizationId, runInOrganiza
 import { parseAddressHeader } from "../addressHeader";
 import { advanceLeadAfterSend } from "../leadProgress";
 import { mailboxes, outreachCampaigns, outreachEmails, outreachLeads } from "../schema";
-import { suppressEmailOutreach } from "../suppression";
+import { suppress } from "@/lib/suppression/service";
 import { emailitJson, EmailitError, emailList, incomingEmail, providerEmailId, validRfcMessageId } from "./api";
 import { emailitConnection, refreshEmailitReadiness } from "./connections";
 import { ingestEmailitMessage, recordEmailitCampaignOutbound } from "./history";
@@ -80,8 +80,10 @@ async function delivery(job: Job) {
   };
   const [saved] = await db.update(outreachEmails).set(patch).where(eq(outreachEmails.id, row.email.id)).returning();
   if (row.recipient && ["bounced", "complained", "unsubscribed", "suppressed"].includes(status)) {
-    await suppressEmailOutreach(row.recipient, status === "bounced" ? "bounced" : status === "complained" ? "complaint" : "unsubscribed",
-      "Emailit delivery event", status === "bounced" ? "bounced" : "suppressed");
+    await suppress({
+      event: status === "bounced" ? "hard_bounce" : status === "complained" ? "complaint" : status === "unsubscribed" ? "unsubscribe" : "provider_suppressed",
+      email: row.recipient, personId: row.lead.personId, note: `Emailit delivery event: ${status}`, source: "emailit", actor: { type: "integration", ref: "emailit" },
+    });
   }
   if (status === "failed") {
     await db.update(outreachLeads).set({ nextSendAt: null, sequenceStatus: "failed", updatedAt: now })

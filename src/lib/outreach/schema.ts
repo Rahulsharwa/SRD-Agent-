@@ -90,6 +90,11 @@ export const suppressionList = pgTable("outreach_suppression_list", {
   email: text("email").notNull(),
   reason: text("reason").notNull().$type<SuppressionReason>(),
   note: text("note"),
+  /** 'address': this address only (bounce, a Suppressions row); 'person': part of the person's Do Not Contact, removed when it is cleared. */
+  scope: text("scope").notNull().default("address").$type<"address" | "person">(),
+  personId: uuid("person_id"),
+  /** Where the block came from (unsubscribe_link, bounce, complaint, crm, call, api, …). */
+  source: text("source"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 },
   (t) => [

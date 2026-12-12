@@ -30,6 +30,8 @@ export const SCOPED_TABLES: readonly ScopedTable[] = [
   snake("companies"),
   snake("entity_columns"),
   snake("import_runs"),
+  snake("lead_identities"),
+  snake("lead_duplicate_reviews"),
   // Prospecting / qualification
   snake("campaigns"),
   snake("targeted_domains"),
@@ -112,6 +114,8 @@ export const SCOPED_TABLES: readonly ScopedTable[] = [
   snake("baserow_tables"),
   snake("baserow_fields"),
   snake("baserow_schema_migrations"),
+  // Audit trail (src/lib/audit/schema.ts)
+  snake("audit_events"),
   // Social Media (src/lib/social/schema.ts)
   snake("social_settings"),
   snake("social_accounts"),
@@ -207,6 +211,8 @@ export const PER_ORG_UNIQUES: readonly { table: string; name: string; global: st
   { table: "grid_providers", name: "grid_providers_org_key_uq", global: "grid_providers_key_key", definition: "(organization_id, key)" },
   { table: "targeted_domains", name: "targeted_domains_org_domain_uq", global: "targeted_domains_domain_key", definition: "(organization_id, domain)" },
   { table: "crm_leads", name: "crm_leads_org_email_uq", global: "crm_leads_email_key", definition: "(organization_id, email)" },
+  { table: "lead_identities", name: "lead_identities_org_type_value_uq", global: "lead_identities_type_value_key", definition: "(organization_id, type, value) WHERE type IN ('email', 'linkedin')" },
+  { table: "lead_duplicate_reviews", name: "lead_duplicate_reviews_org_person_reason_uq", global: "lead_duplicate_reviews_person_id_reason_key", definition: "(organization_id, person_id, reason)" },
   // Baserow (scripts/create-baserow-connection-tables.ts, create-baserow-registry-tables.ts): never global; `global` names the plain unique that must not appear.
   { table: "baserow_connections", name: "baserow_connections_org_name_uq", global: "baserow_connections_name_key", definition: "(organization_id, lower(name)) WHERE disconnected_at IS NULL" },
   { table: "baserow_connections", name: "baserow_connections_org_one_default_uq", global: "baserow_connections_one_default_uq", definition: "(organization_id) WHERE is_default" },

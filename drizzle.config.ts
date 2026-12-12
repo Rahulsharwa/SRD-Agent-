@@ -118,6 +118,8 @@ const OWNED_TABLES = [
   "baserow_tables",
   "baserow_fields",
   "baserow_schema_migrations",
+  // Audit trail (src/lib/audit/schema.ts)
+  "audit_events",
   // Social Media (src/lib/social/schema.ts)
   "social_settings",
   "social_accounts",
