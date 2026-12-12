@@ -5,11 +5,12 @@ import { useDialogs } from "@/components/DialogProvider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { RiArrowDownLine, RiArrowLeftSLine, RiArrowRightSLine, RiArrowUpLine, RiDownloadLine, RiMore2Line, RiSearchLine, RiTable2, RiUpload2Line, RiUserSearchLine, RiBuilding2Line, RiUserLine } from "@remixicon/react";
+import { RiArrowDownLine, RiArrowLeftSLine, RiArrowRightSLine, RiArrowUpLine, RiDownloadLine, RiMore2Line, RiSearchLine, RiTable2, RiUpload2Line, RiListCheck2, RiUserSearchLine, RiBuilding2Line, RiUserLine } from "@remixicon/react";
 import * as Button from "@/components/alignui/button";
 import * as Dropdown from "@/components/alignui/dropdown";
 import * as Input from "@/components/alignui/input";
 import * as Pagination from "@/components/alignui/pagination";
+import * as Select from "@/components/alignui/select";
 import { Frame, FrameHeader, FramePanel } from "@/components/analytics/kit/Frame";
 import { ErrorState } from "@/components/crm/CrmLayout";
 import { EmptyState } from "@/components/page/EmptyState";
@@ -18,7 +19,8 @@ import { PageTabs } from "@/components/page/PageTabs";
 import { cn } from "@/utils/cn";
 import { CompaniesTable } from "./CompaniesTable";
 import { LeadsFilterPopover, type Subcategory } from "./LeadsFilterPopover";
-import { PeopleImportModal } from "./PeopleImportModal";
+import { ImportWizard } from "./ImportWizard";
+import type { LeadListView } from "@/lib/leads/lists.server";
 import type { LeadSelection } from "./LeadSelection";
 import { PeopleTable } from "./PeopleTable";
 import { activeFilterCount, EMPTY_FILTERS, PAGE_SIZE, SORTS, type CompanyRow, type Direction, type LeadsTab, type PeopleFilters, type PersonRow } from "./leadTypes";
@@ -45,6 +47,7 @@ function requestUrl(tab: LeadsTab, state: ListState<PeopleFilters | null>): stri
     if (f.crmSubcategoryId) params.set("crmSubcategoryId", f.crmSubcategoryId);
     if (f.crmWorkflowState) params.set("crmWorkflowState", f.crmWorkflowState);
     if (f.crmAiChange) params.set("crmAiChange", "true");
+    if (f.listId) params.set("listId", f.listId);
   }
   return `/api/leads/${tab}?${params}`;
 }
@@ -78,6 +81,8 @@ export default function LeadsClient({ initialTab, initialRows, initialTotal, can
   const [reloadToken, setReloadToken] = useState(0);
   const [showImport, setShowImport] = useState(false);
   const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
+  const [lists, setLists] = useState<LeadListView[]>([]);
+  const [listBusy, setListBusy] = useState(false);
   const skipUrl = useRef<string | null>(requestUrl(initialTab, initialTab === "people" ? freshPeople() : freshCompanies()));
 
   const [loadedUrl, setLoadedUrl] = useState(() => requestUrl(initialTab, initialTab === "people" ? freshPeople() : freshCompanies()));
@@ -88,6 +93,13 @@ export default function LeadsClient({ initialTab, initialRows, initialTotal, can
   const url = useMemo(() => requestUrl(tab, state), [tab, state]);
 
   const listPending = loading || loadedUrl !== url;
+
+  const loadLists = useCallback(() => {
+    void fetch("/api/leads/lists").then((response) => response.ok ? response.json() : null).then((body) => {
+      if (Array.isArray(body?.lists)) setLists(body.lists);
+    }).catch(() => undefined);
+  }, []);
+  useEffect(loadLists, [loadLists]);
 
   useEffect(() => {
     void fetch("/api/crm/categories").then((response) => response.json()).then((body) => {
@@ -277,6 +289,36 @@ export default function LeadsClient({ initialTab, initialRows, initialTotal, can
     }
   }
 
+  async function addSelectedToList(listId: string | null) {
+    if (operationBusy || listBusy || !selected.size) return;
+    let target = listId ? lists.find((list) => list.id === listId) ?? null : null;
+    setListBusy(true);
+    setDeleteStatus("");
+    try {
+      if (!target) {
+        const name = await dialogs.prompt({ title: "New list", description: `Add ${selected.size.toLocaleString()} selected ${selected.size === 1 ? "person" : "people"} to a new list.`, placeholder: "List name", confirmLabel: "Create list" });
+        if (!name?.trim()) return;
+        const created = await fetch("/api/leads/lists", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name.trim() }) });
+        const body = await created.json().catch(() => null);
+        if (!created.ok) throw new Error(body?.error ?? "Could not create the list.");
+        target = { id: body.id, name: body.name } as LeadListView;
+      }
+      const ids = [...selected];
+      let added = 0;
+      for (let offset = 0; offset < ids.length; offset += 1000) {
+        const response = await fetch(`/api/leads/lists/${target.id}/members`, {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ personIds: ids.slice(offset, offset + 1000) }),
+        });
+        const body = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(body?.error ?? "Could not add to the list.");
+        added += Number(body?.added ?? 0);
+      }
+      setDeleteStatus(`Added ${added.toLocaleString()} to ${target.name}${added < ids.length ? ` (${(ids.length - added).toLocaleString()} already in it)` : ""}.`);
+      loadLists();
+    } catch (cause) { setDeleteStatus(cause instanceof Error ? cause.message : "Could not add to the list."); }
+    finally { setListBusy(false); }
+  }
+
   const table = isPeople
     ? <PeopleTable rows={error ? [] : peopleData?.rows ?? null} sort={state.sort} direction={state.direction} onSort={onSort} loading={listPending} selection={selection} onDelete={canDelete && !operationBusy && !listPending ? (row) => void deleteRecord("people", row.person.id, row.person.fullName || "this person") : undefined} />
     : <CompaniesTable rows={error ? [] : companiesData?.rows ?? null} sort={state.sort} direction={state.direction} onSort={onSort} loading={listPending} selection={selection} onOpen={openCompany} onDelete={canDelete && !operationBusy && !listPending ? (row) => void deleteRecord("companies", row.company.id, row.company.name || row.company.domain) : undefined} />;
@@ -292,7 +334,7 @@ export default function LeadsClient({ initialTab, initialRows, initialTotal, can
         <PageHeader
           title="Leads"
           description="Every person and company you can reach, with their outreach and CRM state."
-          actions={isPeople && <Button.Root variant="primary" mode="filled" size="small" disabled={operationBusy} onClick={() => setShowImport(true)}><Button.Icon as={RiUpload2Line} />Import people</Button.Root>}
+          actions={isPeople && <Button.Root variant="primary" mode="filled" size="small" disabled={operationBusy} onClick={() => setShowImport(true)}><Button.Icon as={RiUpload2Line} />Import</Button.Root>}
         />
 
         <PageTabs className="mt-6" label="Lead type" tabs={tabs} value={tab} onChange={switchTab} />
@@ -309,6 +351,17 @@ export default function LeadsClient({ initialTab, initialRows, initialTotal, can
                     <Input.Input type="search" aria-label={`Search ${noun}`} placeholder={isPeople ? "Search people…" : "Search companies…"} value={state.query} disabled={operationBusy} onChange={(event) => patch({ query: event.target.value })} />
                   </Input.Wrapper>
                 </Input.Root>
+                {isPeople && lists.length > 0 && (
+                  <div className="w-40">
+                    <Select.Root size="small" value={peopleState.filters.listId} disabled={operationBusy} onValueChange={(listId) => patch({ filters: { ...peopleState.filters, listId } })}>
+                      <Select.Trigger aria-label="Lead list"><Select.Value /></Select.Trigger>
+                      <Select.Content>
+                        <Select.Item value="">All lists</Select.Item>
+                        {lists.map((list) => <Select.Item key={list.id} value={list.id}>{list.name} ({list.members.toLocaleString("en-US")})</Select.Item>)}
+                      </Select.Content>
+                    </Select.Root>
+                  </div>
+                )}
                 {isPeople && (
                   <LeadsFilterPopover
                     filters={peopleState.filters}
@@ -346,6 +399,16 @@ export default function LeadsClient({ initialTab, initialRows, initialTotal, can
               Select all {total.toLocaleString()} matches
             </Button.Root>}
             <Button.Root variant="neutral" mode="ghost" size="small" disabled={operationBusy} onClick={() => setSelected(new Set())}>Clear selection</Button.Root>
+            {isPeople && <Dropdown.Root>
+              <Dropdown.Trigger asChild>
+                <Button.Root variant="neutral" mode="stroke" size="small" disabled={operationBusy || listBusy || listPending}><Button.Icon as={RiListCheck2} />{listBusy ? "Adding…" : "Add to list"}</Button.Root>
+              </Dropdown.Trigger>
+              <Dropdown.Content align="start">
+                <Dropdown.Item onSelect={() => void addSelectedToList(null)}>New list…</Dropdown.Item>
+                {lists.length > 0 && <Dropdown.Separator />}
+                {lists.map((list) => <Dropdown.Item key={list.id} onSelect={() => void addSelectedToList(list.id)}>{list.name}</Dropdown.Item>)}
+              </Dropdown.Content>
+            </Dropdown.Root>}
             <Button.Root variant="error" mode="stroke" size="small" disabled={operationBusy || listPending} onClick={() => void deleteSelected()}>
               {deleting ? "Deleting…" : "Delete selected"}
             </Button.Root>
@@ -384,7 +447,7 @@ export default function LeadsClient({ initialTab, initialRows, initialTotal, can
             </nav>
           )}
         </Frame>
-        {showImport && <PeopleImportModal onClose={() => setShowImport(false)} onImported={() => { setPeopleState(freshPeople()); refetch(); }} />}
+        {showImport && <ImportWizard onClose={() => setShowImport(false)} onImported={() => { setPeopleState(freshPeople()); refetch(); loadLists(); }} />}
       </PageContainer>
     </main>
   );

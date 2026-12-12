@@ -125,6 +125,10 @@ const OWNED_TABLES = [
   "baserow_reconcile_cursors",
   "worker_heartbeats",
   "monitoring_checks",
+  // Lead lists and background imports (src/lib/leads/schema.ts; import_runs itself stays out, above)
+  "lead_lists",
+  "lead_list_memberships",
+  "import_chunks",
   // Approved AI campaign strategy revisions (src/lib/outreach/schema.ts)
   "outreach_campaign_revisions",
   // Campaign send attempts, written before each provider call

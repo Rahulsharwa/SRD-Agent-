@@ -155,8 +155,8 @@ async function main() {
     await check("switching on queues every row once and registers a webhook per two-way table", async () => {
       const result = keep(await A(() => admin.setBaserowSync("leads_crm", true, "e2e admin", opts)));
       assert.equal(result.queued, 4, "1 company, 2 people, 1 suppression");
-      assert.deepEqual(result.webhooks.filter((w) => w.ok).map((w) => w.table).sort(), ["Companies", "Leads", "Suppressions"]);
-      assert.equal(fb.webhooks.size, 3);
+      assert.deepEqual(result.webhooks.filter((w) => w.ok).map((w) => w.table).sort(), ["Companies", "Lead Lists", "Leads", "Suppressions"]);
+      assert.equal(fb.webhooks.size, 4);
       for (const hook of fb.webhooks.values()) {
         assert.match(hook.url, /^https:\/\/agentsdr\.example\.test\/api\/webhooks\/baserow\?org=.*&table=/);
         assert.equal(hook.headers[inbox.BASEROW_WEBHOOK_HEADER].length, 64);
@@ -305,7 +305,8 @@ async function main() {
     await check("a row added to a table that does not take them is flagged", async () => {
       await A(() => admin.setBaserowSync("campaigns", true, "e2e admin", opts));
       // Campaigns is two-way in the blueprint (edits are put back until draft edits arrive); Enrollments and Emails are push-only.
-      assert.deepEqual([...fb.webhooks.values()].filter((h) => h.tableId !== T.leads.id && h.tableId !== T.companies.id && h.tableId !== T.suppressions.id).map((h) => h.tableId), [T.campaigns.id]);
+      const leadsCrmTables = new Set([T.leads.id, T.companies.id, T.suppressions.id, leadsDb("Lead Lists").id]);
+      assert.deepEqual([...fb.webhooks.values()].filter((h) => !leadsCrmTables.has(h.tableId)).map((h) => h.tableId), [T.campaigns.id]);
       const emailsReg = await registry("emails");
       const ctx = await A(() => engine.tableContext(emailsReg.id, opts));
       const row = fb.blankRow(T.emails);

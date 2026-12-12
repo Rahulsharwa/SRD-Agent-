@@ -24,12 +24,14 @@ export type PeopleFilters = {
   crmSubcategoryId: string;
   crmWorkflowState: string;
   crmAiChange: boolean;
+  /** A lead list id (Phase 9); "" = every person. */
+  listId: string;
 };
 
-export const EMPTY_FILTERS: PeopleFilters = { campaignChannel: "", hasEmail: false, hasLinkedin: false, crmCategory: "", crmSubcategoryId: "", crmWorkflowState: "", crmAiChange: false };
+export const EMPTY_FILTERS: PeopleFilters = { campaignChannel: "", hasEmail: false, hasLinkedin: false, crmCategory: "", crmSubcategoryId: "", crmWorkflowState: "", crmAiChange: false, listId: "" };
 
 export function activeFilterCount(filters: PeopleFilters): number {
-  return [filters.campaignChannel, filters.hasEmail, filters.hasLinkedin, filters.crmCategory, filters.crmSubcategoryId, filters.crmWorkflowState, filters.crmAiChange].filter(Boolean).length;
+  return [filters.campaignChannel, filters.hasEmail, filters.hasLinkedin, filters.crmCategory, filters.crmSubcategoryId, filters.crmWorkflowState, filters.crmAiChange, filters.listId].filter(Boolean).length;
 }
 
 export const PAGE_SIZE = 25;

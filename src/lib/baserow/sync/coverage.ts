@@ -6,7 +6,7 @@
  * their data.
  */
 export const SYNCED_TABLES = {
-  leads_crm: ["leads", "companies", "suppressions"],
+  leads_crm: ["leads", "companies", "lead_lists", "import_history", "suppressions"],
   campaigns: ["campaigns", "enrollments", "emails"],
 } as const;
 

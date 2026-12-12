@@ -6,8 +6,10 @@ import { normalizePhone } from "@/lib/calls/phone";
 import { crmPersonContactPolicies } from "@/lib/crm/schema";
 import { normalizeDomainForTargeting } from "@/lib/leads/domain";
 import { normalizeEmail, normalizeLinkedinSlug } from "@/lib/leads/identity";
+import { listIdsForPeople, setPersonLists } from "@/lib/leads/lists.server";
 import { findPeopleByIdentity } from "@/lib/leads/records";
-import { companies, people } from "@/lib/leads/schema";
+import { companies, importRuns, leadListMemberships, leadLists, people, type ImportRunStatus, type LeadListSource } from "@/lib/leads/schema";
+import { TARGETS } from "@/lib/imports/mapping";
 import { mailboxes, outreachCampaignRevisions, outreachCampaigns, outreachEmails, outreachLeads, suppressionList } from "@/lib/outreach/schema";
 import { eligibilityFor } from "@/lib/suppression/eligibility.server";
 import { ELIGIBILITY_LABEL } from "@/lib/suppression/rules";
@@ -22,9 +24,9 @@ import type { Canonical, CanonicalValues } from "./values";
  * `undefined` means AgentSDR does not manage that field for this row.
  *
  * Phase 7 covers Leads, Companies and Suppressions both ways and Campaigns,
- * Enrollments and Emails from PostgreSQL to Baserow. The rest of the
- * blueprints' tables are added by the phases that own their data (lists in
- * 9, analytics in 10).
+ * Enrollments and Emails from PostgreSQL to Baserow; Phase 9 adds Lead Lists
+ * (both ways), Import History (from PostgreSQL) and Leads' "Lead Lists". The
+ * rest of the blueprints' tables are added by the phases that own their data.
  */
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -64,7 +66,7 @@ const fullName = (first: string | null, last: string | null) => [first, last].fi
 const leads: Adapter = {
   key: "leads",
   purpose: "leads_crm",
-  fields: ["Full Name", "First Name", "Last Name", "Email", "Phone", "LinkedIn URL", "Job Title", "Company", "Do Not Contact", "Outreach Eligibility", "Lead Status"],
+  fields: ["Full Name", "First Name", "Last Name", "Email", "Phone", "LinkedIn URL", "Job Title", "Company", "Lead Lists", "Do Not Contact", "Outreach Eligibility", "Lead Status"],
   watch: [],
   async load(ids) {
     const rows = ids.length ? await db.select({
@@ -72,6 +74,7 @@ const leads: Adapter = {
     }).from(people).leftJoin(crmPersonContactPolicies, eq(crmPersonContactPolicies.personId, people.id))
       .where(and(inOrg(people), inArray(people.id, ids))) : [];
     const eligibility = new Map((await eligibilityFor(rows.map((row) => row.person.id))).map((row) => [row.personId, row.eligibility]));
+    const lists = await listIdsForPeople(rows.map((row) => row.person.id));
     return new Map(rows.map(({ person, doNotContact }) => [person.id, {
       version: person.version,
       updatedAt: person.updatedAt,
@@ -84,6 +87,7 @@ const leads: Adapter = {
         "LinkedIn URL": linkedinUrl(person.linkedinUrl),
         "Job Title": person.title,
         "Company": person.companyId ? [person.companyId] : [],
+        "Lead Lists": lists.get(person.id) ?? [],
         "Do Not Contact": doNotContact,
         "Outreach Eligibility": ELIGIBILITY_LABEL[eligibility.get(person.id) ?? "eligible"],
         // Only "Do not contact" is ours to set; any other status is the customer's.
@@ -139,6 +143,13 @@ const leads: Adapter = {
           const [company] = await db.select({ id: companies.id }).from(companies).where(and(inOrg(companies), eq(companies.id, ids[0])));
           if (company) patch.companyId = company.id;
           else rejected.push({ field, reason: "That company is not in AgentSDR", kind: "invalid_value" });
+          break;
+        }
+        case "Lead Lists": {
+          const ids = Array.isArray(value) ? value : [];
+          if (ids.some((id) => id.startsWith("row:"))) { rejected.push({ field, reason: "Link only lists that AgentSDR knows", kind: "invalid_value" }); break; }
+          const { unknown } = await setPersonLists(entityId, ids, { type: "baserow", ref: "baserow" });
+          if (unknown.length) rejected.push({ field, reason: "That list is not in AgentSDR", kind: "invalid_value" });
           break;
         }
       }
@@ -220,6 +231,100 @@ const companiesAdapter: Adapter = {
   onLocalDelete: "delete_row",
 };
 
+const LIST_SOURCE_LABEL: Record<LeadListSource, string> = {
+  csv: "CSV import", excel: "Excel import", google_sheet: "Google Sheet", baserow: "Baserow table", discovery: "Lead Discovery", api: "API", manual: "Manual", mixed: "Mixed",
+};
+
+const leadListsAdapter: Adapter = {
+  key: "lead_lists",
+  purpose: "leads_crm",
+  fields: ["List", "Description", "Source", "Members"],
+  async load(ids) {
+    const rows = ids.length ? await db.select({
+      list: leadLists,
+      members: sql<number>`(select count(*)::int from ${leadListMemberships} m where m.organization_id = "lead_lists"."organization_id" and m.list_id = "lead_lists"."id")`,
+    }).from(leadLists).where(and(inOrg(leadLists), inArray(leadLists.id, ids))) : [];
+    return new Map(rows.map(({ list, members }) => [list.id, {
+      version: list.version, updatedAt: list.updatedAt,
+      values: { "List": list.name, "Description": list.description, "Source": LIST_SOURCE_LABEL[list.source] ?? "Manual", "Members": members },
+    }]));
+  },
+  async apply(entityId, changes) {
+    const rejected: ApplyResult["rejected"] = [];
+    const patch: Partial<typeof leadLists.$inferInsert> = {};
+    for (const [field, value] of Object.entries(changes)) {
+      const str = typeof value === "string" ? value.trim() : null;
+      if (field === "Description") patch.description = str || null;
+      if (field === "List") {
+        if (!str) { rejected.push({ field, reason: "A list needs a name", kind: "invalid_value" }); continue; }
+        const [other] = await db.select({ id: leadLists.id }).from(leadLists)
+          .where(and(inOrg(leadLists), sql`lower(btrim(${leadLists.name})) = lower(${str})`, sql`${leadLists.id} <> ${entityId}`)).limit(1);
+        if (other) rejected.push({ field, reason: "Another list already has this name", kind: "duplicate" });
+        else patch.name = str;
+      }
+    }
+    if (Object.keys(patch).length) {
+      await db.update(leadLists).set({ ...patch, updatedAt: new Date() }).where(and(inOrg(leadLists), eq(leadLists.id, entityId)));
+    }
+    return { rejected };
+  },
+  async create(tx, remote) {
+    const name = typeof remote["List"] === "string" ? remote["List"].trim() : "";
+    if (!name) return { invalid: "A new list needs a name" };
+    const [existing] = await tx.select({ id: leadLists.id }).from(leadLists).where(and(inOrg(leadLists), sql`lower(btrim(${leadLists.name})) = lower(${name})`));
+    if (existing) return { entityId: existing.id, matchedExisting: true };
+    const [created] = await tx.insert(leadLists).values({
+      organizationId: currentOrganizationId(), name, source: "baserow", createdBy: "Baserow",
+      description: typeof remote["Description"] === "string" ? remote["Description"] : null,
+    }).returning({ id: leadLists.id });
+    return { entityId: created.id, matchedExisting: false };
+  },
+  onRemoteDelete: "needs_person",
+  onLocalDelete: "delete_row",
+};
+
+const IMPORT_STATUS_LABEL: Record<ImportRunStatus, string> = {
+  uploaded: "Queued", queued: "Queued", running: "Running", completed: "Completed", completed_with_issues: "Completed with issues", failed: "Failed", cancelled: "Cancelled",
+};
+
+function importSource(run: typeof importRuns.$inferSelect): string | null {
+  if (run.source === "api") return "API";
+  if (run.source !== "file") return null;
+  return /\.csv$/i.test(run.filename ?? "") ? "CSV import" : "Excel import";
+}
+
+function mappingText(run: typeof importRuns.$inferSelect): string | null {
+  const mapping = run.mapping && typeof run.mapping === "object" && !Array.isArray(run.mapping) ? run.mapping as Record<string, unknown> : {};
+  const labels = new Map((TARGETS[run.targetKey]?.fields ?? []).map((f) => [f.key, f.label]));
+  const lines = Object.entries(mapping).filter(([, index]) => typeof index === "number")
+    .map(([key, index]) => `${labels.get(key) ?? key.replace(/^custom:/, "")} ← ${run.headers?.[index as number] ?? `Column ${(index as number) + 1}`}`);
+  return lines.length ? lines.join("\n") : null;
+}
+
+const importHistory: Adapter = {
+  key: "import_history",
+  purpose: "leads_crm",
+  fields: ["Import", "Lead List", "Source", "File Name", "Status", "Total Rows", "Processed", "Inserted", "Duplicates", "Invalid", "Needs Review",
+    "Skipped Report", "Column Mapping", "Imported By", "Started At", "Finished At"],
+  async load(ids) {
+    const rows = ids.length ? await db.select().from(importRuns).where(and(inOrg(importRuns), inArray(importRuns.id, ids))) : [];
+    return new Map(rows.map((run) => [run.id, {
+      version: run.version, updatedAt: run.updatedAt,
+      values: {
+        "Import": `${run.filename ?? "Import"} · ${run.createdAt.toISOString().slice(0, 10)}`,
+        "Lead List": run.targetListId ? [run.targetListId] : [],
+        "Source": importSource(run), "File Name": run.filename, "Status": IMPORT_STATUS_LABEL[run.status] ?? "Completed",
+        "Total Rows": run.totalRows, "Processed": run.processed, "Inserted": run.inserted, "Duplicates": run.duplicates,
+        "Invalid": run.invalid, "Needs Review": run.review,
+        "Skipped Report": run.report?.skipped.length ? run.report.skipped.map((s) => `Row ${s.row}: ${s.reason}`).join("\n") : null,
+        "Column Mapping": mappingText(run), "Imported By": run.createdBy, "Started At": run.startedAt, "Finished At": run.finishedAt,
+      },
+    }]));
+  },
+  onRemoteDelete: "recreate",
+  onLocalDelete: "delete_row",
+};
+
 const REASON_LABEL = { unsubscribed: "Unsubscribed", bounced: "Bounced", complaint: "Complained", manual: "Manual" } as const;
 function sourceLabel(source: string | null): string {
   const value = (source ?? "").toLowerCase();
@@ -285,7 +390,7 @@ const campaigns: Adapter = {
   async load(ids) {
     const rows = ids.length ? await db.select({
       campaign: outreachCampaigns,
-      revision: sql<number | null>`(select max(r.revision) from ${outreachCampaignRevisions} r where r.campaign_id = ${outreachCampaigns.id})`,
+      revision: sql<number | null>`(select max(r.revision) from ${outreachCampaignRevisions} r where r.campaign_id = "outreach_campaigns"."id")`,
     }).from(outreachCampaigns).where(and(inOrg(outreachCampaigns), inArray(outreachCampaigns.id, ids))) : [];
     return new Map(rows.map(({ campaign, revision }) => [campaign.id, {
       version: campaign.version, updatedAt: campaign.updatedAt,
@@ -364,7 +469,7 @@ const emails: Adapter = {
 };
 
 export const ADAPTERS: Record<string, Adapter> = Object.fromEntries(
-  [leads, companiesAdapter, suppressions, campaigns, enrollments, emails].map((adapter) => [`${adapter.purpose}:${adapter.key}`, adapter]),
+  [leads, companiesAdapter, leadListsAdapter, importHistory, suppressions, campaigns, enrollments, emails].map((adapter) => [`${adapter.purpose}:${adapter.key}`, adapter]),
 );
 
 export function adapterFor(purpose: string, key: string): Adapter | null {
@@ -377,6 +482,8 @@ export async function allEntityVersions(purpose: string, key: string): Promise<{
   switch (`${purpose}:${key}`) {
     case "leads_crm:leads": return db.select({ id: people.id, version: people.version }).from(people).where(eq(people.organizationId, org));
     case "leads_crm:companies": return db.select({ id: companies.id, version: companies.version }).from(companies).where(eq(companies.organizationId, org));
+    case "leads_crm:lead_lists": return db.select({ id: leadLists.id, version: leadLists.version }).from(leadLists).where(eq(leadLists.organizationId, org));
+    case "leads_crm:import_history": return db.select({ id: importRuns.id, version: importRuns.version }).from(importRuns).where(eq(importRuns.organizationId, org));
     case "leads_crm:suppressions": return db.select({ id: suppressionList.id, version: suppressionList.version }).from(suppressionList).where(eq(suppressionList.organizationId, org));
     case "campaigns:campaigns": return db.select({ id: outreachCampaigns.id, version: outreachCampaigns.version }).from(outreachCampaigns).where(eq(outreachCampaigns.organizationId, org));
     case "campaigns:enrollments": return db.select({ id: outreachLeads.id, version: outreachLeads.version }).from(outreachLeads)

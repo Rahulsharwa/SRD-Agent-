@@ -10,7 +10,8 @@ export type FakeField = BaserowFieldDetail & { tableId: number };
 export type FakeTable = { id: number; name: string; databaseId: number; rows: Map<number, Row> };
 
 /** A fake Baserow with structure, rows (user field names) and webhooks. */
-export function fakeBaserow(login: { email: string; password: string; token?: string }) {
+/** `databaseToken`: also accepts `Token <databaseToken>` (a database token, as Imported Leads uses) for field and row calls. */
+export function fakeBaserow(login: { email: string; password: string; token?: string; databaseToken?: string }) {
   const token = login.token ?? "jwt-sync";
   let nextId = 5000;
   const id = () => ++nextId;
@@ -92,8 +93,23 @@ export function fakeBaserow(login: { email: string; password: string; token?: st
     const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {};
     calls.push({ method, path, body });
     if (path === "/api/user/token-auth/") return body.email === login.email && body.password === login.password ? json({ access_token: token }) : json({ error: "ERROR_INVALID_CREDENTIALS" }, 400);
-    if (auth !== `JWT ${token}`) return json({ error: "ERROR_INVALID_TOKEN" }, 401);
+    const databaseCall = path.startsWith("/api/database/rows/") || path.startsWith("/api/database/fields/");
+    const tokenOk = auth === `JWT ${token}` || (databaseCall && login.databaseToken !== undefined && auth === `Token ${login.databaseToken}`);
+    if (!tokenOk) return json({ error: "ERROR_INVALID_TOKEN" }, 401);
     let m: RegExpExecArray | null;
+    if (method === "POST" && (m = /^\/api\/database\/rows\/table\/(\d+)\/batch\/$/.exec(path))) {
+      const table = tables.find((t) => t.id === Number(m![1]));
+      if (!table) return json({ error: "ERROR_TABLE_DOES_NOT_EXIST" }, 404);
+      const items: Row[] = [];
+      for (const values of (body.items as Record<string, unknown>[]) ?? []) {
+        const row = blankRow(table);
+        const refused = write(table, row, values);
+        if (refused && !refused.ok) return refused;
+        table.rows.set(row.id, row);
+        items.push(row);
+      }
+      return json({ items });
+    }
     if (method === "GET" && path === "/api/workspaces/") return json(workspaces);
     if (method === "GET" && path === "/api/applications/") return json(databases.map(dbOut));
     if (method === "GET" && (m = /^\/api\/applications\/workspace\/(\d+)\/$/.exec(path))) return json(databases.filter((d) => d.workspaceId === Number(m![1])).map(dbOut));

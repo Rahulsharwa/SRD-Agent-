@@ -9,6 +9,8 @@ import {
   doublePrecision,
   uniqueIndex,
   index,
+  integer,
+  unique,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { gridTables } from "@/lib/grid/schema";
@@ -198,6 +200,28 @@ export const importRuns = pgTable(
     mapping: jsonb("mapping").$type<unknown>().notNull(),
     stats: jsonb("stats").$type<Record<string, unknown>>().notNull().default({}),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    // Background imports (scripts/create-lead-lists-imports.ts). Rows written before them are `completed`.
+    status: text("status").notNull().default("completed").$type<ImportRunStatus>(),
+    targetKey: text("target_key").notNull().default("leads").$type<ImportTargetKey>(),
+    targetListId: uuid("target_list_id"),
+    totalRows: integer("total_rows").notNull().default(0),
+    processed: integer("processed").notNull().default(0),
+    inserted: integer("inserted").notNull().default(0),
+    /** Rows that matched a record already in AgentSDR (merged into it, nothing new created). */
+    duplicates: integer("duplicates").notNull().default(0),
+    invalid: integer("invalid").notNull().default(0),
+    review: integer("review").notNull().default(0),
+    fileHash: text("file_hash"),
+    fileSize: integer("file_size"),
+    headers: jsonb("headers").$type<string[]>(),
+    /** Skipped rows (row number, reason), the first few hundred. */
+    report: jsonb("report").$type<ImportReport>(),
+    error: text("error"),
+    createdBy: text("created_by"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    version: bigint("version", { mode: "number" }).notNull().default(1),
   },
   (t) => [index("import_runs_organization_idx").on(t.organizationId), index("import_runs_created_idx").on(t.createdAt)],
 );
@@ -248,5 +272,80 @@ export const leadDuplicateReviews = pgTable(
   (t) => [
     uniqueIndex("lead_duplicate_reviews_org_person_reason_uq").on(t.organizationId, t.personId, t.reason),
     index("lead_duplicate_reviews_org_status_idx").on(t.organizationId, t.status, t.createdAt),
+  ],
+);
+
+export type ImportRunStatus = "uploaded" | "queued" | "running" | "completed" | "completed_with_issues" | "failed" | "cancelled";
+export type ImportTargetKey = "leads" | "companies" | "suppressions";
+export type ImportReport = { skipped: { row: number; reason: string }[]; skippedTotal: number };
+export type LeadListSource = "csv" | "excel" | "google_sheet" | "baserow" | "discovery" | "api" | "manual" | "mixed";
+
+/** A named audience (plan §3.3). A person can be in many lists, once each. */
+export const leadLists = pgTable(
+  "lead_lists",
+  {
+    organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    description: text("description"),
+    source: text("source").notNull().default("manual").$type<LeadListSource>(),
+    createdBy: text("created_by"),
+    version: bigint("version", { mode: "number" }).notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("lead_lists_org_id_uq").on(t.organizationId, t.id),
+    uniqueIndex("lead_lists_org_name_uq").on(t.organizationId, sql`lower(btrim(${t.name}))`),
+  ],
+);
+
+export type LeadListAddedBy = "import" | "person" | "baserow" | "api";
+
+export const leadListMemberships = pgTable(
+  "lead_list_memberships",
+  {
+    organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+    id: uuid("id").primaryKey().defaultRandom(),
+    listId: uuid("list_id").notNull(),
+    personId: uuid("person_id").notNull().references(() => people.id, { onDelete: "cascade" }),
+    addedByType: text("added_by_type").notNull().$type<LeadListAddedBy>(),
+    addedBy: text("added_by"),
+    importRunId: uuid("import_run_id"),
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("lead_list_memberships_org_list_person_uq").on(t.organizationId, t.listId, t.personId),
+    index("lead_list_memberships_org_person_idx").on(t.organizationId, t.personId),
+  ],
+);
+
+export type ImportChunkStatus = "pending" | "running" | "done" | "failed";
+export type ImportChunkResult = { inserted: number; duplicates: number; invalid: number; review: number; skipped: { row: number; reason: string }[] };
+
+/** One slice of an import's rows (plan §3.6); committed with its people, identities and memberships. */
+export const importChunks = pgTable(
+  "import_chunks",
+  {
+    organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id").notNull().references(() => importRuns.id, { onDelete: "cascade" }),
+    chunkNumber: integer("chunk_number").notNull(),
+    startRow: integer("start_row").notNull(),
+    endRow: integer("end_row").notNull(),
+    /** The chunk's raw cells (by file column), cleared once the run finishes. */
+    rows: jsonb("rows").$type<string[][] | null>(),
+    status: text("status").notNull().default("pending").$type<ImportChunkStatus>(),
+    attempts: integer("attempts").notNull().default(0),
+    leaseHolder: text("lease_holder"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    result: jsonb("result").$type<ImportChunkResult>(),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("import_chunks_run_number_uq").on(t.runId, t.chunkNumber),
+    index("import_chunks_org_idx").on(t.organizationId, t.runId),
   ],
 );

@@ -32,6 +32,9 @@ export const SCOPED_TABLES: readonly ScopedTable[] = [
   snake("import_runs"),
   snake("lead_identities"),
   snake("lead_duplicate_reviews"),
+  snake("lead_lists"),
+  snake("lead_list_memberships"),
+  snake("import_chunks"),
   // Prospecting / qualification
   snake("campaigns"),
   snake("targeted_domains"),
@@ -243,6 +246,8 @@ export const PER_ORG_UNIQUES: readonly { table: string; name: string; global: st
   { table: "baserow_row_map", name: "baserow_row_map_org_table_row_uq", global: "baserow_row_map_table_id_baserow_row_id_key", definition: "(organization_id, table_id, baserow_row_id) WHERE baserow_row_id IS NOT NULL" },
   { table: "baserow_rate_slots", name: "baserow_rate_slots_org_group_slot_uq", global: "baserow_rate_slots_quota_group_id_slot_key", definition: "(organization_id, quota_group_id, slot)" },
   { table: "baserow_reconcile_cursors", name: "baserow_reconcile_cursors_org_table_uq", global: "baserow_reconcile_cursors_table_id_key", definition: "(organization_id, table_id)" },
+  { table: "lead_lists", name: "lead_lists_org_name_uq", global: "lead_lists_name_key", definition: "(organization_id, lower(btrim(name)))" },
+  { table: "lead_list_memberships", name: "lead_list_memberships_org_list_person_uq", global: "lead_list_memberships_list_id_person_id_key", definition: "(organization_id, list_id, person_id)" },
   { table: "baserow_sync_outbox", name: "baserow_sync_outbox_org_table_entity_uq", global: "baserow_sync_outbox_table_id_entity_id_key", definition: "(organization_id, table_id, entity_id)" },
 ];
 

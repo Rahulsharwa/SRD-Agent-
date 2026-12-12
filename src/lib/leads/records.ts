@@ -1,7 +1,7 @@
 import type { SearchCriteria } from "@/lib/v2/discovery";
 import { and, asc, count, desc, eq, exists, ilike, inArray, ne, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { companies, people } from "./schema";
+import { companies, leadListMemberships, people } from "./schema";
 import { outreachCampaigns, outreachLeads } from "@/lib/outreach/schema";
 import { campaigns as linkedinCampaigns, leads as linkedinLeads } from "@/lib/linkedin/schema";
 import { inferCompanyDomainFromEmail, normalizeCompanyDomain, normalizeEmail, normalizeLinkedinSlug } from "./identity";
@@ -364,6 +364,8 @@ type PersonListInput = {
   crmSubcategoryId?: string;
   crmAiChange?: boolean;
   discoveryCriteria?: SearchCriteria;
+  /** Only members of this lead list. */
+  listId?: string;
 };
 
 function listBounds(input: { limit?: number; offset?: number }) {
@@ -415,6 +417,8 @@ export async function listPeoplePage(input: PersonListInput = {}) {
     input.hasEmail === true ? sql`${people.email} is not null` : undefined,
     input.hasLinkedin === true ? sql`${people.linkedinUrl} is not null` : undefined,
     input.hasPhone === true ? sql`${people.phone} is not null` : undefined,
+    input.listId ? exists(db.select({ id: leadListMemberships.id }).from(leadListMemberships)
+      .where(and(eq(leadListMemberships.organizationId, people.organizationId), eq(leadListMemberships.listId, input.listId), eq(leadListMemberships.personId, people.id)))) : undefined,
     input.campaignChannel === "email" ? exists(db.select({ id: outreachLeads.id }).from(outreachLeads).where(eq(outreachLeads.personId, people.id))) : undefined,
     input.campaignChannel === "linkedin" ? exists(db.select({ id: linkedinLeads.id }).from(linkedinLeads).where(eq(linkedinLeads.personId, people.id))) : undefined,
     input.campaignChannel === "unassigned"

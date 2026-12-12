@@ -57,6 +57,11 @@ export async function register() {
   const { startGridWorker } = await import("./lib/grid/worker");
   startGridWorker();
 
+  // Background imports: chunks claimed with SKIP LOCKED under a lease, writing
+  // only to this database, so they run in development too.
+  const { startImportWorker } = await import("./lib/imports/internalScheduler");
+  startImportWorker();
+
   // CRM only claims durable AI classification/drafting jobs for registered
   // handlers. It has no sending job kind, and SKIP LOCKED keeps this safe when
   // multiple app instances overlap during a deployment.
