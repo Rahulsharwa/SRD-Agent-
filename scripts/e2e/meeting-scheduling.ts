@@ -28,6 +28,8 @@ let writes = 0;
 let limit = false;
 let baserowHistory: { status: string }[] = [];
 let inviteeBody: Record<string, unknown>;
+// The fixture Baserow is "local"; the server allows localhost only when it is named.
+process.env.BASEROW_LOCAL_ORIGIN ??= "http://localhost:8080";
 const originalFetch = globalThis.fetch;
 globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : input);

@@ -482,6 +482,20 @@ database tokens.
 | 14 | Production migration | one organization first, then the rest; watch Sync health and sends for a week | critical |
 | 15 | Retire local Baserow | only after 14 is stable and a rollback to local has been tested: back up, remove `agentsdr-baserow`, drop the VPS `baserow` service and Caddy site, update docs | final |
 
+**12 Dec 2026, local development moved to Cloud early (at the owner's request).**
+The local Docker Baserow (`agentsdr-baserow`, image 2.4.3, volume
+`agentsdr-baserow-data`) is stopped and removed. It held 159 template
+workspaces, 2 Stage 4 test fixtures and one real table: 844 "SDR" (16 leads,
+"Protechsavvy's workspace"). The volume is backed up to
+`~/Backups/agentsdr-baserow-data-2026-12-12.tgz` and table 844 is exported to
+`~/Backups/local-baserow-table-844-SDR-2026-12-12.csv` for Phase 9.
+localhost is no longer allowed by default: only when `BASEROW_LOCAL_ORIGIN` is
+set. Imported Leads now defaults to Cloud. Settings → Baserow has **Connect all
+workspaces**: Social Media's sign-in is copied server-side into a default
+"Baserow Cloud" connection, assigned to Access, Leads & CRM and Campaigns &
+Analytics, and every workspace is checked (`connectAllWorkspaces`). The VPS
+`baserow` service and Caddy site are untouched; the rest of Phase 15 still waits for 14.
+
 ## 12. Scenarios
 
 | # | Scenario | Answer |

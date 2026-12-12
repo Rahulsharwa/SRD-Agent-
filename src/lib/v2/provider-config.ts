@@ -70,7 +70,7 @@ function settingsFor(key: ProviderKey, values: Record<string, string>): Record<s
 
 const defaults = {
   emailit: { senderEmail: "", senderName: "", replyTo: "", trackOpens: "false", trackClicks: "false" },
-  baserow: { origin: process.env.BASEROW_LOCAL_ORIGIN ?? "http://localhost:8080", workspace: "", databaseId: "", tableId: "" },
+  baserow: { origin: process.env.BASEROW_LOCAL_ORIGIN?.trim() || "https://api.baserow.io", workspace: "", databaseId: "", tableId: "" },
 };
 
 function toStatus(key: ProviderKey, config?: StoredConfig): ProviderStatus {

@@ -16,6 +16,13 @@ describe("origin allow-list", () => {
     assert.equal(allowedBaserowOrigins(ENV).has("https://br.acme.io"), true);
   });
 
+  test("localhost is allowed only when BASEROW_LOCAL_ORIGIN names it (Cloud is the default)", () => {
+    assert.equal(parseBaserowOrigin("http://localhost:8080", {}).ok, false);
+    assert.equal(allowedBaserowOrigins({}).size, 1);
+    assert.equal(parseBaserowOrigin("https://api.baserow.io", {}).ok, true);
+    assert.equal(parseBaserowOrigin("http://localhost:8080", { BASEROW_LOCAL_ORIGIN: "http://localhost:8080/" }).ok, true);
+  });
+
   test("rejects anything else, and anything that could carry or redirect a credential", () => {
     for (const value of [
       "https://evil.example.com", "https://api.baserow.io.evil.com", "https://api.baserow.io/api/", "https://user:pw@api.baserow.io",

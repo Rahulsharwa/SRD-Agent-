@@ -28,7 +28,7 @@ import {
   type PublicQuotaGroup,
   type PublicWorkspace,
 } from "./connections";
-import { ORIGIN_MESSAGES, parseBaserowOrigin } from "./origin";
+import { BASEROW_CLOUD_ORIGIN, ORIGIN_MESSAGES, parseBaserowOrigin } from "./origin";
 import {
   baserowConnections,
   baserowCredentialVersions,
@@ -109,7 +109,7 @@ async function providerRows(tx: Tx | typeof db, keys: string[]) {
 /** What a stored provider row says about origin and method, without decrypting. */
 function describeStored(storage: ConnectionStorage, config: Record<string, unknown>) {
   const values = (config.values ?? {}) as Record<string, string>;
-  const fallback = storage === "imported_leads" ? (process.env.BASEROW_LOCAL_ORIGIN ?? "http://localhost:8080") : "https://api.baserow.io";
+  const fallback = storage === "imported_leads" ? (process.env.BASEROW_LOCAL_ORIGIN ?? BASEROW_CLOUD_ORIGIN) : BASEROW_CLOUD_ORIGIN;
   const rawOrigin = values.origin || fallback;
   const parsed = parseBaserowOrigin(rawOrigin);
   const origin = parsed.ok ? parsed.origin : rawOrigin.replace(/\/+$/, "");
@@ -442,6 +442,36 @@ export async function createBaserowConnection(body: unknown, actor: Actor, optio
     await addVersion(tx, id, { source: "created", authMethod: auth.kind, keyHint: credentialHint(auth), origin, changedBy: actor, credentialUpdatedAt });
   });
   return getBaserowConnection(id);
+}
+
+export const SOCIAL_COPY_NAME = "Baserow Cloud";
+
+/**
+ * Reuses Social Media's Baserow sign-in for the AgentSDR workspaces. Its
+ * stored credentials are decrypted and re-encrypted server-side into a new
+ * native general connection (made the default); nothing reaches the browser.
+ * Social's own connection stays separate, as Phase 1 requires: a later
+ * password change in Social Media settings does not reach this copy (rotate
+ * it here). Idempotent: an existing connected copy for the same account and
+ * origin is returned instead.
+ */
+export async function connectionFromSocialSignIn(actor: Actor, options: Options = {}): Promise<PublicConnection> {
+  await ensureBaserowConnections();
+  const rows = await db.select().from(baserowConnections).where(and(inOrg(baserowConnections), isNull(baserowConnections.disconnectedAt)));
+  const social = rows.find((r) => r.storage === "social");
+  if (!social) throw new BaserowConnectionError("Connect Baserow in Settings → Social Media first.", 409);
+  const resolved = await resolveCredentials(social);
+  if (!resolved) throw new BaserowConnectionError("Social Media's stored Baserow sign-in could not be read. Save it again in Settings → Social Media.", 409);
+  const existing = rows.find((r) => r.storage === "native" && r.purpose === "general" && r.origin === resolved.origin
+    && r.authMethod === resolved.auth.kind && r.accountEmail === (resolved.auth.kind === "password" ? resolved.auth.email : null));
+  if (existing) return existing.isDefault ? getBaserowConnection(existing.id) : setDefaultBaserowConnection(existing.id);
+  let name = SOCIAL_COPY_NAME;
+  const taken = new Set(rows.map((r) => r.name.toLowerCase()));
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${SOCIAL_COPY_NAME} (${n})`;
+  const body = resolved.auth.kind === "token"
+    ? { origin: resolved.origin, authMethod: "token" as const, token: resolved.auth.token }
+    : { origin: resolved.origin, authMethod: "password" as const, email: resolved.auth.email, password: resolved.auth.password };
+  return createBaserowConnection({ ...body, name, purpose: "general", makeDefault: true }, actor ? `${actor} (Social Media's sign-in)` : "Social Media's sign-in", options);
 }
 
 /* ---------------------------------------------------------------- updating */

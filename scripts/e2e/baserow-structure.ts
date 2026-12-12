@@ -26,6 +26,7 @@ const CLOUD = "https://api.baserow.io";
 const SECRETS = {
   opsPassword: "Ops-Pass-word-123!",
   provisioningPassword: "Prov-Pass-word-456!",
+  socialPassword: "Social-Pass-word-789!",
   campaignsToken: "cmpTok000000000000000000000000009",
   orgBToken: "orgBTk000000000000000000000000009",
 };
@@ -164,10 +165,12 @@ async function main() {
   const { BLUEPRINTS, fieldSpec } = await import("@/lib/baserow/blueprints");
   const conn = await import("@/lib/baserow/connections.server");
   const structure = await import("@/lib/baserow/structure.server");
+  const social = await import("@/lib/social/settings.server");
 
   const fb = fakeBaserow();
   fb.logins.set("ops@example.com", SECRETS.opsPassword);
   fb.logins.set("prov@example.com", SECRETS.provisioningPassword);
+  fb.logins.set("social@example.com", SECRETS.socialPassword);
   fb.tokens.add(SECRETS.campaignsToken);
   fb.tokens.add(SECRETS.orgBToken);
   const opts = { fetch: fb.fetch };
@@ -202,6 +205,8 @@ async function main() {
   const [orgB] = await db.insert(organizations).values({ name: `Baserow Structure E2E B ${tag}`, slug: `baserow-structure-b-${tag}` }).returning();
   const A = <T>(fn: () => Promise<T>) => runInOrganization(orgA.id, fn);
   const B = <T>(fn: () => Promise<T>) => runInOrganization(orgB.id, fn);
+  const [orgC] = await db.insert(organizations).values({ name: `Baserow Structure E2E C ${tag}`, slug: `baserow-structure-c-${tag}` }).returning();
+  const C = <T>(fn: () => Promise<T>) => runInOrganization(orgC.id, fn);
 
   try {
     // Kuma built Access without the timestamps and Team Access without Email; a customer added a field of their own.
@@ -380,6 +385,39 @@ async function main() {
       assert.match(views[3].fixBlocked ?? "", /Settings → Social Media/);
     });
 
+    console.log("Connect every workspace with Social Media's sign-in");
+    await check("needs Social Media's Baserow first", async () => {
+      await rejects(C(() => structure.connectAllWorkspaces("e2e", opts)), /Social Media first/, 409);
+    });
+    await check("copies the sign-in into a default Baserow Cloud connection, assigns and checks all three, writes nothing", async () => {
+      await C(() => social.saveBaserowConnection({ origin: CLOUD, authMethod: "password", email: "social@example.com", password: SECRETS.socialPassword }, fb.fetch));
+      const before = writes().length;
+      const result = keep(await C(() => structure.connectAllWorkspaces("e2e", opts)));
+      assert.equal(writes().length, before, "nothing written to Baserow");
+      assert.equal(result.connection.name, "Baserow Cloud");
+      assert.equal(result.connection.origin, CLOUD);
+      const { connections } = await C(() => conn.listBaserowConnections());
+      const copy = connections.find((c) => c.id === result.connection.id)!;
+      assert.equal(copy.storage, "native");
+      assert.equal(copy.isDefault, true);
+      assert.equal(copy.accountEmail, "social@example.com");
+      assert.equal(connections.find((c) => c.storage === "social")?.purpose, "social", "Social keeps its own connection");
+      const byPurpose = Object.fromEntries(result.workspaces.map((w) => [w.purpose, w]));
+      for (const purpose of ["access", "leads_crm", "campaigns"]) assert.equal(byPurpose[purpose].assigned, true, purpose);
+      assert.equal(byPurpose.access.error, null);
+      assert.notEqual(byPurpose.access.status, "missing", "found AgentSDR Access by name");
+      assert.equal(byPurpose.leads_crm.rows, 3, "row counts are read");
+      assert.equal(byPurpose.campaigns.error, null);
+      const views = result.views.filter((v) => v.purpose !== "social");
+      assert.ok(views.every((v) => v.connection?.id === copy.id && v.workspace?.checkedAt));
+    });
+    await check("running it again reuses the same connection and keeps assignments", async () => {
+      const again = await C(() => structure.connectAllWorkspaces("e2e", opts));
+      const { connections } = await C(() => conn.listBaserowConnections());
+      assert.equal(connections.filter((c) => c.storage === "native" && c.status !== "disconnected").length, 1);
+      assert.ok(again.workspaces.every((w) => !w.assigned));
+    });
+
     console.log("Isolation");
     await check("organization B sees, checks and fixes nothing of A's", async () => {
       const bConn = keep(await B(() => conn.createBaserowConnection({ name: "B token", origin: CLOUD, authMethod: "token", token: SECRETS.orgBToken }, "e2e", opts)));
@@ -401,14 +439,14 @@ async function main() {
     await check("no secret in any response, error, log line or registry row", async () => {
       const text = JSON.stringify(outputs) + JSON.stringify(await A(() => structure.workspaceViews())) + logged.join("\n");
       for (const [name, secret] of Object.entries(SECRETS)) assert.ok(!text.includes(secret), `${name} leaked`);
-      const stored = JSON.stringify(await db.execute(sql`SELECT t.*, f.* FROM baserow_tables t LEFT JOIN baserow_fields f ON f.table_id = t.id WHERE t.organization_id IN (${orgA.id}, ${orgB.id})`))
-        + JSON.stringify(await db.execute(sql`SELECT * FROM baserow_schema_migrations WHERE organization_id IN (${orgA.id}, ${orgB.id})`));
+      const stored = JSON.stringify(await db.execute(sql`SELECT t.*, f.* FROM baserow_tables t LEFT JOIN baserow_fields f ON f.table_id = t.id WHERE t.organization_id IN (${orgA.id}, ${orgB.id}, ${orgC.id})`))
+        + JSON.stringify(await db.execute(sql`SELECT * FROM baserow_schema_migrations WHERE organization_id IN (${orgA.id}, ${orgB.id}, ${orgC.id})`));
       for (const [name, secret] of Object.entries(SECRETS)) assert.ok(!stored.includes(secret), `${name} stored`);
     });
 
     console.log(`\n${passed} checks passed`);
   } finally {
-    for (const orgId of [orgA.id, orgB.id]) {
+    for (const orgId of [orgA.id, orgB.id, orgC.id]) {
       await db.execute(sql`DELETE FROM baserow_fields WHERE organization_id = ${orgId}`);
       await db.execute(sql`DELETE FROM baserow_tables WHERE organization_id = ${orgId}`);
       await db.execute(sql`DELETE FROM baserow_schema_migrations WHERE organization_id = ${orgId}`);

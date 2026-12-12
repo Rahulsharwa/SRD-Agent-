@@ -13,6 +13,7 @@ import {
   assignBaserowWorkspace,
   BaserowConnectionError,
   baserowClientFor,
+  connectionFromSocialSignIn,
   ensureBaserowConnections,
   listBaserowConnections,
   toPublicWorkspace,
@@ -384,6 +385,53 @@ async function viewFor(purpose: BlueprintPurpose, live?: StructureResult): Promi
   if (!live) return view;
   const blueprint = BLUEPRINTS[purpose];
   return { ...view, result: live, plan: blueprint.fixable ? planFix(blueprint, live) : null };
+}
+
+/* ------------------------------------------------- connect every workspace */
+
+export type ConnectAllResult = {
+  connection: { id: string; name: string; origin: string };
+  workspaces: { purpose: BlueprintPurpose; assigned: boolean; status: string | null; tables: number | null; rows: number | null; error: string | null }[];
+  views: WorkspaceView[];
+};
+
+/**
+ * One step from Settings → Baserow: reuse Social Media's Baserow sign-in
+ * (connectionFromSocialSignIn), assign it to every AgentSDR workspace that
+ * has no live connection on that Baserow yet, then check all of them, Social
+ * Media's included. The check finds each workspace and database by name and
+ * records their tables, fields and row counts. Read-only in Baserow.
+ */
+export async function connectAllWorkspaces(actor: string | null, options: Options = {}): Promise<ConnectAllResult> {
+  const connection = await connectionFromSocialSignIn(actor, options);
+  const { connections } = await listBaserowConnections();
+  const live = new Map(connections.filter((c) => c.status !== "disconnected").map((c) => [c.id, c]));
+  const out: ConnectAllResult["workspaces"] = [];
+  for (const purpose of Object.keys(BLUEPRINTS) as BlueprintPurpose[]) {
+    let assigned = false;
+    let error: string | null = null;
+    let result: StructureResult | null = null;
+    try {
+      if (purpose !== "social") {
+        const row = await workspaceRow(purpose);
+        const current = row ? live.get(row.connectionId) : undefined;
+        if (!current || current.origin !== connection.origin) {
+          await assignBaserowWorkspace({ purpose, connectionId: connection.id });
+          assigned = true;
+        }
+      }
+      result = (await checkWorkspaceStructure(purpose, options)).result;
+    } catch (caught) {
+      error = caught instanceof BaserowConnectionError || caught instanceof BaserowError ? caught.message : "The check could not finish.";
+    }
+    out.push({
+      purpose, assigned, error,
+      status: result?.status ?? null,
+      tables: result ? result.tables.filter((t) => t.status !== "missing").length : null,
+      rows: result ? result.tables.reduce((sum, t) => sum + (t.rowCount ?? 0), 0) : null,
+    });
+  }
+  return { connection: { id: connection.id, name: connection.name, origin: connection.origin }, workspaces: out, views: (await workspaceViews()).views };
 }
 
 /* -------------------------------------------------------------------- fix */

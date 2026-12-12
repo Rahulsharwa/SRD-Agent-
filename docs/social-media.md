@@ -248,8 +248,8 @@ shows the row's current title.
 - **Browser and logs.** The browser only ever sees masked hints, such as
   `sk_…ab12`. Provider errors go through `safeMessage`, which redacts keys,
   tokens, bearer headers and secrets in query strings.
-- **Baserow origins** are allow-listed: api.baserow.io,
-  `BASEROW_LOCAL_ORIGIN` and `BASEROW_ALLOWED_ORIGINS`. Media URLs must be
+- **Baserow origins** are allow-listed: api.baserow.io (the default),
+  `BASEROW_LOCAL_ORIGIN` only when set, and `BASEROW_ALLOWED_ORIGINS`. Media URLs must be
   https.
 - **Connect state** is HMAC-signed with `BETTER_AUTH_SECRET`, bound to the
   organization, and expires after 15 minutes.

@@ -21,7 +21,9 @@ globalThis.fetch = (async (input: unknown) => {
 }) as unknown as typeof fetch;
 
 const CLOUD = "https://api.baserow.io";
-const LOCAL = process.env.BASEROW_LOCAL_ORIGIN ?? "http://localhost:8080";
+// A self-hosted origin for the fixtures; the server allows localhost only when it is named.
+process.env.BASEROW_LOCAL_ORIGIN ??= "http://localhost:8080";
+const LOCAL = process.env.BASEROW_LOCAL_ORIGIN;
 const SECRETS = {
   socialPassword: "Social-Pass-word-123!",
   socialPassword2: "Social-Pass-word-456!",

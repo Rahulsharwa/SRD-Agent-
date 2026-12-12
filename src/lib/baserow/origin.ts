@@ -3,9 +3,10 @@
  * allow-list shared by the Baserow connections registry, Social Media and the
  * Imported Leads provider (they used to keep two copies).
  *
- * Allowed: Baserow Cloud (https://api.baserow.io), the local instance
- * (BASEROW_LOCAL_ORIGIN, default http://localhost:8080) and any origin listed
- * in BASEROW_ALLOWED_ORIGINS (comma-separated, exact origins). The value must
+ * Allowed: Baserow Cloud (https://api.baserow.io), a local instance only
+ * when BASEROW_LOCAL_ORIGIN names one (there is no localhost default any more:
+ * the local Docker Baserow was retired for Cloud on 12 Dec 2026) and any
+ * origin listed in BASEROW_ALLOWED_ORIGINS (comma-separated, exact origins). The value must
  * be a bare origin: no path, query, fragment or embedded user/password, so a
  * credential can only ever reach the host the admin chose and the server
  * allows.
@@ -18,7 +19,7 @@ export type BaserowDeployment = "cloud" | "self_hosted";
 export function allowedBaserowOrigins(env: Record<string, string | undefined> = process.env): Set<string> {
   return new Set([
     BASEROW_CLOUD_ORIGIN,
-    env.BASEROW_LOCAL_ORIGIN ?? "http://localhost:8080",
+    ...(env.BASEROW_LOCAL_ORIGIN?.trim() ? [env.BASEROW_LOCAL_ORIGIN.trim().replace(/\/+$/, "")] : []),
     ...(env.BASEROW_ALLOWED_ORIGINS ?? "").split(",").map((origin) => origin.trim().replace(/\/+$/, "")).filter(Boolean),
   ]);
 }
