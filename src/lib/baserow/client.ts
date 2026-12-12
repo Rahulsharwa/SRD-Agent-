@@ -42,6 +42,15 @@ export function baserowOriginOrThrow(value: string): string {
 }
 
 export type BaserowTableRef = { id: number; name: string; databaseId: number; databaseName: string | null };
+export type BaserowWorkspaceRef = { id: number; name: string };
+export type BaserowDatabaseRef = { id: number; name: string; workspaceId: number | null; workspaceName: string | null; tables: { id: number; name: string }[] };
+/** A field as Baserow describes it (GET fields/table/:id/), with the type options the structure check reads. */
+export type BaserowFieldDetail = Omit<BaserowField, "select_options"> & {
+  number_decimal_places?: number;
+  link_row_table_id?: number | null;
+  link_row_multiple_relationships?: boolean;
+  select_options?: { id: number; value: string; color?: string }[];
+};
 export type BaserowClient = ReturnType<typeof baserowClient>;
 export type BaserowAuth = { kind: "token"; token: string } | { kind: "password"; email: string; password: string };
 
@@ -144,8 +153,41 @@ export function baserowClient(origin: string, authInput: BaserowAuth | string, o
       return (apps ?? []).filter((app) => app.type === "database")
         .flatMap((app) => (app.tables ?? []).map((t) => ({ id: t.id, name: t.name, databaseId: app.id, databaseName: app.name })));
     },
-    async fields(tableId: number): Promise<BaserowField[]> {
-      return (await request<BaserowField[]>("GET", `fields/table/${tableId}/`)) ?? [];
+    async fields(tableId: number): Promise<BaserowFieldDetail[]> {
+      return (await request<BaserowFieldDetail[]>("GET", `fields/table/${tableId}/`)) ?? [];
+    },
+
+    /* Structure (Phase 2). Listing workspaces and databases, and every change
+       below, needs a password connection: database tokens reach rows and
+       field lists only. Nothing here ever deletes. */
+
+    async workspaces(): Promise<BaserowWorkspaceRef[]> {
+      const rows = await call<{ id: number; name: string }[]>("GET", "workspaces/");
+      return (rows ?? []).map(({ id, name }) => ({ id, name }));
+    },
+    /** Databases (with their tables) in one workspace, or in every workspace the account can see. */
+    async databases(workspaceId?: number): Promise<BaserowDatabaseRef[]> {
+      const apps = await call<{ id: number; name: string; type: string; workspace?: { id: number; name: string } | null; tables?: { id: number; name: string }[] }[]>(
+        "GET", workspaceId ? `applications/workspace/${workspaceId}/` : "applications/");
+      return (apps ?? []).filter((app) => app.type === "database").map((app) => ({
+        id: app.id, name: app.name, workspaceId: app.workspace?.id ?? workspaceId ?? null, workspaceName: app.workspace?.name ?? null,
+        tables: (app.tables ?? []).map(({ id, name }) => ({ id, name })),
+      }));
+    },
+    async createDatabase(workspaceId: number, name: string): Promise<{ id: number; name: string }> {
+      const created = await call<{ id: number; name: string }>("POST", `applications/workspace/${workspaceId}/`, { name, type: "database" });
+      return { id: created.id, name: created.name };
+    },
+    /** A table holding only its primary field (named `primaryName`, single line text) and no rows. */
+    async createTable(databaseId: number, name: string, primaryName: string): Promise<{ id: number; name: string }> {
+      const created = await request<{ id: number; name: string }>("POST", `tables/database/${databaseId}/`, { name, data: [[primaryName]], first_row_header: true });
+      return { id: created.id, name: created.name };
+    },
+    async createField(tableId: number, spec: Record<string, unknown>): Promise<BaserowFieldDetail> {
+      return request<BaserowFieldDetail>("POST", `fields/table/${tableId}/`, spec);
+    },
+    async updateField(fieldId: number, patch: Record<string, unknown>): Promise<BaserowFieldDetail> {
+      return request<BaserowFieldDetail>("PATCH", `fields/${fieldId}/`, patch);
     },
     /** One page of rows; `filter` (rowFilter.ts) is applied by Baserow. */
     async rows(tableId: number, page = 1, size = 100, filter?: RowFilter | null): Promise<{ count: number; next: string | null; results: BaserowRow[] }> {

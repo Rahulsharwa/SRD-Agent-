@@ -76,6 +76,10 @@ export type PublicWorkspace = {
   databaseId: number | null;
   rowsUsed: number | null;
   rowLimit: number | null;
+  /** Result of the last structure check: unchecked, ok, missing_fields, broken or missing. */
+  status: string;
+  checkedAt: string | null;
+  blueprintVersion: string | null;
 };
 
 export type PublicCredentialVersion = {

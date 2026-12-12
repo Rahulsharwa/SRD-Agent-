@@ -118,10 +118,13 @@ export const SETTINGS_NAV: { label: string; items: SettingsNavItem[] }[] = [
       { href: "/settings/tools", label: "Tools", icon: RiPlugLine },
       { href: "/settings/api-usage", label: "API usage and cost", icon: RiEqualizerLine },
       {
-        href: "/settings/data-sources/baserow",
+        href: "/settings/data-sources/baserow-workspaces",
         label: "Data sources",
         icon: RiDatabase2Line,
-        tabs: [{ href: "/settings/data-sources/baserow", label: "Baserow", icon: RiDatabase2Line }],
+        tabs: [
+          { href: "/settings/data-sources/baserow-workspaces", label: "Baserow", icon: RiDatabase2Line },
+          { href: "/settings/data-sources/baserow", label: "Imported Leads table", icon: RiDatabase2Line },
+        ],
       },
     ],
   },

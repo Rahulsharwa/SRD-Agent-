@@ -115,6 +115,9 @@ const OWNED_TABLES = [
   "baserow_connections",
   "baserow_workspaces",
   "baserow_credential_versions",
+  "baserow_tables",
+  "baserow_fields",
+  "baserow_schema_migrations",
   // Social Media (src/lib/social/schema.ts)
   "social_settings",
   "social_accounts",

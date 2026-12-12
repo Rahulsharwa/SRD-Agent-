@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, foreignKey, index, integer, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, foreignKey, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { organizations } from "@/lib/auth/schema";
 
 /**
@@ -107,9 +107,12 @@ export const baserowWorkspaces = pgTable("baserow_workspaces", {
   rowsUsed: integer("rows_used"),
   rowLimit: integer("row_limit"),
   rowsCheckedAt: timestamp("rows_checked_at", { withTimezone: true }),
+  /** Last structure check (Phase 2); `status` holds its result. */
+  checkedAt: timestamp("checked_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
+  unique("baserow_workspaces_org_id_uq").on(t.organizationId, t.id),
   uniqueIndex("baserow_workspaces_org_purpose_uq").on(t.organizationId, t.purpose).where(sql`purpose <> 'custom'`),
   uniqueIndex("baserow_workspaces_org_connection_ws_uq").on(t.organizationId, t.connectionId, t.baserowWorkspaceId).where(sql`baserow_workspace_id IS NOT NULL`),
   foreignKey({
@@ -143,7 +146,104 @@ export const baserowCredentialVersions = pgTable("baserow_credential_versions", 
   }),
 ]);
 
+/* ------------------------------------------------- Phase 2: the registry */
+
+/**
+ * The table registry (plan §3.1): one row per blueprint table in a workspace,
+ * holding the Baserow table id once a structure check has found it. Its `id`
+ * is the "table registry id" every later sync row names, so two workspaces
+ * that both hold a Leads table never collide.
+ * Created by scripts/create-baserow-registry-tables.ts.
+ */
+export const baserowTables = pgTable("baserow_tables", {
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  id: uuid("id").primaryKey().defaultRandom(),
+  workspaceId: uuid("workspace_id").notNull(),
+  key: text("key").notNull(),
+  name: text("name").notNull(),
+  baserowTableId: integer("baserow_table_id"),
+  direction: text("direction").notNull().$type<"push" | "pull" | "both">(),
+  customerCreates: text("customer_creates").notNull().$type<"yes" | "validated" | "draft" | "no">(),
+  optional: boolean("optional").notNull().default(false),
+  status: text("status").notNull().default("unchecked").$type<"unchecked" | "ok" | "missing_fields" | "broken" | "missing">(),
+  rowCount: integer("row_count"),
+  syncStatus: text("sync_status").notNull().default("not_started"),
+  lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+  lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  unique("baserow_tables_org_id_uq").on(t.organizationId, t.id),
+  uniqueIndex("baserow_tables_org_workspace_key_uq").on(t.organizationId, t.workspaceId, t.key),
+  uniqueIndex("baserow_tables_org_workspace_baserow_uq").on(t.organizationId, t.workspaceId, t.baserowTableId).where(sql`baserow_table_id IS NOT NULL`),
+  foreignKey({
+    name: "baserow_tables_workspace_fk",
+    columns: [t.organizationId, t.workspaceId],
+    foreignColumns: [baserowWorkspaces.organizationId, baserowWorkspaces.id],
+  }),
+]);
+
+/** The field registry: one row per blueprint field of a registered table, with what the last check found. */
+export const baserowFields = pgTable("baserow_fields", {
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  id: uuid("id").primaryKey().defaultRandom(),
+  tableId: uuid("table_id").notNull(),
+  key: text("key").notNull(),
+  name: text("name").notNull(),
+  kind: text("kind").notNull(),
+  expectedType: text("expected_type").notNull(),
+  /** Options, decimal places or link target the blueprint expects. */
+  expected: jsonb("expected").notNull().default({}).$type<Record<string, unknown>>(),
+  baserowFieldId: integer("baserow_field_id"),
+  actualName: text("actual_name"),
+  actualType: text("actual_type"),
+  required: boolean("required").notNull().default(false),
+  owner: text("owner").notNull().$type<"agentsdr" | "baserow" | "both">(),
+  status: text("status").notNull().default("unchecked"),
+  detail: text("detail"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("baserow_fields_org_table_key_uq").on(t.organizationId, t.tableId, t.key),
+  foreignKey({
+    name: "baserow_fields_table_fk",
+    columns: [t.organizationId, t.tableId],
+    foreignColumns: [baserowTables.organizationId, baserowTables.id],
+  }).onDelete("cascade"),
+]);
+
+/** Every Fix automatically (and, from Phase 11, blueprint upgrade): what differed, the plan, each step's result, the verifying check. */
+export const baserowSchemaMigrations = pgTable("baserow_schema_migrations", {
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  id: uuid("id").primaryKey().defaultRandom(),
+  workspaceId: uuid("workspace_id").notNull(),
+  blueprintKey: text("blueprint_key").notNull(),
+  fromVersion: text("from_version"),
+  toVersion: text("to_version").notNull(),
+  kind: text("kind").notNull().default("fix").$type<"fix" | "upgrade">(),
+  status: text("status").notNull().default("running").$type<"running" | "applied" | "partial" | "failed">(),
+  differences: jsonb("differences").notNull().default({}).$type<Record<string, unknown>>(),
+  plan: jsonb("plan").notNull().default({}).$type<Record<string, unknown>>(),
+  results: jsonb("results").notNull().default([]).$type<unknown[]>(),
+  error: text("error"),
+  startedBy: text("started_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  appliedAt: timestamp("applied_at", { withTimezone: true }),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+}, (t) => [
+  index("baserow_schema_migrations_org_workspace_idx").on(t.organizationId, t.workspaceId, t.createdAt.desc()),
+  uniqueIndex("baserow_schema_migrations_one_running_uq").on(t.organizationId, t.workspaceId).where(sql`status = 'running'`),
+  foreignKey({
+    name: "baserow_schema_migrations_workspace_fk",
+    columns: [t.organizationId, t.workspaceId],
+    foreignColumns: [baserowWorkspaces.organizationId, baserowWorkspaces.id],
+  }),
+]);
+
 export type BaserowConnectionRow = typeof baserowConnections.$inferSelect;
 export type BaserowQuotaGroupRow = typeof baserowQuotaGroups.$inferSelect;
 export type BaserowWorkspaceRow = typeof baserowWorkspaces.$inferSelect;
 export type BaserowCredentialVersionRow = typeof baserowCredentialVersions.$inferSelect;
+export type BaserowTableRow = typeof baserowTables.$inferSelect;
+export type BaserowFieldRow = typeof baserowFields.$inferSelect;
+export type BaserowSchemaMigrationRow = typeof baserowSchemaMigrations.$inferSelect;

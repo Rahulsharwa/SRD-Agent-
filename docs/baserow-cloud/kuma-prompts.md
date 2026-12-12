@@ -6,9 +6,11 @@ the prompts ask Kuma not to rename anything. After Kuma finishes, run
 **Settings → Baserow → Check structure** in AgentSDR; it lists anything Kuma
 built differently, and **Fix automatically** completes it.
 
-Once Phase 2 is built, these prompts come from the app's blueprints
-(`src/lib/baserow/blueprints/`); this file is their first version
-(revision 5, 12 Dec 2026).
+The prompt blocks below are generated from the app's blueprints
+(`src/lib/baserow/blueprints/`, version 1) by
+`bun run scripts/generate-kuma-prompts.ts`; a test fails if they drift. Edit
+a blueprint, not this file. Settings → Integrations → Data sources → Baserow
+shows the same prompts with a Copy button.
 
 Common rules (included in every prompt):
 
@@ -55,8 +57,8 @@ No secrets are stored here: API keys, tokens and passwords stay encrypted in
 AgentSDR. Everything here is written by AgentSDR; edits are not read back.
 
 ```text
-Create a database named "Access" in this workspace with the tables below.
-Use the table and field names exactly as written (same capitals and spaces),
+Create a database named "Access" in this workspace with the tables below. Use
+the table and field names exactly as written (same capitals and spaces),
 exactly the field types and select options given, no extra fields, no extra
 options and no sample rows. The first field listed is the primary field.
 
@@ -306,11 +308,11 @@ in. A row without a Scope is treated as Address.
 Create a database named "Campaigns" in this workspace with the tables below.
 Use the table and field names exactly as written (same capitals and spaces),
 exactly the field types and select options given, no extra fields, no extra
-options and no sample rows. The first field listed is the primary field.
-Leads live in another workspace, so "Lead ID", "Lead Name", "Lead Email" and
+options and no sample rows. The first field listed is the primary field. Leads
+live in another workspace, so "Lead ID", "Lead Name", "Lead Email" and
 "Company" are plain text fields, not links. Create the tables in this order:
-"Campaigns", "Sequence Steps", "Enrollments", "Emails", "Replies",
-"Meetings", "Comments", "Daily Analytics", "API Usage".
+"Campaigns", "Sequence Steps", "Enrollments", "Emails", "Replies", "Meetings",
+"Comments", "Daily Analytics", "API Usage", so the links can be made.
 
 Table "Campaigns":
 - Name: single line text
@@ -506,8 +508,8 @@ Dispatches table. The field names below are the defaults in
 If the approval fields are missing from the content table, add them:
 
 ```text
-In the table "Social_Assets", add these fields and change nothing else
-(no renames, no extra fields, no sample rows):
+In the table "Social_Assets", add these fields and change nothing else (no
+renames, no extra fields, no sample rows):
 - Approval Status: single line text
 - Approval Feedback: long text
 - Approved By: single line text
@@ -519,9 +521,9 @@ In the table "Social_Assets", add these fields and change nothing else
 Optional Dispatches table (one row per platform post, upserted by Dispatch ID):
 
 ```text
-Create a table named "Dispatches" in the same database as "Social_Assets".
-Use the field names exactly as written, no extra fields, no sample rows.
-The first field listed is the primary field.
+Create a table named "Dispatches" in the same database as "Social_Assets". Use
+the field names exactly as written, no extra fields, no sample rows. The first
+field listed is the primary field.
 - Dispatch ID: single line text
 - Asset ID: single line text
 - Content Record ID: number (no decimals)

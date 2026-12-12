@@ -109,6 +109,9 @@ export const SCOPED_TABLES: readonly ScopedTable[] = [
   snake("baserow_connections"),
   snake("baserow_workspaces"),
   snake("baserow_credential_versions"),
+  snake("baserow_tables"),
+  snake("baserow_fields"),
+  snake("baserow_schema_migrations"),
   // Social Media (src/lib/social/schema.ts)
   snake("social_settings"),
   snake("social_accounts"),

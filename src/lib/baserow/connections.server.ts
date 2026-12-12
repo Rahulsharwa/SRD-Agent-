@@ -365,10 +365,11 @@ export async function listBaserowConnections(): Promise<{ connections: PublicCon
   };
 }
 
-function toPublicWorkspace(w: typeof baserowWorkspaces.$inferSelect): PublicWorkspace {
+export function toPublicWorkspace(w: typeof baserowWorkspaces.$inferSelect): PublicWorkspace {
   return {
     id: w.id, purpose: w.purpose, name: w.name, connectionId: w.connectionId, baserowWorkspaceId: w.baserowWorkspaceId,
     databaseId: w.databaseId, rowsUsed: w.rowsUsed, rowLimit: w.rowLimit,
+    status: w.status, checkedAt: w.checkedAt?.toISOString() ?? null, blueprintVersion: w.blueprintVersion,
   };
 }
 
