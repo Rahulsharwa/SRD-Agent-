@@ -18,7 +18,10 @@ Common rules (included in every prompt):
 
 ---
 
-## 1. Workspace "AgentSDR Access & Keys"
+## 1. Workspace "AgentSDR Access"
+
+No secrets are stored here: API keys, tokens and passwords stay encrypted in
+AgentSDR. These tables show their status and who has access.
 
 ```text
 Create a database named "Access" in this workspace with the tables below.
@@ -26,50 +29,41 @@ Use the table and field names exactly as written (same capitals and spaces),
 exactly the field types and select options given, no extra fields, no extra
 options and no sample rows. The first field listed is the primary field.
 
-Table "API Keys":
+Table "Connections":
 - Name: single line text
 - Provider: single select with options OpenRouter, Emailit, Gmail, Unipile, Zernio, Apify, SignalHire, EmailVerify, Apollo, Langfuse, Cal.com, Cloudflare R2, GoLogin, Baserow, Other
-- Key Type: single select with options API key, Token, Webhook secret, Service account JSON, OAuth client, Password
-- Value: long text
-- Organization ID: single line text
-- Environment: single select with options Production, Test
-- Status: single select with options Active, Rotating, Revoked
+- Key Type: single select with options API key, Token, Webhook secret, Service account, OAuth, Login
+- Key Hint: single line text
+- Status: single select with options Connected, Failing, Rotating, Revoked, Not connected
 - Last Checked At: date with time
 - Last Check Result: long text
-- Expires At: date
-- Owner: single line text
-- Notes: long text
+- Key Version: number (no decimals)
+- Last Rotated At: date with time
+- Connected By: single line text
+- AgentSDR ID: single line text
 - Updated At: last modified (date and time)
-
-Table "Baserow Accounts":
-- Account Email: email
-- Password: single line text
-- Purpose: single select with options AgentSDR service, Admin, Team member
-- Workspaces: multiple select with options Access & Keys, Leads & CRM, Campaigns & Analytics, Social Media
-- Role: single select with options Admin, Builder, Editor, Commenter, Viewer
-- Person: single line text
-- Status: single select with options Active, Disabled
-- Created At: created on (date and time)
-- Notes: long text
 
 Table "Team Access":
 - Person: single line text
 - Email: email
 - AgentSDR Role: single select with options Owner, Admin, Member
-- Workspaces: multiple select with options Access & Keys, Leads & CRM, Campaigns & Analytics, Social Media
-- Can See Keys: boolean
+- Baserow Workspaces: multiple select with options Access, Leads & CRM, Campaigns & Analytics, Social Media
+- Baserow Role: single select with options Admin, Builder, Editor, Commenter, Viewer
 - Status: single select with options Active, Removed
 - Added By: single line text
 - Added At: created on (date and time)
 
 Table "Workspace Registry":
 - Workspace: single line text
-- Purpose: single select with options Access & Keys, Leads & CRM, Campaigns & Analytics, Social Media, Other
+- Purpose: single select with options Access, Leads & CRM, Campaigns & Analytics, Social Media, Other
 - Workspace ID: number (no decimals)
 - Database ID: number (no decimals)
 - Blueprint Version: single line text
 - Structure Status: single select with options OK, Missing fields, Broken, Not checked
 - Last Structure Check: date with time
+- Sync Status: single select with options Synced, Behind, Paused, Failing
+- Last Synced At: date with time
+- Rows Used: number (no decimals)
 - Notes: long text
 
 Table "Audit Log":
