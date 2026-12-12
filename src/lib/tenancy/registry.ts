@@ -211,6 +211,13 @@ export const GLOBAL: readonly string[] = [
   // operator, and by an organization's admins for their own rows only.
   "worker_heartbeats",
   "monitoring_checks",
+  // Phase 12 (scripts/create-recovery-offboarding-tables.ts): the recovery
+  // hold after a restore, and organization deletion jobs. A deletion job names
+  // its organization without a foreign key so it outlives it; only the
+  // platform operator reads these.
+  "recovery_holds",
+  "tenant_deletion_jobs",
+  "tenant_deletion_resources",
 ];
 
 /**

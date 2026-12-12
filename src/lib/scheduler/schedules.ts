@@ -29,7 +29,8 @@ export type PlatformJobName =
   | "social-analytics"
   | "monitoring-checks"
   | "analytics-refresh"
-  | "analytics-rebuild";
+  | "analytics-rebuild"
+  | "tenant-deletion";
 
 export type PlatformJob = {
   name: PlatformJobName;
@@ -118,6 +119,14 @@ export const PLATFORM_JOBS: readonly PlatformJob[] = [
     schedule: everyMinutes(1),
     get enabled() { return process.env.NODE_ENV === "production" && process.env.PAUSE_MONITORING !== "true"; },
     description: "Monitoring: stuck and duplicate sends, dead letters, workers, sync backlog and freshness, database, credentials",
+  },
+  {
+    // Organization deletions (plan §3.9), each resumed where it stopped.
+    // PAUSE_TENANT_DELETION=true holds them; the organization stays closed.
+    name: "tenant-deletion",
+    schedule: everyMinutes(2),
+    get enabled() { return process.env.NODE_ENV === "production" && process.env.PAUSE_TENANT_DELETION !== "true"; },
+    description: "Organization deletion: advance each requested deletion through its steps",
   },
   {
     // campaign_daily_metrics and api_usage_daily from their sources (plan §3.7).

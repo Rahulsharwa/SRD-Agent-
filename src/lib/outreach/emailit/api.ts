@@ -5,6 +5,7 @@ import { z } from "zod";
 import { trackApiRequest } from "@/lib/api-usage/track";
 import { EmailSendError } from "../sendErrors";
 import type { SendEmailParams } from "../gmail";
+import { assertOutboundAllowed } from "@/lib/outbound/guard.server";
 
 export class EmailitError extends Error {
   constructor(readonly status: number, message = `Emailit returned HTTP ${status}.`) { super(message); }
@@ -69,6 +70,7 @@ export const validRfcMessageId = (value: string | null | undefined) => value && 
 
 const sentResult = z.object({ id: providerEmailId, message_id: z.string().nullish(), status: z.string() });
 export async function sendEmailit(key: string, input: SendEmailParams & { replyTo: string }) {
+  try { await assertOutboundAllowed(); } catch (error) { throw new EmailSendError("prepare", error); }
   if (!input.sendId || input.to.length !== 1 || input.cc?.length || input.bcc?.length) {
     throw new EmailSendError("prepare", new Error("Emailit campaigns require exactly one permitted recipient."));
   }

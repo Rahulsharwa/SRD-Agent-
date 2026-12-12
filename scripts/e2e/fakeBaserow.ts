@@ -171,6 +171,12 @@ export function fakeBaserow(login: { email: string; password: string; token?: st
       return json(fieldOut(field));
     }
     if (method === "GET" && path === "/api/workspaces/") return json(workspaces);
+    if (method === "DELETE" && (m = /^\/api\/workspaces\/(\d+)\/$/.exec(path))) {
+      const index = workspaces.findIndex((w) => w.id === Number(m![1]));
+      if (index < 0) return json({ error: "ERROR_GROUP_DOES_NOT_EXIST" }, 404);
+      workspaces.splice(index, 1);
+      return new Response(null, { status: 204 });
+    }
     if (method === "GET" && path === "/api/applications/") return json(databases.map(dbOut));
     if (method === "GET" && (m = /^\/api\/applications\/workspace\/(\d+)\/$/.exec(path))) return json(databases.filter((d) => d.workspaceId === Number(m![1])).map(dbOut));
     if (method === "GET" && path === "/api/database/tables/all-tables/") return json(tables.map((t) => ({ id: t.id, name: t.name, database_id: t.databaseId })));

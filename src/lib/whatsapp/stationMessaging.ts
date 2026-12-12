@@ -31,6 +31,7 @@ import {
 import { whatsappAccounts, whatsappChats, whatsappMessages } from "./schema";
 import { CallApiError, callApiErrorResponse } from "@/lib/calls/sessions";
 import { isUuid, jidPhone, jobOutcomeForResult, StationReportError, jobOutcomeWhenStale, UNCERTAIN_DELIVERY_ERROR, stationChatId, stationMessageKey, type JobOutcome } from "./stationParse";
+import { assertOutboundAllowed } from "@/lib/outbound/guard.server";
 
 /**
  * AgentSDR's own WhatsApp messaging, through a calling station's WhatsApp Web
@@ -126,6 +127,7 @@ export type StationSendTarget = {
  * reserve the message and queue the job. Returns the reserved rows.
  */
 export async function queueStationSend(target: StationSendTarget): Promise<{ chat: WhatsappChatRow; message: WhatsappMessageRow; jobId: string }> {
+  await assertOutboundAllowed();
   const { account, text } = target;
   if (account.provider !== "station" || !account.stationId) throw new Error(`WhatsApp account ${account.id} is not a calling station's`);
   if (!text.trim()) throw new WhatsappSendRefusedError("The message is empty", 400, null, "empty");

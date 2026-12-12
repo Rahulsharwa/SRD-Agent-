@@ -41,6 +41,7 @@ import { transcribeCall } from "./transcription";
 import { endRelay } from "./repRelay.server";
 import { authContextErrorResponse } from "@/lib/auth/context";
 import { currentOrganizationId, inOrg, runInOrganization } from "@/lib/tenancy/scope";
+import { assertOutboundAllowed } from "@/lib/outbound/guard.server";
 
 type CallSessionRow = typeof callSessions.$inferSelect;
 
@@ -175,6 +176,7 @@ export function resolveStartPhone(
 }
 
 export async function startCall(input: StartCallRequest): Promise<StartCallResponse> {
+  await assertOutboundAllowed();
   // Two rounds of queries rather than six in a row: the rep is waiting on
   // this before WhatsApp can dial, and each round trip to the database counts
   // (2.6 s end to end from a local dev server, 29 Sep 2026).

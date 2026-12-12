@@ -89,6 +89,11 @@ export async function startPlatformJob(name: PlatformJobName): Promise<StartedJo
       const summary = await runMonitoringChecks();
       return { body: { ok: true, ...summary }, done: finished };
     }
+    case "tenant-deletion": {
+      const { runTenantDeletions } = await import("@/lib/offboarding/jobs.server");
+      const summary = await runTenantDeletions();
+      return { body: { ok: true, ...summary }, done: finished };
+    }
     case "analytics-refresh":
     case "analytics-rebuild": {
       const { runAnalyticsRollups, REBUILD_DAYS } = await import("@/lib/analytics/jobs.server");

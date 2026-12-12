@@ -14,6 +14,7 @@ import { googleServiceAccount } from "@/lib/platform/clients";
 import type { EmailAddress } from "@/lib/email/recipients";
 import { parseAddressHeader } from "./addressHeader";
 import { EmailSendError } from "./sendErrors";
+import { assertOutboundAllowed } from "@/lib/outbound/guard.server";
 
 /** Our own header on every campaign send: the outreach_emails row id, so the reconciler can find exactly that message in Sent. */
 export const SEND_ID_HEADER = "X-AgentSDR-Send-Id";
@@ -144,6 +145,8 @@ export async function buildRawEmailMessage(params: SendEmailParams): Promise<Buf
  */
 export async function sendEmail(params: SendEmailParams): Promise<SendEmailResult> {
   const { from, threadId } = params;
+  // Nothing goes out under a recovery hold or for an organization being deleted (before any request).
+  try { await assertOutboundAllowed(); } catch (error) { throw new EmailSendError("prepare", error); }
 
   // Each phase fails differently for the caller (sendErrors.ts): before the
   // send request nothing can have reached Gmail; during it, maybe.
@@ -250,6 +253,45 @@ export async function findSentMessage(
     }
   }
   return null;
+}
+
+/** One message in a mailbox's Sent folder (the recovery run after a restore, src/lib/recovery/recover.server.ts). */
+export type SentListing = SentMessage & { to: string[]; subject: string | null; sendId: string | null };
+
+/**
+ * Every message `from` sent after `after`, oldest first, with the headers the
+ * recovery run needs (To, Subject, Message-Id, SEND_ID_HEADER). At most `max`;
+ * `truncated` says more were there. Throws when Gmail cannot be asked.
+ */
+export async function listSentSince(from: string, after: Date, max = 2000): Promise<{ messages: SentListing[]; truncated: boolean }> {
+  const auth = await jwtFor(from, ["https://www.googleapis.com/auth/gmail.readonly"]);
+  const gmail = googleGmail({ version: "v1", auth });
+  const earliest = after.getTime() - 2 * 60 * 1000;
+  const ids: string[] = [];
+  let pageToken: string | undefined;
+  let truncated = false;
+  do {
+    const list = await trackSdkRequest("gmail", "list_messages", () => gmail.users.messages.list({
+      userId: "me", q: `in:sent after:${Math.floor(earliest / 1000)}`, maxResults: 500, pageToken,
+    }));
+    for (const { id } of list.data.messages ?? []) if (id) ids.push(id);
+    pageToken = list.data.nextPageToken ?? undefined;
+    if (ids.length >= max) { truncated = Boolean(pageToken) || ids.length > max; break; }
+  } while (pageToken);
+  const messages: SentListing[] = [];
+  for (const id of ids.slice(0, max)) {
+    const meta = await trackSdkRequest("gmail", "get_message", () => gmail.users.messages.get({
+      userId: "me", id, format: "metadata", metadataHeaders: ["To", "Subject", "Message-Id", SEND_ID_HEADER],
+    }));
+    const headers = meta.data.payload?.headers ?? [];
+    const header = (name: string) => headers.find((h) => h.name?.toLowerCase() === name.toLowerCase())?.value ?? null;
+    const sentAt = meta.data.internalDate ? new Date(Number(meta.data.internalDate)) : null;
+    if (sentAt && sentAt.getTime() < earliest) continue;
+    const to = (header("To") ?? "").split(",").map((part) => (/<([^>]+)>/.exec(part)?.[1] ?? part).trim().toLowerCase()).filter((v) => v.includes("@"));
+    messages.push({ id, threadId: meta.data.threadId ?? null, messageId: header("Message-Id"), sentAt, to, subject: header("Subject"), sendId: header(SEND_ID_HEADER) });
+  }
+  messages.sort((a, b) => (a.sentAt?.getTime() ?? 0) - (b.sentAt?.getTime() ?? 0));
+  return { messages, truncated };
 }
 
 export type WatchResult = { ok: true; expiration: string | null; historyId: string | null } | { ok: false; error: string };

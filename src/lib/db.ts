@@ -56,3 +56,13 @@ export const db: Db = new Proxy({} as Db, {
     return typeof value === "function" ? value.bind(instance) : value;
   },
 });
+
+/**
+ * The underlying postgres.js client, for the few callers that need its own
+ * API (`unsafe` with positional parameters, `begin`). Not through `db`: the
+ * Proxy binds functions, and a bound `sql` loses those properties.
+ */
+export function sqlClient(): Db["$client"] {
+  instance ??= createDb();
+  return instance.$client;
+}

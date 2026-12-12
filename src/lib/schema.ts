@@ -121,3 +121,7 @@ export * from "./discovery/schema";
 export * from "./discovery/strategist-schema";
 export * from "./discovery/execution/schema";
 export * from "./discovery/pipeline/schema";
+// Recovery hold after a database restore (src/lib/recovery/), platform-wide.
+export * from "./recovery/schema";
+// Organization deletion jobs and their evidence (src/lib/offboarding/), platform-wide.
+export * from "./offboarding/schema";

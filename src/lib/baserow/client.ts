@@ -180,7 +180,7 @@ export function baserowClient(origin: string, authInput: BaserowAuth | string, o
 
     /* Structure (Phase 2). Listing workspaces and databases, and every change
        below, needs a password connection: database tokens reach rows and
-       field lists only. Nothing here ever deletes. */
+       field lists only. Nothing here deletes structure; deleteWorkspace below is offboarding's alone. */
 
     async workspaces(): Promise<BaserowWorkspaceRef[]> {
       const rows = await call<{ id: number; name: string }[]>("GET", "workspaces/");
@@ -258,6 +258,14 @@ export function baserowClient(origin: string, authInput: BaserowAuth | string, o
     },
     async deleteWebhook(webhookId: number): Promise<void> {
       await request<void>("DELETE", `webhooks/${webhookId}/`);
+    },
+    /**
+     * Offboarding only (src/lib/offboarding/), and only when the customer
+     * authorized it: deletes a whole workspace (Baserow keeps it in its trash
+     * for a while before removing it for good). Needs a password connection.
+     */
+    async deleteWorkspace(workspaceId: number): Promise<void> {
+      await call<void>("DELETE", `workspaces/${workspaceId}/`);
     },
     /** Rows whose `fieldName` equals `value` exactly. */
     async findRows(tableId: number, fieldName: string, value: string): Promise<BaserowRow[]> {

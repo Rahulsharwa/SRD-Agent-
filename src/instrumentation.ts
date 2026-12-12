@@ -31,6 +31,12 @@ export async function register() {
     return;
   }
 
+  // The recovery hold after a database restore (src/lib/recovery/hold.server.ts)
+  // is read before any loop starts, so a restored database never sends from
+  // its first tick; it is re-read every 15 s.
+  const { startRecoveryHoldWatch } = await import("./lib/recovery/hold.server");
+  await startRecoveryHoldWatch();
+
   // Outreach remains production-only: it is not backed by a distributed
   // claim lock and duplicate dev hot-reload loops could double-send messages.
   if (process.env.NODE_ENV === "production") {

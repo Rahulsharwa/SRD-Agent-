@@ -8,6 +8,7 @@ import { runInOrganization } from "@/lib/tenancy/scope";
 import { roles, type OrgRole } from "./permissions";
 import { members, organizations } from "./schema";
 import { auth } from "./server";
+import { isOrganizationBeingDeleted } from "@/lib/outbound/guard.server";
 
 /**
  * Who is asking, and for which organization — the one gate every request
@@ -38,7 +39,7 @@ export type OrgContext = {
   roles: OrgRole[];
 };
 
-export type AuthContextErrorCode = "UNAUTHENTICATED" | "NO_ACTIVE_ORGANIZATION" | "NOT_A_MEMBER" | "FORBIDDEN";
+export type AuthContextErrorCode = "UNAUTHENTICATED" | "NO_ACTIVE_ORGANIZATION" | "NOT_A_MEMBER" | "FORBIDDEN" | "ORGANIZATION_DELETING";
 
 export class AuthContextError extends Error {
   constructor(
@@ -79,6 +80,10 @@ async function resolve(headers: Headers): Promise<OrgContext> {
     .limit(1);
   if (!membership) {
     throw new AuthContextError("You are no longer a member of this organization", 403, "NOT_A_MEMBER");
+  }
+  // Once its deletion is requested, nobody works in the organization (src/lib/offboarding/).
+  if (await isOrganizationBeingDeleted(organizationId)) {
+    throw new AuthContextError("This organization is being deleted", 403, "ORGANIZATION_DELETING");
   }
 
   return {
@@ -179,7 +184,7 @@ export async function isPlatformOperator(ctx: Pick<OrgContext, "organizationId" 
 }
 
 /** The organization flagged `initial`, else the oldest one. */
-async function operatorOrganizationId(): Promise<string | null> {
+export async function operatorOrganizationId(): Promise<string | null> {
   const [flagged] = await db
     .select({ id: organizations.id })
     .from(organizations)

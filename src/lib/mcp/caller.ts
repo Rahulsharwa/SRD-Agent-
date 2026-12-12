@@ -8,6 +8,7 @@ import { scopesFromClaim, type ApiScope } from "@/lib/publicApi/scopes";
 import { API_KEY_PREFIX } from "@/lib/publicApi/token";
 import { hasMcpConsent } from "./connections";
 import { ORGANIZATION_CLAIM } from "./oauth";
+import { isOrganizationBeingDeleted } from "@/lib/outbound/guard.server";
 
 /**
  * Who is calling the MCP server, resolved once per HTTP request and handed to
@@ -71,6 +72,7 @@ export async function callerFromAccessToken(claims: Record<string, unknown>): Pr
   const clientId = typeof claims.azp === "string" ? claims.azp : null;
   if (!userId || !organizationId || !clientId) return null;
   if (!(await hasMcpConsent(userId, organizationId, clientId))) return null;
+  if (await isOrganizationBeingDeleted(organizationId)) return null;
   const [membership] = await db
     .select({ name: users.name, email: users.email })
     .from(members)

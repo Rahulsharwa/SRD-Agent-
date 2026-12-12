@@ -6,6 +6,7 @@ import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 import { apiKeys } from "./schema";
 import { ALL_API_SCOPES, normalizeScopes, type ApiScope } from "./scopes";
 import { apiKeyFromAuthorization, createApiKeySecret, hashApiKey } from "./token";
+import { isOrganizationBeingDeleted } from "@/lib/outbound/guard.server";
 
 /** What Settings shows for a key; never the key or its hash. */
 export type ApiKeySummary = {
@@ -94,7 +95,8 @@ export async function organizationForApiKey(
     .from(apiKeys)
     .where(and(eq(apiKeys.keyHash, hashApiKey(key)), isNull(apiKeys.revokedAt)))
     .limit(1);
-  if (!row) return null;
+  // An organization being deleted (src/lib/offboarding/) answers no key.
+  if (!row || await isOrganizationBeingDeleted(row.organizationId)) return null;
 
   const now = new Date();
   await db

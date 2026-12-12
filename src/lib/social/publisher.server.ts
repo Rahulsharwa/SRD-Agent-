@@ -16,6 +16,8 @@ import { markAccountByZernioId } from "./accounts.server";
 import { baserowClient, loadSocialSettings, socialOrganizationIds, SocialSettingsError, zernioFor } from "./settings.server";
 import { eventPostId, parseEvent } from "./webhook";
 import { ZernioError, type FetchLike, type ZernioClient } from "./zernio";
+import { OutboundHeldError, outboundHoldReason } from "@/lib/outbound/guard.server";
+import { recoveryHeld } from "@/lib/recovery/hold.server";
 
 /**
  * The publishing engine. Durable state is the social_dispatches row; the
@@ -120,6 +122,10 @@ export async function publishDispatch(deps: Deps, dispatchId: string, mode: Clai
     await settle(initial.id, { kind: "failed", zernioPostId: null, error: problems.join(" "), category: "user_content" }, now);
     throw new SocialSettingsError(problems.join(" "), 400);
   }
+
+  // Nothing is published under a recovery hold or for an organization being deleted; the dispatch stays scheduled.
+  const held = await outboundHoldReason();
+  if (held) throw new SocialSettingsError(new OutboundHeldError(held).message, 409);
 
   // 2. Claim.
   const from = mode === "retry" ? ["failed"] : ["scheduled"];
@@ -321,7 +327,7 @@ export async function refreshAnalytics(deps: Pick<Deps, "zernio">, options: { fo
  * that has not connected both Baserow and Zernio is skipped.
  */
 export async function runSocialPublishing(now = new Date()) {
-  if (process.env.PAUSE_SOCIAL_PUBLISHING === "true") return { paused: true };
+  if (process.env.PAUSE_SOCIAL_PUBLISHING === "true" || await recoveryHeld()) return { paused: true };
   const totals = { organizations: 0, published: 0, failed: 0, outboxSent: 0, events: 0 };
   for (const organizationId of await socialOrganizationIds()) {
     await runInOrganization(organizationId, async () => {

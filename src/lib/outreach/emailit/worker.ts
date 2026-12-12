@@ -25,6 +25,7 @@ import { unsubscribePostUrl } from "../render";
 import { classifySendError } from "../sendErrors";
 import { payloadHash, providerAccountId, safeRetryUntil, uncertainDecision, UNSETTLED_EMAIL_STATUSES, type UncertainDecision } from "../sendAttempts";
 import { beginSendAttempt, finishSendAttempt, latestSendAttempt, SendFencedError } from "../sendAttempts.server";
+import { recoveryHeld } from "@/lib/recovery/hold.server";
 
 const MAX_ATTEMPTS = 8;
 const terminal = ["bounced", "complained", "unsubscribed", "failed", "suppressed"];
@@ -66,6 +67,11 @@ async function markReceived(id: string) {
   const [saved] = await db.update(emailitConnections).set({ receivedAt: new Date() })
     .where(and(eq(emailitConnections.mailboxId, id), eq(emailitConnections.encryptedCredentials, conn.config.encryptedCredentials))).returning();
   if (saved) await refreshEmailitReadiness({ ...conn, config: saved });
+}
+
+/** A delivery event applied as if Emailit's webhook had brought it (the recovery run after a restore reads them back). */
+export function applyEmailitDelivery(job: { mailboxId: string; emailId: string; status: string; campaignSendId?: string | null; messageId?: string | null; eventId?: string | null; occurredAt?: string | null }) {
+  return delivery(job as Job);
 }
 
 async function delivery(job: Job) {
@@ -164,10 +170,13 @@ async function processJob(job: Job) {
 
 export async function drainEmailitJobs(limit = 12) {
   const organizationId = maybeCurrentOrganizationId();
+  // Under a recovery hold a scheduled reply is left unclaimed (it would be refused and not retried); delivery events still apply.
+  const held = await recoveryHeld();
   const jobs = await db.execute<{ id: string; organizationId: string; attempts: number; payload: Job & { scheduledReply?: ScheduledReply } }>(sql`
     update crm_webhook_events set attempts = attempts + 1, retry_at = now() + interval '3 minutes'
     where id in (
       select id from crm_webhook_events where source = 'emailit' and (${organizationId}::uuid is null or organization_id = ${organizationId}) and not processed and attempts < ${MAX_ATTEMPTS}
+        and (${held}::boolean is false or not (payload ? 'scheduledReply'))
         and retry_at <= now()
       order by retry_at, created_at limit ${limit} for update skip locked
     )

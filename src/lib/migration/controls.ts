@@ -52,11 +52,28 @@ export function isPeopleMigrationMode(env: Environment = process.env): boolean {
   return enabled(env.PEOPLE_MIGRATION_MODE);
 }
 
+/**
+ * The recovery hold after a database restore (docs/baserow-cloud/plan.md §8):
+ * while it is open nothing goes out. Its state lives in the database
+ * (`recovery_holds`); src/lib/recovery/hold.server.ts reads it and sets it here,
+ * so this module stays free of imports (the edge proxy loads it). RECOVERY_HOLD
+ * holds too, for a restore started before the database can be written.
+ */
+let recoveryHoldOpen = false;
+
+export function setRecoveryHoldOpen(open: boolean): void {
+  recoveryHoldOpen = open;
+}
+
+export function isRecoveryHeld(env: Environment = process.env): boolean {
+  return recoveryHoldOpen || enabled(env.RECOVERY_HOLD);
+}
+
 export function isMigrationControlPaused(
   control: MigrationControl,
   env: Environment = process.env,
 ): boolean {
-  return isPeopleMigrationMode(env) || enabled(env[CONTROL_ENV[control]]);
+  return isPeopleMigrationMode(env) || isRecoveryHeld(env) || enabled(env[CONTROL_ENV[control]]);
 }
 
 const BLOCKED_MUTATION_PREFIXES = [

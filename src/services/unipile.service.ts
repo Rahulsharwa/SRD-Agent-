@@ -3,6 +3,7 @@ import axios from "axios";
 import { requirePlatformCredentials } from "@/lib/platform/credentials";
 import { httpStatusOf, serializeError } from "@/lib/linkedin/serializeError";
 import { inferLinkedinApi, linkedinLookupIdentifier, normalizeEmail, normalizeLinkedinSlug, type LinkedinApiHint } from "@/lib/leads/identity";
+import { assertOutboundAllowed } from "@/lib/outbound/guard.server";
 
 let _client: { key: string; client: UnipileClient } | null = null;
 /**
@@ -153,6 +154,7 @@ export const sendConnectionRequest = async (
   message: string,
   accountId: string
 ): Promise<string | null> => {
+  await assertOutboundAllowed();
   const res = await (await getUnipileClient()).users.sendInvitation({ account_id: accountId, provider_id: providerId, message });
   return invitationResponseId(res);
 };
@@ -174,6 +176,7 @@ export const sendMessage = async (
   chatId: string,
   message: string
 ): Promise<string | null> => {
+  await assertOutboundAllowed();
   const res = await (await getUnipileClient()).messaging.sendMessage({ chat_id: chatId, text: message });
   const sent = res as { id?: string; message_id?: string } | null | undefined;
   return sent?.id ?? sent?.message_id ?? null;
@@ -293,6 +296,7 @@ export const startNewChatWithUser = async (
   accountId: string,
   text: string
 ): Promise<{ chatId: string | null; messageId: string | null }> => {
+  await assertOutboundAllowed();
   try {
     const res = await (await getUnipileClient()).messaging.startNewChat({
       account_id: accountId,

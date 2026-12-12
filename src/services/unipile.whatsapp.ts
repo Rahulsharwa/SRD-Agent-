@@ -1,5 +1,6 @@
 import { getUnipileClient } from "@/services/unipile.service";
 import type { WhatsappAccountStatus } from "@/lib/whatsapp/contract";
+import { assertOutboundAllowed } from "@/lib/outbound/guard.server";
 
 /**
  * Unipile's WhatsApp side: the linked numbers, chats and sending. Kept apart
@@ -113,6 +114,7 @@ export async function startUnipileWhatsappChat(
   e164: string,
   text: string,
 ): Promise<{ chatId: string | null; messageId: string | null }> {
+  await assertOutboundAllowed();
   const response = (await (await getUnipileClient()).messaging.startNewChat({
     account_id: unipileAccountId,
     attendees_ids: [whatsappProviderId(e164)],
@@ -123,6 +125,7 @@ export async function startUnipileWhatsappChat(
 
 /** Sends into an existing chat. */
 export async function sendUnipileWhatsappMessage(chatId: string, text: string): Promise<{ messageId: string | null }> {
+  await assertOutboundAllowed();
   const response = (await (await getUnipileClient()).messaging.sendMessage({ chat_id: chatId, text })) as {
     message_id?: string | null;
     id?: string | null;

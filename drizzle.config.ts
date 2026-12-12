@@ -120,6 +120,10 @@ const OWNED_TABLES = [
   "baserow_schema_migrations",
   "baserow_row_map",
   "baserow_field_backups",
+  // Recovery and offboarding (Phase 12)
+  "recovery_holds",
+  "tenant_deletion_jobs",
+  "tenant_deletion_resources",
   "baserow_sync_outbox",
   "baserow_sync_conflicts",
   "baserow_rate_slots",
