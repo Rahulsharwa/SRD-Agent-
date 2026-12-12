@@ -207,6 +207,16 @@ export const PER_ORG_UNIQUES: readonly { table: string; name: string; global: st
   { table: "grid_providers", name: "grid_providers_org_key_uq", global: "grid_providers_key_key", definition: "(organization_id, key)" },
   { table: "targeted_domains", name: "targeted_domains_org_domain_uq", global: "targeted_domains_domain_key", definition: "(organization_id, domain)" },
   { table: "crm_leads", name: "crm_leads_org_email_uq", global: "crm_leads_email_key", definition: "(organization_id, email)" },
+  // Baserow (scripts/create-baserow-connection-tables.ts, create-baserow-registry-tables.ts): never global; `global` names the plain unique that must not appear.
+  { table: "baserow_connections", name: "baserow_connections_org_name_uq", global: "baserow_connections_name_key", definition: "(organization_id, lower(name)) WHERE disconnected_at IS NULL" },
+  { table: "baserow_connections", name: "baserow_connections_org_one_default_uq", global: "baserow_connections_one_default_uq", definition: "(organization_id) WHERE is_default" },
+  { table: "baserow_connections", name: "baserow_connections_org_provider_key_uq", global: "baserow_connections_provider_key_key", definition: "(organization_id, provider_key)" },
+  { table: "baserow_quota_groups", name: "baserow_quota_groups_org_name_uq", global: "baserow_quota_groups_name_key", definition: "(organization_id, lower(name))" },
+  { table: "baserow_workspaces", name: "baserow_workspaces_org_purpose_uq", global: "baserow_workspaces_purpose_key", definition: "(organization_id, purpose) WHERE purpose <> 'custom'" },
+  { table: "baserow_credential_versions", name: "baserow_credential_versions_org_connection_version_uq", global: "baserow_credential_versions_connection_id_version_key", definition: "(organization_id, connection_id, version)" },
+  { table: "baserow_tables", name: "baserow_tables_org_workspace_key_uq", global: "baserow_tables_workspace_id_key_key", definition: "(organization_id, workspace_id, key)" },
+  { table: "baserow_fields", name: "baserow_fields_org_table_key_uq", global: "baserow_fields_table_id_key_key", definition: "(organization_id, table_id, key)" },
+  { table: "baserow_schema_migrations", name: "baserow_schema_migrations_one_running_uq", global: "baserow_schema_migrations_workspace_id_key", definition: "(organization_id, workspace_id) WHERE status = 'running'" },
 ];
 
 /** Live tables no code reads or writes (legacy imports and one-off audits); left as they are. */

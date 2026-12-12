@@ -271,6 +271,17 @@ describe("analytics snapshots", () => {
 });
 
 describe("credential redaction", () => {
+  test("Baserow sign-in JWTs, their header and token-ish JSON keys and query parameters", () => {
+    const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VyX2lkIjoxfQ.abcDEFghiJKLmnoPQRstu";
+    for (const text of [
+      `Authorization: JWT ${jwt}`, `failed: ${jwt}`, `{"access_token":"${jwt}"}`, `{"refresh_token":"r-${jwt}"}`,
+      `{"jwt":"${jwt}"}`, `https://b.test/api/?jwt=${jwt}&x=1`,
+    ]) expect(redact(text)).not.toContain(jwt.slice(-12));
+    expect(redact("https://b.test/?password=hunter22&email=a%40b.c")).toBe("https://b.test/?password=[redacted]&email=a%40b.c");
+    expect(redact('{"email":"a@b.c","password":"Pa ss w0rd!"}')).toBe('{"email":"a@b.c","password":"[redacted]"}');
+    expect(redact("Baserow answered HTTP 400: ERROR_REQUEST_BODY_VALIDATION")).toBe("Baserow answered HTTP 400: ERROR_REQUEST_BODY_VALIDATION");
+  });
+
   const key = `sk_${"ab12".repeat(16)}`;
   test("keys, bearer headers and token parameters are masked", () => {
     expect(redact(`failed with ${key}`)).not.toContain(key);

@@ -362,6 +362,11 @@ async function main() {
         () => conn.updateQuotaGroup(crm.quotaGroup.id, { maxConcurrency: 1 }),
       ];
       for (const attempt of attempts) await rejects(B(attempt), /not found|not exist/i, 404);
+      // A's quota group is refused before B's credentials are sent anywhere.
+      const callsBefore = fb.calls.length;
+      await rejects(B(() => conn.createBaserowConnection({ name: "Into A", origin: CLOUD, token: SECRETS.orgBToken, quotaGroupId: crm.quotaGroup.id }, "x", opts)), /not exist/i, 404);
+      await rejects(B(() => conn.updateBaserowConnection(b.id, { quotaGroupId: crm.quotaGroup.id, credentials: { origin: CLOUD, token: SECRETS.orgBToken } }, "x", opts)), /not exist/i, 404);
+      assert.equal(fb.calls.length, callsBefore, "no Baserow call for a refused quota group");
       assert.equal((await A(() => conn.getBaserowConnection(crm.id))).name, "CRM");
       // The database refuses cross-organization references outright.
       await assert.rejects(db.execute(sql`INSERT INTO baserow_workspaces (organization_id, connection_id, purpose, name) VALUES (${orgB.id}, ${crm.id}, 'custom', 'x')`));

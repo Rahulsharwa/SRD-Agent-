@@ -198,7 +198,7 @@ async function quotaGroupForOrigin(tx: Tx, origin: string): Promise<string> {
   return created.id;
 }
 
-async function quotaGroupOrThrow(tx: Tx, id: string, origin: string): Promise<string> {
+async function quotaGroupOrThrow(tx: Tx | typeof db, id: string, origin: string): Promise<string> {
   const [group] = await tx.select({ id: baserowQuotaGroups.id, origin: baserowQuotaGroups.origin }).from(baserowQuotaGroups)
     .where(and(inOrg(baserowQuotaGroups), eq(baserowQuotaGroups.id, id)));
   if (!group) throw new BaserowConnectionError("That quota group does not exist.", 404);
@@ -414,6 +414,8 @@ export async function createBaserowConnection(body: unknown, actor: Actor, optio
   const auth = authOrThrow(input);
   if (input.makeDefault && input.purpose !== "general") throw new BaserowConnectionError("Only a general connection can be the default.");
   await ensureBaserowConnections();
+  // Another organization's (or a missing) quota group is refused before any credential leaves for Baserow.
+  if (input.quotaGroupId) await quotaGroupOrThrow(db, input.quotaGroupId, origin);
 
   const check = await liveCheck(origin, auth, options);
   if (!check.ok) throw new BaserowConnectionError(check.message, check.httpStatus === null ? 502 : 400);
@@ -511,6 +513,7 @@ export async function updateBaserowConnection(id: string, body: unknown, actor: 
   if (input.credentials) {
     const { origin, deployment } = originOrThrow(input.credentials.origin);
     const auth = authOrThrow(input.credentials);
+    if (input.quotaGroupId) await quotaGroupOrThrow(db, input.quotaGroupId, origin);
     if (existing.storage === "imported_leads" && auth.kind !== "token") throw new BaserowConnectionError("The Imported Leads connection uses a database token. Choose Token.");
     const check = await liveCheck(origin, auth, options);
     if (!check.ok) throw new BaserowConnectionError(check.message, check.httpStatus === null ? 502 : 400);

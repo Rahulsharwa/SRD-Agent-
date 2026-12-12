@@ -27,6 +27,12 @@
  * 5. Public API: A and B each create an API key. A's key must see A's
  *    campaigns (control); B's key must see none of A's data, and adding leads
  *    to or stopping leads in A's campaign must be a 404 that changes nothing.
+ * 6. Baserow: B's connection, workspace and structure pages carry nothing of
+ *    A's (connection ids, sign-in emails, Baserow workspace and database ids);
+ *    B cannot assign A's connection to its own workspace, cannot reuse A's
+ *    Social Media sign-in ("Connect all workspaces"), and none of it changes
+ *    A's Baserow rows or creates any for B. Generic probes (2–3) also fire
+ *    every /api/baserow route with A's connection and quota group ids.
  *
  * Needs: INITIAL_OWNER_EMAIL / INITIAL_OWNER_PASSWORD (organization A's owner),
  * and the server under test started with AUTH_SIGNUP=open, so the test can
@@ -205,6 +211,8 @@ const PARAM_TABLE: [RegExp, Record<string, string>][] = [
   [/^\/api\/outreach\/inbox\/tasks\//, { id: "crm_tasks" }],
   [/^\/api\/outreach\/mailboxes\//, { id: "outreach_mailboxes" }],
   [/^\/api\/campaigns\//, { id: "campaigns" }],
+  [/^\/api\/baserow\/connections\//, { id: "baserow_connections" }],
+  [/^\/api\/baserow\/quota-groups\//, { id: "baserow_quota_groups" }],
   [/^\/linkedin\/campaigns\//, { id: "Campaign" }],
   [/^\/linkedin\/search\//, { id: "SearchBatch" }],
   [/^\/crm\/records\//, { id: "crm_records" }],
@@ -218,6 +226,7 @@ const FIXED_PARAMS: Record<string, string> = {
   providerKey: "openrouter",
   integrationKey: "hunter",
   key: "unipile",
+  purpose: "access",
 };
 /** Not tenant-session routes: Better Auth itself, the recorder extension (bearer tokens), public webhooks/links. */
 const SKIP = [/^\/api\/auth\//, /^\/api\/call-recorder\//, /^\/api\/webhooks\/(connection-accepted|message-received|unipile-account|whatsapp-message)/, /^\/api\/outreach\/(tick|build-queue|webhooks|unsubscribe|mailboxes\/watch)/, /^\/api\/linkedin\/jobs\/(run|reset|replay)/];
@@ -350,6 +359,73 @@ async function checkPublicApi(
 
 type Finding = { kind: string; where: string; detail: string };
 
+// ---------------------------------------------------------------- Baserow
+
+async function baserowSnapshot(orgId: string): Promise<string> {
+  const rows = await sql`
+    select (select coalesce(json_agg(c order by c.id), '[]') from baserow_connections c where c.organization_id = ${orgId}) as connections,
+           (select coalesce(json_agg(w order by w.id), '[]') from baserow_workspaces w where w.organization_id = ${orgId}) as workspaces,
+           (select coalesce(json_agg(q order by q.id), '[]') from baserow_quota_groups q where q.organization_id = ${orgId}) as quota_groups,
+           (select count(*) from baserow_credential_versions v where v.organization_id = ${orgId}) as versions,
+           (select count(*) from grid_providers g where g.organization_id = ${orgId} and (g.key like 'baserow-conn-%' or g.key in ('social-baserow', 'v2-provider-baserow'))) as providers`;
+  return JSON.stringify(rows);
+}
+
+async function checkBaserow(call: Call, sessionB: Session, orgA: string, orgB: string, findings: Finding[]): Promise<number> {
+  const connections = await sql<{ id: string; account_email: string | null; quota_group_id: string }[]>`
+    select id::text, account_email, quota_group_id::text from baserow_connections where organization_id = ${orgA}`;
+  if (!connections.length) {
+    console.log("baserow: A has no Baserow connection; only the generic probes ran");
+    return 0;
+  }
+  const workspaces = await sql<{ id: string; baserow_workspace_id: number | null; database_id: number | null }[]>`
+    select id::text, baserow_workspace_id, database_id from baserow_workspaces where organization_id = ${orgA}`;
+  const markers = new Set<string>();
+  for (const c of connections) {
+    markers.add(c.id);
+    markers.add(c.quota_group_id);
+    if (c.account_email && c.account_email.length >= 8) markers.add(c.account_email);
+  }
+  for (const w of workspaces) {
+    markers.add(w.id);
+    for (const n of [w.baserow_workspace_id, w.database_id]) if (n && String(n).length >= 5) markers.add(`:${n}`); // JSON value
+  }
+  const beforeA = await baserowSnapshot(orgA);
+  let calls = 0;
+
+  for (const url of ["/api/baserow/connections", "/api/baserow/structure", "/api/baserow/structure/access/fix"]) {
+    const res = await call(sessionB, "GET", url);
+    calls++;
+    const leaked = leaksIn(res.text, markers);
+    if (leaked.length) findings.push({ kind: "READ LEAK", where: `GET ${url} (Baserow) → ${res.status}`, detail: leaked.slice(0, 3).join(", ") });
+  }
+
+  const attempts: [string, string, unknown, number[]][] = [
+    ["PUT", "/api/baserow/workspaces", { purpose: "access", connectionId: connections[0].id }, [404]],
+    ["PUT", "/api/baserow/workspaces", { purpose: "social", connectionId: connections[0].id }, [404]],
+    ["POST", "/api/baserow/structure/connect-all", undefined, [409]],
+    ["POST", "/api/baserow/structure/access/check", undefined, [409]],
+    ["POST", "/api/baserow/structure/access/fix", undefined, [409]],
+    ["POST", "/api/baserow/connections", { name: "Isolation", origin: "https://api.baserow.io", authMethod: "token", token: "x".repeat(32), quotaGroupId: connections[0].quota_group_id }, [404]],
+  ];
+  for (const [method, url, body, expected] of attempts) {
+    const res = await call(sessionB, method, url, body);
+    calls++;
+    const leaked = leaksIn(res.text, markers);
+    if (leaked.length) findings.push({ kind: "WRITE RESPONSE LEAK", where: `${method} ${url} (Baserow)`, detail: leaked.slice(0, 3).join(", ") });
+    if (!expected.includes(res.status)) findings.push({ kind: res.status >= 200 && res.status < 300 ? "WRITE LEAK" : "ERROR", where: `${method} ${url} (Baserow) → ${res.status}`, detail: `expected ${expected.join(" or ")}: ${res.text.slice(0, 160)}` });
+  }
+
+  if (await baserowSnapshot(orgA) !== beforeA) findings.push({ kind: "WRITE LEAK", where: "Baserow (A)", detail: "B's requests changed A's Baserow connections, workspaces, quota groups or credentials" });
+  const [{ n }] = await sql<{ n: number }[]>`
+    select (select count(*) from baserow_connections where organization_id = ${orgB})
+         + (select count(*) from baserow_workspaces where organization_id = ${orgB})
+         + (select count(*) from grid_providers where organization_id = ${orgB} and key like 'baserow-conn-%') as n`;
+  if (Number(n) > 0) findings.push({ kind: "WRITE LEAK", where: "Baserow (B)", detail: `B gained ${n} Baserow row(s) from A's ids or sign-in` });
+  console.log(`baserow: ${connections.length} A connection(s), ${workspaces.length} workspace(s); ${calls} targeted calls as B`);
+  return calls;
+}
+
 async function main() {
   const ownerEmail = process.env.INITIAL_OWNER_EMAIL;
   const ownerPassword = process.env.INITIAL_OWNER_PASSWORD;
@@ -451,7 +527,10 @@ async function main() {
   // 5. The public API, called with API keys instead of a session.
   const apiCalls = await checkPublicApi(call, sessionA, sessionB, idsByTable, markers, findings);
 
-  console.log(`checked: ${reads} reads, ${writes} writes, ${pageCount} pages as B, ${apiCalls} public API calls`);
+  // 6. Baserow connections and workspaces.
+  const baserowCalls = await checkBaserow(call, sessionB, orgA.id, orgB, findings);
+
+  console.log(`checked: ${reads} reads, ${writes} writes, ${pageCount} pages as B, ${apiCalls} public API calls, ${baserowCalls} Baserow calls`);
   const order = ["CONTROL", "WRITE LEAK", "READ LEAK", "PAGE LEAK", "WRITE RESPONSE LEAK", "WRITE 2xx", "READ 2xx", "ERROR"];
   findings.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
   for (const f of findings) console.log(`${f.kind.padEnd(20)} ${f.where}\n${" ".repeat(21)}${f.detail}`);

@@ -3,14 +3,17 @@
  * provider error messages, exception text. Pure.
  *
  * Zernio keys are `sk_` + 64 hex (docs: "Create an API key"); restricted keys
- * are `zrk_…`. Baserow database tokens are 32 alphanumerics. Bearer / Token
- * headers and token-ish query parameters are masked whatever their shape.
+ * are `zrk_…`. Baserow database tokens are 32 alphanumerics; Baserow
+ * sign-ins return JWTs (`eyJ….….…`, sent as `Authorization: JWT …`). Bearer /
+ * Token / JWT headers, any JWT, token-ish query parameters and JSON keys
+ * (`*token`, `jwt`, `password`, `secret`, …) are masked whatever their shape.
  */
 const PATTERNS: [RegExp, string][] = [
   [/\b(sk|zrk)_[A-Za-z0-9]{16,}\b/g, "$1_[redacted]"],
-  [/\b(Bearer|Token)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "$1 [redacted]"],
-  [/([?&](?:api_?key|token|access_token|secret|signature|sig|key)=)[^&\s"']+/gi, "$1[redacted]"],
-  [/("(?:api_?key|apiKey|token|secret|password|authorization)"\s*:\s*")[^"]*"/gi, '$1[redacted]"'],
+  [/\b(Bearer|Token|JWT)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "$1 [redacted]"],
+  [/\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/g, "[redacted]"],
+  [/([?&](?:api_?key|[a-z_]*token|secret|signature|sig|key|password|passwd|jwt)=)[^&\s"']+/gi, "$1[redacted]"],
+  [/("(?:api_?key|apiKey|[A-Za-z_]*[Tt]oken|secret|client_secret|password|authorization|jwt)"\s*:\s*")[^"]*"/gi, '$1[redacted]"'],
   [/\b[A-Za-z0-9]{32}\b(?=[^A-Za-z0-9]|$)/g, "[redacted]"],
 ];
 
