@@ -6,8 +6,9 @@ the prompts ask Kuma not to rename anything. After Kuma finishes, run
 **Settings → Baserow → Check structure** in AgentSDR; it lists anything Kuma
 built differently, and **Fix automatically** completes it.
 
-Once Phase 1 is built, these prompts come from the app's blueprints
-(`src/lib/baserow/blueprints/`); this file is the first version of them.
+Once Phase 2 is built, these prompts come from the app's blueprints
+(`src/lib/baserow/blueprints/`); this file is their first version
+(revised 12 Dec 2026 after the technical review).
 
 Common rules (included in every prompt):
 
@@ -15,13 +16,31 @@ Common rules (included in every prompt):
 - Use exactly the field types and select options given; no extra options.
 - Do not add sample rows. Do not add fields that are not listed.
 - The first field of each table is its primary field.
+- Create tables in the order given, so links can be made.
+
+**System fields.** Every table AgentSDR writes ends with the same block,
+written out in each prompt:
+
+- `AgentSDR ID` (single line text): the PostgreSQL id. Never edit it; a row
+  whose ID is changed is ignored and restored.
+- `AgentSDR Version` (number): AgentSDR's version of the row.
+- `Created At` (created on), `Updated At` (last modified).
+
+Append-only tables (Audit Log, Daily Analytics, API Usage) have only
+`AgentSDR ID` and `Created At`.
+
+**Do Not Contact** can be set in four places (Leads → Do Not Contact,
+Leads → Lead Status, CRM Pipeline → Stage, a Suppressions row). Any of them
+stops outreach for that person or address in AgentSDR, and AgentSDR then sets
+all four to match. Unticking in Baserow does **not** restart outreach; an
+admin clears it in AgentSDR.
 
 ---
 
 ## 1. Workspace "AgentSDR Access"
 
 No secrets are stored here: API keys, tokens and passwords stay encrypted in
-AgentSDR. These tables show their status and who has access.
+AgentSDR. Everything here is written by AgentSDR; edits are not read back.
 
 ```text
 Create a database named "Access" in this workspace with the tables below.
@@ -32,30 +51,43 @@ options and no sample rows. The first field listed is the primary field.
 Table "Connections":
 - Name: single line text
 - Provider: single select with options OpenRouter, Emailit, Gmail, Unipile, Zernio, Apify, SignalHire, EmailVerify, Apollo, Langfuse, Cal.com, Cloudflare R2, GoLogin, Baserow, Other
+- Purpose: single line text
 - Key Type: single select with options API key, Token, Webhook secret, Service account, OAuth, Login
 - Key Hint: single line text
 - Status: single select with options Connected, Failing, Rotating, Revoked, Not connected
+- Default: boolean
 - Last Checked At: date with time
 - Last Check Result: long text
 - Key Version: number (no decimals)
 - Last Rotated At: date with time
 - Connected By: single line text
 - AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
+- Created At: created on (date and time)
 - Updated At: last modified (date and time)
 
 Table "Team Access":
-- Person: single line text
+(one row per person and workspace)
+- Access: single line text
+- Person ID: single line text
+- Person Name: single line text
 - Email: email
 - AgentSDR Role: single select with options Owner, Admin, Member
-- Baserow Workspaces: multiple select with options Access, Leads & CRM, Campaigns & Analytics, Social Media
-- Baserow Role: single select with options Admin, Builder, Editor, Commenter, Viewer
-- Status: single select with options Active, Removed
-- Added By: single line text
-- Added At: created on (date and time)
+- Workspace Name: single line text
+- Workspace ID: number (no decimals)
+- Workspace Role: single select with options Admin, Builder, Editor, Commenter, Viewer, No access
+- Status: single select with options Active, Invited, Removed
+- Granted By: single line text
+- Granted At: date with time
+- AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
+- Created At: created on (date and time)
+- Updated At: last modified (date and time)
 
 Table "Workspace Registry":
 - Workspace: single line text
 - Purpose: single select with options Access, Leads & CRM, Campaigns & Analytics, Social Media, Other
+- Connection: single line text
 - Workspace ID: number (no decimals)
 - Database ID: number (no decimals)
 - Blueprint Version: single line text
@@ -64,16 +96,41 @@ Table "Workspace Registry":
 - Sync Status: single select with options Synced, Behind, Paused, Failing
 - Last Synced At: date with time
 - Rows Used: number (no decimals)
+- Row Limit: number (no decimals)
 - Notes: long text
+- AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
+- Created At: created on (date and time)
+- Updated At: last modified (date and time)
+
+Table "Sync Health":
+(one row per synced table)
+- Table: single line text
+- Workspace: single line text
+- Status: single select with options Healthy, Behind, Blocked, Conflicts, Failing
+- Pending: number (no decimals)
+- Blocked: number (no decimals)
+- Conflicts: number (no decimals)
+- Dead Letters: number (no decimals)
+- Oldest Pending At: date with time
+- Last Reconciled At: date with time
+- Last Error: long text
+- AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
+- Created At: created on (date and time)
+- Updated At: last modified (date and time)
 
 Table "Audit Log":
 - Event: single line text
 - At: date with time
 - Actor: single line text
+- Action: single line text
+- Target Type: single line text
+- Target ID: single line text
 - Workspace: single line text
-- Table: single line text
-- Row ID: number (no decimals)
 - Details: long text
+- AgentSDR ID: single line text
+- Created At: created on (date and time)
 ```
 
 ---
@@ -85,7 +142,9 @@ Create a database named "Leads CRM" in this workspace with the tables below.
 Use the table and field names exactly as written (same capitals and spaces),
 exactly the field types and select options given, no extra fields, no extra
 options and no sample rows. The first field listed is the primary field.
-Create "Companies" and "Lead Lists" before "Leads" so the links can be made.
+Create the tables in this order: "Companies", "Lead Lists", "Import History",
+"Leads", "CRM Pipeline", "Notes & Tasks", "Suppressions", so the links can be
+made.
 
 Table "Companies":
 - Name: single line text
@@ -97,20 +156,44 @@ Table "Companies":
 - LinkedIn URL: URL
 - Company Research: long text
 - AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
 - Created At: created on (date and time)
 - Updated At: last modified (date and time)
 
 Table "Lead Lists":
+(a reusable audience; one lead can be in many lists)
 - List: single line text
-- Source: single select with options CSV import, Excel import, Google Sheet, Baserow table, Lead Discovery, API, Manual
+- Description: long text
+- Source: single select with options CSV import, Excel import, Google Sheet, Baserow table, Lead Discovery, API, Manual, Mixed
+- Owner: single line text
+- Members: number (no decimals)
+- AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
+- Created At: created on (date and time)
+- Updated At: last modified (date and time)
+
+Table "Import History":
+(one row per uploaded file)
+- Import: single line text
+- Lead List: link to table "Lead Lists"
+- Source: single select with options CSV import, Excel import, Google Sheet, Baserow table, Lead Discovery, API
 - File Name: single line text
+- Status: single select with options Queued, Running, Completed, Completed with issues, Failed, Cancelled
 - Total Rows: number (no decimals)
-- Imported: number (no decimals)
-- Skipped: number (no decimals)
+- Processed: number (no decimals)
+- Inserted: number (no decimals)
+- Duplicates: number (no decimals)
+- Invalid: number (no decimals)
+- Needs Review: number (no decimals)
 - Skipped Report: long text
 - Column Mapping: long text
 - Imported By: single line text
-- Imported At: date with time
+- Started At: date with time
+- Finished At: date with time
+- AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
+- Created At: created on (date and time)
+- Updated At: last modified (date and time)
 
 Table "Leads":
 - Full Name: single line text
@@ -127,7 +210,7 @@ Table "Leads":
 - Company: link to table "Companies" (one company per lead)
 - Company Website: URL
 - Industry: single line text
-- Lead List: link to table "Lead Lists"
+- Lead Lists: link to table "Lead Lists" (a lead can be in several lists)
 - Lead Source: single select with options CSV import, Excel import, Google Sheet, Baserow table, Lead Discovery, API, Referral, Manual
 - Owner: single line text
 - Tags: multiple select with no options yet
@@ -147,6 +230,7 @@ Table "Leads":
 - Last Contacted At: date with time
 - Last Reply At: date with time
 - AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
 - Created At: created on (date and time)
 - Updated At: last modified (date and time)
 
@@ -164,6 +248,8 @@ Table "CRM Pipeline":
 - Last Reply At: date with time
 - Sequence: single line text
 - AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
+- Created At: created on (date and time)
 - Updated At: last modified (date and time)
 
 Table "Notes & Tasks":
@@ -174,14 +260,28 @@ Table "Notes & Tasks":
 - Due At: date with time
 - Done: boolean
 - Author: single line text
+- AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
 - Created At: created on (date and time)
+- Updated At: last modified (date and time)
 
 Table "Suppressions":
 - Email: email
+- Lead: link to table "Leads"
+- Scope: single select with options Address, Person
 - Reason: single select with options Unsubscribed, Bounced, Complained, Do not contact, Manual
-- Source: single line text
+- Source: single select with options Unsubscribe link, Bounce, Complaint, Reply, Leads table, CRM Pipeline, Suppressions table, AgentSDR, API
+- Status: single select with options Active, Cleared
+- Added By: single line text
 - Added At: date with time
+- AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
+- Created At: created on (date and time)
+- Updated At: last modified (date and time)
 ```
+
+A person added by hand in Suppressions has no `AgentSDR ID` yet; AgentSDR
+suppresses the address, then fills the ID in.
 
 ---
 
@@ -193,14 +293,19 @@ Use the table and field names exactly as written (same capitals and spaces),
 exactly the field types and select options given, no extra fields, no extra
 options and no sample rows. The first field listed is the primary field.
 Leads live in another workspace, so "Lead ID", "Lead Name", "Lead Email" and
-"Company" are plain text fields, not links. Create "Campaigns" first, then
-"Sequence Steps", then "Enrollments", then "Emails", so the links can be made.
+"Company" are plain text fields, not links. Create the tables in this order:
+"Campaigns", "Sequence Steps", "Enrollments", "Emails", "Replies",
+"Meetings", "Comments", "Daily Analytics", "API Usage".
 
 Table "Campaigns":
 - Name: single line text
 - Channel: single select with options Email, LinkedIn, WhatsApp, Calling
 - Status: single select with options Draft, Active, Paused, Completed, Archived
 - Priority: single select with options Urgent, High, Medium, Low
+- Revision: number (no decimals)
+- Revision Status: single select with options Draft, Waiting approval, Approved
+- Approved By: single line text
+- Approved At: date with time
 - Mailboxes: long text
 - Audience: long text
 - AI Instructions: long text
@@ -213,12 +318,14 @@ Table "Campaigns":
 - Unsubscribed: number (no decimals)
 - Meetings Booked: number (no decimals)
 - AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
 - Created At: created on (date and time)
 - Updated At: last modified (date and time)
 
 Table "Sequence Steps":
 - Step: single line text
 - Campaign: link to table "Campaigns"
+- Revision: number (no decimals)
 - Step Number: number (no decimals)
 - Type: single select with options First mail, Follow-up
 - Wait Days: number (no decimals)
@@ -226,10 +333,14 @@ Table "Sequence Steps":
 - Body Template: long text
 - Step Instructions: long text
 - AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
+- Created At: created on (date and time)
+- Updated At: last modified (date and time)
 
 Table "Enrollments":
 - Enrollment: single line text
 - Campaign: link to table "Campaigns"
+- Campaign Revision: number (no decimals)
 - Lead ID: single line text
 - Lead Name: single line text
 - Lead Email: email
@@ -240,12 +351,15 @@ Table "Enrollments":
 - Mailbox: single line text
 - Stopped Reason: single line text
 - AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
+- Created At: created on (date and time)
 - Updated At: last modified (date and time)
 
 Table "Emails":
 - Subject: single line text
 - Campaign: link to table "Campaigns"
 - Enrollment: link to table "Enrollments"
+- Campaign Revision: number (no decimals)
 - Lead ID: single line text
 - Lead Name: single line text
 - Lead Email: email
@@ -256,15 +370,21 @@ Table "Emails":
 - From: single line text
 - To: single line text
 - Cc: single line text
-- Status: single select with options Draft, Waiting approval, Approved, Scheduled, Sending, Sent, Bounced, Failed, Cancelled
+- Status: single select with options Draft, Waiting approval, Approved, Scheduled, Sending, Uncertain, Manual review, Sent, Delivered, Bounced, Failed, Cancelled
 - Scheduled For: date with time
 - Sent At: date with time
-- Opened: boolean
-- Clicked: boolean
+- Delivered At: date with time
+- First Opened At: date with time
+- First Clicked At: date with time
+- Replied At: date with time
+- Open Count: number (no decimals)
+- Click Count: number (no decimals)
 - Error: long text
 - Provider Message ID: single line text
 - Thread ID: single line text
 - AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
+- Created At: created on (date and time)
 - Updated At: last modified (date and time)
 
 Table "Replies":
@@ -283,6 +403,9 @@ Table "Replies":
 - Answered: boolean
 - Answered At: date with time
 - AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
+- Created At: created on (date and time)
+- Updated At: last modified (date and time)
 
 Table "Meetings":
 - Title: single line text
@@ -297,29 +420,41 @@ Table "Meetings":
 - Join URL: URL
 - Booked Via: single select with options Booking link, Reply, Call, Manual
 - AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
+- Created At: created on (date and time)
+- Updated At: last modified (date and time)
 
 Table "Comments":
 - Comment: long text
+- Target Type: single select with options Campaign, Lead, Email, Reply
+- Target ID: single line text
 - Campaign: link to table "Campaigns"
+- Email: link to table "Emails"
+- Reply: link to table "Replies"
 - Lead ID: single line text
-- About: single select with options Lead, Email, Reply, Campaign
 - Author: single line text
+- AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
 - Created At: created on (date and time)
+- Updated At: last modified (date and time)
 
 Table "Daily Analytics":
+(one row per campaign, channel and day, in the organization's time zone)
 - Day: single line text
 - Date: date
 - Campaign: link to table "Campaigns"
 - Channel: single select with options Email, LinkedIn, WhatsApp, Calling, Social
 - Sent: number (no decimals)
 - Delivered: number (no decimals)
-- Opened: number (no decimals)
-- Clicked: number (no decimals)
+- Unique Opens: number (no decimals)
+- Unique Clicks: number (no decimals)
 - Replied: number (no decimals)
 - Positive Replies: number (no decimals)
 - Bounced: number (no decimals)
 - Unsubscribed: number (no decimals)
 - Meetings Booked: number (no decimals)
+- AgentSDR ID: single line text
+- Created At: created on (date and time)
 
 Table "API Usage":
 - Day: single line text
@@ -329,18 +464,81 @@ Table "API Usage":
 - Requests: number (no decimals)
 - Errors: number (no decimals)
 - Cost USD: number with 4 decimals
+- AgentSDR ID: single line text
+- Created At: created on (date and time)
 ```
+
+AgentSDR updates the counters on Daily Analytics rows after they are
+created (late events count on the day they happened), so treat them as
+read-only.
 
 ---
 
-## 4. Template for a future workspace
+## 4. Workspace "Social Media"
+
+This workspace already exists and works; **do not ask Kuma to rebuild it**.
+The n8n workflow owns the content table ("Social_Assets": Asset ID, Content
+Title, Content Campaign, and caption / hashtag / CTA / media fields per
+platform). AgentSDR only writes the approval fields and, if configured, a
+Dispatches table. The field names below are the defaults in
+`src/lib/social/mapping.ts`; Settings → Social → Baserow can map others.
+
+If the approval fields are missing from the content table, add them:
+
+```text
+In the table "Social_Assets", add these fields and change nothing else
+(no renames, no extra fields, no sample rows):
+- Approval Status: single line text
+- Approval Feedback: long text
+- Approved By: single line text
+- Approved At: date with time
+- Content Updated At: date with time
+- Publish Status: single line text
+```
+
+Optional Dispatches table (one row per platform post, upserted by Dispatch ID):
+
+```text
+Create a table named "Dispatches" in the same database as "Social_Assets".
+Use the field names exactly as written, no extra fields, no sample rows.
+The first field listed is the primary field.
+- Dispatch ID: single line text
+- Asset ID: single line text
+- Content Record ID: number (no decimals)
+- Platform: single line text
+- Account ID: single line text
+- Approved At: date with time
+- Scheduled For: date with time
+- Publish Status: single line text
+- Zernio Post ID: single line text
+- Platform Post ID: single line text
+- Published At: date with time
+- Post URL: URL
+- Last Error: long text
+- Retry Count: number (no decimals)
+- Last Attempt At: date with time
+```
+
+Social keeps its own identities (`Asset ID`, `Dispatch ID`) instead of
+`AgentSDR ID`. Social analytics stay in PostgreSQL.
+
+Status and platform fields are plain text on purpose: AgentSDR writes the
+labels from `src/lib/social/contract.ts` (`REVIEW_STATUS_LABEL`: Waiting
+Approval, Approved, Changes Requested, Rejected; `DISPATCH_STATUS_LABEL`:
+Waiting Approval, Scheduled, Publishing, Published, Failed, Cancelled), and
+the current Social code accepts text, long text or date fields here.
+
+---
+
+## 5. Template for a future workspace
 
 ```text
 Create a database named "<Database name>" in this workspace with the tables
 below. Use the table and field names exactly as written (same capitals and
 spaces), exactly the field types and select options given, no extra fields,
 no extra options and no sample rows. The first field listed is the primary
-field. Create linked tables before the tables that link to them.
+field. Create the tables in this order: <Table A>, <Table B>, … so the links
+can be made.
 
 Table "<Table name>":
 - <Field name>: <type: single line text | long text | email | URL | phone number |
@@ -348,7 +546,10 @@ Table "<Table name>":
   single select with options A, B | multiple select with options A, B |
   link to table "<Table>" | created on | last modified>
 - AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
+- Created At: created on (date and time)
+- Updated At: last modified (date and time)
 ```
 
-Every table AgentSDR writes needs an `AgentSDR ID` field; it is how the app
-finds the row again without creating a duplicate.
+Every table AgentSDR writes needs these four system fields (append-only
+tables: `AgentSDR ID` and `Created At`).
