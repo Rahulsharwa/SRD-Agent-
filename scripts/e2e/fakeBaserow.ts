@@ -12,7 +12,10 @@ export type FakeTable = { id: number; name: string; databaseId: number; rows: Ma
 /** A fake Baserow with structure, rows (user field names) and webhooks. */
 /** `databaseToken`: also accepts `Token <databaseToken>` (a database token, as Imported Leads uses) for field and row calls. */
 export function fakeBaserow(login: { email: string; password: string; token?: string; databaseToken?: string }) {
-  const token = login.token ?? "jwt-sync";
+  let token = login.token ?? "jwt-sync";
+  let sessions = 0;
+  /** What Baserow does on a password change: every JWT issued so far stops working. */
+  const revokeSessions = () => { token = `${login.token ?? "jwt-sync"}-${++sessions}`; };
   let nextId = 5000;
   const id = () => ++nextId;
   const workspaces: { id: number; name: string }[] = [];
@@ -256,5 +259,5 @@ export function fakeBaserow(login: { email: string; password: string; token?: st
     if (lose === "after") throw new Error("ETIMEDOUT");
     return result;
   }
-  return { workspaces, databases, tables, fields, webhooks, calls, state, fetch, addField, changeField, id, blankRow, write };
+  return { workspaces, databases, tables, fields, webhooks, calls, state, fetch, addField, changeField, id, blankRow, write, revokeSessions };
 }

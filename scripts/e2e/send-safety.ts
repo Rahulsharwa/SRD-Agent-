@@ -225,6 +225,7 @@ async function main() {
       assert.equal(posts.length, 1);
       assert.equal(posts[0].idempotencyKey, replay.email.id);
       assert.equal(posts[0].key, `Bearer ${KEY}`);
+      assert.deepEqual([posts[0].body?.to].flat(), [`replay-${tag}@example.com`]);
       assert.equal(posts[0].body?.subject, "Hello replay");
       assert.equal(posts[0].body?.text, "First email for replay");
       assert.deepEqual(posts[0].body?.meta, { agentsdr_campaign_send_id: replay.email.id });
@@ -235,6 +236,17 @@ async function main() {
       assert.equal(attempts[1].firstAttemptAt.getTime(), attempts[0].firstAttemptAt.getTime(), "the window runs from the first attempt");
       assert.equal(attempts[1].idempotencyKey, replay.email.id);
       assert.equal((await leadOf(replay.lead.id)).currentStep, 1);
+    });
+    await check("plan §12 #29: the person's email changed after the timeout: nothing goes to either address, a person decides on the frozen send", async () => {
+      const moved = await uncertainEmailitSend("moved", 10);
+      await db.update(people).set({ email: `moved-changed-${tag}@example.com` }).where(eq(people.id, moved.lead.personId!));
+      emailitCalls.length = 0;
+      await reconcile();
+      assert.equal(emailitCalls.filter((call) => call.method === "POST").length, 0, "no replay to the old address, no send to the new one");
+      const email = await emailOf(moved.lead.id);
+      assert.equal(email.status, "manual_review");
+      assert.equal(email.recipient, `moved-${tag}@example.com`, "the frozen recipient is kept");
+      assert.equal((await leadOf(moved.lead.id)).currentStep, 0, "the lead does not move on a send nobody can confirm");
     });
     await check("a replay that times out again stays uncertain and is not sent a third time in the same pass", async () => {
       const again = await uncertainEmailitSend("again", 10);
@@ -262,7 +274,7 @@ async function main() {
     console.log("A person decides");
     await check("held sends are listed for their organization only", async () => {
       const mine = await inA(() => sendsNeedingReview());
-      assert.equal(mine.length, 3);
+      assert.equal(mine.length, 4, "the three held by the window checks and the #29 send");
       assert.equal((await runInOrganization(orgB.id, () => sendsNeedingReview())).length, 0);
     });
     await check("another organization cannot resolve them", async () => {

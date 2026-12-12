@@ -113,6 +113,7 @@ describe("shared client", () => {
       .checkToken().catch((e: unknown) => e);
     assert.ok(loginError instanceof BaserowError);
     assert.match(loginError.message, /rejected that email and password/);
+    assert.equal(loginError.status, 401, "a refused sign-in (Baserow answers 400) is an authentication failure, so the sync blocks instead of dead-lettering");
     assert.ok(!loginError.message.includes(password));
   });
 

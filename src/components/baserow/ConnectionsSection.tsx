@@ -68,10 +68,14 @@ export function ConnectionsSection({ connections, onChange }: { connections: Pub
                       onClick={async () => {
                         const ok = await dialogs.confirm({
                           title: `Disconnect ${c.name}?`,
-                          description: "Its credentials are deleted from AgentSDR. Workspaces using it stop syncing until you choose another connection. Nothing in Baserow changes.",
+                          description: "Its credentials are deleted from AgentSDR. Workspaces using it stop syncing (their AgentSDR webhooks are removed) and changes still waiting to sync are cancelled. Your data in Baserow stays as it is.",
                           confirmLabel: "Disconnect", variant: "error",
                         });
-                        if (ok) void run(`delete-${c.id}`, () => baserowApi(`connections/${c.id}`, { method: "DELETE" }), () => void onChange());
+                        if (ok) void run(`delete-${c.id}`, () => baserowApi<{ cancelledSync?: number }>(`connections/${c.id}`, { method: "DELETE" }), (r) => {
+                          void onChange();
+                          const n = r?.cancelledSync ?? 0;
+                          return n ? `Disconnected. ${n} change${n === 1 ? "" : "s"} waiting to sync to Baserow ${n === 1 ? "was" : "were"} cancelled; switching sync on again sends everything.` : "Disconnected.";
+                        });
                       }}>
                       Disconnect
                     </Button.Root>

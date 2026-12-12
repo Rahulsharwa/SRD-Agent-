@@ -103,9 +103,10 @@ export function baserowClient(origin: string, authInput: BaserowAuth | string, o
       throw new BaserowError("Baserow did not respond.", null);
     }
     if (!response.ok) {
-      throw new BaserowError(response.status === 400 || response.status === 401
-        ? "Baserow rejected that email and password."
-        : `Baserow sign-in answered HTTP ${response.status}.`, response.status);
+      // Baserow refuses a wrong password with 400 ERROR_INVALID_CREDENTIALS. It is an authentication failure
+      // (the sync blocks and waits for new credentials), never a bad value to dead-letter: report it as 401.
+      const refused = response.status === 400 || response.status === 401;
+      throw new BaserowError(refused ? "Baserow rejected that email and password." : `Baserow sign-in answered HTTP ${response.status}.`, refused ? 401 : response.status);
     }
     const body = (await response.json().catch(() => null)) as { access_token?: string; token?: string } | null;
     const jwt = body?.access_token ?? body?.token;

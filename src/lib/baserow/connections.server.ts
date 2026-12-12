@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, like, ne, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { gridProviderCredentials, gridProviders } from "@/lib/grid/schema";
 import { decryptIntegrationCredentials, encryptIntegrationCredentials } from "@/lib/integrations/credentials";
@@ -33,6 +33,12 @@ import {
   baserowConnections,
   baserowCredentialVersions,
   baserowQuotaGroups,
+  baserowFields,
+  baserowReconcileCursors,
+  baserowRowMap,
+  baserowSyncConflicts,
+  baserowSyncOutbox,
+  baserowTables,
   baserowWorkspaces,
   type BaserowConnectionRow,
   type BaserowCredentialSource,
@@ -546,6 +552,7 @@ export async function updateBaserowConnection(id: string, body: unknown, actor: 
       });
       if (origin !== row.origin && !input.quotaGroupId) patch.quotaGroupId = await quotaGroupForOrigin(tx, origin);
       await addVersion(tx, id, { source: "rotated", authMethod: rotation.auth.kind, keyHint: credentialHint(rotation.auth), origin, changedBy: actor, credentialUpdatedAt });
+      await releaseCredentialBlocks(tx, id);
     } else if (row.storage === "native" && patch.name) {
       await tx.update(gridProviders).set({ name: `Baserow: ${patch.name}`, updatedAt: new Date() })
         .where(and(inOrg(gridProviders), eq(gridProviders.key, row.providerKey)));
@@ -559,27 +566,66 @@ export async function updateBaserowConnection(id: string, body: unknown, actor: 
 }
 
 /** Native connections only: removes the stored credentials and keeps the row (and its history) as disconnected. */
-export async function disconnectBaserowConnection(id: string, actor: Actor): Promise<PublicConnection> {
+/**
+ * Disconnect (plan §12 #30): workspaces on this connection stop syncing first
+ * (their webhooks removed while the credentials still work, best effort), then
+ * their queued pushes are cancelled — a worker holding one finds its row gone
+ * and writes nothing — and the credentials are revoked. `cancelledSync` is how
+ * many pushes were dropped; switching sync on again re-queues every record.
+ */
+export async function disconnectBaserowConnection(id: string, actor: Actor, options: Options = {}): Promise<PublicConnection & { cancelledSync: number }> {
   await ensureBaserowConnections();
   const existing = await connectionRow(id);
   if (existing.storage !== "native") {
     throw new BaserowConnectionError(`Disconnect this connection in ${MANAGED_IN[existing.storage]}.`, 409);
   }
+  let cancelledSync = 0;
   if (!existing.disconnectedAt) {
+    const using = await db.select().from(baserowWorkspaces).where(and(inOrg(baserowWorkspaces), eq(baserowWorkspaces.connectionId, id)));
+    const { setBaserowSync } = await import("./sync/admin.server");
+    for (const workspace of using.filter((w) => w.syncEnabled)) {
+      try {
+        await setBaserowSync(workspace.purpose, false, actor, options);
+      } catch (error) {
+        console.warn(`[baserow] switching sync off for ${workspace.purpose} before disconnecting: ${safeMessage(error)}`);
+        await db.update(baserowWorkspaces).set({ syncEnabled: false, updatedAt: new Date() }).where(and(inOrg(baserowWorkspaces), eq(baserowWorkspaces.id, workspace.id)));
+      }
+    }
     await db.transaction(async (tx) => {
       await lockOrganization(tx);
+      if (using.length) {
+        const dropped = await tx.delete(baserowSyncOutbox).where(and(inOrg(baserowSyncOutbox), ne(baserowSyncOutbox.status, "synced"),
+          inArray(baserowSyncOutbox.tableId, tx.select({ id: baserowTables.id }).from(baserowTables)
+            .where(and(inOrg(baserowTables), inArray(baserowTables.workspaceId, using.map((w) => w.id))))))).returning({ id: baserowSyncOutbox.id });
+        cancelledSync = dropped.length;
+      }
       await tx.delete(gridProviders).where(and(inOrg(gridProviders), eq(gridProviders.key, existing.providerKey)));
       await tx.update(baserowConnections).set({ disconnectedAt: new Date(), isDefault: false, status: "disconnected", updatedAt: new Date() })
         .where(and(inOrg(baserowConnections), eq(baserowConnections.id, id)));
       await addVersion(tx, id, { source: "revoked", authMethod: existing.authMethod, keyHint: null, origin: existing.origin, changedBy: actor, credentialUpdatedAt: null });
     });
   }
-  return getBaserowConnection(id);
+  return { ...(await getBaserowConnection(id)), cancelledSync };
 }
 
 /* ------------------------------------------------------------------ health */
 
 /** Read-only check (token check or sign-in, then the table list). Records health; never throws for a Baserow failure. */
+/**
+ * Rows the sync parked because this connection could not sign in (plan §12
+ * #8 password changed, #24 credentials unreadable) wait for a person, not a
+ * retry budget. New credentials or a check that works release them; a
+ * `permission`, `not_found` or row-limit block stays for the person to fix.
+ */
+async function releaseCredentialBlocks(executor: Pick<typeof db, "update" | "select">, connectionId: string): Promise<number> {
+  const released = await executor.update(baserowSyncOutbox).set({ status: "pending", nextAttemptAt: new Date(), errorCode: null, error: null, updatedAt: new Date() })
+    .where(and(inOrg(baserowSyncOutbox), eq(baserowSyncOutbox.status, "blocked"), inArray(baserowSyncOutbox.errorCode, ["auth_failed", "connection"]),
+      inArray(baserowSyncOutbox.tableId, executor.select({ id: baserowTables.id }).from(baserowTables).innerJoin(baserowWorkspaces, eq(baserowWorkspaces.id, baserowTables.workspaceId))
+        .where(and(inOrg(baserowTables), eq(baserowWorkspaces.connectionId, connectionId))))))
+    .returning({ id: baserowSyncOutbox.id });
+  return released.length;
+}
+
 export async function checkBaserowConnection(id: string, options: Options = {}): Promise<{ connection: PublicConnection; ok: boolean; message: string }> {
   await ensureBaserowConnections();
   const row = await connectionRow(id);
@@ -594,6 +640,7 @@ export async function checkBaserowConnection(id: string, options: Options = {}):
       ? { lastSuccessAt: now, consecutiveFailures: 0, lastError: null }
       : { consecutiveFailures: sql`${baserowConnections.consecutiveFailures} + 1`, lastError: check.message }),
   }).where(and(inOrg(baserowConnections), eq(baserowConnections.id, id), isNull(baserowConnections.disconnectedAt)));
+  if (check.ok) await releaseCredentialBlocks(db, id);
   return { connection: await getBaserowConnection(id), ok: check.ok, message: check.message };
 }
 
@@ -631,6 +678,31 @@ export async function updateQuotaGroup(id: string, body: unknown): Promise<Publi
 /* ---------------------------------------------------------------- workspaces */
 
 /** Assigns a connection to a workspace purpose (one row per purpose; `custom` may repeat). */
+/**
+ * A workspace pointed at another Baserow (plan §12 #16: a move to self-hosted,
+ * another account or database) keeps its registry rows but nothing that named
+ * the old instance: Baserow table and field ids, the webhook, the row map,
+ * the reconcile cursors, queued pushes and open conflicts about old rows. The
+ * next structure check finds the tables again by name, and switching sync on
+ * fills the new workspace from PostgreSQL. AgentSDR's own data is untouched.
+ */
+async function forgetPreviousTarget(tx: Pick<typeof db, "select" | "update" | "delete">, workspaceId: string): Promise<void> {
+  const tables = tx.select({ id: baserowTables.id }).from(baserowTables).where(and(inOrg(baserowTables), eq(baserowTables.workspaceId, workspaceId)));
+  await tx.delete(baserowRowMap).where(and(inOrg(baserowRowMap), inArray(baserowRowMap.tableId, tables)));
+  await tx.delete(baserowSyncOutbox).where(and(inOrg(baserowSyncOutbox), inArray(baserowSyncOutbox.tableId, tables)));
+  await tx.delete(baserowReconcileCursors).where(and(inOrg(baserowReconcileCursors), inArray(baserowReconcileCursors.tableId, tables)));
+  await tx.update(baserowSyncConflicts).set({ status: "resolved", resolution: "workspace_moved", resolvedBy: "system", resolvedAt: new Date() })
+    .where(and(inOrg(baserowSyncConflicts), eq(baserowSyncConflicts.status, "open"), inArray(baserowSyncConflicts.tableId, tables)));
+  await tx.update(baserowFields).set({ baserowFieldId: null, actualName: null, actualType: null, status: "unchecked", detail: null, updatedAt: new Date() })
+    .where(and(inOrg(baserowFields), inArray(baserowFields.tableId, tables)));
+  await tx.update(baserowTables).set({
+    baserowTableId: null, status: "unchecked", rowCount: null, syncStatus: "not_started", lastCheckedAt: null, lastSyncedAt: null,
+    lastReconciledAt: null, webhookId: null, webhookSecret: null, updatedAt: new Date(),
+  }).where(and(inOrg(baserowTables), eq(baserowTables.workspaceId, workspaceId)));
+  await tx.update(baserowWorkspaces).set({ status: "unchecked", rowsUsed: null, rowsCheckedAt: null, checkedAt: null })
+    .where(and(inOrg(baserowWorkspaces), eq(baserowWorkspaces.id, workspaceId)));
+}
+
 export async function assignBaserowWorkspace(body: unknown): Promise<PublicWorkspace> {
   const parsed = workspaceInput.safeParse(body);
   if (!parsed.success) throw new BaserowConnectionError(parsed.error.issues[0]?.message ?? "Check the workspace fields.");
@@ -650,9 +722,14 @@ export async function assignBaserowWorkspace(body: unknown): Promise<PublicWorks
   const row = await db.transaction(async (tx) => {
     await lockOrganization(tx);
     if (input.purpose !== "custom") {
-      const [existing] = await tx.select({ id: baserowWorkspaces.id }).from(baserowWorkspaces)
+      const [existing] = await tx.select().from(baserowWorkspaces)
         .where(and(inOrg(baserowWorkspaces), eq(baserowWorkspaces.purpose, input.purpose)));
       if (existing) {
+        const moved = existing.connectionId !== values.connectionId || existing.baserowWorkspaceId !== values.baserowWorkspaceId || existing.databaseId !== values.databaseId;
+        if (moved && existing.syncEnabled) {
+          throw new BaserowConnectionError("Switch sync off for this workspace before pointing it at another Baserow workspace.", 409);
+        }
+        if (moved) await forgetPreviousTarget(tx, existing.id);
         const [updated] = await tx.update(baserowWorkspaces).set(values).where(and(inOrg(baserowWorkspaces), eq(baserowWorkspaces.id, existing.id))).returning();
         return updated;
       }
