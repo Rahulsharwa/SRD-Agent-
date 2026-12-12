@@ -59,6 +59,12 @@ async function main() {
       select check_key, status, message from monitoring_checks where organization_id is null and status in ('warning', 'critical') order by check_key`;
     for (const c of platformChecks) platform.push({ ok: c.status !== "critical", warn: true, text: `monitoring ${c.check_key}: ${c.message}` });
 
+    // Phase 15 gate: which Baserow instances live connections still use. Before the VPS Baserow goes, none may use its origin.
+    const origins = await sql<{ origin: string; n: number }[]>`
+      select origin, count(*)::int as n from baserow_connections where disconnected_at is null group by origin order by origin`;
+    const selfHosted = origins.filter((o) => o.origin !== "https://api.baserow.io");
+    platform.push({ ok: true, warn: selfHosted.length > 0, text: `Baserow in use: ${origins.length ? origins.map((o) => `${o.origin} (${o.n})`).join(", ") : "none"}${selfHosted.length ? " — retire a self-hosted one only when nothing uses it" : ""}` });
+
     const orgs = await sql<{ id: string; name: string }[]>`select id, name from organizations ${only ? sql`where id = ${only}` : sql``} order by created_at`;
     if (only && !orgs.length) throw new Error(`No organization ${only}.`);
     const reports: { id: string; name: string; verdict: string; ok: boolean; lines: Line[] }[] = [];
