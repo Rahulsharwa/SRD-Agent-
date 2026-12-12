@@ -10,9 +10,10 @@ import { channelRules } from "@/lib/channels/rules.server";
 import { BaserowConnectionError, baserowClientFor } from "../connections.server";
 import { safeMessage } from "@/lib/social/redact";
 import {
-  baserowRowMap, baserowSyncConflicts, baserowSyncOutbox, baserowTables, baserowWorkspaces,
+  baserowFields, baserowRowMap, baserowSyncConflicts, baserowSyncOutbox, baserowTables, baserowWorkspaces,
   type BaserowConflictKind, type BaserowOutboxRow, type BaserowRowMapRow, type BaserowTableRow, type BaserowWorkspaceRow,
 } from "../schema";
+import { liveFieldProblem } from "../structure";
 import { adapterFor, type Adapter, type LocalRecord } from "./adapters.server";
 import { failureOutcome, isStaleWrite, reconcileOutcome, SYNC_LEASE_MS } from "./outboxRules";
 import { limitedFetch, quotaGroupFor } from "./limiter.server";
@@ -67,6 +68,19 @@ export async function currentSyncLimits(): Promise<SyncLimits> {
 
 export class SyncSkip extends Error {}
 
+/**
+ * A required field of the table is missing or of another type in Baserow
+ * (plan §10): nothing is read from or written to the table until Fix
+ * automatically or a guided conversion repairs it. Work waits without
+ * spending attempts; Fix puts it back in the queue at once.
+ */
+export class TablePaused extends Error {
+  constructor(readonly table: string, readonly problems: { field: string; problem: string }[]) {
+    super(`${table} is paused: ${problems.map((p) => `${p.field} (${p.problem})`).join(", ")}. Run Fix automatically or convert the field in Settings → Baserow.`);
+  }
+}
+export const TABLE_PAUSED_RETRY_MS = 5 * 60_000;
+
 /* --------------------------------------------------------------- context */
 
 export async function tableContext(tableId: string, options: SyncOptions = {}): Promise<TableCtx> {
@@ -78,13 +92,32 @@ export async function tableContext(tableId: string, options: SyncOptions = {}): 
   const adapter = adapterFor(row.workspace.purpose, row.table.key);
   if (!blueprint || !adapter || !row.table.baserowTableId) throw new SyncSkip("table not synced");
   const byName = new Map(syncedFields(blueprint.fields).map((field) => [field.name, field]));
-  const managed = adapter.fields.map((name) => byName.get(name)).filter((field): field is BlueprintField => Boolean(field));
-  const watched = (adapter.watch ?? []).map((name) => byName.get(name)).filter((field): field is BlueprintField => Boolean(field));
   const limits = await currentSyncLimits();
   const group = await quotaGroupFor(row.workspace.connectionId);
   const client = await baserowClientFor(row.workspace.connectionId, {
     fetch: group ? limitedFetch(group, limits, options.fetch) : options.fetch, timeoutMs: limits.httpTimeoutMs,
   });
+  const details = await fieldDetails(client, row.table.baserowTableId, row.table.id);
+  // The identity fields and every required field must be there and readable; others are left out until fixed.
+  const wanted = [...new Set([...adapter.fields, ...(adapter.watch ?? []), "AgentSDR ID", "AgentSDR Version"])]
+    .map((name) => byName.get(name)).filter((field): field is BlueprintField => Boolean(field));
+  const problems = wanted.map((field) => ({ field, problem: liveFieldProblem(field, details.get(field.name)) })).filter((p) => p.problem !== null);
+  if (problems.length) {
+    // The sync reads fields by name: one renamed in Baserow is named so the person can rename it back.
+    const known = new Map((await db.select({ key: baserowFields.key, id: baserowFields.baserowFieldId }).from(baserowFields)
+      .where(and(inOrg(baserowFields), eq(baserowFields.tableId, row.table.id)))).map((f) => [f.key, f.id]));
+    const byId = new Map([...details.values()].map((d) => [d.id, d.name]));
+    for (const p of problems) {
+      const renamed = byId.get(known.get(p.field.key) ?? -1);
+      if (renamed && renamed !== p.field.name) p.problem = `renamed to "${renamed}" in Baserow; give it back its name`;
+    }
+  }
+  const blocking = problems.filter((p) => p.field.required || p.field.system);
+  if (blocking.length) throw new TablePaused(blueprint.name, blocking.map((p) => ({ field: p.field.name, problem: p.problem! })));
+  const skip = new Set(problems.map((p) => p.field.name));
+  const usable = (names: readonly string[]) => names.filter((name) => !skip.has(name)).map((name) => byName.get(name)).filter((field): field is BlueprintField => Boolean(field));
+  const managed = usable(adapter.fields);
+  const watched = usable(adapter.watch ?? []);
   const linkNames = managed.filter((field) => field.kind === "link").map((field) => field.link!.table);
   const siblings = linkNames.length ? await db.select().from(baserowTables)
     .where(and(inOrg(baserowTables), eq(baserowTables.workspaceId, row.workspace.id))) : [];
@@ -96,8 +129,13 @@ export async function tableContext(tableId: string, options: SyncOptions = {}): 
   }
   return {
     table: row.table, workspace: row.workspace, blueprint, adapter, fields: [...managed, ...watched], managed, client,
-    baserowTableId: row.table.baserowTableId, linkTargets, details: await fieldDetails(client, row.table.baserowTableId, row.table.id), limits,
+    baserowTableId: row.table.baserowTableId, linkTargets, details, limits,
   };
+}
+
+/** Forget the cached Baserow fields (after a structure check, Fix or conversion changed them). */
+export function forgetFieldDetails(registryId?: string) {
+  if (registryId) fieldCache.delete(registryId); else fieldCache.clear();
 }
 
 async function fieldDetails(client: BaserowClient, baserowTableId: number, registryId: string) {
@@ -555,6 +593,11 @@ async function runJob(job: Claimed, fn: (job: Claimed, options: SyncOptions) => 
       if (error instanceof BaserowLimitError) {
         result.deferred += 1;
         return release(job, job.status === "reconciling" ? "uncertain" : "pending", error.reason, error.message, error.retryInMs, { refundAttempt: true });
+      }
+      // A paused table: wait, spending nothing (an uncertain row stays uncertain).
+      if (error instanceof TablePaused) {
+        result.deferred += 1;
+        return release(job, job.status === "reconciling" ? "uncertain" : "retry_wait", "table_paused", error.message, TABLE_PAUSED_RETRY_MS, { refundAttempt: true });
       }
       result.failed += 1;
       if (error instanceof SyncSkip) return release(job, "blocked", "not_synced", error.message);

@@ -123,6 +123,7 @@ export const SCOPED_TABLES: readonly ScopedTable[] = [
   snake("baserow_schema_migrations"),
   // Baserow sync (Phase 7)
   snake("baserow_row_map"),
+  snake("baserow_field_backups"),
   snake("baserow_sync_outbox"),
   snake("baserow_sync_conflicts"),
   snake("baserow_rate_slots"),
@@ -248,6 +249,7 @@ export const PER_ORG_UNIQUES: readonly { table: string; name: string; global: st
   { table: "baserow_schema_migrations", name: "baserow_schema_migrations_one_running_uq", global: "baserow_schema_migrations_workspace_id_key", definition: "(organization_id, workspace_id) WHERE status = 'running'" },
   { table: "baserow_row_map", name: "baserow_row_map_org_table_entity_uq", global: "baserow_row_map_table_id_entity_id_key", definition: "(organization_id, table_id, entity_id)" },
   { table: "baserow_row_map", name: "baserow_row_map_org_table_row_uq", global: "baserow_row_map_table_id_baserow_row_id_key", definition: "(organization_id, table_id, baserow_row_id) WHERE baserow_row_id IS NOT NULL" },
+  { table: "baserow_field_backups", name: "baserow_field_backups_org_migration_row_uq", global: "baserow_field_backups_migration_id_baserow_row_id_key", definition: "(organization_id, migration_id, baserow_row_id)" },
   { table: "baserow_rate_slots", name: "baserow_rate_slots_org_group_slot_uq", global: "baserow_rate_slots_quota_group_id_slot_key", definition: "(organization_id, quota_group_id, slot)" },
   { table: "baserow_reconcile_cursors", name: "baserow_reconcile_cursors_org_table_uq", global: "baserow_reconcile_cursors_table_id_key", definition: "(organization_id, table_id)" },
   { table: "lead_lists", name: "lead_lists_org_name_uq", global: "lead_lists_name_key", definition: "(organization_id, lower(btrim(name)))" },

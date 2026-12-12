@@ -10,7 +10,7 @@ import { publicAppUrl } from "@/lib/http/publicAppUrl";
 import type { BaserowRow } from "@/lib/social/mapping";
 import { currentOrganizationId, inOrg, maybeCurrentOrganizationId, runInOrganization } from "@/lib/tenancy/scope";
 import { baserowTables, baserowWorkspaces } from "../schema";
-import { receiveDelete, receiveRow, tableContext, type SyncOptions } from "./engine.server";
+import { receiveDelete, receiveRow, TABLE_PAUSED_RETRY_MS, TablePaused, tableContext, type SyncOptions } from "./engine.server";
 
 /**
  * Baserow → AgentSDR (plan §3.2 "sync inbox", §4). Each registered table has
@@ -95,6 +95,12 @@ export async function drainBaserowEvents(options: SyncOptions & { limit?: number
       await db.update(inboundEvents).set({ processed: true, status: "ok", error: null, retryAt: null,
         steps: outcomes.map((outcome, index) => ({ ts: new Date().toISOString(), level: "info" as const, message: `row ${index + 1}: ${outcome}` })) }).where(scope);
     } catch (error) {
+      if (error instanceof TablePaused) {
+        // Held, not failed: read once the table is repaired (Fix also releases it at once).
+        await db.update(inboundEvents).set({ status: "error", error: error.message.slice(0, 300), attempts: sql`greatest(0, ${inboundEvents.attempts} - 1)`,
+          retryAt: new Date(Date.now() + TABLE_PAUSED_RETRY_MS) }).where(scope);
+        return;
+      }
       result.failed += 1;
       const delay = Math.min(3600, 30 * 2 ** job.attempts);
       await db.update(inboundEvents).set({ status: "error", error: error instanceof Error ? error.message.slice(0, 300) : "Could not process the Baserow event",

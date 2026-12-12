@@ -79,30 +79,43 @@ export async function setBaserowSync(purpose: string, enabled: boolean, actor: s
     result.webhooks.push({ table: "—", ok: false, note: safeMessage(error) });
   }
   for (const table of tables) {
-    const inbound = table.direction !== "push";
-    if (!client || (!inbound && !table.webhookId)) continue;
-    try {
-      if (table.webhookId) {
-        await client.deleteWebhook(table.webhookId).catch(() => undefined);
-        await db.update(baserowTables).set({ webhookId: null, webhookSecret: null, updatedAt: new Date() })
-          .where(and(inOrg(baserowTables), eq(baserowTables.id, table.id)));
-      }
-      if (!enabled || !inbound) { result.webhooks.push({ table: table.name, ok: true, note: "removed" }); continue; }
-      if (client.authKind !== "password") { result.webhooks.push({ table: table.name, ok: false, note: "Webhooks need a connection signed in with email and password; changes arrive with the reconciler." }); continue; }
-      const target = webhookUrl(table.id);
-      if ("unavailable" in target) { result.webhooks.push({ table: table.name, ok: false, note: target.unavailable }); continue; }
-      const secret = newWebhookSecret();
-      const created = await client.createWebhook(table.baserowTableId!, {
-        url: target.url, name: `AgentSDR sync: ${table.name}`, headers: { [BASEROW_WEBHOOK_HEADER]: secret.plain }, events: WEBHOOK_EVENTS,
-      });
-      await db.update(baserowTables).set({ webhookId: created.id, webhookSecret: secret.stored, updatedAt: new Date() })
-        .where(and(inOrg(baserowTables), eq(baserowTables.id, table.id)));
-      result.webhooks.push({ table: table.name, ok: true });
-    } catch (error) {
-      result.webhooks.push({ table: table.name, ok: false, note: safeMessage(error) });
-    }
+    if (!client) continue;
+    const outcome = await replaceTableWebhook(client, table, enabled);
+    if (outcome) result.webhooks.push(outcome);
   }
   return result;
+}
+
+type BaserowClientLike = Awaited<ReturnType<typeof baserowClientFor>>;
+
+/**
+ * Removes the table's webhook and, when `register` and the table takes
+ * changes from Baserow, makes a new one (best effort). Null: nothing to do.
+ * Also used when a table is recreated (Phase 11): the old webhook went with it.
+ */
+export async function replaceTableWebhook(client: BaserowClientLike, table: typeof baserowTables.$inferSelect, register: boolean): Promise<{ table: string; ok: boolean; note?: string } | null> {
+  const inbound = table.direction !== "push";
+  if (!inbound && !table.webhookId) return null;
+  try {
+    if (table.webhookId) {
+      await client.deleteWebhook(table.webhookId).catch(() => undefined);
+      await db.update(baserowTables).set({ webhookId: null, webhookSecret: null, updatedAt: new Date() })
+        .where(and(inOrg(baserowTables), eq(baserowTables.id, table.id)));
+    }
+    if (!register || !inbound) return { table: table.name, ok: true, note: "removed" };
+    if (client.authKind !== "password") return { table: table.name, ok: false, note: "Webhooks need a connection signed in with email and password; changes arrive with the reconciler." };
+    const target = webhookUrl(table.id);
+    if ("unavailable" in target) return { table: table.name, ok: false, note: target.unavailable };
+    const secret = newWebhookSecret();
+    const created = await client.createWebhook(table.baserowTableId!, {
+      url: target.url, name: `AgentSDR sync: ${table.name}`, headers: { [BASEROW_WEBHOOK_HEADER]: secret.plain }, events: WEBHOOK_EVENTS,
+    });
+    await db.update(baserowTables).set({ webhookId: created.id, webhookSecret: secret.stored, updatedAt: new Date() })
+      .where(and(inOrg(baserowTables), eq(baserowTables.id, table.id)));
+    return { table: table.name, ok: true };
+  } catch (error) {
+    return { table: table.name, ok: false, note: safeMessage(error) };
+  }
 }
 
 /**

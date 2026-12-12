@@ -7,6 +7,10 @@ import { safeMessage } from "@/lib/social/redact";
 import { loadSocialSettings } from "@/lib/social/settings.server";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 import { BLUEPRINTS, BASEROW_TYPE, fieldSpec, isBlueprintPurpose, kumaPrompts, selectOptions, type Blueprint, type BlueprintPurpose, type KumaPrompt } from "./blueprints";
+import { pendingUpgrade } from "./blueprints/types";
+import { refillFields, remapTable, resumeTable } from "./sync/repair.server";
+import { adapterFor } from "./sync/adapters.server";
+import { forgetFieldDetails } from "./sync/engine.server";
 import { BaserowError, type BaserowClient, type BaserowFieldDetail, type FetchLike } from "./client";
 import type { PublicConnection, PublicWorkspace } from "./connections";
 import {
@@ -18,7 +22,7 @@ import {
   listBaserowConnections,
   toPublicWorkspace,
 } from "./connections.server";
-import { baserowFields, baserowSchemaMigrations, baserowTables, baserowWorkspaces, type BaserowWorkspaceRow } from "./schema";
+import { baserowFields, baserowRowMap, baserowSchemaMigrations, baserowTables, baserowWorkspaces, type BaserowWorkspaceRow } from "./schema";
 import {
   compareStructure,
   planFix,
@@ -66,12 +70,21 @@ export type WorkspaceView = {
   /** Why Fix automatically cannot run, or null. */
   fixBlocked: string | null;
   lastFix: FixRun | null;
+  /** The blueprint is newer than what this workspace was last verified against (Phase 11): Fix automatically upgrades it. */
+  upgrade: { from: string | null; to: string; notes: string[] } | null;
   prompts: KumaPrompt[];
 };
 
 export type FixStep = { action: FixAction; ok: boolean; error?: string };
 export type FixRun = {
   id: string;
+  kind: "fix" | "upgrade";
+  fromVersion: string | null;
+  toVersion: string;
+  /** Fields AgentSDR recreated whose values only Baserow held (the sync does not carry them): reported, not recoverable from PostgreSQL. */
+  lost: { table: string; field: string; rows: number | null }[];
+  /** Records pushed again to fill recreated fields or a recreated table. */
+  refilled: number;
   status: "running" | "applied" | "partial" | "failed";
   createdAt: string;
   appliedAt: string | null;
@@ -84,7 +97,7 @@ export type FixRun = {
 
 /* ------------------------------------------------------------------ reads */
 
-async function workspaceRow(purpose: BlueprintPurpose): Promise<BaserowWorkspaceRow | null> {
+export async function workspaceRow(purpose: BlueprintPurpose): Promise<BaserowWorkspaceRow | null> {
   const [row] = await db.select().from(baserowWorkspaces).where(and(inOrg(baserowWorkspaces), eq(baserowWorkspaces.purpose, purpose)));
   return row ?? null;
 }
@@ -140,8 +153,10 @@ async function storedResult(blueprint: Blueprint, workspace: BaserowWorkspaceRow
 
 function toFixRun(row: typeof baserowSchemaMigrations.$inferSelect): FixRun {
   const plan = row.plan as { skipped?: FixPlan["skipped"] };
+  const differences = row.differences as { lost?: FixRun["lost"]; refilled?: number };
   return {
-    id: row.id, status: row.status, createdAt: row.createdAt.toISOString(), appliedAt: row.appliedAt?.toISOString() ?? null,
+    id: row.id, kind: row.kind === "upgrade" ? "upgrade" : "fix", fromVersion: row.fromVersion, toVersion: row.toVersion,
+    lost: differences.lost ?? [], refilled: differences.refilled ?? 0, status: row.status, createdAt: row.createdAt.toISOString(), appliedAt: row.appliedAt?.toISOString() ?? null,
     verifiedAt: row.verifiedAt?.toISOString() ?? null, startedBy: row.startedBy, steps: row.results as FixStep[],
     skipped: plan.skipped ?? [], error: row.error,
   };
@@ -149,13 +164,13 @@ function toFixRun(row: typeof baserowSchemaMigrations.$inferSelect): FixRun {
 
 async function lastFixRun(workspaceId: string): Promise<FixRun | null> {
   const [row] = await db.select().from(baserowSchemaMigrations)
-    .where(and(inOrg(baserowSchemaMigrations), eq(baserowSchemaMigrations.workspaceId, workspaceId)))
+    .where(and(inOrg(baserowSchemaMigrations), eq(baserowSchemaMigrations.workspaceId, workspaceId), inArray(baserowSchemaMigrations.kind, ["fix", "upgrade"])))
     .orderBy(desc(baserowSchemaMigrations.createdAt)).limit(1);
   return row ? toFixRun(row) : null;
 }
 
 /** The connection Fix automatically signs in with: the workspace's own if it uses a password, else a provisioning one on the same origin. */
-function fixConnection(connections: PublicConnection[], workspace: PublicWorkspace | null): { connection: PublicConnection | null; blocked: string | null } {
+export function fixConnection(connections: PublicConnection[], workspace: PublicWorkspace | null): { connection: PublicConnection | null; blocked: string | null } {
   if (!workspace) return { connection: null, blocked: "Assign a connection to this workspace first." };
   const own = connections.find((c) => c.id === workspace.connectionId);
   if (!own || own.status === "disconnected") return { connection: null, blocked: "This workspace's connection is disconnected." };
@@ -185,6 +200,7 @@ export async function workspaceViews(): Promise<{ views: WorkspaceView[]; connec
       plan: result && blueprint.fixable ? planFix(blueprint, result) : null,
       fixBlocked: fix.blocked,
       lastFix: row ? await lastFixRun(row.id) : null,
+      upgrade: row && blueprint.fixable ? pendingUpgrade(blueprint, row.blueprintVersion) : null,
       prompts: kumaPrompts(blueprint),
     };
   }));
@@ -271,12 +287,29 @@ async function lockWorkspace(tx: Parameters<Parameters<typeof db.transaction>[0]
 }
 
 /** Writes a check's findings into the registry and the workspace row. */
-async function persistResult(blueprint: Blueprint, workspace: BaserowWorkspaceRow, result: StructureResult, found: { baserowWorkspaceId: number | null }) {
+/**
+ * Stores a check. Returns the registry ids of tables now under another
+ * Baserow table id than before (recreated: their rows must be pushed again).
+ */
+async function persistResult(blueprint: Blueprint, workspace: BaserowWorkspaceRow, result: StructureResult, found: { baserowWorkspaceId: number | null }): Promise<{ moved: string[]; ids: Map<string, string> }> {
   const organizationId = currentOrganizationId();
   const now = new Date();
   const rowsUsed = result.tables.reduce((sum, t) => sum + (t.rowCount ?? 0), 0);
+  const moved: string[] = [];
+  const ids = new Map<string, string>();
   await db.transaction(async (tx) => {
     await lockWorkspace(tx, workspace.id);
+    const previousTables = await tx.select({ id: baserowTables.id, key: baserowTables.key, baserowTableId: baserowTables.baserowTableId }).from(baserowTables)
+      .where(and(inOrg(baserowTables), eq(baserowTables.workspaceId, workspace.id)));
+    const previous = new Map(previousTables.map((t) => [t.key, t.baserowTableId]));
+    const tableKeyById = new Map(previousTables.map((t) => [t.id, t.key]));
+    // A field once seen in Baserow and now missing was deleted there: remembered as `seenId`, so Fix can report lost values.
+    const seen = new Map((previousTables.length ? await tx.select({ tableId: baserowFields.tableId, key: baserowFields.key, baserowFieldId: baserowFields.baserowFieldId, expected: baserowFields.expected })
+      .from(baserowFields).where(and(inOrg(baserowFields), inArray(baserowFields.tableId, previousTables.map((t) => t.id)))) : [])
+      .flatMap((f) => {
+        const id = f.baserowFieldId ?? (f.expected?.seenId as number | undefined) ?? null;
+        return id ? [[`${tableKeyById.get(f.tableId)}/${f.key}`, id] as const] : [];
+      }));
     // Ids move between keys only through this write; clear them first so the partial unique index never sees a swap half-done.
     await tx.update(baserowTables).set({ baserowTableId: null }).where(and(inOrg(baserowTables), eq(baserowTables.workspaceId, workspace.id)));
     for (const table of blueprint.tables) {
@@ -288,6 +321,14 @@ async function persistResult(blueprint: Blueprint, workspace: BaserowWorkspaceRo
       const [stored] = await tx.insert(baserowTables).values({ organizationId, workspaceId: workspace.id, key: table.key, ...values })
         .onConflictDoUpdate({ target: [baserowTables.organizationId, baserowTables.workspaceId, baserowTables.key], set: values })
         .returning({ id: baserowTables.id });
+      ids.set(table.key, stored.id);
+      const before = previous.get(table.key);
+      // Recreated: another Baserow table than before, or one found again after it went missing while AgentSDR still maps rows.
+      if (r.baserowTableId && before !== r.baserowTableId) {
+        const [mapped] = before ? [{ n: 1 }] : await tx.select({ n: sql<number>`count(*)::int` }).from(baserowRowMap)
+          .where(and(inOrg(baserowRowMap), eq(baserowRowMap.tableId, stored.id)));
+        if (mapped.n > 0) moved.push(stored.id);
+      }
       for (const field of table.fields) {
         const f = r.fields.find((x) => x.key === field.key);
         if (!f) continue; // Social: checked by its mapping, not field by field
@@ -297,6 +338,8 @@ async function persistResult(blueprint: Blueprint, workspace: BaserowWorkspaceRo
           ...(field.link ? { link: field.link } : {}),
           ...(f.missingOptions ? { missingOptions: f.missingOptions } : {}),
           ...(f.lossless ? { lossless: f.lossless } : {}),
+          ...(f.baserowFieldId === null && r.baserowTableId && previous.get(table.key) === r.baserowTableId && seen.get(`${table.key}/${field.key}`)
+            ? { seenId: seen.get(`${table.key}/${field.key}`) } : {}),
         };
         const fieldValues = {
           name: field.name, kind: field.kind, expectedType: BASEROW_TYPE[field.kind], expected, baserowFieldId: f.baserowFieldId,
@@ -309,10 +352,27 @@ async function persistResult(blueprint: Blueprint, workspace: BaserowWorkspaceRo
     await tx.update(baserowWorkspaces).set({
       status: result.status, checkedAt: now, databaseId: result.databaseId ?? workspace.databaseId,
       baserowWorkspaceId: found.baserowWorkspaceId ?? workspace.baserowWorkspaceId,
-      blueprintKey: blueprint.purpose, blueprintVersion: result.status === "ok" || result.status === "missing_fields" ? blueprint.version : workspace.blueprintVersion,
+      // A version is recorded only once the workspace fully matches it (or an upgrade verified it, fixWorkspaceStructure).
+      blueprintKey: blueprint.purpose, blueprintVersion: result.status === "ok" ? blueprint.version : workspace.blueprintVersion,
       rowsUsed: result.databaseId ? rowsUsed : workspace.rowsUsed, rowsCheckedAt: result.databaseId ? now : workspace.rowsCheckedAt, updatedAt: now,
     }).where(and(inOrg(baserowWorkspaces), eq(baserowWorkspaces.id, workspace.id)));
   });
+  return { moved, ids };
+}
+
+/**
+ * After a check: a recreated table is remapped and pushed again; a table that
+ * is whole (nothing required missing or retyped) gets its paused work back.
+ */
+async function afterCheck(result: StructureResult, stored: { moved: string[]; ids: Map<string, string> }, client: BaserowClient | null): Promise<number> {
+  forgetFieldDetails();
+  let refilled = 0;
+  for (const id of stored.moved) refilled += (await remapTable(id, client)).requeued;
+  for (const table of result.tables) {
+    const id = stored.ids.get(table.key);
+    if (id && (table.status === "ok" || table.status === "missing_fields")) await resumeTable(id);
+  }
+  return refilled;
 }
 
 /** Social Media: Social's own mapping check, shown in the same shape. */
@@ -365,7 +425,7 @@ export async function checkWorkspaceStructure(purposeInput: string, options: Opt
 }
 
 /** `connectionId`: read with another connection than the workspace's (Fix uses its signed-in one). */
-async function runCheck(blueprint: Blueprint, workspace: BaserowWorkspaceRow, options: Options, connectionId = workspace.connectionId): Promise<StructureResult> {
+export async function runCheck(blueprint: Blueprint, workspace: BaserowWorkspaceRow, options: Options, connectionId = workspace.connectionId): Promise<StructureResult> {
   if (blueprint.purpose === "social") {
     const result = await checkSocial(workspace, options);
     await persistResult(blueprint, workspace, result, { baserowWorkspaceId: null });
@@ -374,9 +434,13 @@ async function runCheck(blueprint: Blueprint, workspace: BaserowWorkspaceRow, op
   const client = await baserowClientFor(connectionId, { fetch: options.fetch, timeoutMs: 20_000 });
   const found = await readDatabase(client, workspace, blueprint);
   const result = compareStructure(blueprint, found.database, await registeredIds(workspace.id));
-  await persistResult(blueprint, workspace, result, found);
+  const stored = await persistResult(blueprint, workspace, result, found);
+  lastRefilled.set(workspace.id, (lastRefilled.get(workspace.id) ?? 0) + await afterCheck(result, stored, client));
   return result;
 }
+
+/** Records pushed again by the last check of a workspace (a recreated table), for the Fix run's report. */
+const lastRefilled = new Map<string, number>();
 
 /** The stored view, with the live result just computed (which also lists the customer's own fields). */
 async function viewFor(purpose: BlueprintPurpose, live?: StructureResult): Promise<WorkspaceView> {
@@ -518,7 +582,7 @@ export async function fixWorkspaceStructure(purposeInput: string, actor: string 
     if (running) throw new BaserowConnectionError("Fix automatically is already running for this workspace.", 409);
     const [created] = await tx.insert(baserowSchemaMigrations).values({
       organizationId, workspaceId: workspace.id, blueprintKey: blueprint.purpose, fromVersion: workspace.blueprintVersion, toVersion: blueprint.version,
-      kind: "fix", status: "running", startedBy: actor,
+      kind: pendingUpgrade(blueprint, workspace.blueprintVersion) ? "upgrade" : "fix", status: "running", startedBy: actor,
     }).returning({ id: baserowSchemaMigrations.id });
     return created;
   });
@@ -528,8 +592,15 @@ export async function fixWorkspaceStructure(purposeInput: string, actor: string 
 
   let after: StructureResult | undefined;
   try {
+    lastRefilled.delete(workspace.id);
     const before = await runCheck(blueprint, workspace, options, chosen.connection.id);
     const plan = planFix(blueprint, before);
+    // Which fields were deleted in Baserow (seen before, missing now), read before the fix makes them again.
+    const registry = new Map((await db.select({ id: baserowTables.id, key: baserowTables.key }).from(baserowTables)
+      .where(and(inOrg(baserowTables), eq(baserowTables.workspaceId, workspace.id)))).map((t) => [t.key, t.id]));
+    const deleted = new Set((await db.select({ tableId: baserowFields.tableId, key: baserowFields.key }).from(baserowFields)
+      .where(and(inOrg(baserowFields), inArray(baserowFields.tableId, [...registry.values()]), sql`${baserowFields.expected} ? 'seenId'`)))
+      .map((f) => `${f.tableId}/${f.key}`));
     await finish({ differences: { status: before.status, counts: before.counts }, plan: { actions: plan.actions, skipped: plan.skipped } });
 
     const client = await baserowClientFor(chosen.connection.id, { fetch: options.fetch, timeoutMs: 30_000 });
@@ -561,13 +632,38 @@ export async function fixWorkspaceStructure(purposeInput: string, actor: string 
     }
 
     after = await runCheck(blueprint, (await workspaceRow(purpose))!, options, chosen.connection.id);
+    let refilled = lastRefilled.get(workspace.id) ?? 0;
+    lastRefilled.delete(workspace.id);
+
+    // Fields made on tables that already held rows: AgentSDR's values fill them; values only Baserow held are reported lost.
+    const lost: FixRun["lost"] = [];
+    for (const table of blueprint.tables) {
+      const was = before.tables.find((t) => t.key === table.key);
+      if (!was?.baserowTableId) continue;
+      const names = steps.flatMap((st) => (st.ok && (st.action.kind === "create_field" || (st.action.kind === "change_type" && st.action.fieldId)) && st.action.table === table.key ? [st.action.field] : []))
+        .map((key) => table.fields.find((f) => f.key === key)).filter((f): f is NonNullable<typeof f> => Boolean(f));
+      if (!names.length) continue;
+      const id = registry.get(table.key);
+      const synced = new Set(adapterFor(blueprint.purpose, table.key)?.fields ?? []);
+      for (const field of names) {
+        if (!synced.has(field.name) && st0(was.rowCount) && deleted.has(`${id}/${field.key}`)) lost.push({ table: table.name, field: field.name, rows: was.rowCount });
+      }
+      if (id) refilled += await refillFields(id, names.filter((f) => synced.has(f.name)).map((f) => f.name));
+    }
+
     const failed = steps.filter((s) => !s.ok).length;
     const remaining = planFix(blueprint, after).actions.length;
     const now = new Date();
+    const verified = remaining === 0 && (after.status === "ok" || after.status === "missing_fields");
+    if (verified) {
+      await db.update(baserowWorkspaces).set({ blueprintVersion: blueprint.version, updatedAt: now })
+        .where(and(inOrg(baserowWorkspaces), eq(baserowWorkspaces.id, workspace.id)));
+    }
     await finish({
+      differences: { status: before.status, counts: before.counts, lost, refilled },
       status: !steps.length || (failed === 0 && remaining === 0) ? "applied" : failed === steps.length ? "failed" : "partial",
       appliedAt: now,
-      verifiedAt: remaining === 0 ? now : null,
+      verifiedAt: verified ? now : null,
       error: failed ? `${failed} of ${steps.length} step(s) failed.` : remaining ? `${remaining} change(s) still needed after the fix.` : null,
     });
   } catch (error) {
@@ -577,13 +673,15 @@ export async function fixWorkspaceStructure(purposeInput: string, actor: string 
   return viewFor(purpose, after);
 }
 
+const st0 = (rows: number | null) => rows === null || rows > 0;
+
 /** Past Fix automatically runs for one purpose, newest first. */
 export async function fixHistory(purposeInput: string): Promise<FixRun[]> {
   if (!isBlueprintPurpose(purposeInput)) throw new BaserowConnectionError("Unknown workspace.", 404);
   const workspace = await workspaceRow(purposeInput);
   if (!workspace) return [];
   const rows = await db.select().from(baserowSchemaMigrations)
-    .where(and(inOrg(baserowSchemaMigrations), eq(baserowSchemaMigrations.workspaceId, workspace.id)))
+    .where(and(inOrg(baserowSchemaMigrations), eq(baserowSchemaMigrations.workspaceId, workspace.id), inArray(baserowSchemaMigrations.kind, ["fix", "upgrade"])))
     .orderBy(desc(baserowSchemaMigrations.createdAt)).limit(20);
   return rows.map(toFixRun);
 }

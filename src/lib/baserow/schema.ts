@@ -229,7 +229,10 @@ export const baserowSchemaMigrations = pgTable("baserow_schema_migrations", {
   blueprintKey: text("blueprint_key").notNull(),
   fromVersion: text("from_version"),
   toVersion: text("to_version").notNull(),
-  kind: text("kind").notNull().default("fix").$type<"fix" | "upgrade">(),
+  kind: text("kind").notNull().default("fix").$type<"fix" | "upgrade" | "conversion">(),
+  /** A conversion's table and field (Phase 11). */
+  tableKey: text("table_key"),
+  fieldKey: text("field_key"),
   status: text("status").notNull().default("running").$type<"running" | "applied" | "partial" | "failed">(),
   differences: jsonb("differences").notNull().default({}).$type<Record<string, unknown>>(),
   plan: jsonb("plan").notNull().default({}).$type<Record<string, unknown>>(),
@@ -247,6 +250,29 @@ export const baserowSchemaMigrations = pgTable("baserow_schema_migrations", {
     columns: [t.organizationId, t.workspaceId],
     foreignColumns: [baserowWorkspaces.organizationId, baserowWorkspaces.id],
   }),
+]);
+
+/**
+ * Before a guided conversion changes a field's type (Phase 11, plan §10):
+ * each non-empty value it held, and what it became or that it was lost.
+ * Created by scripts/add-baserow-schema-conversions.ts.
+ */
+export const baserowFieldBackups = pgTable("baserow_field_backups", {
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  id: uuid("id").primaryKey().defaultRandom(),
+  migrationId: uuid("migration_id").notNull().references(() => baserowSchemaMigrations.id, { onDelete: "cascade" }),
+  tableId: uuid("table_id").notNull(),
+  fieldKey: text("field_key").notNull(),
+  baserowRowId: integer("baserow_row_id").notNull(),
+  entityId: text("entity_id"),
+  oldType: text("old_type").notNull(),
+  oldValue: jsonb("old_value").notNull().$type<unknown>(),
+  converted: jsonb("converted").$type<unknown>(),
+  outcome: text("outcome").notNull().$type<"converted" | "lost">(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("baserow_field_backups_org_migration_row_uq").on(t.organizationId, t.migrationId, t.baserowRowId),
+  foreignKey({ name: "baserow_field_backups_table_fk", columns: [t.organizationId, t.tableId], foreignColumns: [baserowTables.organizationId, baserowTables.id] }).onDelete("cascade"),
 ]);
 
 /* ------------------------------------------------------ Phase 7: the sync */

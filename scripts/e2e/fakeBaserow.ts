@@ -48,6 +48,34 @@ export function fakeBaserow(login: { email: string; password: string; token?: st
     }
   }
 
+  /** A field update, converting stored values the way Baserow does when the type changes (what cannot convert becomes empty). */
+  function changeField(field: FakeField, patch: Record<string, unknown>) {
+    const { select_options: options, name, ...rest } = patch as { select_options?: { id?: number; value: string; color: string }[]; name?: string } & Record<string, unknown>;
+    const oldName = field.name;
+    const oldType = field.type;
+    Object.assign(field, rest);
+    if (name) field.name = String(name);
+    if (options) field.select_options = options.map((o) => ({ id: o.id ?? id(), value: o.value, color: o.color }));
+    for (const table of tables.filter((t) => t.id === field.tableId)) {
+      for (const row of table.rows.values()) {
+        const value = row[oldName];
+        if (oldName !== field.name) delete row[oldName];
+        if (oldType === field.type) { row[field.name] = value; continue; }
+        const text = value === null || value === undefined ? "" : typeof value === "object" && !Array.isArray(value) ? String((value as { value?: unknown }).value ?? "")
+          : Array.isArray(value) ? value.map((v) => (typeof v === "object" ? String((v as { value?: unknown }).value ?? "") : String(v))).join(", ") : String(value);
+        switch (field.type) {
+          case "number": { const n = Number(text.trim()); row[field.name] = text.trim() && Number.isFinite(n) ? String(n) : null; break; }
+          case "boolean": row[field.name] = ["true", "1", "yes", "checked"].includes(text.trim().toLowerCase()); break;
+          case "date": { const d = new Date(text); row[field.name] = text && !Number.isNaN(d.getTime()) ? d.toISOString().slice(0, field.date_include_time ? 24 : 10) : null; break; }
+          case "single_select": { const o = field.select_options?.find((x) => x.value === text.trim()); row[field.name] = o ? { id: o.id, value: o.value, color: o.color } : null; break; }
+          case "multiple_select": row[field.name] = text.split(",").map((t) => field.select_options?.find((x) => x.value === t.trim())).filter(Boolean); break;
+          case "link_row": row[field.name] = []; break;
+          default: row[field.name] = text || null;
+        }
+      }
+    }
+  }
+
   function primaryValue(tableId: number, rowId: number) {
     const primary = tableFields(tableId).find((f) => f.primary);
     return primary ? tables.find((t) => t.id === tableId)?.rows.get(rowId)?.[primary.name] ?? "" : "";
@@ -109,6 +137,38 @@ export function fakeBaserow(login: { email: string; password: string; token?: st
         items.push(row);
       }
       return json({ items });
+    }
+    if (method === "PATCH" && (m = /^\/api\/database\/rows\/table\/(\d+)\/batch\/$/.exec(path))) {
+      const table = tables.find((t) => t.id === Number(m![1]));
+      if (!table) return json({ error: "ERROR_TABLE_DOES_NOT_EXIST" }, 404);
+      const items: Row[] = [];
+      for (const { id: rowId, ...values } of (body.items as ({ id: number } & Record<string, unknown>)[]) ?? []) {
+        const row = table.rows.get(rowId);
+        if (!row) return json({ error: "ERROR_ROW_DOES_NOT_EXIST" }, 404);
+        const refused = write(table, row, values);
+        if (refused && !refused.ok) return refused;
+        items.push(row);
+      }
+      return json({ items });
+    }
+    if (method === "POST" && (m = /^\/api\/database\/tables\/database\/(\d+)\/$/.exec(path))) {
+      const t: FakeTable = { id: id(), name: String(body.name), databaseId: Number(m[1]), rows: new Map() };
+      tables.push(t);
+      const primaryName = String(((body.data as string[][] | undefined)?.[0]?.[0]) ?? "Name");
+      fields.push({ id: id(), tableId: t.id, name: primaryName, type: "text", primary: true });
+      return json({ id: t.id, name: t.name });
+    }
+    if (method === "POST" && (m = /^\/api\/database\/fields\/table\/(\d+)\/$/.exec(path))) {
+      addField(Number(m[1]), body);
+      const created = fields[fields.length - 1].tableId === Number(m[1]) ? fields[fields.length - 1] : fields[fields.length - 2];
+      for (const t of tables.filter((x) => x.id === Number(m![1]))) for (const row of t.rows.values()) row[created.name] ??= created.type === "link_row" || created.type === "multiple_select" ? [] : created.type === "boolean" ? false : null;
+      return json(fieldOut(created));
+    }
+    if (method === "PATCH" && (m = /^\/api\/database\/fields\/(\d+)\/$/.exec(path))) {
+      const field = fields.find((f) => f.id === Number(m![1]));
+      if (!field) return json({ error: "ERROR_FIELD_DOES_NOT_EXIST" }, 404);
+      changeField(field, body);
+      return json(fieldOut(field));
     }
     if (method === "GET" && path === "/api/workspaces/") return json(workspaces);
     if (method === "GET" && path === "/api/applications/") return json(databases.map(dbOut));
@@ -190,5 +250,5 @@ export function fakeBaserow(login: { email: string; password: string; token?: st
     if (lose === "after") throw new Error("ETIMEDOUT");
     return result;
   }
-  return { workspaces, databases, tables, fields, webhooks, calls, state, fetch, addField, id, blankRow, write };
+  return { workspaces, databases, tables, fields, webhooks, calls, state, fetch, addField, changeField, id, blankRow, write };
 }

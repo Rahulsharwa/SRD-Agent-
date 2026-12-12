@@ -119,6 +119,7 @@ const OWNED_TABLES = [
   "baserow_fields",
   "baserow_schema_migrations",
   "baserow_row_map",
+  "baserow_field_backups",
   "baserow_sync_outbox",
   "baserow_sync_conflicts",
   "baserow_rate_slots",

@@ -9,6 +9,7 @@ import { NativeSelect, TextInput, when } from "@/components/social/kit";
 import type { PublicConnection } from "@/lib/baserow/connections";
 import type { FixPlan, StructureResult, TableResult } from "@/lib/baserow/structure";
 import type { DiscoveredWorkspace, WorkspaceView } from "@/lib/baserow/structure.server";
+import type { ConversionPreview } from "@/lib/baserow/conversion.server";
 import { cn } from "@/utils/cn";
 import { baserowApi, FIELD_STATUS, host, StructurePill, useAction } from "./kit";
 
@@ -45,6 +46,37 @@ export function WorkspaceCard({ view, connections, onChange }: { view: Workspace
       void onChange(next);
       const failed = next.lastFix?.steps.filter((s) => !s.ok).length ?? 0;
       return failed ? undefined : `Fixed. ${next.lastFix?.steps.length ?? 0} change(s) made and checked again.`;
+    });
+  }
+
+  /** Guided conversion: preview what each value becomes, confirm, then run it. */
+  async function convert(table: string, field: string) {
+    const key = `convert:${table}:${field}`;
+    let preview: ConversionPreview | null = null;
+    await run(key, async () => { preview = await baserowApi<ConversionPreview>(`structure/${view.purpose}/convert`, { method: "POST", body: { table, field } }); });
+    const p = preview as ConversionPreview | null;
+    if (!p) return;
+    const { summary } = p;
+    const ok = await dialogs.confirm({
+      title: `Convert ${p.table} → ${p.field} to ${p.toType}?`,
+      description: (
+        <div className="flex flex-col gap-2">
+          <p>{summary.total} row(s): {summary.converted} convert, {summary.empty} empty, <strong>{summary.lost} cannot convert</strong>.</p>
+          {summary.examples.length > 0 && <p>For example: {summary.examples.map((e) => `“${e.from}” → “${e.to}”`).join(", ")}.</p>}
+          {summary.losses.length > 0 && (
+            <ul className="max-h-40 list-disc overflow-auto pl-4">
+              {summary.losses.slice(0, 20).map((l) => <li key={l.rowId}>Row {l.rowId}: “{l.value}”, {l.reason}</li>)}
+            </ul>
+          )}
+          <p>Every value is kept in AgentSDR first; those that cannot convert are left empty in Baserow and listed afterwards. {p.afterwards}</p>
+        </div>
+      ),
+      confirmLabel: summary.lost ? `Convert, leaving ${summary.lost} empty` : "Convert",
+    });
+    if (!ok) return;
+    void run(key, () => baserowApi<{ status: string; written: number; verified: boolean; mismatched: unknown[] }>(`structure/${view.purpose}/convert`, { method: "POST", body: { table, field, token: p.token } }), (done) => {
+      void onChange();
+      return done.verified ? `Converted. ${done.written} value(s) written and checked.` : undefined;
     });
   }
 
@@ -90,9 +122,9 @@ export function WorkspaceCard({ view, connections, onChange }: { view: Workspace
               {busy === "check" ? "Checking…" : "Check structure"}
             </Button.Root>
             {view.blueprint.fixable && (
-              <Button.Root size="small" disabled={busy !== null || !view.plan || actions === 0 || Boolean(view.fixBlocked)}
+              <Button.Root size="small" disabled={busy !== null || !view.plan || (actions === 0 && !view.upgrade) || Boolean(view.fixBlocked)}
                 onClick={() => view.plan && void fix(view.plan)}>
-                {busy === "fix" ? "Fixing…" : actions ? `Fix automatically (${actions})` : "Fix automatically"}
+                {busy === "fix" ? (view.upgrade ? "Upgrading…" : "Fixing…") : view.upgrade ? `Upgrade to v${view.upgrade.to}` : actions ? `Fix automatically (${actions})` : "Fix automatically"}
               </Button.Root>
             )}
             <span className="text-paragraph-xs text-text-sub-600">
@@ -106,13 +138,29 @@ export function WorkspaceCard({ view, connections, onChange }: { view: Workspace
             )}
           </div>
         )}
-        {view.workspace && view.blueprint.fixable && view.fixBlocked && actions > 0 && <Callout tone="info">{view.fixBlocked}</Callout>}
+        {view.workspace && view.blueprint.fixable && view.fixBlocked && (actions > 0 || view.upgrade) && <Callout tone="info">{view.fixBlocked}</Callout>}
+        {view.upgrade && (
+          <Callout tone="info" title={`Blueprint v${view.upgrade.to} is available (this workspace is on v${view.upgrade.from})`}>
+            {view.upgrade.notes.length > 0 && <ul className="list-disc pl-4">{view.upgrade.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
+            <p className="mt-1">Upgrading only adds; it is checked again afterwards and recorded.</p>
+          </Callout>
+        )}
 
         {result && <ResultView result={result} />}
         {view.plan && view.plan.skipped.length > 0 && (
           <Callout tone="warning" title="Left for a person">
             <ul className="list-disc pl-4">
-              {view.plan.skipped.map((s) => <li key={`${s.table}-${s.field}`}>{s.table} → {s.name}: {s.reason}</li>)}
+              {view.plan.skipped.map((s) => (
+                <li key={`${s.table}-${s.field}`}>
+                  {s.table} → {s.name}: {s.reason}
+                  {s.convert && s.field && !view.fixBlocked && (
+                    <Button.Root size="xxsmall" variant="neutral" mode="stroke" className="ml-2 align-middle" disabled={busy !== null}
+                      onClick={() => void convert(s.convert!.table, s.field!)}>
+                      {busy === `convert:${s.convert.table}:${s.field}` ? "Converting…" : "Convert…"}
+                    </Button.Root>
+                  )}
+                </li>
+              ))}
             </ul>
           </Callout>
         )}
@@ -302,7 +350,11 @@ function LastFix({ run }: { run: NonNullable<WorkspaceView["lastFix"]> }) {
   const label = { applied: "Last fix applied", running: "Fix running", partial: "Last fix partly applied", failed: "Last fix failed" }[run.status];
   return (
     <Callout tone={tone} title={`${label} · ${when(run.createdAt)}${run.startedBy ? ` · ${run.startedBy}` : ""}`}>
-      {run.steps.length} change(s){run.verifiedAt ? ", verified by a second check" : ""}.{run.error ? ` ${run.error}` : ""}
+      {run.kind === "upgrade" ? `Upgrade v${run.fromVersion ?? "?"} → v${run.toVersion}: ` : ""}{run.steps.length} change(s){run.verifiedAt ? ", verified by a second check" : ""}.{run.error ? ` ${run.error}` : ""}
+      {run.refilled > 0 && <> {run.refilled} record(s) written again from AgentSDR.</>}
+      {run.lost.length > 0 && (
+        <p className="mt-1">Recreated empty (their values lived only in Baserow): {run.lost.map((l) => `${l.table} → ${l.field}`).join(", ")}.</p>
+      )}
       {failed.length > 0 && (
         <ul className="mt-1 list-disc pl-4">
           {failed.slice(0, 8).map((s, i) => <li key={i}>{s.action.name}: {s.error}</li>)}

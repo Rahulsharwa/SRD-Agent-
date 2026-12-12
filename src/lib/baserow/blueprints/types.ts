@@ -75,7 +75,27 @@ export type Blueprint = {
   promptNotes?: readonly string[];
   /** Tables in creation order: linked tables first. */
   tables: readonly BlueprintTable[];
+  /** What each version added (Phase 11): shown when a workspace is behind, applied by an upgrade (additive only). */
+  changes?: readonly { version: string; notes: readonly string[] }[];
 };
+
+/** "2" > "1", "1.10" > "1.9"; versions are dot-separated numbers. */
+export function compareVersions(a: string, b: string): number {
+  const pa = a.split(".").map(Number);
+  const pb = b.split(".").map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d) return d < 0 ? -1 : 1;
+  }
+  return 0;
+}
+
+/** The notes of every version after `from` up to the blueprint's own; null when the workspace is current. */
+export function pendingUpgrade(blueprint: Pick<Blueprint, "version" | "changes">, from: string | null): { from: string | null; to: string; notes: string[] } | null {
+  if (from === null || compareVersions(from, blueprint.version) >= 0) return null;
+  const notes = (blueprint.changes ?? []).filter((c) => compareVersions(c.version, from) > 0 && compareVersions(c.version, blueprint.version) <= 0).flatMap((c) => c.notes);
+  return { from, to: blueprint.version, notes };
+}
 
 /* ---------------------------------------------------------------- builders */
 

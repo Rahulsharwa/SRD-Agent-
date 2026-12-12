@@ -147,6 +147,19 @@ export function compareField(field: BlueprintField, live: BaserowFieldDetail, ta
   }
 }
 
+/**
+ * What the sync needs of a live field before it reads or writes it (Phase 11,
+ * plan §10): null when it can be synced; otherwise why not. A required field
+ * with a problem pauses its table; any other is left out of the sync until
+ * fixed, so a missing or retyped field is never read as "emptied in Baserow".
+ */
+export function liveFieldProblem(field: BlueprintField, live: BaserowFieldDetail | undefined): string | null {
+  if (!live) return "missing in Baserow";
+  const expected = BASEROW_TYPE[field.kind];
+  if (live.type === expected || field.accepts?.includes(live.type) || COMPATIBLE_TYPES[field.kind]?.includes(live.type)) return null;
+  return `${label(live.type)} instead of ${label(expected)}`;
+}
+
 const BREAKING: FieldStatus[] = ["missing", "wrong_type", "wrong_link"];
 
 export function compareStructure(blueprint: Blueprint, database: LiveDatabase | null, registered: RegisteredIds): StructureResult {
@@ -223,7 +236,8 @@ export type FixAction =
   | { kind: "add_options"; table: string; field: string; name: string; fieldId: number; options: string[] }
   | { kind: "change_type"; table: string; field: string; name: string; fieldId: number; why: string };
 
-export type SkippedFix = { table: string; field: string | null; name: string; reason: string };
+/** `convert`: a type difference a guided conversion can settle (Phase 11): its table key. */
+export type SkippedFix = { table: string; field: string | null; name: string; reason: string; convert?: { table: string } };
 export type FixPlan = { actions: FixAction[]; skipped: SkippedFix[] };
 
 /** Why a type change on this field loses nothing, or null when it could. */
@@ -273,6 +287,7 @@ export function planFix(blueprint: Blueprint, result: StructureResult): FixPlan 
       } else if (f.status === "wrong_type" || f.status === "compatible" || f.status === "wrong_link") {
         const why = safeChange(f, r.rowCount);
         if (why) actions.push({ kind: "change_type", table: table.key, field: field.key, name: field.name, fieldId: f.baserowFieldId, why });
+        else if (field.kind !== "link" && f.status !== "wrong_link") skipped.push({ table: table.name, field: field.key, name: field.name, reason: `${f.detail ?? "different type"}; the table has rows: convert it (you will see what each value becomes first)`, convert: { table: table.key } });
         else skipped.push({ table: table.name, field: field.key, name: field.name, reason: `${f.detail ?? "different type"}; the table has rows, so change it by hand in Baserow` });
       }
     }

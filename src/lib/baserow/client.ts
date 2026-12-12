@@ -237,6 +237,11 @@ export function baserowClient(origin: string, authInput: BaserowAuth | string, o
     async patchRow(tableId: number, rowId: number, values: Record<string, unknown>): Promise<BaserowRow> {
       return request("PATCH", `rows/table/${tableId}/${rowId}/?user_field_names=true`, values);
     },
+    /** Up to 200 rows at once, each `{ id, ...values }` (user field names). */
+    async updateRows(tableId: number, items: ({ id: number } & Record<string, unknown>)[]): Promise<BaserowRow[]> {
+      const out = await request<{ items: BaserowRow[] }>("PATCH", `rows/table/${tableId}/batch/?user_field_names=true`, { items });
+      return out.items;
+    },
     async createRow(tableId: number, values: Record<string, unknown>): Promise<BaserowRow> {
       return request("POST", `rows/table/${tableId}/?user_field_names=true`, values);
     },
