@@ -137,7 +137,8 @@ async function buildOrganizationQueues(): Promise<BuildQueueResult> {
           ai.intelligence->>'mode' = 'automatic' or exists (
             select 1 from outreach_email_drafts d
             where d.lead_id = ${outreachLeads.id} and d.organization_id = ai.organization_id and d.step = ${outreachLeads.currentStep} + 1
-              and d.status = 'approved' and d.strategy_revision = (ai.intelligence->>'revision')::int
+              and d.status = 'approved' and d.strategy_revision = (case when ${outreachLeads.campaignRevision} is not null and ${outreachLeads.currentStep} > 0
+                then ${outreachLeads.campaignRevision} else (ai.intelligence->>'revision')::int end)
           )
         )
       )

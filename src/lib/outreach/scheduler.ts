@@ -315,7 +315,9 @@ async function sendNextStep(
     route = routed?.route ?? null;
     if (!route) return;
   }
-  const claim = { mailboxId: mailbox.id, subject, body, bodyHtml: emailit || personalized ? html : undefined, inReplyTo, references };
+  const claim = { mailboxId: mailbox.id, subject, body, bodyHtml: emailit || personalized ? html : undefined, inReplyTo, references,
+    // What this send is built from (plan §3.4).
+    strategyRevision: personalized?.strategyRevision ?? null, draftId: personalized?.id ?? null };
   const emailRow = await db.transaction(async (tx) => {
     if (lead.currentStep === 0) {
       await lockInitialCampaignRecipient(tx, campaign.id, lead.email);
@@ -343,6 +345,10 @@ async function sendNextStep(
           lt(outreachEmails.attempts, MAX_SEND_ATTEMPTS),
         ))
         .returning();
+    }
+    // A first send fixes the revision the lead runs on from here (plan §3.4).
+    if (emailRow && personalized && lead.currentStep === 0) {
+      await tx.update(outreachLeads).set({ campaignRevision: personalized.strategyRevision }).where(and(leadsInOrg(), eq(outreachLeads.id, lead.id)));
     }
     return emailRow;
   });
@@ -389,7 +395,7 @@ async function sendNextStep(
   const [fresh] = await db.select({ sequenceStatus: outreachLeads.sequenceStatus, currentStep: outreachLeads.currentStep, meetingPending: enrollmentHasPendingMeeting(outreachLeads.id),
     email: people.email, consent: outreachLeads.emailitConsent, active: eq(outreachCampaigns.status, "active"),
     personalizedCurrent: personalized && campaign.intelligence
-      ? draftStillCurrent(personalized.id, step.stepNumber, campaign.intelligence.revision, campaign.intelligence.mode === "manual")
+      ? draftStillCurrent(personalized.id, step.stepNumber, personalized.strategyRevision, campaign.intelligence.mode === "manual")
       : sql<boolean>`${outreachCampaigns.intelligence} is null`,
   })
     .from(outreachLeads).innerJoin(people, and(inOrg(people), eq(people.id, outreachLeads.personId)))

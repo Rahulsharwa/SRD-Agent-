@@ -17,9 +17,10 @@ import { leadEligibility } from "@/lib/imported-leads/activity";
 import { reportFields } from "@/lib/imported-leads/config";
 import { isPersonDoNotContact } from "@/lib/crm/policies";
 import { isSuppressed } from "../suppression";
-import { outreachCampaigns, outreachEmailDrafts, outreachEmails, outreachLeads, type OutreachHoldReason } from "../schema";
+import { outreachCampaignRevisions, outreachCampaigns, outreachEmailDrafts, outreachEmails, outreachLeads, type OutreachHoldReason } from "../schema";
+import { effectiveRevision, effectiveRevisionSql } from "../revisions";
 import { canSendPersonalized, checkedText, plainEmailBody, draftFingerprint, MAX_AUTOMATIC_ATTEMPTS, nextAttemptAt, sendDecision, updateDraftHistory, writtenDraftStatus } from "./policy";
-import { draftText, type DraftRecord, type PersonalizedDraft } from "./types";
+import { draftText, type CampaignIntelligence, type DraftRecord, type PersonalizedDraft } from "./types";
 import { IntelligenceError } from "./errors";
 import { uniquenessProblem } from "./uniqueness";
 import { ImportedLeadError } from "@/lib/imported-leads/errors";
@@ -98,7 +99,7 @@ export async function personalizationContext(campaignId: string, enrollmentId: s
     .innerJoin(people, and(inOrg(people), eq(outreachLeads.personId, people.id)))
     .leftJoin(companies, and(inOrg(companies), eq(people.companyId, companies.id)))
     .where(and(eq(outreachCampaigns.id, campaignId), eq(outreachLeads.id, enrollmentId)));
-  const strategy = row?.campaign.intelligence;
+  const strategy = row?.campaign.intelligence ? await leadStrategy(row.campaign.id, row.campaign.intelligence, row.lead) : null;
   if (!row || !strategy || !strategy.steps[step - 1]) throw new IntelligenceError("Personalized campaign step unavailable.", 404);
   const agent: "outreach" | "followUp" = step === 1 ? "outreach" : "followUp";
   const [evidence, prompt, profile, model, history, interactions, suppressed, doNotContact, rows] = await Promise.all([
@@ -131,6 +132,22 @@ export async function personalizationContext(campaignId: string, enrollmentId: s
     versions: rows.filter((item) => !["generating", "failed"].includes(item.status)).slice(0, 6).map(toDraft) };
 }
 type Context = Awaited<ReturnType<typeof personalizationContext>>;
+
+/**
+ * The strategy a lead's draft is written from (plan §3.4): the campaign's current one, or — for a
+ * lead mid-sequence on an older approved revision — that revision as approved. A revision missing
+ * from the history (older than the 20 kept before revisions had a table) falls back to the current one.
+ */
+async function leadStrategy(campaignId: string, current: CampaignIntelligence,
+  lead: { campaignRevision: number | null; currentStep: number }, executor: Pick<typeof db, "select"> = db): Promise<CampaignIntelligence> {
+  const revision = effectiveRevision(lead, current.revision);
+  if (revision === current.revision) return current;
+  const [row] = await executor.select().from(outreachCampaignRevisions).where(and(inOrg(outreachCampaignRevisions),
+    eq(outreachCampaignRevisions.campaignId, campaignId), eq(outreachCampaignRevisions.revision, revision))).limit(1);
+  if (!row) return current;
+  return { revision: row.revision, mode: row.mode, brief: row.brief, steps: row.steps,
+    approvedAt: (row.approvedAt ?? row.createdAt).toISOString(), approvedBy: row.approvedBy, history: [] };
+}
 
 const aiDraft = draftText.extend({ evidence: z.array(z.string().max(100)).min(1).max(12) });
 const partSchema = {
@@ -278,10 +295,15 @@ async function changeDraft(context: Context, update: (tx: Tx, live: DraftRow | n
   return db.transaction(async (tx) => {
     const [lockedCampaign] = await tx.select({ strategy: outreachCampaigns.intelligence })
       .from(outreachCampaigns).where(and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, context.campaign.id))).for("update");
-    if (lockedCampaign?.strategy?.revision !== context.strategy.revision) throw new IntelligenceError("The strategy changed.");
     const scope = and(eq(outreachLeads.id, context.lead.id), eq(outreachLeads.campaignId, context.campaign.id));
-    const [lead] = await tx.select({ drafts: outreachLeads.personalizedDrafts, step: outreachLeads.currentStep }).from(outreachLeads).where(scope).for("update");
-    if (!lead || context.step <= lead.step) throw new IntelligenceError("That step has already been sent.");
+    const [lead] = await tx.select({ drafts: outreachLeads.personalizedDrafts, step: outreachLeads.currentStep, campaignRevision: outreachLeads.campaignRevision })
+      .from(outreachLeads).where(scope).for("update");
+    // The lead's own revision (plan §3.4) must be the one the draft was written from.
+    if (!lockedCampaign?.strategy || !lead
+      || effectiveRevision({ campaignRevision: lead.campaignRevision, currentStep: lead.step }, lockedCampaign.strategy.revision) !== context.strategy.revision) {
+      throw new IntelligenceError("The strategy changed.");
+    }
+    if (context.step <= lead.step) throw new IntelligenceError("That step has already been sent.");
     const [live] = await tx.select().from(outreachEmailDrafts).where(and(inOrg(outreachEmailDrafts), eq(outreachEmailDrafts.leadId, context.lead.id),
       eq(outreachEmailDrafts.step, context.step), inArray(outreachEmailDrafts.status, [...LIVE]))).for("update");
     const result = await update(tx, live ?? null);
@@ -329,8 +351,10 @@ export async function draftForCampaignSend(context: Context): Promise<{ draft: D
 export function draftStillCurrent(id: string, step: number, revision: number, manual: boolean) {
   return sql<boolean>`exists (
     select 1 from outreach_email_drafts d join outreach_campaigns c on c.id = d.campaign_id and c.organization_id = d.organization_id
+      join outreach_leads l on l.id = d.lead_id
     where d.id = ${id} and d.lead_id = ${outreachLeads.id} and d.step = ${step} and d.organization_id = ${currentOrganizationId()}
-      and c.status = 'active' and c.intelligence->>'revision' = ${String(revision)} and c.intelligence->>'approvedAt' is not null
+      and c.status = 'active' and ${effectiveRevisionSql("l", "c")} = ${revision}
+      and (c.intelligence->>'revision' <> ${String(revision)} or c.intelligence->>'approvedAt' is not null)
       and d.strategy_revision = ${revision}
       and d.status in ('ready', 'approved') and (not ${manual} or d.status = 'approved')
   )`;

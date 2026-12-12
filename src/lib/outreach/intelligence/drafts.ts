@@ -27,6 +27,9 @@ export type DraftListQuery = z.infer<typeof draftListQuery>;
 const PAGE = 50;
 export const MAX_BULK = 5000;
 const RUNNING = ["pending", "initial_sent", "in_follow_up"] as const;
+/** The strategy revision each lead's drafts belong to (plan §3.4; revisions.ts effectiveRevision). */
+const leadRevision = sql`(case when ${outreachLeads.campaignRevision} is not null and ${outreachLeads.currentStep} > 0
+  then ${outreachLeads.campaignRevision} else (${outreachCampaigns.intelligence}->>'revision')::int end)`;
 
 /** The lead's state for this step, computed in SQL so lists, counts and bulk selections agree. */
 function stepState(step: number, liveStatus: unknown) {
@@ -36,7 +39,7 @@ function stepState(step: number, liveStatus: unknown) {
       and g.updated_at > now() - interval '3 minutes') then 'generating'
     when ${liveStatus} is not null then ${liveStatus}
     when exists (select 1 from outreach_email_drafts f where f.lead_id = ${outreachLeads.id} and f.step = ${step} and f.status = 'failed'
-      and f.strategy_revision = (${outreachCampaigns.intelligence}->>'revision')::int) then 'failed'
+      and f.strategy_revision = ${leadRevision}) then 'failed'
     else 'missing' end`;
 }
 
@@ -66,7 +69,7 @@ export async function listDrafts(campaignId: string, query: DraftListQuery) {
     leadId: outreachLeads.id, name: people.fullName, email: people.email, company: companies.name, title: people.title,
     holdReason: outreachLeads.holdReason, currentStep: outreachLeads.currentStep, sequenceStatus: outreachLeads.sequenceStatus,
     draftId: live.id, subject: live.subject, model: live.model, generatedAt: live.generatedAt, approvedAt: live.approvedAt,
-    stale: sql<boolean>`${live.revision} is not null and ${live.revision} <> (${outreachCampaigns.intelligence}->>'revision')::int`,
+    stale: sql<boolean>`${live.revision} is not null and ${live.revision} <> ${leadRevision}`,
     cost: sql<number | null>`(select sum(coalesce(${apiUsageEvents.actualCost}, ${apiUsageEvents.estimatedCost}))::double precision from ${apiUsageEvents}
       where ${apiUsageEvents.organizationId} = ${currentOrganizationId()} and ${apiUsageEvents.executionId} = ${live.executionId}::text)`,
     state,
@@ -132,9 +135,11 @@ export async function reviewDrafts(campaignId: string, leadIds: string[], step: 
       ? { status: "approved", approvedAt: now, approvedBy: actor, updatedAt: now }
       : { status: "needs_review", approvedAt: null, approvedBy: null, updatedAt: now })
       .where(and(inOrg(outreachEmailDrafts), eq(outreachEmailDrafts.campaignId, campaignId), eq(outreachEmailDrafts.step, step),
-        eq(outreachEmailDrafts.strategyRevision, strategy.revision), inArray(outreachEmailDrafts.status, [...from]),
-        inArray(outreachEmailDrafts.leadId, leadIds),
-        sql`exists (select 1 from outreach_leads l where l.id = ${outreachEmailDrafts.leadId} and l.current_step < ${step})`))
+        inArray(outreachEmailDrafts.status, [...from]), inArray(outreachEmailDrafts.leadId, leadIds),
+        // The lead's own revision (plan §3.4): current, or the older one a lead mid-sequence keeps.
+        sql`exists (select 1 from outreach_leads l where l.id = ${outreachEmailDrafts.leadId} and l.current_step < ${step}
+          and ${outreachEmailDrafts.strategyRevision} = (case when l.campaign_revision is not null and l.current_step > 0
+            then l.campaign_revision else ${strategy.revision} end))`))
       .returning({ id: outreachEmailDrafts.id, leadId: outreachEmailDrafts.leadId });
     if (changed.length) {
       // Keep the legacy jsonb copy in step (rollback compatibility).

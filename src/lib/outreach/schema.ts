@@ -205,6 +205,8 @@ export const outreachLeads = pgTable("outreach_leads", {
   holdReason: text("hold_reason").$type<OutreachHoldReason>(),
   sequenceStatus: text("sequence_status").notNull().default("pending").$type<OutreachLeadStatus>(),
   currentStep: integer("current_step").notNull().default(0),
+  /** The approved strategy revision this enrollment runs on (docs/baserow-cloud/plan.md §3.4; scripts/create-campaign-revisions.ts). */
+  campaignRevision: integer("campaign_revision"),
   nextSendAt: timestamp("next_send_at", { withTimezone: true }),
   /** Every step replies on this thread of the lead's mailbox (scripts/add-outreach-lead-reply-thread.ts). */
   replyThread: jsonb("reply_thread").$type<OutreachLeadReplyThread>(),
@@ -265,6 +267,9 @@ export const outreachEmails = pgTable("outreach_emails", {
    * MAX_SEND_ATTEMPTS (sendErrors.ts); a mailbox-side refusal does not count.
    */
   attempts: integer("attempts").notNull().default(1),
+  /** The strategy revision and draft this send was built from (scripts/create-campaign-revisions.ts). */
+  strategyRevision: integer("strategy_revision"),
+  draftId: uuid("draft_id"),
   /** When this attempt was claimed; the reconciler settles a `scheduled` row left behind. */
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 }, (t) => [uniqueIndex("outreach_emails_lead_step_uq").on(t.leadId, t.stepNumber)]);
@@ -361,4 +366,28 @@ export const outreachGenerationJobItems = pgTable("outreach_generation_job_items
   primaryKey({ columns: [t.jobId, t.leadId, t.step] }),
   index("outreach_generation_job_items_due_idx").on(t.jobId, t.status, t.nextAttemptAt),
   index("outreach_generation_job_items_org_idx").on(t.organizationId, t.jobId),
+]);
+
+/**
+ * One approved strategy revision of an AI campaign (docs/baserow-cloud/plan.md
+ * §3.4; scripts/create-campaign-revisions.ts). Append-only: a trigger refuses
+ * UPDATE. outreach_leads.campaign_revision names the one an enrollment runs on.
+ */
+export const outreachCampaignRevisions = pgTable("outreach_campaign_revisions", {
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  id: uuid("id").primaryKey().defaultRandom(),
+  campaignId: uuid("campaign_id").notNull().references(() => outreachCampaigns.id, { onDelete: "cascade" }),
+  revision: integer("revision").notNull(),
+  mode: text("mode").notNull().$type<CampaignIntelligence["mode"]>(),
+  brief: jsonb("brief").notNull().$type<CampaignIntelligence["brief"]>(),
+  steps: jsonb("steps").notNull().$type<CampaignIntelligence["steps"]>(),
+  campaignSnapshot: jsonb("campaign_snapshot").notNull().default({}).$type<Record<string, unknown>>(),
+  audience: jsonb("audience").notNull().default({}).$type<Record<string, unknown>>(),
+  promptVersions: jsonb("prompt_versions").notNull().default({}).$type<Record<string, number | null>>(),
+  approvedBy: text("approved_by"),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  source: text("source").notNull().default("approval").$type<"approval" | "backfill">(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("outreach_campaign_revisions_org_campaign_revision_uq").on(t.organizationId, t.campaignId, t.revision),
 ]);

@@ -80,7 +80,10 @@ export async function reviewCampaign(id: string) {
   if (intelligence.mode === "manual") {
     const approved = candidates.length ? new Set((await db.select({ leadId: outreachEmailDrafts.leadId, step: outreachEmailDrafts.step })
       .from(outreachEmailDrafts).where(and(inOrg(outreachEmailDrafts), eq(outreachEmailDrafts.campaignId, id),
-        eq(outreachEmailDrafts.status, "approved"), eq(outreachEmailDrafts.strategyRevision, intelligence.revision))))
+        eq(outreachEmailDrafts.status, "approved"),
+        // The lead's own revision (plan §3.4): current, or the older one a lead mid-sequence keeps.
+        sql`${outreachEmailDrafts.strategyRevision} = (select case when l.campaign_revision is not null and l.current_step > 0
+          then l.campaign_revision else ${intelligence.revision} end from outreach_leads l where l.id = ${outreachEmailDrafts.leadId})`)))
       .map((draft) => `${draft.leadId}:${draft.step}`)) : new Set<string>();
     for (const row of candidates) {
       if (approved.has(`${row.id}:${row.step + 1}`)) ready += 1;

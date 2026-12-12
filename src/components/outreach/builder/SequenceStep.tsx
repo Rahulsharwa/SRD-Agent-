@@ -62,9 +62,14 @@ export function SequenceStep({ campaignId, brief, steps, onSteps, strategy, lock
     try {
       const saved = dirty ? await onSaveNow() : strategy;
       if (!saved) return;
-      const { intelligence } = await api<{ intelligence: Strategy }>(`/api/outreach/campaigns/${campaignId}/intelligence`, { body: { action: "approve", revision: saved.revision } });
-      onApproved(intelligence);
-      toast.success(`Strategy v${intelligence.revision} approved`, { description: "Previews and emails now use this version." });
+      const { intelligence } = await api<{ intelligence: Strategy & { switched?: { moved: number; kept: number } } }>(
+        `/api/outreach/campaigns/${campaignId}/intelligence`, { body: { action: "approve", revision: saved.revision } });
+      const { switched, ...approved } = intelligence;
+      onApproved(approved);
+      // Leads mid-sequence keep the version they started on (plan §3.4).
+      toast.success(`Strategy v${approved.revision} approved`, { description: switched?.kept
+        ? `${switched.moved} lead${switched.moved === 1 ? "" : "s"} not yet emailed use this version. ${switched.kept} mid-sequence keep the version they started on.`
+        : "Previews and emails now use this version." });
       nav.next?.();
     } catch (cause) {
       toast.error("Could not approve", { description: cause instanceof ApiError ? cause.message : undefined });
