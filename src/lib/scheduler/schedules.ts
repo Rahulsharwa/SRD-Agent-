@@ -26,7 +26,8 @@ export type PlatformJobName =
   | "discovery-fixtures"
   | "discovery-live"
   | "social-publishing"
-  | "social-analytics";
+  | "social-analytics"
+  | "monitoring-checks";
 
 export type PlatformJob = {
   name: PlatformJobName;
@@ -107,6 +108,14 @@ export const PLATFORM_JOBS: readonly PlatformJob[] = [
     schedule: everyMinutes(60),
     enabled: true,
     description: "Social Media: snapshot Zernio metrics for posts published in the last 90 days (each at most every 6 h)",
+  },
+  {
+    // The §9 checks of docs/baserow-cloud/plan.md: results in monitoring_checks
+    // (Settings → Monitoring), a change for the worse logged as an alert.
+    name: "monitoring-checks",
+    schedule: everyMinutes(1),
+    get enabled() { return process.env.NODE_ENV === "production" && process.env.PAUSE_MONITORING !== "true"; },
+    description: "Monitoring: stuck and duplicate sends, dead letters, workers, sync backlog and freshness, database, credentials",
   },
   {
     name: "history-prune",

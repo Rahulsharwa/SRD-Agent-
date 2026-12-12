@@ -28,10 +28,31 @@ import { ORIGIN_MESSAGES, parseBaserowOrigin } from "./origin";
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 export class BaserowError extends Error {
-  constructor(message: string, readonly status: number | null) {
+  constructor(message: string, readonly status: number | null, readonly retryAfterSeconds: number | null = null) {
     super(message);
     this.name = "BaserowError";
   }
+}
+
+/**
+ * The sync's own limits refused the request before it was sent (plan §7): the
+ * quota group's circuit is open, or all its slots are busy. Nothing reached
+ * Baserow, so this is never an uncertain write.
+ */
+export class BaserowLimitError extends BaserowError {
+  constructor(message: string, readonly reason: "circuit_open" | "busy", readonly retryInMs: number) {
+    super(message, null);
+    this.name = "BaserowLimitError";
+  }
+}
+
+/** Retry-After in seconds (a number of seconds or an HTTP date), or null. */
+export function retryAfterSeconds(value: string | null, now = Date.now()): number | null {
+  if (!value) return null;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) return seconds >= 0 ? seconds : null;
+  const at = Date.parse(value);
+  return Number.isNaN(at) ? null : Math.max(0, Math.round((at - now) / 1000));
 }
 
 /** Throws BaserowError unless `value` is an allowed Baserow origin (origin.ts). */
@@ -125,7 +146,7 @@ export function baserowClient(origin: string, authInput: BaserowAuth | string, o
         : status === 404
           ? "Baserow could not find that table or row."
           : `Baserow answered HTTP ${status}${text ? `: ${text.slice(0, 200)}` : ""}`;
-      throw new BaserowError(safeMessage(message, secrets), status);
+      throw new BaserowError(safeMessage(message, secrets), status, retryAfterSeconds(response.headers.get("retry-after")));
     }
     if (response.status === 204) return undefined as T;
     return (await response.json().catch(() => {
@@ -204,6 +225,11 @@ export function baserowClient(origin: string, authInput: BaserowAuth | string, o
         if (!batch.next) break;
       }
       return out.slice(0, limit);
+    },
+    /** One page of rows sorted by a field (`-Field` for newest first), for the reconciler. */
+    async rowsSorted(tableId: number, orderBy: string, page = 1, size = 200): Promise<{ count: number; next: string | null; results: BaserowRow[] }> {
+      const query = new URLSearchParams({ user_field_names: "true", page: String(page), size: String(size), order_by: orderBy });
+      return request("GET", `rows/table/${tableId}/?${query}`);
     },
     async row(tableId: number, rowId: number): Promise<BaserowRow> {
       return request("GET", `rows/table/${tableId}/${rowId}/?user_field_names=true`);

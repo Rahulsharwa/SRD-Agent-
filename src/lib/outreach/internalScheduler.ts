@@ -20,6 +20,7 @@ import { drainEmailitJobs, reconcileEmailitCampaignSends } from "./emailit/worke
 import { runSchedulerTick } from "./scheduler";
 import { resumeGenerationJobs } from "./intelligence/jobs";
 import { reconcileUnsettledSends } from "./sendReconcile";
+import { beat } from "@/lib/monitoring/heartbeat";
 
 const TICK_INTERVAL_MS = Number(process.env.OUTREACH_TICK_INTERVAL_MS ?? 60_000);
 /** Every this many ticks (~15 min), settle sends left without a result (sendReconcile.ts). */
@@ -56,6 +57,7 @@ async function safeTick() {
     console.error("[outreach/internalScheduler] tick threw:", err);
   } finally {
     tickRunning = false;
+    beat("outreach-scheduler");
   }
 }
 

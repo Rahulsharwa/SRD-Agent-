@@ -6,7 +6,7 @@ import { inboundEvents } from "@/lib/inbox/schema";
 import { safeMessage } from "@/lib/social/redact";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 import { BaserowConnectionError, baserowClientFor } from "../connections.server";
-import { baserowRowMap, baserowSyncConflicts, baserowSyncOutbox, baserowTables, baserowWorkspaces, type BaserowOutboxStatus } from "../schema";
+import { baserowConnections, baserowQuotaGroups, baserowReconcileCursors, baserowRowMap, baserowSyncConflicts, baserowSyncOutbox, baserowTables, baserowWorkspaces, type BaserowOutboxStatus } from "../schema";
 import { adapterFor, allEntityVersions } from "./adapters.server";
 import { enqueueEntity, type SyncOptions } from "./engine.server";
 import { newWebhookSecret, WEBHOOK_EVENTS, webhookUrl, BASEROW_WEBHOOK_HEADER } from "./inbox.server";
@@ -110,7 +110,12 @@ export async function setBaserowSync(purpose: string, enabled: boolean, actor: s
 export type SyncHealth = {
   workspaces: {
     purpose: string; name: string; enabled: boolean; enabledAt: string | null; enabledBy: string | null;
-    tables: { id: string; name: string; key: string; direction: string; linked: boolean; webhook: boolean; rows: number; counts: Partial<Record<BaserowOutboxStatus, number>>; lastSyncedAt: string | null }[];
+    /** The connection's quota group: "closed" is normal; open or half_open means Baserow is being given a rest. */
+    circuit: { state: string; until: string | null };
+    tables: {
+      id: string; name: string; key: string; direction: string; linked: boolean; webhook: boolean; rows: number; counts: Partial<Record<BaserowOutboxStatus, number>>; lastSyncedAt: string | null;
+      reconcile: { at: string | null; fullAt: string | null; drift: number; error: string | null };
+    }[];
   }[];
   problems: { id: string; table: string; entityId: string; status: BaserowOutboxStatus; attempts: number; errorCode: string | null; error: string | null; updatedAt: string }[];
   conflicts: { id: string; table: string; entityId: string | null; baserowRowId: number | null; field: string | null; kind: string; rule: string; agentsdrValue: unknown; baserowValue: unknown; detail: string | null; createdAt: string }[];
@@ -127,6 +132,10 @@ export async function baserowSyncHealth(): Promise<SyncHealth> {
   const mapped = await db.select({ tableId: baserowRowMap.tableId, n: sql<number>`count(*)::int` })
     .from(baserowRowMap).where(inOrg(baserowRowMap)).groupBy(baserowRowMap.tableId);
   const names = new Map(tables.map((t) => [t.id, t.name]));
+  const cursors = await db.select().from(baserowReconcileCursors).where(inOrg(baserowReconcileCursors));
+  const groups = workspaces.length ? await db.select({ connectionId: baserowConnections.id, state: baserowQuotaGroups.circuitState, until: baserowQuotaGroups.cooldownUntil })
+    .from(baserowConnections).innerJoin(baserowQuotaGroups, and(eq(baserowQuotaGroups.organizationId, baserowConnections.organizationId), eq(baserowQuotaGroups.id, baserowConnections.quotaGroupId)))
+    .where(and(inOrg(baserowConnections), inArray(baserowConnections.id, workspaces.map((w) => w.connectionId)))) : [];
   const problems = await db.select().from(baserowSyncOutbox)
     .where(and(inOrg(baserowSyncOutbox), inArray(baserowSyncOutbox.status, PROBLEM), notInArray(baserowSyncOutbox.status, ["retry_wait"])))
     .orderBy(desc(baserowSyncOutbox.updatedAt)).limit(100);
@@ -140,11 +149,16 @@ export async function baserowSyncHealth(): Promise<SyncHealth> {
   return {
     workspaces: workspaces.map((w) => ({
       purpose: w.purpose, name: w.name, enabled: w.syncEnabled, enabledAt: w.syncEnabledAt?.toISOString() ?? null, enabledBy: w.syncEnabledBy,
+      circuit: (() => { const g = groups.find((x) => x.connectionId === w.connectionId); return { state: g?.state ?? "closed", until: g?.until?.toISOString() ?? null }; })(),
       tables: tables.filter((t) => t.workspaceId === w.id && adapterFor(w.purpose, t.key)).map((t) => ({
         id: t.id, name: t.name, key: t.key, direction: t.direction, linked: Boolean(t.baserowTableId), webhook: Boolean(t.webhookId),
         rows: mapped.find((m) => m.tableId === t.id)?.n ?? 0,
         counts: Object.fromEntries(counts.filter((c) => c.tableId === t.id).map((c) => [c.status, c.n])),
         lastSyncedAt: t.lastSyncedAt?.toISOString() ?? null,
+        reconcile: (() => {
+          const c = cursors.find((x) => x.tableId === t.id);
+          return { at: t.lastReconciledAt?.toISOString() ?? null, fullAt: c?.lastFullAt?.toISOString() ?? null, drift: c?.driftFound ?? 0, error: c?.lastError ?? null };
+        })(),
       })),
     })),
     problems: problems.map((p) => ({ id: p.id, table: names.get(p.tableId) ?? "?", entityId: p.entityId, status: p.status, attempts: p.attempts, errorCode: p.errorCode, error: p.error, updatedAt: p.updatedAt.toISOString() })),
@@ -160,7 +174,7 @@ export async function retryOutboxRow(id: string): Promise<{ ok: true }> {
   requireId(id);
   const [row] = await db.update(baserowSyncOutbox).set({
     status: sql`case when ${baserowSyncOutbox.status} = 'uncertain' then 'uncertain' else 'pending' end`,
-    attempts: 0, nextAttemptAt: new Date(), errorCode: null, error: null, updatedAt: new Date(),
+    attempts: 0, nextAttemptAt: sql`now()`, errorCode: null, error: null, updatedAt: new Date(),
   }).where(and(inOrg(baserowSyncOutbox), eq(baserowSyncOutbox.id, id), inArray(baserowSyncOutbox.status, PROBLEM)))
     .returning({ id: baserowSyncOutbox.id, tableId: baserowSyncOutbox.tableId, entityId: baserowSyncOutbox.entityId });
   if (!row) throw new SyncAdminError("Nothing to retry.", 404);

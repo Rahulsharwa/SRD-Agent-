@@ -111,7 +111,9 @@ test("WhatsApp's contract constants (shown by the recorder and the website, kept
 
 describe("organization day (general.timeZone, general.dayStartsAt)", () => {
   test("defaults to UTC midnight", () => {
-    expect(defaultValues("general")).toEqual({ timeZone: "UTC", dayStartsAt: "00:00", defaultPhoneCountry: "", suppressionFreshnessWarningMinutes: 10, suppressionFreshnessPauseMinutes: 15 });
+    expect(defaultValues("general")).toEqual({ timeZone: "UTC", dayStartsAt: "00:00", defaultPhoneCountry: "", suppressionFreshnessWarningMinutes: 10, suppressionFreshnessPauseMinutes: 15,
+      baserowHttpTimeoutSeconds: 20, baserowLeaseSeconds: 60, baserowMaxAttempts: 10, baserowRetryMaxMinutes: 5,
+      baserowCircuitFailures: 5, baserowCircuitCooldownSeconds: 30, baserowReconcileMinutes: 5, baserowReconcileOtherMinutes: 15, baserowFullReconcileHours: 24 });
   });
 
   test("validates the zone and the time", () => {

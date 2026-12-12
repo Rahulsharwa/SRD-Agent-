@@ -35,6 +35,7 @@ export * from "./social/schema";
 
 // Baserow connections, quota groups, workspace assignments (src/lib/baserow/).
 export * from "./baserow/schema";
+export * from "./monitoring/schema";
 // Audit trail (audit_events)
 export * from "./audit/schema";
 

@@ -3,8 +3,8 @@ import type { BaserowOutboxStatus } from "../schema";
 /**
  * Outbox rules, pure (plan §3.2 steps 5–8, §7).
  *
- * Timings are defaults until Phase 8 moves them into Sending rules: HTTP
- * timeout 20 s under a 60 s lease, backoff 2 s doubling to 5 min with
+ * Defaults; each organization's Sending rules override them (limits.ts):
+ * HTTP timeout 20 s under a 60 s lease, backoff 2 s doubling to 5 min with
  * jitter, a retry budget before `dead_letter`.
  */
 
@@ -15,8 +15,8 @@ const BACKOFF_BASE_MS = 2_000;
 const BACKOFF_MAX_MS = 5 * 60_000;
 
 /** Delay before retry `attempt` (1-based), with up to 20% jitter. */
-export function backoffMs(attempt: number, random = Math.random()): number {
-  const raw = Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** Math.max(0, attempt - 1));
+export function backoffMs(attempt: number, random = Math.random(), maxMs = BACKOFF_MAX_MS): number {
+  const raw = Math.min(maxMs, BACKOFF_BASE_MS * 2 ** Math.max(0, attempt - 1));
   return Math.round(raw * (0.8 + 0.4 * random));
 }
 
@@ -32,17 +32,20 @@ export type FailureOutcome = {
  * have changed Baserow (a create or update), so a lost answer is `uncertain`,
  * never a blind retry. `status` null is "no answer" (timeout, network).
  */
-export function failureOutcome(status: number | null, attempt: number, wrote: boolean, retryAfterSeconds?: number | null): FailureOutcome {
+export type RetryLimits = { maxAttempts: number; backoffMaxMs: number };
+const DEFAULT_RETRY: RetryLimits = { maxAttempts: SYNC_MAX_ATTEMPTS, backoffMaxMs: BACKOFF_MAX_MS };
+
+export function failureOutcome(status: number | null, attempt: number, wrote: boolean, retryAfterSeconds?: number | null, limits: RetryLimits = DEFAULT_RETRY): FailureOutcome {
   if (status === null) {
     if (wrote) return { status: "uncertain", code: "no_answer" };
-    return retryOrDead(attempt, "no_answer");
+    return retryOrDead(attempt, "no_answer", limits);
   }
   if (status === 401) return { status: "blocked", code: "auth_failed" };
   if (status === 403) return { status: "blocked", code: "permission" };
   if (status === 404) return { status: "blocked", code: "not_found" };
   if (status === 400 || status === 422) return { status: "dead_letter", code: "invalid_value" };
   if (status === 429 || status >= 500) {
-    const outcome = retryOrDead(attempt, status === 429 ? "rate_limited" : "server_error");
+    const outcome = retryOrDead(attempt, status === 429 ? "rate_limited" : "server_error", limits);
     if (outcome.status === "retry_wait" && retryAfterSeconds && retryAfterSeconds > 0) {
       outcome.retryInMs = Math.max(outcome.retryInMs ?? 0, Math.min(retryAfterSeconds * 1000, 15 * 60_000));
     }
@@ -51,9 +54,9 @@ export function failureOutcome(status: number | null, attempt: number, wrote: bo
   return { status: "dead_letter", code: `http_${status}` };
 }
 
-function retryOrDead(attempt: number, code: string): FailureOutcome {
-  if (attempt >= SYNC_MAX_ATTEMPTS) return { status: "dead_letter", code };
-  return { status: "retry_wait", code, retryInMs: backoffMs(attempt) };
+function retryOrDead(attempt: number, code: string, limits: RetryLimits): FailureOutcome {
+  if (attempt >= limits.maxAttempts) return { status: "dead_letter", code };
+  return { status: "retry_wait", code, retryInMs: backoffMs(attempt, Math.random(), limits.backoffMaxMs) };
 }
 
 /**

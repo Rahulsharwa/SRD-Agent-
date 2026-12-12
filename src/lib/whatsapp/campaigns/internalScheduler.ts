@@ -6,6 +6,7 @@
  * Overlapping ticks are skipped and errors are logged, never thrown.
  */
 import { runWhatsappCampaignTick } from "./engine";
+import { beat } from "@/lib/monitoring/heartbeat";
 
 const TICK_INTERVAL_MS = Number(process.env.WHATSAPP_CAMPAIGN_TICK_INTERVAL_MS ?? 30_000);
 
@@ -29,6 +30,7 @@ async function safeTick() {
     console.error("[whatsapp/campaigns/internalScheduler] tick threw:", err);
   } finally {
     tickRunning = false;
+    beat("whatsapp-campaigns");
   }
 }
 

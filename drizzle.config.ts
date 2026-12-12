@@ -121,6 +121,10 @@ const OWNED_TABLES = [
   "baserow_row_map",
   "baserow_sync_outbox",
   "baserow_sync_conflicts",
+  "baserow_rate_slots",
+  "baserow_reconcile_cursors",
+  "worker_heartbeats",
+  "monitoring_checks",
   // Approved AI campaign strategy revisions (src/lib/outreach/schema.ts)
   "outreach_campaign_revisions",
   // Campaign send attempts, written before each provider call

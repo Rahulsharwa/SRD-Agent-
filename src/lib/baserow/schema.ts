@@ -337,6 +337,42 @@ export const baserowSyncConflicts = pgTable("baserow_sync_conflicts", {
   foreignKey({ name: "baserow_sync_conflicts_table_fk", columns: [t.organizationId, t.tableId], foreignColumns: [baserowTables.organizationId, baserowTables.id] }).onDelete("cascade"),
 ]);
 
+/** The shared semaphore per quota group (plan §7): a slot is held while its lease runs (scripts/create-baserow-limits-monitoring.ts). */
+export const baserowRateSlots = pgTable("baserow_rate_slots", {
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  id: uuid("id").primaryKey().defaultRandom(),
+  quotaGroupId: uuid("quota_group_id").notNull(),
+  slot: integer("slot").notNull(),
+  holder: text("holder"),
+  leaseUntil: timestamp("lease_until", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("baserow_rate_slots_org_group_slot_uq").on(t.organizationId, t.quotaGroupId, t.slot),
+  foreignKey({ name: "baserow_rate_slots_group_fk", columns: [t.organizationId, t.quotaGroupId], foreignColumns: [baserowQuotaGroups.organizationId, baserowQuotaGroups.id] }).onDelete("cascade"),
+]);
+
+/** Per synced table: where the reconciler got to (plan §3.2, Phase 8). */
+export const baserowReconcileCursors = pgTable("baserow_reconcile_cursors", {
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  id: uuid("id").primaryKey().defaultRandom(),
+  tableId: uuid("table_id").notNull(),
+  /** Baserow's Updated At of the newest row taken by an incremental pass. */
+  cursorAt: timestamp("cursor_at", { withTimezone: true }),
+  lastIncrementalAt: timestamp("last_incremental_at", { withTimezone: true }),
+  lastFullAt: timestamp("last_full_at", { withTimezone: true }),
+  rowsChecked: integer("rows_checked").notNull().default(0),
+  driftFound: integer("drift_found").notNull().default(0),
+  lastError: text("last_error"),
+  leaseHolder: text("lease_holder"),
+  leaseUntil: timestamp("lease_until", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("baserow_reconcile_cursors_org_table_uq").on(t.organizationId, t.tableId),
+  foreignKey({ name: "baserow_reconcile_cursors_table_fk", columns: [t.organizationId, t.tableId], foreignColumns: [baserowTables.organizationId, baserowTables.id] }).onDelete("cascade"),
+]);
+
+export type BaserowReconcileCursorRow = typeof baserowReconcileCursors.$inferSelect;
 export type BaserowRowMapRow = typeof baserowRowMap.$inferSelect;
 export type BaserowOutboxRow = typeof baserowSyncOutbox.$inferSelect;
 export type BaserowConflictRow = typeof baserowSyncConflicts.$inferSelect;

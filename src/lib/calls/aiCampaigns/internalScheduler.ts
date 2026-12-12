@@ -7,6 +7,7 @@
  * never thrown. PAUSE_AI_CALLING stops it (engine.ts).
  */
 import { runAiCallingTick } from "./engine";
+import { beat } from "@/lib/monitoring/heartbeat";
 
 const TICK_INTERVAL_MS = Number(process.env.AI_CALLING_TICK_INTERVAL_MS ?? 20_000);
 
@@ -30,6 +31,7 @@ async function safeTick() {
     console.error("[calls/aiCampaigns/internalScheduler] tick threw:", err);
   } finally {
     tickRunning = false;
+    beat("ai-calling");
   }
 }
 

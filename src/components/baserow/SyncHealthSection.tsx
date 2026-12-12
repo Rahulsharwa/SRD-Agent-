@@ -72,6 +72,7 @@ export function SyncHealthSection() {
             <span className="text-label-md text-text-strong-950">{SHORT[w.purpose] ?? w.name}</span>
             <Pill tone={w.enabled ? "success" : "neutral"}>{w.enabled ? "Syncing" : "Off"}</Pill>
             {w.enabled && w.enabledAt && <span className="text-paragraph-xs text-text-sub-600">since {new Date(w.enabledAt).toLocaleString()}{w.enabledBy ? ` by ${w.enabledBy}` : ""}</span>}
+            {w.circuit.state !== "closed" && <Pill tone="warning">Baserow is failing: paused{w.circuit.until ? ` until ${new Date(w.circuit.until).toLocaleTimeString()}` : ""}</Pill>}
             <span className="ml-auto" />
             <Button.Root size="xsmall" variant={w.enabled ? "neutral" : "primary"} mode={w.enabled ? "stroke" : "filled"} disabled={busy !== null || !w.tables.some((t) => t.linked)}
               onClick={() => void toggle(w.purpose, !w.enabled)}>
@@ -81,7 +82,7 @@ export function SyncHealthSection() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-paragraph-xs">
               <thead className="text-label-xs text-text-sub-600">
-                <tr><th className="py-1 pr-3 font-medium">Table</th><th className="py-1 pr-3 font-medium">Direction</th><th className="py-1 pr-3 font-medium">Rows linked</th><th className="py-1 pr-3 font-medium">Queue</th><th className="py-1 font-medium">Webhook</th></tr>
+                <tr><th className="py-1 pr-3 font-medium">Table</th><th className="py-1 pr-3 font-medium">Direction</th><th className="py-1 pr-3 font-medium">Rows linked</th><th className="py-1 pr-3 font-medium">Queue</th><th className="py-1 pr-3 font-medium">Last checked</th><th className="py-1 font-medium">Webhook</th></tr>
               </thead>
               <tbody>
                 {w.tables.map((t) => {
@@ -92,6 +93,10 @@ export function SyncHealthSection() {
                       <td className="py-1.5 pr-3 text-text-sub-600">{DIRECTION[t.direction] ?? t.direction}</td>
                       <td className="py-1.5 pr-3 tabular-nums">{t.rows.toLocaleString("en-US")}</td>
                       <td className="py-1.5 pr-3">{queue.length ? queue.map(([status, n]) => `${n} ${STATUS_LABEL[status] ?? status}`).join(", ") : <span className="text-text-sub-600">up to date</span>}</td>
+                      <td className="py-1.5 pr-3 text-text-sub-600">
+                        {t.reconcile.error ? <span className="text-error-base">{t.reconcile.error}</span>
+                          : t.reconcile.at ? <>{new Date(t.reconcile.at).toLocaleString()}{t.reconcile.drift ? `, ${t.reconcile.drift} repaired` : ""}</> : "not yet"}
+                      </td>
                       <td className="py-1.5 text-text-sub-600">{t.direction === "push" ? "not needed" : t.webhook ? "registered" : "none (reconciler)"}</td>
                     </tr>
                   );

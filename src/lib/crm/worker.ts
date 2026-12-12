@@ -8,6 +8,7 @@ import {
   recoverStaleCrmJobs,
   type CrmJob,
 } from "./queue";
+import { beat } from "@/lib/monitoring/heartbeat";
 
 export function crmWorkerPositiveInteger(
   value: string | undefined,
@@ -148,6 +149,7 @@ async function drain(): Promise<void> {
     console.error("[crm/worker] drain failed:", error);
   } finally {
     draining = false;
+    beat("crm-worker");
   }
 }
 

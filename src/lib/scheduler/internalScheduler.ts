@@ -7,6 +7,7 @@ import { organizationDays, runDailyRollover } from "./dailyRollover";
 import { startPlatformJob } from "./jobs";
 import { PLATFORM_JOBS, rolloverJobName, type PlatformJob } from "./schedules";
 import { describeSchedule, latestDueSlot } from "./slots";
+import { beat } from "@/lib/monitoring/heartbeat";
 
 /**
  * The scheduled jobs, run inside the app (replacing the cron container):
@@ -152,6 +153,7 @@ async function tick() {
     console.error("[scheduler] tick failed:", error);
   } finally {
     ticking = false;
+    beat("scheduler");
   }
 }
 

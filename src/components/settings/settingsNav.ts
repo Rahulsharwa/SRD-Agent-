@@ -18,6 +18,7 @@ import {
   RiPlugLine,
   RiPaletteLine,
   RiPriceTag3Line,
+  RiPulseLine,
   RiQuillPenLine,
   RiWhatsappLine,
   type RemixiconComponentType,
@@ -117,6 +118,7 @@ export const SETTINGS_NAV: { label: string; items: SettingsNavItem[] }[] = [
       { href: "/settings/integration-overview", label: "Connections overview", icon: RiPlugLine },
       { href: "/settings/tools", label: "Tools", icon: RiPlugLine },
       { href: "/settings/api-usage", label: "API usage and cost", icon: RiEqualizerLine },
+      { href: "/settings/monitoring", label: "Monitoring", icon: RiPulseLine },
       {
         href: "/settings/data-sources/baserow-workspaces",
         label: "Data sources",

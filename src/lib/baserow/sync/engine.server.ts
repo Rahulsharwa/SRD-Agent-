@@ -5,7 +5,8 @@ import { db } from "@/lib/db";
 import type { BaserowRow } from "@/lib/social/mapping";
 import { inOrg, runInOrganization } from "@/lib/tenancy/scope";
 import { BLUEPRINTS, type BlueprintField, type BlueprintPurpose, type BlueprintTable } from "../blueprints";
-import { BaserowError, type BaserowClient, type BaserowFieldDetail, type FetchLike } from "../client";
+import { BaserowError, BaserowLimitError, type BaserowClient, type BaserowFieldDetail, type FetchLike } from "../client";
+import { channelRules } from "@/lib/channels/rules.server";
 import { BaserowConnectionError, baserowClientFor } from "../connections.server";
 import { safeMessage } from "@/lib/social/redact";
 import {
@@ -13,7 +14,9 @@ import {
   type BaserowConflictKind, type BaserowOutboxRow, type BaserowRowMapRow, type BaserowTableRow, type BaserowWorkspaceRow,
 } from "../schema";
 import { adapterFor, type Adapter, type LocalRecord } from "./adapters.server";
-import { failureOutcome, isStaleWrite, reconcileOutcome, SYNC_HTTP_TIMEOUT_MS, SYNC_LEASE_MS } from "./outboxRules";
+import { failureOutcome, isStaleWrite, reconcileOutcome, SYNC_LEASE_MS } from "./outboxRules";
+import { limitedFetch, quotaGroupFor } from "./limiter.server";
+import { syncLimits, type SyncLimits } from "./limits";
 import {
   canonicalLocal, canonicalRemote, inboundDecision, outboundChanges, sameValue, syncedFields, valuesHash,
   type Canonical, type CanonicalValues,
@@ -53,7 +56,14 @@ export type TableCtx = {
   /** For each link field: the registry table it points at (same workspace). */
   linkTargets: Map<string, BaserowTableRow>;
   details: Map<string, BaserowFieldDetail>;
+  /** The organization's timings (Sending rules) and its requests' quota group. */
+  limits: SyncLimits;
 };
+
+/** The organization's sync timings (cached 30 s with the rest of its Sending rules). */
+export async function currentSyncLimits(): Promise<SyncLimits> {
+  return syncLimits(await channelRules("general"));
+}
 
 export class SyncSkip extends Error {}
 
@@ -70,7 +80,11 @@ export async function tableContext(tableId: string, options: SyncOptions = {}): 
   const byName = new Map(syncedFields(blueprint.fields).map((field) => [field.name, field]));
   const managed = adapter.fields.map((name) => byName.get(name)).filter((field): field is BlueprintField => Boolean(field));
   const watched = (adapter.watch ?? []).map((name) => byName.get(name)).filter((field): field is BlueprintField => Boolean(field));
-  const client = await baserowClientFor(row.workspace.connectionId, { fetch: options.fetch, timeoutMs: SYNC_HTTP_TIMEOUT_MS });
+  const limits = await currentSyncLimits();
+  const group = await quotaGroupFor(row.workspace.connectionId);
+  const client = await baserowClientFor(row.workspace.connectionId, {
+    fetch: group ? limitedFetch(group, limits, options.fetch) : options.fetch, timeoutMs: limits.httpTimeoutMs,
+  });
   const linkNames = managed.filter((field) => field.kind === "link").map((field) => field.link!.table);
   const siblings = linkNames.length ? await db.select().from(baserowTables)
     .where(and(inOrg(baserowTables), eq(baserowTables.workspaceId, row.workspace.id))) : [];
@@ -82,7 +96,7 @@ export async function tableContext(tableId: string, options: SyncOptions = {}): 
   }
   return {
     table: row.table, workspace: row.workspace, blueprint, adapter, fields: [...managed, ...watched], managed, client,
-    baserowTableId: row.table.baserowTableId, linkTargets, details: await fieldDetails(client, row.table.baserowTableId, row.table.id),
+    baserowTableId: row.table.baserowTableId, linkTargets, details: await fieldDetails(client, row.table.baserowTableId, row.table.id), limits,
   };
 }
 
@@ -138,7 +152,7 @@ const remoteVersion = (row: BaserowRow) => {
   const n = Number(row["AgentSDR Version"]);
   return row["AgentSDR Version"] === null || row["AgentSDR Version"] === undefined || row["AgentSDR Version"] === "" || !Number.isFinite(n) ? null : n;
 };
-const remoteModified = (row: BaserowRow) => {
+export const remoteModified = (row: BaserowRow) => {
   const at = row["Updated At"] ? new Date(String(row["Updated At"])) : null;
   return at && !Number.isNaN(at.getTime()) ? at : null;
 };
@@ -198,7 +212,11 @@ async function claim(statuses: ("pending" | "retry_wait" | "uncertain")[], next:
       select x.id from baserow_sync_outbox x
         join baserow_tables t on t.organization_id = x.organization_id and t.id = x.table_id
         join baserow_workspaces w on w.organization_id = t.organization_id and w.id = t.workspace_id
+        join baserow_connections c on c.organization_id = w.organization_id and c.id = w.connection_id
+        join baserow_quota_groups g on g.organization_id = c.organization_id and g.id = c.quota_group_id
       where x.status in (${sql.join(statuses.map((s) => sql`${s}`), sql`, `)}) and x.next_attempt_at <= now() and w.sync_enabled
+        -- A paused quota group (open circuit, Retry-After) is not claimed: no attempt is spent waiting.
+        and (g.cooldown_until is null or g.cooldown_until <= now())
       order by x.next_attempt_at, x.id
       limit ${limit}
       for update of x skip locked
@@ -212,9 +230,9 @@ async function claim(statuses: ("pending" | "retry_wait" | "uncertain")[], next:
 const mine = (job: Claimed) => and(eq(baserowSyncOutbox.id, job.id), eq(baserowSyncOutbox.leaseVersion, Number(job.leaseVersion)));
 
 /** Renew the lease before each request; false if it was lost (stop: another worker owns the entity now). */
-async function renew(job: Claimed, requestStarted: boolean): Promise<boolean> {
+async function renew(job: Claimed, requestStarted: boolean, leaseMs = SYNC_LEASE_MS): Promise<boolean> {
   const rows = await db.update(baserowSyncOutbox).set({
-    leaseUntil: sql`now() + ${`${SYNC_LEASE_MS} milliseconds`}::interval`,
+    leaseUntil: sql`now() + ${`${leaseMs} milliseconds`}::interval`,
     ...(requestStarted ? { requestStartedAt: new Date() } : {}),
   }).where(mine(job)).returning({ id: baserowSyncOutbox.id });
   return rows.length > 0;
@@ -232,8 +250,9 @@ async function acknowledge(job: Claimed, extra: { retryInMs?: number; note?: str
   }).where(mine(job));
 }
 
-async function release(job: Claimed, status: BaserowOutboxRow["status"], code: string, message: string, retryInMs = 0) {
+async function release(job: Claimed, status: BaserowOutboxRow["status"], code: string, message: string, retryInMs = 0, options: { refundAttempt?: boolean } = {}) {
   await db.update(baserowSyncOutbox).set({
+    ...(options.refundAttempt ? { attempts: sql`greatest(0, ${baserowSyncOutbox.attempts} - 1)` } : {}),
     status, errorCode: code, error: message.slice(0, 500), leaseUntil: null, requestStartedAt: null, updatedAt: new Date(),
     nextAttemptAt: sql`now() + ${`${retryInMs} milliseconds`}::interval`,
   }).where(mine(job));
@@ -249,6 +268,18 @@ async function conflict(ctx: TableCtx, input: {
   kind: BaserowConflictKind; rule: "owner_agentsdr" | "owner_baserow" | "later_wins" | "needs_person"; entityId?: string | null; rowId?: number | null;
   field?: string | null; base?: unknown; local?: unknown; remote?: unknown; detail?: string;
 }) {
+  // The reconciler sees an unresolved row again on every pass: one open conflict per (row or entity, field, kind).
+  const [open] = await db.select({ id: baserowSyncConflicts.id }).from(baserowSyncConflicts).where(and(
+    eq(baserowSyncConflicts.organizationId, ctx.table.organizationId), eq(baserowSyncConflicts.tableId, ctx.table.id),
+    eq(baserowSyncConflicts.status, "open"), eq(baserowSyncConflicts.kind, input.kind),
+    input.rowId != null ? eq(baserowSyncConflicts.baserowRowId, input.rowId) : sql`${baserowSyncConflicts.baserowRowId} is null`,
+    input.entityId ? eq(baserowSyncConflicts.entityId, input.entityId) : sql`${baserowSyncConflicts.entityId} is null`,
+    input.field ? eq(baserowSyncConflicts.field, input.field) : sql`${baserowSyncConflicts.field} is null`)).limit(1);
+  if (open) {
+    await db.update(baserowSyncConflicts).set({ agentsdrValue: input.local ?? null, baserowValue: input.remote ?? null, detail: input.detail ?? null })
+      .where(eq(baserowSyncConflicts.id, open.id));
+    return;
+  }
   await db.insert(baserowSyncConflicts).values({
     organizationId: ctx.table.organizationId, tableId: ctx.table.id, entityId: input.entityId ?? null, baserowRowId: input.rowId ?? null,
     field: input.field ?? null, kind: input.kind, rule: input.rule, detail: input.detail ?? null,
@@ -348,7 +379,7 @@ async function pushOne(job: Claimed, options: SyncOptions): Promise<void> {
   // Deleted in AgentSDR.
   if (!record) {
     if (map?.baserowRowId) {
-      if (!await renew(job, true)) return;
+      if (!await renew(job, true, ctx.limits.leaseMs)) return;
       if (ctx.adapter.onLocalDelete === "delete_row") {
         await ctx.client.deleteRow(ctx.baserowTableId, map.baserowRowId).catch((error) => {
           if (!(error instanceof BaserowError && error.status === 404)) throw error;
@@ -366,7 +397,7 @@ async function pushOne(job: Claimed, options: SyncOptions): Promise<void> {
   // Read what Baserow holds now.
   let row: BaserowRow | null = null;
   if (map?.baserowRowId) {
-    if (!await renew(job, false)) return;
+    if (!await renew(job, false, ctx.limits.leaseMs)) return;
     try {
       row = await ctx.client.row(ctx.baserowTableId, map.baserowRowId);
     } catch (error) {
@@ -376,7 +407,7 @@ async function pushOne(job: Claimed, options: SyncOptions): Promise<void> {
     }
   } else {
     // A create whose answer was lost may already exist: find it by AgentSDR ID first.
-    if (!await renew(job, false)) return;
+    if (!await renew(job, false, ctx.limits.leaseMs)) return;
     const found = await ctx.client.findRows(ctx.baserowTableId, "AgentSDR ID", job.entityId);
     if (found[0]) {
       row = found[0];
@@ -390,7 +421,7 @@ async function pushOne(job: Claimed, options: SyncOptions): Promise<void> {
     const local = localValues(ctx, record);
     const values = outboundChanges(ctx.managed, local, null);
     const { body, pendingLinks } = await toBaserow(ctx, values);
-    if (!await renew(job, true)) return;
+    if (!await renew(job, true, ctx.limits.leaseMs)) return;
     const created = await ctx.client.createRow(ctx.baserowTableId, { ...body, "AgentSDR ID": job.entityId, "AgentSDR Version": claimed });
     await saveMap(ctx, job.entityId, {
       baserowRowId: created.id, localVersion: record.version, lastSyncedVersion: claimed, lastSyncedValues: await remoteValues(ctx, created),
@@ -423,7 +454,7 @@ async function pushOne(job: Claimed, options: SyncOptions): Promise<void> {
     return acknowledge(job);
   }
   const { body, pendingLinks } = await toBaserow(ctx, changes);
-  if (!await renew(job, true)) return;
+  if (!await renew(job, true, ctx.limits.leaseMs)) return;
   const patched = await ctx.client.patchRow(ctx.baserowTableId, row.id, { ...body, "AgentSDR ID": job.entityId, "AgentSDR Version": claimed });
   remote = await remoteValues(ctx, patched);
   await saveMap(ctx, job.entityId, {
@@ -453,7 +484,7 @@ async function reconcileOne(job: Claimed, options: SyncOptions) {
   const ctx = await tableContext(job.tableId, options);
   const claimed = Number(job.claimedVersion ?? job.desiredVersion);
   const map = await mapForEntity(ctx.table.id, job.entityId);
-  if (!await renew(job, false)) return;
+  if (!await renew(job, false, ctx.limits.leaseMs)) return;
   let row: BaserowRow | null = null;
   if (map?.baserowRowId) {
     row = await ctx.client.row(ctx.baserowTableId, map.baserowRowId).catch((error) => {
@@ -480,26 +511,32 @@ async function reconcileOne(job: Claimed, options: SyncOptions) {
     return release(job, "conflict", "remote_newer", "Baserow shows a newer version than AgentSDR knows; waiting for a person.");
   }
   // Older or missing: write again from the current state.
-  await db.update(baserowSyncOutbox).set({ status: "pending", repair: Boolean(row), leaseUntil: null, requestStartedAt: null, nextAttemptAt: new Date(), updatedAt: new Date() })
+  await db.update(baserowSyncOutbox).set({ status: "pending", repair: Boolean(row), leaseUntil: null, requestStartedAt: null, nextAttemptAt: sql`now()`, updatedAt: new Date() })
     .where(mine(job));
 }
 
 /* ----------------------------------------------------------------- tick */
 
-export type SyncTickResult = { expired: number; reconciled: number; pushed: number; failed: number };
+export type SyncTickResult = { expired: number; reconciled: number; pushed: number; failed: number; deferred: number };
 
 async function runJob(job: Claimed, fn: (job: Claimed, options: SyncOptions) => Promise<unknown>, options: SyncOptions, result: SyncTickResult) {
   await runInOrganization(job.organizationId, async () => {
     try {
       await fn(job, options);
     } catch (error) {
+      // Refused by our own limits before anything was sent: not an attempt, and an uncertain row stays uncertain.
+      if (error instanceof BaserowLimitError) {
+        result.deferred += 1;
+        return release(job, job.status === "reconciling" ? "uncertain" : "pending", error.reason, error.message, error.retryInMs, { refundAttempt: true });
+      }
       result.failed += 1;
       if (error instanceof SyncSkip) return release(job, "blocked", "not_synced", error.message);
       // The workspace's connection is disconnected or unusable: wait for a person to fix it.
       if (error instanceof BaserowConnectionError) return release(job, "blocked", "connection", safeMessage(error.message));
       const status = error instanceof BaserowError ? error.status : null;
       const [current] = await db.select({ requestStartedAt: baserowSyncOutbox.requestStartedAt }).from(baserowSyncOutbox).where(mine(job));
-      const outcome = failureOutcome(status, job.attempts, Boolean(current?.requestStartedAt));
+      const limits = await currentSyncLimits();
+      const outcome = failureOutcome(status, job.attempts, Boolean(current?.requestStartedAt), error instanceof BaserowError ? error.retryAfterSeconds : null, limits);
       const message = safeMessage(error instanceof Error ? error.message : "Sync failed");
       await release(job, outcome.status, outcome.code, message, outcome.retryInMs ?? 0);
       if (outcome.code === "not_found" || outcome.code === "permission") fieldCache.delete(job.tableId);
@@ -509,7 +546,7 @@ async function runJob(job: Claimed, fn: (job: Claimed, options: SyncOptions) => 
 
 /** One pass: expired leases, uncertain rows (before any other write for them), then pending pushes. */
 export async function runBaserowSyncTick(options: SyncOptions & { limit?: number } = {}): Promise<SyncTickResult> {
-  const result: SyncTickResult = { expired: await expireLeases(), reconciled: 0, pushed: 0, failed: 0 };
+  const result: SyncTickResult = { expired: await expireLeases(), reconciled: 0, pushed: 0, failed: 0, deferred: 0 };
   for (const job of await claim(["uncertain"], "reconciling", 10)) {
     result.reconciled += 1;
     await runJob(job, reconcileOne, options, result);

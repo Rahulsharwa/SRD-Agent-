@@ -18,6 +18,7 @@ import {
 } from "./runners";
 import type { CellResult, CellValues, PendingCellResult } from "./types";
 import { isMigrationControlPaused } from "@/lib/migration/controls";
+import { beat } from "@/lib/monitoring/heartbeat";
 
 /**
  * In-process worker pool draining grid_jobs.
@@ -286,6 +287,7 @@ async function drain(): Promise<void> {
     await Promise.allSettled([...running]);
     await disposeSessions(sessions);
     draining = false;
+    beat("grid-worker");
   }
 }
 
