@@ -1,7 +1,8 @@
 # AgentSDR data architecture: PostgreSQL engine + Baserow workspace
 
-Status: plan, revised 12 Dec 2026 (fourth version, after the external
-technical review). Nothing below is built yet.
+Status: plan, revised 12 Dec 2026 (fifth version: the second external
+review's ten corrections and monitoring folded in). Approved for foundation
+work; live sending on it waits for Phase 13. Nothing below is built yet.
 Kuma prompts: [kuma-prompts.md](kuma-prompts.md).
 
 ## 1. The model
@@ -104,19 +105,22 @@ Every sync row names the **table registry id**, never a bare logical key, so
 two workspaces holding a `leads` table never collide.
 
 - `baserow_row_map`: (org, table registry id, entity id) → Baserow row id; `local_version`, `last_synced_version`, `last_synced_hash`, `last_synced_values` (jsonb: the values last written or read, the base of the three-way compare), `remote_modified_at`, `last_synced_at`, `tombstoned_at`. Unique (org, table registry id, entity id) and (org, table registry id, Baserow row id).
-- `baserow_sync_outbox`: one row per (org, table registry id, entity id), not per change. `desired_version`, `claimed_version`, `completed_version`, `lease_version`, `lease_until`, operation (upsert / delete), status (`pending`, `processing`, `synced`, `retry_wait`, `conflict`, `blocked`, `dead_letter`), attempts, next attempt, error code. Index (next_attempt_at, id) where status in (`pending`, `retry_wait`).
+- `baserow_sync_outbox`: one row per (org, table registry id, entity id), not per change. `desired_version`, `claimed_version`, `completed_version`, `lease_version`, `lease_until`, `request_started_at`, operation (upsert / delete), status (`pending`, `processing`, `uncertain`, `reconciling`, `synced`, `retry_wait`, `conflict`, `manual_review`, `blocked`, `dead_letter`), attempts, next attempt, error code. Index (next_attempt_at, id) where status in (`pending`, `retry_wait`, `uncertain`).
 - `baserow_sync_conflicts`: entity, field, base value, AgentSDR value, Baserow value, rule applied or `needs_person`, resolved by / at.
 - `baserow_reconcile_cursors`: table registry id → last `updated_on` cursor, last full compare, rows checked, drift found.
-- `baserow_sync_state`: per connection: circuit (closed / open / half-open), open until, last success.
-- `baserow_rate_slots`: shared semaphore per connection (slot, holder, lease until).
+- `baserow_quota_groups`: base URL, quota scope (`account` / `workspace` / `instance`), maximum concurrency, cooldown until. Each connection has a `quota_group_id`; connections known to use the same Cloud account share one group (four connections on one account share 8 slots, not 32). Until Baserow's grouping is confirmed, Cloud connections under the same account default to one group.
+- `baserow_sync_state`: per quota group: circuit (closed / open / half-open), open until, last success.
+- `baserow_rate_slots`: shared semaphore per quota group (slot, holder, lease until).
 
 **Outbox algorithm (no stale overwrite).**
 1. A change bumps the entity `version` and upserts its outbox row with `desired_version = greatest(desired_version, version)` in the same transaction.
 2. A worker claims with SKIP LOCKED: `claimed_version = desired_version`, `lease_version = lease_version + 1`, `lease_until`. One row per entity means one worker per entity at a time.
 3. It builds the payload from **current** state and writes only the AgentSDR-owned fields that differ from `last_synced_values`, after comparing the Baserow row's current values with `last_synced_values`; a field changed on both sides is resolved by §5.
 4. Acknowledge with `UPDATE … SET completed_version = claimed_version … WHERE lease_version = <mine>`; zero rows means the lease was lost and the result is discarded. If `desired_version > claimed_version`, the row returns to `pending`.
-5. An uncertain write re-reads the row (or searches by `AgentSDR ID` for a create) before anything else touches that entity.
-6. After the retry budget → `dead_letter`. Schema, permission, credential or row-limit errors → `blocked`, resumed when the cause is fixed. Settings → Baserow → **Sync health** shows pending, blocked, conflicts and dead letters, with Retry / Resolve.
+5. **In-flight requests.** The HTTP timeout (Sending rule, default 20 s) is always shorter than the lease (default 60 s), and the worker renews its lease while a request is open. A request that times out, or a lease that expires with `request_started_at` set, moves the row to `uncertain`, never straight back to `pending`.
+6. **Reconciling.** An `uncertain` row is taken by the reconciler (`reconciling`): it re-reads the Baserow row (or searches by `AgentSDR ID` for a create) and compares its `AgentSDR Version` with the row map. Equal to the claimed version → `synced`. Older → `pending` (a repair write from current state). Newer than PostgreSQL knows, or values matching neither side → `conflict`, then `manual_review` if the rules in §5 cannot settle it. No other write for that entity runs until this finishes.
+7. **Late writes.** Baserow has no conditional write, so a request delayed past its lease can still land after a newer one. The design therefore promises **eventual convergence with stale-write detection and repair**, not prevention: every write carries `AgentSDR Version`; the inbound path and the 15-minute reconciler treat a Baserow row whose version is lower than `completed_version` as stale and enqueue a repair write.
+8. After the retry budget → `dead_letter`. Schema, permission, credential or row-limit errors → `blocked`, resumed when the cause is fixed. Settings → Baserow → **Sync health** shows pending, blocked, conflicts and dead letters, with Retry / Resolve.
 
 ### 3.3 Leads
 
@@ -132,11 +136,24 @@ two workspaces holding a `leads` table never collide.
 - `outreach_campaign_revisions` (append-only): campaign, revision number, campaign snapshot (settings, mailboxes, sending rules), strategy (brief, steps, instructions), audience snapshot (list / filter and count at launch), prompt versions, approved by / at. Unique (campaign, revision). Replaces the 20-entry JSON history, which is backfilled.
 - `outreach_leads.campaign_revision`: the revision the lead was enrolled under; its remaining steps keep using it.
 - `outreach_emails.strategy_revision` and `draft_id`: what that send was built from.
-- A change while Active is saved as a new revision. On approval, leads that have not had their first email move to it; leads mid-sequence keep theirs unless the person chooses "apply to everyone not yet sent" (shown with the count).
+- A change while Active is saved as a new revision. On approval, each enrollment moves or stays by its state:
+
+| Enrollment state | On a newly approved revision |
+|---|---|
+| No email sent, no draft | moves to the new revision |
+| Draft generated / waiting approval | moves; the old draft is retired and its approval invalidated; a new draft is generated |
+| Email scheduled (claimed, not yet sending) | moves only if the claim can be cancelled; then regenerated and re-checked |
+| Sending | keeps its revision |
+| Uncertain | keeps its revision, frozen |
+| Mid-sequence (at least one email sent) | keeps its revision by default; "apply to everyone not yet sent this step" moves them, shown with the count first |
+| Replied, stopped, completed | stays stopped |
+| Suppressed / unsubscribed | stays suppressed |
+
+  A revision never overrides suppression, consent or an uncertain send.
 
 ### 3.5 Execution
 
-- `outreach_send_attempts`: email id, attempt number (unique per email), worker, lease version, idempotency key, payload hash, started / finished, provider status, error, outcome (`accepted`, `rejected`, `uncertain`).
+- `outreach_send_attempts`: email id, attempt number (unique per email), worker, lease version, provider, provider account id (the mailbox / Emailit key used), idempotency key, payload hash, recipient, first attempt at, `safe_retry_until` (first attempt + 24 h, minus a margin), started / finished, provider status, error, outcome (`accepted`, `rejected`, `uncertain`). Written **before** the provider call.
 - `outreach_emails.status` gains `uncertain` and `manual_review`. The recipient, subject, body and payload hash of an uncertain send are frozen: a later email change on the lead does not alter what is reconciled or replayed.
 - `lease_version bigint` on the lease-based job tables; completion checks it.
 - Tenant fairness: workers take at most N items per organization per tick (a Sending rule), so one large customer cannot fill every slot.
@@ -150,8 +167,20 @@ two workspaces holding a `leads` table never collide.
 
 - `email_events`: email id, campaign id, channel, provider event id (unique per provider), type (delivered, opened, clicked, bounced, complained, unsubscribed, replied), occurred at, received at, metadata. Index (org, campaign, occurred_at).
 - `email_engagement`: one row per email: first delivered / opened / clicked / replied at, open count, click count. Unique metrics come from a "first … at" becoming set, never from counting events.
-- `campaign_daily_metrics`: unique (org, campaign, channel, date in the organization's time zone): sent, delivered, unique opens, unique clicks, replies, positive replies, bounces, unsubscribes, meetings. Incremented when a "first" is set; a late event counts on the day it occurred; a nightly job can rebuild any range from `email_events` + `email_engagement`.
-- Counting policy: unique open = an email with a first open; a reply counts once per email; positive = interested, meeting request or referral; a meeting counts when booked. Machine opens are flagged, not dropped.
+- `email_engagement` "first … at" values are set with `LEAST(existing, incoming)` (a null existing value takes the incoming one), so a late but earlier event wins. If that moves the event to an earlier day, both days' rows are corrected (decrement the old day, increment the new) in the same transaction.
+- `campaign_daily_metrics`: unique (org, campaign, channel, date in the organization's time zone): sent, delivered, unique opens, unique clicks, replies, positive replies, bounces, unsubscribes, meetings. Incremented as sources change; a nightly job can rebuild any range from the sources below and corrects drift.
+
+| Metric | Authoritative source |
+|---|---|
+| Sent | `outreach_emails` with status `sent` (provider accepted), by sent at |
+| Delivered, bounces | `email_events` (delivered / bounced) |
+| Unique opens, unique clicks | `email_engagement` first opened / clicked at |
+| Replies | reply records (CRM conversations / inbound messages), once per email |
+| Positive replies | the reply's current classification (interested, meeting request, referral); a reclassification moves the count |
+| Meetings booked | `crm_meetings` / AI-campaign bookings by booked at; a cancellation before the meeting removes it, a reschedule does not |
+| Unsubscribes | suppression events with reason unsubscribed |
+
+- Machine opens are flagged, not dropped.
 
 ### 3.8 Security and audit
 
@@ -162,7 +191,21 @@ two workspaces holding a `leads` table never collide.
 ### 3.9 Offboarding
 
 - `tenant_deletion_jobs`: org, requested by, status, step.
-- `tenant_deletion_resources`: job, resource, status, verified at. Order: disable sending → cancel jobs → stop sync → revoke credentials → disconnect (or delete, only if authorized) Baserow workspaces → delete rows children-first → backups age out under the retention policy.
+- `tenant_deletion_resources`: job, resource, status, verified at.
+- The deletion job and its resource rows are **not** removed with the organization: they reference it by id without a foreign key, so the job survives the delete, can resume after a crash, and keeps the evidence.
+- Order:
+  1. Disable the organization's execution (sending, AI calls, sync).
+  2. Cancel pending jobs.
+  3. Fence active workers (bump lease versions; wait for in-flight work to end or turn uncertain).
+  4. Stop normal synchronization.
+  5. Inventory resources (Baserow workspaces, R2 objects, provider webhooks, Langfuse, files).
+  6. Delete authorized external resources using retained, restricted access (Baserow workspaces only if the customer authorized deletion, else disconnect).
+  7. Verify each external deletion or disconnection.
+  8. Revoke the remaining credentials.
+  9. Delete PostgreSQL tenant rows, children first.
+  10. Remove files and caches.
+  11. Record the permitted deletion evidence (what, when, by whom; no personal data).
+  12. Backups age out under the retention policy; a restore drill excludes the deleted organization.
 
 ## 4. Baserow: workspaces and tables
 
@@ -173,17 +216,52 @@ two workspaces holding a `leads` table never collide.
 | **AgentSDR Campaigns & Analytics** | Campaigns, Sequence Steps, Enrollments, Emails, Replies, Meetings, Comments, Daily Analytics, API Usage | PostgreSQL → Baserow, plus Campaigns / Steps (while Draft) / Comments back |
 | **Social Media** | the n8n content table (unchanged) + Dispatches | as today (`src/lib/social/mapping.ts`): n8n writes content, AgentSDR approves, Zernio publishes, PostgreSQL keeps analytics; moved onto the shared outbox |
 
-**System fields on every synced table:** `AgentSDR ID` (immutable, the
-PostgreSQL id), `AgentSDR Version`, `Created At`, `Updated At`. Append-only
-tables (Audit Log, Daily Analytics, API Usage) keep `AgentSDR ID` and
-`Created At`; their ID is deterministic (`<campaign>:<channel>:<date>`), so a
-retried create finds the existing row. Hashes, cursors and retry state stay
-in PostgreSQL. Social Media keeps its own identities (`Asset ID`,
+**System fields on every synced table:** `AgentSDR ID` (immutable),
+`AgentSDR Version`, `Created At`, `Updated At`. Only Audit Log is
+append-only (`AgentSDR ID` + `Created At`). Hashes, cursors and retry state
+stay in PostgreSQL. Social Media keeps its own identities (`Asset ID`,
 `Dispatch ID`).
 
-`AgentSDR ID` is checked on every inbound change: a row whose ID was edited,
-blanked or duplicated is not applied, goes to Sync health, and the value is
-restored from `baserow_row_map`.
+| Table | `AgentSDR ID` |
+|---|---|
+| most tables | the PostgreSQL row id |
+| Audit Log | the audit event id |
+| Daily Analytics | `daily:<campaign id>:<channel>:<YYYY-MM-DD>` (organization implied by the workspace, checked against the registry) |
+| API Usage | `usage:<provider>:<action>:<YYYY-MM-DD>` |
+
+Deterministic IDs let a retried create find the existing row.
+
+**Rows arriving from Baserow** (webhook or reconcile):
+
+```mermaid
+flowchart TD
+    A[Baserow row received] --> B{Row map has this Baserow row id?}
+    B -->|Yes| C{AgentSDR ID matches the map?}
+    C -->|Yes| D[Process update by field ownership]
+    C -->|No| E[Do not apply; restore ID; Sync health]
+    B -->|No| F{AgentSDR ID filled in?}
+    F -->|Yes| G[Treat as copied or edited row: do not trust it; Sync health]
+    F -->|No| H{Customer may create in this table?}
+    H -->|No| I[Flag unauthorized row; leave it untouched]
+    H -->|Yes| J[Validate and deduplicate via lead_identities]
+    J --> K[Create or match the PostgreSQL record]
+    K --> L[Create row map; write AgentSDR ID and Version back]
+```
+
+A customer-supplied `AgentSDR ID` is never trusted on its own: it is used
+only when the row map already ties it to that Baserow row in that
+organization's registered table. A new row that matches an existing lead
+(same email or LinkedIn) is linked to it; if the existing lead already has a
+Baserow row, the new row is flagged as a duplicate in Sync health.
+
+| Table | Customer can create rows in Baserow |
+|---|---|
+| Companies, Leads, Lead Lists, Notes & Tasks, Comments | yes |
+| CRM Pipeline | yes, validated by the CRM state machine |
+| Suppressions | yes (applied by its Scope, §5.1) |
+| Campaigns, Sequence Steps | yes, as Draft only |
+| Import History, Enrollments, Emails, Replies, Meetings, Daily Analytics, API Usage | no |
+| everything in Access | no |
 
 Cross-workspace references are `Lead ID` text plus readable copies (Baserow
 links work only inside one database). Per-event analytics never go to
@@ -213,25 +291,45 @@ prevention); an inbound event older than `remote_modified_at` is ignored
 
 ### 5.1 One suppression service
 
-Every entry point calls one function (`suppress(target, reason, source, actor)`):
+Every entry point calls one function (`suppress(target, scope, reason,
+source, actor)`). Scope is decided by the event, never widened by syncing:
 
-| Entry point | Scope |
-|---|---|
-| Leads → Do Not Contact ticked | person |
-| Leads → Lead Status = Do not contact | person |
-| CRM Pipeline → Stage = Do not contact | person |
-| Suppressions row added | address |
-| Unsubscribe link, bounce, complaint, AI classification | address (bounce) or person (unsubscribe, complaint, stop) |
-| AgentSDR UI, API, MCP | as chosen |
+| Event / entry point | Scope | Person Do Not Contact | Address blocked |
+|---|---|:---:|:---:|
+| Hard bounce | address | no | yes |
+| Temporary delivery failure | retry policy | no | no |
+| Unsubscribe link or reply | person | yes | yes (that address) |
+| Spam complaint | person | yes | yes (that address) |
+| Leads → Do Not Contact ticked, Lead Status = Do not contact, CRM Stage = Do not contact | person | yes | yes (current address) |
+| Suppressions row, Scope = Person | person | yes | yes |
+| Suppressions row, Scope = Address | address | no | yes |
+| AgentSDR UI, API, MCP | as chosen | | |
 
 It writes `crm_person_contact_policies` (person) or `outreach_suppression_list`
-(address), stops active enrollments, cancels unsent drafts and scheduled
-sends, writes `audit_events`, and enqueues Baserow updates so all four places
-show the same state.
+(address), stops affected enrollments, cancels unsent drafts and scheduled
+sends, writes `audit_events`, and enqueues Baserow updates:
 
-- A person-level stop survives an email change; an address-level suppression stays with that address.
+- **Person scope** sets all person places alike: Do Not Contact ticked, Lead Status and CRM Stage = Do not contact, a Suppressions row with Scope = Person.
+- **Address scope** adds a Suppressions row with Scope = Address and never touches Do Not Contact, Lead Status or CRM Stage. If the lead later gets a new address, outreach can resume on it.
+- Leads gets a read-only **Outreach Eligibility** (Eligible, Person suppressed, Address suppressed, Invalid email, Verification required, Temporarily paused), computed in PostgreSQL, so the reason is visible without overloading Do Not Contact.
 - Unticking or deleting in Baserow never restores outreach. Clearing needs an admin in AgentSDR (audited); then the Baserow fields are rewritten.
-- **Freshness:** if Leads, CRM Pipeline or Suppressions has not been reconciled for more than `baserowFreshnessMinutes` (Sending rule, **default 15**), sending pauses for that organization with a visible reason and resumes after a successful reconcile. Organizations that never edit suppression in Baserow can raise it.
+
+**Freshness**, tracked separately for Leads, CRM Pipeline and Suppressions
+(Sending rules):
+
+| Setting | Default |
+|---|---|
+| Webhook processing | immediate |
+| Incremental reconcile of these three tables | every 5 min |
+| Incremental reconcile of other tables | every 15 min |
+| Freshness warning | 10 min since last successful reconcile |
+| Freshness pause (sending stops for the organization, with the reason) | 15 min |
+| Full reconcile | nightly |
+
+Sending resumes only when all three are fresh again. The 15-minute pause is a
+business-risk setting: a Do Not Contact ticked only in Baserow can reach
+AgentSDR that late. Organizations that never edit suppression in Baserow can
+raise it.
 
 ## 6. Key flows
 
@@ -240,8 +338,34 @@ show the same state.
 2. Re-check enrollment, suppression (§5.1), consent, campaign active, freshness.
 3. Insert `outreach_send_attempts`; call Emailit with `Idempotency-Key = email id`.
 4. Accepted → provider ids, advance the enrollment, enqueue the Baserow sync, in one transaction.
-5. Timeout → `uncertain`; reconcile; replay the **frozen** payload with the **same** key only within 24 h and only if still permitted; otherwise `manual_review`. Never a new key.
-   Confirm first what Emailit's email-list API allows: it needs a full-access key, and filtering by our metadata may not be possible (fallback: list by recipient and time window, or go to `manual_review` sooner).
+5. Timeout → `uncertain`, then:
+
+```mermaid
+flowchart TD
+    A[Send timeout] --> B[Mark uncertain]
+    B --> C{Provider event for this email? webhook delivered / bounced with our id}
+    C -->|Yes| D[Accepted]
+    C -->|No| E{Before safe_retry_until?}
+    E -->|Yes| F{Still permitted? suppression, enrollment, campaign}
+    F -->|Yes| G[Replay frozen payload, same key, same provider account]
+    F -->|No| H[Reconcile without resending]
+    E -->|No| H
+    H --> I[Search provider history: recipient + time window]
+    I --> J{Exact match? recipient, subject, sent time, our meta id on the returned email}
+    J -->|Yes| D
+    J -->|No| K[manual_review]
+    G -->|Accepted or replayed response| D
+```
+
+   Emailit's email list filters by recipient, sender, subject, status,
+   created date, API key and sending domain, not by our metadata (per the
+   review's reading of Emailit's API reference; re-check when building), and
+   needs a full-access key. So the search narrows by recipient and time
+   window, and a candidate counts only if its returned metadata or headers
+   carry our send id; anything less is `manual_review`. A replay always uses
+   the original provider account, key and payload; a different mailbox is
+   never a retry. If the organization's Emailit key is not full-access,
+   reconciliation relies on webhooks and the replay window only.
 
 **Sync out / in, imports:** §3.2, §3.6.
 
@@ -253,11 +377,13 @@ row per entity, so it is bounded by changed entities, not changes; alerts at
 
 ## 7. Rate limiting and errors
 
-8 shared slots per Cloud connection (Cloud allows 10 concurrent), batches up
-to 200 rows, backoff 2 s doubling to 5 min with jitter, `Retry-After`
-respected, circuit after 5 failures, half-open after 30 s. All are Sending
-rules (`src/lib/channels/rules.ts`). Confirm whether Cloud's limit is per
-account or per workspace before relying on 8.
+8 shared slots per **quota group** (§3.2; Cloud allows 10 concurrent),
+batches up to 200 rows, backoff 2 s doubling to 5 min with jitter,
+`Retry-After` respected, circuit after 5 failures, half-open after 30 s,
+HTTP timeout 20 s under a 60 s lease. All are Sending rules
+(`src/lib/channels/rules.ts`). Confirm Cloud's grouping (account or
+workspace) in Phase 0; until then connections on one Cloud account share a
+group.
 
 | Error | Outbox status | Action |
 |---|---|---|
@@ -265,7 +391,8 @@ account or per workspace before relying on 8.
 | 401 | `blocked` | connection paused: "Baserow sign-in failed" |
 | 403 | `blocked` | table paused: permission message |
 | 404 table / field | `blocked` | structure check runs |
-| 429, 5xx, timeout | `retry_wait` | backoff; circuit; uncertain writes re-read first |
+| 429, 5xx | `retry_wait` | backoff; circuit |
+| timeout, lost lease mid-request | `uncertain` | reconciled before any other write (§3.2) |
 | row limit | `blocked` (creates only) | updates continue; warning |
 | type mismatch | `blocked` (that field) | structure check |
 
@@ -289,7 +416,31 @@ run: reconcile Emailit and Gmail sent mail since the restore point into
 complaints from the providers, re-read Baserow Suppressions and Do Not
 Contact, then resume (`scripts/recover-after-restore.ts`, Phase 12).
 
-## 9. Schema management
+## 9. Monitoring
+
+Sync health covers Baserow; these cover the whole engine. Initial
+thresholds, tuned after load testing; each alert goes to the platform
+operator and, where it is one organization's problem, to its admins.
+
+| Metric | Alert |
+|---|---|
+| Oldest due email not sent | more than 5 min past due |
+| Uncertain emails | any unresolved for 30 min; any in `manual_review` |
+| Duplicate send detected (two provider ids for one email, or one recipient + step twice) | immediate, critical |
+| Dead-letter rows (sync or jobs) | any new |
+| Worker heartbeat missing | more than 2 min |
+| Suppression freshness | over 10 min (warning), 15 min (sending paused) |
+| Baserow sync backlog | over 10,000 rows or oldest over 24 h |
+| Database storage / connection use | above 80% (`DB_POOL_MAX`, `pg_stat_activity`) |
+| Backup or WAL archive failure | immediate |
+| Provider credential failure | immediate |
+| Tenant isolation test failure | blocks deployment |
+
+Stored as `monitoring_checks` results by a platform job (every minute,
+production only); no new infrastructure (no Redis, Kafka or extra services
+until measured load needs them).
+
+## 10. Schema management
 
 Blueprints in code (`src/lib/baserow/blueprints/*.ts`, versioned) generate
 the Kuma prompt and drive the structure check and repair. Tables are created
@@ -310,33 +461,33 @@ Structural changes need the email + password sign-in (or a provisioning
 login kept apart from the sync connection); day-to-day sync can run on
 database tokens.
 
-## 10. Execution phases
+## 11. Execution phases
 
 | # | Phase | Main work | Priority |
 |---|---|---|---|
-| 0 | Audit and documents | §2; this revision; confirm Emailit list filtering and Baserow limit scope | critical |
-| 1 | Connections | shared client from `social/baserow.ts`; connection records per purpose with a default; `social-baserow` stays Social's connection; health; `credential_versions`; masked mirror to Access | critical |
-| 2 | Blueprints & registry | 4 blueprints with system fields; registry tables; structure check; Fix automatically; Kuma prompt generator; Settings → Baserow | critical |
+| 0 | Audit and documents | §2; this revision; confirm Emailit list filters and full-access key, and Baserow's concurrency grouping | critical |
+| 1 | Connections | shared client from `social/baserow.ts`; connection records per purpose with a default; quota groups; `social-baserow` stays Social's connection; health; `credential_versions`; masked mirror to Access | critical |
+| 2 | Blueprints & registry | 4 blueprints with system fields and create permissions; registry tables; structure check; Fix automatically; Kuma prompt generator; Settings → Baserow | critical |
 | 3 | Isolation & credentials | new tables in the registry + contract check; isolation e2e covers Baserow routes; log redaction | critical |
-| 4 | Identities & suppression | `lead_identities` backfill; duplicate reviews; the suppression service with its Baserow entry points; freshness rule | critical |
-| 5 | Campaign revisions | `outreach_campaign_revisions` backfilled; revision on enrollments and emails | critical |
-| 6 | Queue fencing & send safety | `lease_version`; `outreach_send_attempts`; `uncertain` / `manual_review`; frozen payloads; tenant fairness | critical |
-| 7 | Outbox, inbox, conflicts | §3.2 algorithm; row map; conflicts; webhooks into `crm_webhook_events`; enqueue from every write path; Social onto it; Sync health page | critical |
-| 8 | Limits & reconciliation | semaphore, backoff, circuit; 15 min incremental + nightly full; backlog alerts | critical |
+| 4 | Identities & suppression | `lead_identities` backfill; duplicate reviews; the scoped suppression service and Outreach Eligibility; per-table freshness | critical |
+| 5 | Campaign revisions | `outreach_campaign_revisions` backfilled; revision on enrollments and emails; the switching rules in §3.4 | critical |
+| 6 | Queue fencing & send safety | `lease_version`; `outreach_send_attempts` written before the call; `uncertain` / `manual_review`; Emailit reconcile (§6); frozen payloads; tenant fairness | critical |
+| 7 | Outbox, inbox, conflicts | §3.2 algorithm with uncertain / reconciling and stale-write repair; Baserow-created rows (§4); row map; conflicts; webhooks into `crm_webhook_events`; enqueue from every write path; Social onto it; Sync health page | critical |
+| 8 | Limits, reconciliation, monitoring | quota-group semaphore, backoff, circuit; 5 / 15 min incremental + nightly full; the §9 monitoring checks | critical |
 | 9 | Imports & lists | chunked background imports; drag-and-drop mapping onto any registered table; lists + memberships; copy local table 844 (16 leads) and remap research `tableRef` / row ids | high |
-| 10 | Analytics | `email_events`, `email_engagement`, `campaign_daily_metrics` with rebuild; Daily Analytics and API Usage rows; rows used per workspace | high |
+| 10 | Analytics | `email_events`, `email_engagement` (LEAST, day moves), `campaign_daily_metrics` from the sources in §3.7 with rebuild; Daily Analytics and API Usage rows; rows used per workspace | high |
 | 11 | Schema migrations | version upgrades, guided conversions, verification | high |
-| 12 | Recovery & offboarding | backups, PITR, restore drill, `recover-after-restore.ts`; deletion jobs | critical |
-| 13 | Failure and load testing | disposable Postgres + Baserow workspace: the 30 scenarios in §11, 10,000-row import, second organization sees nothing | critical |
+| 12 | Recovery & offboarding | backups, PITR, restore drill, `recover-after-restore.ts`; deletion jobs in the §3.9 order | critical |
+| 13 | Failure and load testing | disposable Postgres + Baserow workspace: the 30 scenarios in §12, 10,000-row import, second organization sees nothing | critical |
 | 14 | Production migration | one organization first, then the rest; watch Sync health and sends for a week | critical |
 | 15 | Retire local Baserow | only after 14 is stable and a rollback to local has been tested: back up, remove `agentsdr-baserow`, drop the VPS `baserow` service and Caddy site, update docs | final |
 
-## 11. Scenarios
+## 12. Scenarios
 
 | # | Scenario | Answer |
 |---|---|---|
 | 1 | Baserow down | PostgreSQL read model, outbox, circuit, freshness rule |
-| 2 | Rate limits | shared semaphore per connection, batches, backoff |
+| 2 | Rate limits | shared semaphore per quota group, batches, backoff |
 | 3 | Send timeout | unique claim, frozen payload, idempotency key, reconcile, manual review |
 | 4 | Several servers | SKIP LOCKED, lease fencing, one outbox row per entity |
 | 5 | Row limit | creates blocked per workspace, aggregated analytics, alerts |
@@ -354,7 +505,7 @@ database tokens.
 | 17 | Data location | disclose Baserow (Cloud hosted in Germany), PostgreSQL host, Emailit, Gmail, OpenRouter and model providers, Zernio, R2 |
 | 18 | PostgreSQL down | standby / failover; workers stop claiming |
 | 19 | Restored from an older backup | recovery run before sending (§8) |
-| 20 | Two workers, one Baserow row | one outbox row per entity, fencing, conditional acknowledge |
+| 20 | Two workers, one Baserow row | one outbox row per entity, fencing, uncertain → reconcile, stale-write repair |
 | 21 | Older webhook after newer | `remote_modified_at` check |
 | 22 | Lead deleted mid-outreach | tombstone, cancel sends and enrollments |
 | 23 | Prompt changes mid-campaign | revisions + prompt versions on drafts and sends |
@@ -366,14 +517,18 @@ database tokens.
 | 29 | Email changed after a send timeout | the uncertain send's frozen payload |
 | 30 | Disconnect during pending sync | connection marked disconnecting; its outbox rows `blocked`, then cancelled with a count shown |
 
-## 12. Notes
+## 13. Notes
 
-- The external review of 12 Dec 2026 is folded in. Its index list was
+- Both external reviews of 12 Dec 2026 are folded in (revision 4: fifteen issues; revision 5: ten corrections plus monitoring). Its index list was
   checked against the code: `outreach_emails` is already unique on
   (lead_id, step_number); there is no `step_id`.
 - Baserow Cloud subscriptions are per workspace and Cloud data is hosted in
   Germany, per Baserow's documentation as cited by the review.
-- To confirm before Phases 6 and 8: Emailit list filtering by metadata;
-  whether Baserow Cloud's concurrency limit is per account or per workspace.
+- To confirm in Phase 0: Emailit's list filters (the review read them as
+  recipient, sender, subject, status, date, key and domain, no metadata) and
+  whether our metadata comes back on a listed email; Baserow Cloud's
+  concurrency grouping.
+- Baserow writes cannot be conditional, so sync guarantees eventual
+  convergence with stale-write detection and repair, not prevention.
 - Row-level security stays optional: `inOrg` in every query plus the
   isolation test is the rule.

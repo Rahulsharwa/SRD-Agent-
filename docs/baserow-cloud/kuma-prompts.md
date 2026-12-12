@@ -8,7 +8,7 @@ built differently, and **Fix automatically** completes it.
 
 Once Phase 2 is built, these prompts come from the app's blueprints
 (`src/lib/baserow/blueprints/`); this file is their first version
-(revised 12 Dec 2026 after the technical review).
+(revision 5, 12 Dec 2026).
 
 Common rules (included in every prompt):
 
@@ -26,13 +26,25 @@ written out in each prompt:
 - `AgentSDR Version` (number): AgentSDR's version of the row.
 - `Created At` (created on), `Updated At` (last modified).
 
-Append-only tables (Audit Log, Daily Analytics, API Usage) have only
-`AgentSDR ID` and `Created At`.
+Audit Log is the only append-only table: it has only `AgentSDR ID` and
+`Created At`.
 
-**Do Not Contact** can be set in four places (Leads → Do Not Contact,
-Leads → Lead Status, CRM Pipeline → Stage, a Suppressions row). Any of them
-stops outreach for that person or address in AgentSDR, and AgentSDR then sets
-all four to match. Unticking in Baserow does **not** restart outreach; an
+**Adding rows by hand.** Leave `AgentSDR ID` and `AgentSDR Version` empty;
+AgentSDR checks the row, matches it to an existing lead where the email or
+LinkedIn URL is already known, and fills both in. Rows can be added by hand
+in Companies, Leads, Lead Lists, Notes & Tasks, CRM Pipeline, Suppressions,
+Comments, and in Campaigns and Sequence Steps as Draft. Rows added by hand in
+any other table (Emails, Enrollments, Replies, Meetings, Import History,
+analytics, Access) are flagged and ignored.
+
+**Do Not Contact is about the person; Suppressions can be about one
+address.** Ticking Do Not Contact, or setting Lead Status or CRM Stage to Do
+not contact, stops the person: AgentSDR then sets all three plus a
+Suppressions row (Scope = Person). A Suppressions row with Scope = Address
+(for example a hard bounce) blocks only that address and leaves Do Not
+Contact unticked, so a new address for the same lead can still be used.
+Leads → Outreach Eligibility (set by AgentSDR) shows why a lead cannot be
+contacted. Unticking or deleting in Baserow does **not** restart outreach; an
 admin clears it in AgentSDR.
 
 ---
@@ -216,6 +228,7 @@ Table "Leads":
 - Tags: multiple select with no options yet
 - Lead Status: single select with options New, Researching, Ready, In campaign, Replied, Interested, Meeting booked, Not interested, Do not contact, Bounced
 - Do Not Contact: boolean
+- Outreach Eligibility: single select with options Eligible, Person suppressed, Address suppressed, Invalid email, Verification required, Temporarily paused
 - Research Status: single select with options Pending, Complete, Partial, Failed
 - Research Summary: long text
 - ICP Fit: single select with options Strong, Medium, Weak, Unknown
@@ -280,8 +293,10 @@ Table "Suppressions":
 - Updated At: last modified (date and time)
 ```
 
-A person added by hand in Suppressions has no `AgentSDR ID` yet; AgentSDR
-suppresses the address, then fills the ID in.
+A row added by hand in Suppressions has no `AgentSDR ID` yet. AgentSDR
+applies it by its Scope (Person: the lead with that email, or the linked
+Lead, is stopped; Address: only that address is blocked), then fills the ID
+in. A row without a Scope is treated as Address.
 
 ---
 
@@ -454,7 +469,9 @@ Table "Daily Analytics":
 - Unsubscribed: number (no decimals)
 - Meetings Booked: number (no decimals)
 - AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
 - Created At: created on (date and time)
+- Updated At: last modified (date and time)
 
 Table "API Usage":
 - Day: single line text
@@ -465,12 +482,15 @@ Table "API Usage":
 - Errors: number (no decimals)
 - Cost USD: number with 4 decimals
 - AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
 - Created At: created on (date and time)
+- Updated At: last modified (date and time)
 ```
 
-AgentSDR updates the counters on Daily Analytics rows after they are
-created (late events count on the day they happened), so treat them as
-read-only.
+AgentSDR keeps updating Daily Analytics and API Usage rows during the day
+(and corrects earlier days when late events arrive), so treat them as
+read-only. Their IDs are `daily:<campaign>:<channel>:<date>` and
+`usage:<provider>:<action>:<date>`.
 
 ---
 
@@ -551,5 +571,6 @@ Table "<Table name>":
 - Updated At: last modified (date and time)
 ```
 
-Every table AgentSDR writes needs these four system fields (append-only
-tables: `AgentSDR ID` and `Created At`).
+Every table AgentSDR writes needs these four system fields (an append-only
+log: `AgentSDR ID` and `Created At` only). Say in the blueprint whether
+customers may add rows by hand.
