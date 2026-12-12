@@ -40,6 +40,8 @@ export async function register() {
     startInternalWhatsappCampaignScheduler();
     const { startInternalAiCallingScheduler } = await import("./lib/calls/aiCampaigns/internalScheduler");
     startInternalAiCallingScheduler();
+    const { startBaserowSyncLoop } = await import("./lib/baserow/sync/internalScheduler");
+    startBaserowSyncLoop();
   }
 
   // Scheduled jobs; INTERNAL_SCHEDULER=false leaves them to an external cron.

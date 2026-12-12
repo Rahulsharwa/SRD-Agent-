@@ -92,6 +92,10 @@ export async function runBackgroundPass(now = new Date()): Promise<BackgroundPas
       const { runAiCallingTick } = await import("@/lib/calls/aiCampaigns/engine");
       return runAiCallingTick();
     });
+    await step("baserow-sync", async () => {
+      const { runBaserowSyncPass } = await import("@/lib/baserow/sync/internalScheduler");
+      return runBaserowSyncPass();
+    });
   }
 
   // INTERNAL_SCHEDULER=false still hands the scheduled jobs to an external cron.

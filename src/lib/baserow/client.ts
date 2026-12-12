@@ -214,6 +214,20 @@ export function baserowClient(origin: string, authInput: BaserowAuth | string, o
     async createRow(tableId: number, values: Record<string, unknown>): Promise<BaserowRow> {
       return request("POST", `rows/table/${tableId}/?user_field_names=true`, values);
     },
+    async deleteRow(tableId: number, rowId: number): Promise<void> {
+      await request<void>("DELETE", `rows/table/${tableId}/${rowId}/`);
+    },
+    /* Webhooks (Phase 7 sync): row events posted to AgentSDR. Need a password connection. */
+    async createWebhook(tableId: number, spec: { url: string; name: string; headers: Record<string, string>; events: string[] }): Promise<{ id: number }> {
+      const created = await request<{ id: number }>("POST", `webhooks/table/${tableId}/`, {
+        url: spec.url, name: spec.name, request_method: "POST", headers: spec.headers,
+        include_all_events: false, events: spec.events, use_user_field_names: true,
+      });
+      return { id: created.id };
+    },
+    async deleteWebhook(webhookId: number): Promise<void> {
+      await request<void>("DELETE", `webhooks/${webhookId}/`);
+    },
     /** Rows whose `fieldName` equals `value` exactly. */
     async findRows(tableId: number, fieldName: string, value: string): Promise<BaserowRow[]> {
       const filters = JSON.stringify({ filter_type: "AND", filters: [{ field: fieldName, type: "equal", value }] });

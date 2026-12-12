@@ -44,6 +44,10 @@ const PUBLIC = [
   // every delivery when none is saved. See src/app/api/webhooks/zernio.
   "/api/webhooks/zernio",
   "/api/webhooks/calendly",
+  // Baserow row events for a synced table; refuses any delivery whose
+  // X-AgentSDR-Webhook-Secret header is not that table's own secret
+  // (src/lib/baserow/sync/inbox.server.ts acceptBaserowWebhook).
+  "/api/webhooks/baserow",
   "/api/webhooks/meeting-confirmation",
   // Called by the WhatsApp call-recorder Chrome extension's service worker,
   // which holds a per-call bearer token, not the site cookie. Every route

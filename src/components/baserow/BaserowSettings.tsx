@@ -7,6 +7,7 @@ import { Callout } from "@/components/settings/SettingsKit";
 import type { PublicConnection } from "@/lib/baserow/connections";
 import type { ConnectAllResult, WorkspaceView } from "@/lib/baserow/structure.server";
 import { ConnectionsSection } from "./ConnectionsSection";
+import { SyncHealthSection } from "./SyncHealthSection";
 import { baserowApi, host, useAction } from "./kit";
 import { WorkspaceCard } from "./WorkspaceCard";
 
@@ -36,6 +37,7 @@ export function BaserowSettings({ initial }: { initial: State }) {
       {state.views.map((view) => (
         <WorkspaceCard key={view.purpose} view={view} connections={state.connections} onChange={replace} />
       ))}
+      <SyncHealthSection />
     </div>
   );
 }

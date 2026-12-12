@@ -96,6 +96,8 @@ export const suppressionList = pgTable("outreach_suppression_list", {
   personId: uuid("person_id"),
   /** Where the block came from (unsubscribe_link, bounce, complaint, crm, call, api, …). */
   source: text("source"),
+  /** Bumped by a trigger on every change; the Baserow sync's ordering (scripts/create-baserow-sync-tables.ts). */
+  version: bigint("version", { mode: "number" }).notNull().default(1),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 },
   (t) => [
@@ -139,6 +141,8 @@ export const outreachCampaigns = pgTable("outreach_campaigns", {
   mailboxIds: uuid("mailbox_ids").array(),
   /** Which campaign a mailbox works first (src/lib/campaigns/priority.ts; scripts/add-campaign-priority.ts). */
   priority: text("priority").notNull().default("medium").$type<CampaignPriority>(),
+  /** Bumped by a trigger on every change; the Baserow sync's ordering (scripts/create-baserow-sync-tables.ts). */
+  version: bigint("version", { mode: "number" }).notNull().default(1),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
 },
@@ -215,6 +219,8 @@ export const outreachLeads = pgTable("outreach_leads", {
   ccEmails: text("cc_emails").array(),
   /** Blind-copied on every step (a referral's referrer, when they should not show). */
   bccEmails: text("bcc_emails").array(),
+  /** Bumped by a trigger on every change; the Baserow sync's ordering (scripts/create-baserow-sync-tables.ts). */
+  version: bigint("version", { mode: "number" }).notNull().default(1),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
 }, (t) => [uniqueIndex("outreach_leads_person_campaign_uq").on(t.personId, t.campaignId), uniqueIndex("outreach_leads_emailit_route_uq").on(t.emailitRoute)]);
@@ -282,6 +288,8 @@ export const outreachEmails = pgTable("outreach_emails", {
   /** Bumped each time the claim is (re)taken; finishing a send checks it (fencing). */
   leaseVersion: bigint("lease_version", { mode: "number" }).notNull().default(0),
   /** When this attempt was claimed; the reconciler settles a `scheduled` row left behind. */
+  /** Bumped by a trigger on every change; the Baserow sync's ordering (scripts/create-baserow-sync-tables.ts). */
+  version: bigint("version", { mode: "number" }).notNull().default(1),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 }, (t) => [uniqueIndex("outreach_emails_lead_step_uq").on(t.leadId, t.stepNumber)]);
 

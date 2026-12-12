@@ -22,7 +22,8 @@ export type MigrationControl =
   | "linkedinResolution"
   | "linkedinSearch"
   | "gridWorker"
-  | "aiCalling";
+  | "aiCalling"
+  | "baserowSync";
 
 const CONTROL_ENV: Record<MigrationControl, string> = {
   emailOutbound: "PAUSE_EMAIL_OUTBOUND",
@@ -37,6 +38,8 @@ const CONTROL_ENV: Record<MigrationControl, string> = {
   gridWorker: "PAUSE_GRID_WORKER",
   /** AI calling campaigns (src/lib/calls/aiCampaigns/engine.ts): no new calls or messages; open ones still settle. */
   aiCalling: "PAUSE_AI_CALLING",
+  /** Baserow sync (src/lib/baserow/sync/): nothing is written to Baserow and no webhook event is processed; both queues wait. */
+  baserowSync: "PAUSE_BASEROW_SYNC",
 };
 
 const TRUE_VALUES = new Set(["1", "true", "yes", "on"]);

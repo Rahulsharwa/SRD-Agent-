@@ -1,4 +1,5 @@
 import {
+  bigint,
   pgTable,
   uuid,
   text,
@@ -53,6 +54,8 @@ export const companies = pgTable(
     raw: jsonb("raw").$type<Record<string, unknown>>().notNull().default({}),
     /** grid:<tableId> | import:<runId> | manual */
     source: text("source").notNull(),
+    /** Bumped by a trigger on every change; the Baserow sync's ordering (scripts/create-baserow-sync-tables.ts). */
+    version: bigint("version", { mode: "number" }).notNull().default(1),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -103,6 +106,8 @@ export const people = pgTable(
     custom: jsonb("custom").$type<Record<string, unknown>>().notNull().default({}),
     raw: jsonb("raw").$type<Record<string, unknown>>().notNull().default({}),
     source: text("source").notNull(),
+    /** Bumped by a trigger on every change; the Baserow sync's ordering (scripts/create-baserow-sync-tables.ts). */
+    version: bigint("version", { mode: "number" }).notNull().default(1),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

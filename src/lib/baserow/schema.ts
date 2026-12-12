@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, foreignKey, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, foreignKey, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { organizations } from "@/lib/auth/schema";
 
 /**
@@ -109,6 +109,10 @@ export const baserowWorkspaces = pgTable("baserow_workspaces", {
   rowsCheckedAt: timestamp("rows_checked_at", { withTimezone: true }),
   /** Last structure check (Phase 2); `status` holds its result. */
   checkedAt: timestamp("checked_at", { withTimezone: true }),
+  /** Phase 7: nothing is queued for or written to this workspace until an owner or admin switches it on. */
+  syncEnabled: boolean("sync_enabled").notNull().default(false),
+  syncEnabledAt: timestamp("sync_enabled_at", { withTimezone: true }),
+  syncEnabledBy: text("sync_enabled_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
@@ -172,6 +176,9 @@ export const baserowTables = pgTable("baserow_tables", {
   lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
   /** Last successful reconcile from Baserow: the freshness clock for Leads, CRM Pipeline and Suppressions (plan §5.1). Set by the sync (Phase 7). */
   lastReconciledAt: timestamp("last_reconciled_at", { withTimezone: true }),
+  /** The Baserow webhook that posts this table's row events to AgentSDR (Phase 7), and its secret (encrypted). */
+  webhookId: integer("webhook_id"),
+  webhookSecret: text("webhook_secret"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
@@ -242,6 +249,97 @@ export const baserowSchemaMigrations = pgTable("baserow_schema_migrations", {
   }),
 ]);
 
+/* ------------------------------------------------------ Phase 7: the sync */
+
+/**
+ * (table registry id, entity) → Baserow row id, with the values last written
+ * to or read from Baserow: the base of the three-way compare (plan §3.2, §5).
+ * `entity_id` is text: most tables use the PostgreSQL id, roll-ups a
+ * deterministic key. Created by scripts/create-baserow-sync-tables.ts.
+ */
+export const baserowRowMap = pgTable("baserow_row_map", {
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  id: uuid("id").primaryKey().defaultRandom(),
+  tableId: uuid("table_id").notNull(),
+  entityId: text("entity_id").notNull(),
+  baserowRowId: integer("baserow_row_id"),
+  localVersion: bigint("local_version", { mode: "number" }).notNull().default(0),
+  /** The `AgentSDR Version` last written to the row: an older one read back is a late, stale write. */
+  lastSyncedVersion: bigint("last_synced_version", { mode: "number" }).notNull().default(0),
+  lastSyncedHash: text("last_synced_hash"),
+  lastSyncedValues: jsonb("last_synced_values").notNull().default({}).$type<Record<string, unknown>>(),
+  remoteModifiedAt: timestamp("remote_modified_at", { withTimezone: true }),
+  lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+  tombstonedAt: timestamp("tombstoned_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("baserow_row_map_org_table_entity_uq").on(t.organizationId, t.tableId, t.entityId),
+  uniqueIndex("baserow_row_map_org_table_row_uq").on(t.organizationId, t.tableId, t.baserowRowId).where(sql`baserow_row_id IS NOT NULL`),
+  foreignKey({ name: "baserow_row_map_table_fk", columns: [t.organizationId, t.tableId], foreignColumns: [baserowTables.organizationId, baserowTables.id] }).onDelete("cascade"),
+]);
+
+export type BaserowOutboxStatus = "pending" | "processing" | "uncertain" | "reconciling" | "synced" | "retry_wait" | "conflict" | "manual_review" | "blocked" | "dead_letter";
+
+/** One row per (table registry id, entity), not per change; filled by triggers on the source tables. */
+export const baserowSyncOutbox = pgTable("baserow_sync_outbox", {
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  id: uuid("id").primaryKey().defaultRandom(),
+  tableId: uuid("table_id").notNull(),
+  entityId: text("entity_id").notNull(),
+  operation: text("operation").notNull().default("upsert").$type<"upsert" | "delete">(),
+  desiredVersion: bigint("desired_version", { mode: "number" }).notNull().default(0),
+  claimedVersion: bigint("claimed_version", { mode: "number" }),
+  completedVersion: bigint("completed_version", { mode: "number" }).notNull().default(0),
+  leaseVersion: bigint("lease_version", { mode: "number" }).notNull().default(0),
+  leaseUntil: timestamp("lease_until", { withTimezone: true }),
+  requestStartedAt: timestamp("request_started_at", { withTimezone: true }),
+  status: text("status").notNull().default("pending").$type<BaserowOutboxStatus>(),
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Write every field, not only the changed ones (a stale-write repair). */
+  repair: boolean("repair").notNull().default(false),
+  errorCode: text("error_code"),
+  error: text("error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("baserow_sync_outbox_org_table_entity_uq").on(t.organizationId, t.tableId, t.entityId),
+  index("baserow_sync_outbox_org_status_idx").on(t.organizationId, t.status),
+  foreignKey({ name: "baserow_sync_outbox_table_fk", columns: [t.organizationId, t.tableId], foreignColumns: [baserowTables.organizationId, baserowTables.id] }).onDelete("cascade"),
+]);
+
+export type BaserowConflictKind =
+  | "field" | "identity" | "copied_row" | "unauthorized_row" | "duplicate" | "remote_delete" | "invalid_value" | "remote_newer";
+
+/** What the sync could not settle on its own, or settled by a rule a person may want to see (Sync health). */
+export const baserowSyncConflicts = pgTable("baserow_sync_conflicts", {
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  id: uuid("id").primaryKey().defaultRandom(),
+  tableId: uuid("table_id").notNull(),
+  entityId: text("entity_id"),
+  baserowRowId: integer("baserow_row_id"),
+  field: text("field"),
+  kind: text("kind").notNull().$type<BaserowConflictKind>(),
+  baseValue: jsonb("base_value"),
+  agentsdrValue: jsonb("agentsdr_value"),
+  baserowValue: jsonb("baserow_value"),
+  /** owner_agentsdr / owner_baserow / later_wins: applied; needs_person: waiting. */
+  rule: text("rule").notNull().$type<"owner_agentsdr" | "owner_baserow" | "later_wins" | "needs_person">(),
+  detail: text("detail"),
+  status: text("status").notNull().default("open").$type<"open" | "resolved">(),
+  resolution: text("resolution"),
+  resolvedBy: text("resolved_by"),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index("baserow_sync_conflicts_org_status_idx").on(t.organizationId, t.status, t.createdAt.desc()),
+  foreignKey({ name: "baserow_sync_conflicts_table_fk", columns: [t.organizationId, t.tableId], foreignColumns: [baserowTables.organizationId, baserowTables.id] }).onDelete("cascade"),
+]);
+
+export type BaserowRowMapRow = typeof baserowRowMap.$inferSelect;
+export type BaserowOutboxRow = typeof baserowSyncOutbox.$inferSelect;
+export type BaserowConflictRow = typeof baserowSyncConflicts.$inferSelect;
 export type BaserowConnectionRow = typeof baserowConnections.$inferSelect;
 export type BaserowQuotaGroupRow = typeof baserowQuotaGroups.$inferSelect;
 export type BaserowWorkspaceRow = typeof baserowWorkspaces.$inferSelect;

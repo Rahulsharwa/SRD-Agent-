@@ -114,6 +114,10 @@ export const SCOPED_TABLES: readonly ScopedTable[] = [
   snake("baserow_tables"),
   snake("baserow_fields"),
   snake("baserow_schema_migrations"),
+  // Baserow sync (Phase 7)
+  snake("baserow_row_map"),
+  snake("baserow_sync_outbox"),
+  snake("baserow_sync_conflicts"),
   // Audit trail (src/lib/audit/schema.ts)
   snake("audit_events"),
   snake("outreach_campaign_revisions"),
@@ -227,6 +231,9 @@ export const PER_ORG_UNIQUES: readonly { table: string; name: string; global: st
   { table: "baserow_tables", name: "baserow_tables_org_workspace_key_uq", global: "baserow_tables_workspace_id_key_key", definition: "(organization_id, workspace_id, key)" },
   { table: "baserow_fields", name: "baserow_fields_org_table_key_uq", global: "baserow_fields_table_id_key_key", definition: "(organization_id, table_id, key)" },
   { table: "baserow_schema_migrations", name: "baserow_schema_migrations_one_running_uq", global: "baserow_schema_migrations_workspace_id_key", definition: "(organization_id, workspace_id) WHERE status = 'running'" },
+  { table: "baserow_row_map", name: "baserow_row_map_org_table_entity_uq", global: "baserow_row_map_table_id_entity_id_key", definition: "(organization_id, table_id, entity_id)" },
+  { table: "baserow_row_map", name: "baserow_row_map_org_table_row_uq", global: "baserow_row_map_table_id_baserow_row_id_key", definition: "(organization_id, table_id, baserow_row_id) WHERE baserow_row_id IS NOT NULL" },
+  { table: "baserow_sync_outbox", name: "baserow_sync_outbox_org_table_entity_uq", global: "baserow_sync_outbox_table_id_entity_id_key", definition: "(organization_id, table_id, entity_id)" },
 ];
 
 /** Live tables no code reads or writes (legacy imports and one-off audits); left as they are. */
