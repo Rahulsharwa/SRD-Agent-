@@ -431,6 +431,8 @@ export async function getCampaignStats(campaignId: string) {
   const emailsSent = byStatus.get("sent") ?? 0;
   const emailsScheduled = byStatus.get("scheduled") ?? 0;
   const emailsFailed = byStatus.get("failed") ?? 0;
+  // Sends whose delivery is unknown: held, never resent blindly (plan §6).
+  const emailsNeedReview = (byStatus.get("uncertain") ?? 0) + (byStatus.get("manual_review") ?? 0);
 
   return {
     totalLeads: leads.length,
@@ -444,8 +446,10 @@ export async function getCampaignStats(campaignId: string) {
     emailsSent,
     emailsScheduled,
     emailsFailed,
-    /** Sent + scheduled + failed — the denominator for "N of M sends processed". */
-    emailsTotal: emailsSent + emailsScheduled + emailsFailed,
+    /** Uncertain or waiting for a person to decide whether it went out. */
+    emailsNeedReview,
+    /** Every send claim — the denominator for "N of M sends processed". */
+    emailsTotal: emailsSent + emailsScheduled + emailsFailed + emailsNeedReview,
     /** Leads that have been emailed at least once. */
     contacted: leads.filter((l) => l.sequenceStatus !== "pending" && !(l.sequenceStatus === "failed" && l.currentStep === 0)).length,
   };

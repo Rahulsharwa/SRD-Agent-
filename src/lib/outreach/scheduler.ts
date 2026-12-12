@@ -43,6 +43,8 @@ import { inOrg, currentOrganizationId, runInOrganization } from "@/lib/tenancy/s
 import { leadsInOrg } from "./orgScope";
 import { advanceLeadAfterSend, failLead } from "./leadProgress";
 import { classifySendError, EmailSendError, MAILBOX_FAILURE_BACKOFF_MS, MAX_SEND_ATTEMPTS } from "./sendErrors";
+import { providerAccountId, UNSETTLED_EMAIL_STATUSES } from "./sendAttempts";
+import { beginSendAttempt, finishSendAttempt, SendFencedError } from "./sendAttempts.server";
 
 /** When this mailbox may send again: a random gap from the organization's sending rules. */
 async function randomNextSendDelay(): Promise<Date> {
@@ -97,7 +99,8 @@ export async function runSchedulerTick(options: { send?: SendFunction; now?: Dat
     .selectDistinct({ organizationId: mailboxes.organizationId })
     .from(outreachMailboxQueue)
     .innerJoin(mailboxes, eq(outreachMailboxQueue.mailboxId, mailboxes.id));
-  for (const { organizationId } of queuedOrganizations) {
+  // Tenant fairness: a random order each tick, so no organization is always last.
+  for (const { organizationId } of shuffled(queuedOrganizations)) {
     try {
       await runInOrganization(organizationId, () => tickOrganization(result, now, send, Boolean(options.send)));
     } catch (err) {
@@ -124,8 +127,12 @@ async function tickOrganization(result: TickResult, now: Date, send: SendFunctio
   const campaignById = new Map(
     (await db.select().from(outreachCampaigns).where(inOrg(outreachCampaigns))).map((c) => [c.id, c]),
   );
+  // Tenant fairness: at most this many sends for one organization per tick.
+  const { sendsPerTick } = await channelRules("email");
+  const sentBefore = result.sent;
 
   for (const { mailboxId } of queuedMailboxIds) {
+    if (result.sent - sentBefore >= sendsPerTick) break;
     const [mailbox] = await db.select().from(mailboxes).where(and(inOrg(mailboxes), eq(mailboxes.id, mailboxId))).limit(1);
     if (!mailbox || mailbox.status !== "connected" || (mailbox.provider === "gmail" && !googleReady)) continue;
 
@@ -317,7 +324,7 @@ async function sendNextStep(
   }
   const claim = { mailboxId: mailbox.id, subject, body, bodyHtml: emailit || personalized ? html : undefined, inReplyTo, references,
     // What this send is built from (plan §3.4).
-    strategyRevision: personalized?.strategyRevision ?? null, draftId: personalized?.id ?? null };
+    strategyRevision: personalized?.strategyRevision ?? null, draftId: personalized?.id ?? null, recipient: lead.email.trim().toLowerCase() };
   const emailRow = await db.transaction(async (tx) => {
     if (lead.currentStep === 0) {
       await lockInitialCampaignRecipient(tx, campaign.id, lead.email);
@@ -337,7 +344,9 @@ async function sendNextStep(
       // atomically, while it has attempts left.
       [emailRow] = await tx
         .update(outreachEmails)
-        .set({ ...claim, status: "scheduled", error: null, attempts: sql`${outreachEmails.attempts} + 1`, createdAt: now })
+        .set({ ...claim, status: "scheduled", error: null, attempts: sql`${outreachEmails.attempts} + 1`, createdAt: now,
+          // A new lease: a worker still holding the old one can no longer finish this send (plan §3.5).
+          leaseVersion: sql`${outreachEmails.leaseVersion} + 1` })
         .where(and(
           eq(outreachEmails.leadId, lead.id),
           eq(outreachEmails.stepNumber, step.stepNumber),
@@ -392,6 +401,7 @@ async function sendNextStep(
   const bcc = await copies(lead.bccEmails);
 
   let sendResult: Awaited<ReturnType<SendFunction>> & { providerStatus?: string };
+  let attempt: { id: string } | null = null;
   const [fresh] = await db.select({ sequenceStatus: outreachLeads.sequenceStatus, currentStep: outreachLeads.currentStep, meetingPending: enrollmentHasPendingMeeting(outreachLeads.id),
     email: people.email, consent: outreachLeads.emailitConsent, active: eq(outreachCampaigns.status, "active"),
     personalizedCurrent: personalized && campaign.intelligence
@@ -426,6 +436,13 @@ async function sendNextStep(
       unsubscribeUrl,
       sendId: emailRow.id,
     };
+    // Written before the call (plan §3.5): who, through which account, exactly what, and until when a replay is safe.
+    attempt = await beginSendAttempt({
+      emailId: emailRow.id, leaseVersion: emailRow.leaseVersion, provider: emailit ? "emailit" : "gmail",
+      providerAccountId: emailit ? await EmailitProvider.accountId(mailbox.id) : providerAccountId("gmail", mailbox.id),
+      // Exactly what the claim row keeps, so an Emailit replay can prove it sends the same bytes (no thread id: Emailit has none).
+      payload: { from: mailbox.emailAddress, to: input.to, cc: input.cc, bcc: input.bcc, subject, text: body, html, inReplyTo, references, threadId: emailit ? null : gmailThreadId },
+    });
     if (emailit) {
       if (!route) throw new EmailSendError("prepare", new Error("The Emailit reply route is unavailable."));
       sendResult = await EmailitProvider.sendEmail(mailbox.id, route, input);
@@ -433,14 +450,20 @@ async function sendNextStep(
       sendResult = await send(input);
     }
   } catch (err) {
-    await recordSendFailure(err, emailRow, lead, mailbox, now);
+    if (err instanceof SendFencedError) {
+      result.skippedAlreadyClaimed += 1;
+      return;
+    }
+    await recordSendFailure(err, emailRow, lead, mailbox, now, attempt);
     result.failed += 1;
     return;
   }
+  if (attempt) await finishSendAttempt(attempt.id, "accepted", { providerStatus: sendResult.providerStatus ?? "accepted", providerMessageId: sendResult.id });
 
   // The message is out. A failure from here leaves the row `scheduled`, which
   // the reconciler finds in Sent and settles; it is never marked failed.
-  await db
+  // Fenced: only the lease that made the call finishes it (plan §3.5).
+  const [completed] = await db
     .update(outreachEmails)
     .set({
       status: "sent",
@@ -451,7 +474,13 @@ async function sendNextStep(
       messageId: emailit ? sql`coalesce(${outreachEmails.messageId}, ${sendResult.messageId})` : sendResult.messageId,
       threadId: emailit ? `emailit:${lead.id}` : sendResult.threadId,
     })
-    .where(eq(outreachEmails.id, emailRow.id));
+    .where(and(eq(outreachEmails.id, emailRow.id), eq(outreachEmails.leaseVersion, emailRow.leaseVersion),
+      inArray(outreachEmails.status, [...UNSETTLED_EMAIL_STATUSES])))
+    .returning({ id: outreachEmails.id });
+  if (!completed) {
+    console.warn("[outreach/scheduler] send finished after its claim was settled elsewhere", { emailId: emailRow.id });
+    return;
+  }
 
   if (personalized) {
     await markDraftSent(personalized.id, emailRow.id);
@@ -484,16 +513,19 @@ async function recordSendFailure(
   lead: { id: string; currentStep: number },
   mailbox: typeof mailboxes.$inferSelect,
   now: Date,
+  attempt: { id: string } | null,
 ) {
   const failure = classifySendError(err);
+  if (attempt) await finishSendAttempt(attempt.id, failure.kind === "uncertain" ? "uncertain" : "rejected", { error: failure.message });
   console.error(`[outreach/scheduler] send from ${mailbox.emailAddress} failed (${failure.kind}, attempt ${emailRow.attempts}): ${failure.message}`);
 
   if (failure.kind === "uncertain") {
-    // Gmail may have it: keep the claim `scheduled` and let the reconciler
-    // look in Sent before anything is sent again.
+    // The provider may have it: `uncertain` holds the claim, and the reconciler
+    // settles it (Gmail's Sent folder; Emailit's history, then a replay of the
+    // frozen payload with the same key) before anything is sent again.
     await db.update(outreachEmails)
-      .set({ error: `Delivery uncertain, checking Sent: ${failure.message}` })
-      .where(eq(outreachEmails.id, emailRow.id));
+      .set({ status: "uncertain", error: `Delivery uncertain, reconciling: ${failure.message}` })
+      .where(and(eq(outreachEmails.id, emailRow.id), eq(outreachEmails.leaseVersion, emailRow.leaseVersion), eq(outreachEmails.status, "scheduled")));
     await db.update(mailboxes)
       .set({ nextEmailTime: await randomNextSendDelay() })
       .where(and(inOrg(mailboxes), eq(mailboxes.id, mailbox.id)));
@@ -532,4 +564,14 @@ async function recordSendFailure(
   await db.update(mailboxes)
     .set({ nextEmailTime: await randomNextSendDelay() })
     .where(and(inOrg(mailboxes), eq(mailboxes.id, mailbox.id)));
+}
+
+/** Fisher–Yates; a copy, so the caller's array keeps its order. */
+function shuffled<T>(items: readonly T[]): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
 }

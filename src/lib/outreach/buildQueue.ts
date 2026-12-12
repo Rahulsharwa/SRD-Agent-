@@ -126,7 +126,7 @@ async function buildOrganizationQueues(): Promise<BuildQueueResult> {
   const mailboxIds = connectedMailboxes.map((m) => m.id);
   // A lead whose last send is still unsettled (sendReconcile.ts looks for it
   // in Sent) would only hit its claim and waste the slot.
-  const noUnsettledSend = sql`not exists (select 1 from outreach_emails e where e.lead_id = ${outreachLeads.id} and e.status = 'scheduled')`;
+  const noUnsettledSend = sql`not exists (select 1 from outreach_emails e where e.lead_id = ${outreachLeads.id} and e.status in ('scheduled','uncertain','manual_review'))`;
 
   // Coarse readiness for capacity planning. The send worker checks the full
   // fingerprint and all recipient policies again before claiming a send.

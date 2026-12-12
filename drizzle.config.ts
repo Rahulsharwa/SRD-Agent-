@@ -120,6 +120,8 @@ const OWNED_TABLES = [
   "baserow_schema_migrations",
   // Approved AI campaign strategy revisions (src/lib/outreach/schema.ts)
   "outreach_campaign_revisions",
+  // Campaign send attempts, written before each provider call
+  "outreach_send_attempts",
   // Audit trail (src/lib/audit/schema.ts)
   "audit_events",
   // Social Media (src/lib/social/schema.ts)

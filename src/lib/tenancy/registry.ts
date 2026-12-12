@@ -117,6 +117,7 @@ export const SCOPED_TABLES: readonly ScopedTable[] = [
   // Audit trail (src/lib/audit/schema.ts)
   snake("audit_events"),
   snake("outreach_campaign_revisions"),
+  snake("outreach_send_attempts"),
   // Social Media (src/lib/social/schema.ts)
   snake("social_settings"),
   snake("social_accounts"),
@@ -215,6 +216,7 @@ export const PER_ORG_UNIQUES: readonly { table: string; name: string; global: st
   { table: "lead_identities", name: "lead_identities_org_type_value_uq", global: "lead_identities_type_value_key", definition: "(organization_id, type, value) WHERE type IN ('email', 'linkedin')" },
   { table: "lead_duplicate_reviews", name: "lead_duplicate_reviews_org_person_reason_uq", global: "lead_duplicate_reviews_person_id_reason_key", definition: "(organization_id, person_id, reason)" },
   { table: "outreach_campaign_revisions", name: "outreach_campaign_revisions_org_campaign_revision_uq", global: "outreach_campaign_revisions_campaign_id_revision_key", definition: "(organization_id, campaign_id, revision)" },
+  { table: "outreach_send_attempts", name: "outreach_send_attempts_org_email_attempt_uq", global: "outreach_send_attempts_email_id_attempt_key", definition: "(organization_id, email_id, attempt)" },
   // Baserow (scripts/create-baserow-connection-tables.ts, create-baserow-registry-tables.ts): never global; `global` names the plain unique that must not appear.
   { table: "baserow_connections", name: "baserow_connections_org_name_uq", global: "baserow_connections_name_key", definition: "(organization_id, lower(name)) WHERE disconnected_at IS NULL" },
   { table: "baserow_connections", name: "baserow_connections_org_one_default_uq", global: "baserow_connections_one_default_uq", definition: "(organization_id) WHERE is_default" },

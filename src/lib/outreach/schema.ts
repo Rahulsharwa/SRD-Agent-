@@ -12,6 +12,7 @@ import {
   index,
   check,
   primaryKey,
+  bigint,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { people } from "@/lib/leads/schema";
@@ -236,7 +237,12 @@ export const outreachMailboxQueue = pgTable("outreach_mailbox_queue", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 }, (t) => [uniqueIndex("outreach_mailbox_queue_lead_uq").on(t.leadId)]);
 
-export type OutreachEmailStatus = "scheduled" | "sent" | "failed";
+/**
+ * `uncertain`: the provider may have it (timeout mid-send); never re-sent blind.
+ * `manual_review`: it could not be confirmed either way; a person decides
+ * (scripts/create-send-attempts.ts, src/lib/outreach/sendAttempts.ts).
+ */
+export type OutreachEmailStatus = "scheduled" | "sent" | "failed" | "uncertain" | "manual_review";
 
 /** One scheduled/sent step for a lead — mirrors AgentSDR-app's `email` table, scoped down. */
 export const outreachEmails = pgTable("outreach_emails", {
@@ -270,6 +276,11 @@ export const outreachEmails = pgTable("outreach_emails", {
   /** The strategy revision and draft this send was built from (scripts/create-campaign-revisions.ts). */
   strategyRevision: integer("strategy_revision"),
   draftId: uuid("draft_id"),
+  /** The frozen payload (scripts/create-send-attempts.ts): who it went to and the hash of exactly what was sent. */
+  recipient: text("recipient"),
+  payloadHash: text("payload_hash"),
+  /** Bumped each time the claim is (re)taken; finishing a send checks it (fencing). */
+  leaseVersion: bigint("lease_version", { mode: "number" }).notNull().default(0),
   /** When this attempt was claimed; the reconciler settles a `scheduled` row left behind. */
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 }, (t) => [uniqueIndex("outreach_emails_lead_step_uq").on(t.leadId, t.stepNumber)]);
@@ -390,4 +401,34 @@ export const outreachCampaignRevisions = pgTable("outreach_campaign_revisions", 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   uniqueIndex("outreach_campaign_revisions_org_campaign_revision_uq").on(t.organizationId, t.campaignId, t.revision),
+]);
+
+/**
+ * One provider call of a campaign email, written BEFORE the call
+ * (docs/baserow-cloud/plan.md §3.5; scripts/create-send-attempts.ts).
+ */
+export const outreachSendAttempts = pgTable("outreach_send_attempts", {
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  id: uuid("id").primaryKey().defaultRandom(),
+  emailId: uuid("email_id").notNull().references(() => outreachEmails.id, { onDelete: "cascade" }),
+  attempt: integer("attempt").notNull(),
+  kind: text("kind").notNull().default("send").$type<"send" | "replay">(),
+  worker: text("worker").notNull(),
+  leaseVersion: bigint("lease_version", { mode: "number" }).notNull(),
+  provider: text("provider").notNull().$type<"gmail" | "emailit">(),
+  providerAccountId: text("provider_account_id").notNull(),
+  idempotencyKey: text("idempotency_key").notNull(),
+  payloadHash: text("payload_hash").notNull(),
+  recipient: text("recipient").notNull(),
+  firstAttemptAt: timestamp("first_attempt_at", { withTimezone: true }).notNull(),
+  safeRetryUntil: timestamp("safe_retry_until", { withTimezone: true }).notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  providerStatus: text("provider_status"),
+  providerMessageId: text("provider_message_id"),
+  error: text("error"),
+  outcome: text("outcome").$type<"accepted" | "rejected" | "uncertain">(),
+}, (t) => [
+  uniqueIndex("outreach_send_attempts_org_email_attempt_uq").on(t.organizationId, t.emailId, t.attempt),
+  index("outreach_send_attempts_org_started_idx").on(t.organizationId, t.startedAt),
 ]);

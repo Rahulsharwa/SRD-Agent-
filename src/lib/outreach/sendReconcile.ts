@@ -7,14 +7,16 @@
  * Gmail's Sent folder is the truth. Found there: the row becomes `sent` and the
  * lead moves on, exactly as if the tick had finished. Not there: it never went
  * out, so the row becomes `failed` and the lead is tried again (or fails after
- * MAX_SEND_ATTEMPTS). If Sent cannot be read for SETTLE_GIVE_UP_MS, the lead
- * fails rather than risk sending twice.
+ * MAX_SEND_ATTEMPTS). If Sent cannot be read for SETTLE_GIVE_UP_MS, the email
+ * goes to `manual_review` (plan §6) rather than risk sending twice; the claim
+ * holds the lead until a person decides. Rows left `uncertain` by a timeout
+ * mid-send are settled the same way: Gmail has no idempotency key to replay with.
  *
  * Run from the outreach tick loop (internalScheduler.ts) every few minutes.
  * Every write is conditional on the row still being `scheduled`, so two runs
  * (a rolling deploy) settle a row once.
  */
-import { and, asc, eq, lt, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { people } from "@/lib/leads/schema";
 import { isPlatformConnected } from "@/lib/platform/credentials";
@@ -49,7 +51,7 @@ export async function reconcileUnsettledSends(options: { now?: Date; find?: type
     .from(outreachEmails)
     .innerJoin(outreachLeads, eq(outreachEmails.leadId, outreachLeads.id))
     .innerJoin(outreachCampaigns, eq(outreachLeads.campaignId, outreachCampaigns.id))
-    .where(and(sql`${outreachCampaigns.emailitMailboxId} is null`, eq(outreachEmails.status, "scheduled"), lt(outreachEmails.createdAt, new Date(now.getTime() - SETTLE_AFTER_MS))))
+    .where(and(sql`${outreachCampaigns.emailitMailboxId} is null`, inArray(outreachEmails.status, ["scheduled", "uncertain"]), lt(outreachEmails.createdAt, new Date(now.getTime() - SETTLE_AFTER_MS))))
     .orderBy(asc(outreachEmails.createdAt))
     .limit(BATCH);
 
@@ -84,7 +86,7 @@ async function settle(
     .innerJoin(people, eq(outreachLeads.personId, people.id))
     .where(and(leadsInOrg(), inOrg(people), eq(outreachEmails.id, emailId)))
     .limit(1);
-  if (!row || row.email.status !== "scheduled") return;
+  if (!row || (row.email.status !== "scheduled" && row.email.status !== "uncertain")) return;
   const { email, lead, campaign } = row;
   const claimedAt = email.createdAt ?? now;
   // Only a lead still on this row's step moves; one that moved on is just recorded.
@@ -108,11 +110,11 @@ async function settle(
 
   if (unreadable !== null) {
     if (now.getTime() - claimedAt.getTime() < SETTLE_GIVE_UP_MS) return; // try again next run
+    // Neither confirmed nor ruled out: a person decides (plan §6). The claim stays, so nothing is sent again meanwhile.
     const [settled] = await db.update(outreachEmails)
-      .set({ status: "failed", attempts: MAX_SEND_ATTEMPTS, error: `Delivery could not be confirmed (${unreadable}); not sent again to avoid a duplicate` })
-      .where(and(eq(outreachEmails.id, email.id), eq(outreachEmails.status, "scheduled")))
+      .set({ status: "manual_review", error: `Delivery could not be confirmed (${unreadable}); waiting for a person to decide` })
+      .where(and(eq(outreachEmails.id, email.id), eq(outreachEmails.status, email.status), eq(outreachEmails.leaseVersion, email.leaseVersion)))
       .returning({ id: outreachEmails.id });
-    if (settled && onThisStep) await failLead(lead.id, lead.currentStep);
     if (settled) result.gaveUp += 1;
     return;
   }
@@ -128,7 +130,7 @@ async function settle(
         messageId: found.messageId,
         threadId: found.threadId,
       })
-      .where(and(eq(outreachEmails.id, email.id), eq(outreachEmails.status, "scheduled")))
+      .where(and(eq(outreachEmails.id, email.id), eq(outreachEmails.status, email.status), eq(outreachEmails.leaseVersion, email.leaseVersion)))
       .returning({ id: outreachEmails.id });
     if (settled && onThisStep && mailbox) await advanceLeadAfterSend(lead, campaign.sequence, mailbox.id, sentAt);
     if (settled) result.foundSent += 1;
@@ -139,7 +141,7 @@ async function settle(
   const exhausted = email.attempts >= MAX_SEND_ATTEMPTS;
   const [settled] = await db.update(outreachEmails)
     .set({ status: "failed", error: exhausted ? `Not found in Sent (gave up after ${email.attempts} attempts)` : "Not found in Sent; will be sent again" })
-    .where(and(eq(outreachEmails.id, email.id), eq(outreachEmails.status, "scheduled")))
+    .where(and(eq(outreachEmails.id, email.id), eq(outreachEmails.status, email.status), eq(outreachEmails.leaseVersion, email.leaseVersion)))
     .returning({ id: outreachEmails.id });
   if (settled && exhausted && onThisStep) await failLead(lead.id, lead.currentStep);
   if (settled) result.notSent += 1;

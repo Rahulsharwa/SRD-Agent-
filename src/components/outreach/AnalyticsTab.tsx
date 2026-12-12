@@ -36,6 +36,7 @@ type Stats = {
   emailsSent: number;
   emailsScheduled: number;
   emailsFailed: number;
+  emailsNeedReview?: number;
   emailsTotal: number;
   contacted: number;
 };
@@ -92,7 +93,7 @@ export default function AnalyticsTab({ stats, stepBreakdown, dailySends }: { sta
         <KpiCell icon={RiMailSendLine} label="Emails sent" value={formatCompact(stats.emailsSent)} context={stats.emailsScheduled > 0 ? `${stats.emailsScheduled.toLocaleString("en-US")} still scheduled` : "Nothing scheduled"} />
         <KpiCell icon={RiReplyLine} label="Replied" value={formatCompact(stats.replied)} context={pct(stats.replied, stats.contacted, 2) ? `${pct(stats.replied, stats.contacted, 2)} of contacted` : undefined} hint="Leads who replied to any step. Replies aren't attributed to a step." />
         <KpiCell icon={RiForbid2Line} label="Bounced" value={formatCompact(stats.bounced)} context={pct(stats.bounced, stats.contacted, 1) ? `${pct(stats.bounced, stats.contacted, 1)} of contacted` : undefined} />
-        <KpiCell icon={RiErrorWarningLine} label="Failed sends" value={formatCompact(stats.emailsFailed)} context={stats.emailsFailed > 0 ? "Check the mailbox that sent them" : "None"} />
+        <KpiCell icon={RiErrorWarningLine} label="Failed sends" value={formatCompact(stats.emailsFailed)} context={stats.emailsNeedReview ? `${stats.emailsNeedReview.toLocaleString("en-US")} not confirmed — open the lead to decide` : stats.emailsFailed > 0 ? "Check the mailbox that sent them" : "None"} />
       </KpiStrip>
 
       <Frame className="lg:col-span-5">

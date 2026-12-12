@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { inboxContacts, inboxMessages, inboundEvents } from "@/lib/inbox/schema";
@@ -12,7 +12,17 @@ import { mailboxes, outreachCampaigns, outreachEmails, outreachLeads } from "../
 import { suppress } from "@/lib/suppression/service";
 import { emailitJson, EmailitError, emailList, incomingEmail, providerEmailId, validRfcMessageId } from "./api";
 import { emailitConnection, refreshEmailitReadiness } from "./connections";
-import { ingestEmailitMessage, recordEmailitCampaignOutbound } from "./history";
+import { ingestEmailitMessage, isEmailitCampaignSendCurrent, recordEmailitCampaignOutbound } from "./history";
+import { sequenceApproval } from "./campaign";
+import { isPersonDoNotContact } from "@/lib/crm/policies";
+import { isSuppressed } from "../suppression";
+import { suppressionFreshness } from "@/lib/suppression/freshness.server";
+import { markDraftSent } from "../intelligence/personalization";
+import { EmailitProvider } from "../provider";
+import { unsubscribePostUrl } from "../render";
+import { classifySendError } from "../sendErrors";
+import { payloadHash, providerAccountId, safeRetryUntil, uncertainDecision, UNSETTLED_EMAIL_STATUSES, type UncertainDecision } from "../sendAttempts";
+import { beginSendAttempt, finishSendAttempt, latestSendAttempt, SendFencedError } from "../sendAttempts.server";
 
 const MAX_ATTEMPTS = 8;
 const terminal = ["bounced", "complained", "unsubscribed", "failed", "suppressed"];
@@ -66,7 +76,8 @@ async function delivery(job: Job) {
   if (!row) return;
   const status = job.status.replace("email.", "");
   const now = new Date();
-  const settled = row.email.status === "scheduled";
+  // A provider record with our id settles an unsettled claim, including one waiting for a person (plan §6).
+  const settled = (UNSETTLED_EMAIL_STATUSES as readonly string[]).includes(row.email.status);
   const currentStatus = row.email.emailitStatus;
   const patch = {
     emailitMessageId: job.emailId,
@@ -79,6 +90,7 @@ async function delivery(job: Job) {
     ...(settled ? { status: "sent" as const, sentAt: row.email.sentAt ?? now, threadId: `emailit:${row.lead.id}` } : {}),
   };
   const [saved] = await db.update(outreachEmails).set(patch).where(eq(outreachEmails.id, row.email.id)).returning();
+  if (settled && saved.status === "sent" && row.email.draftId) await markDraftSent(row.email.draftId, row.email.id);
   if (row.recipient && ["bounced", "complained", "unsubscribed", "suppressed"].includes(status)) {
     await suppress({
       event: status === "bounced" ? "hard_bounce" : status === "complained" ? "complaint" : status === "unsubscribed" ? "unsubscribe" : "provider_suppressed",
@@ -171,22 +183,118 @@ export async function drainEmailitJobs(limit = 12) {
   return jobs.length;
 }
 
-export async function reconcileEmailitCampaignSends() {
-  const rows = await db.execute<{ organizationId: string; mailboxId: string; sendId: string; email: string }>(sql`
-    select c.organization_id as "organizationId", e.mailbox_id as "mailboxId", e.id as "sendId", p.email
+/**
+ * Settles Emailit campaign sends left `scheduled` (the process died mid-send)
+ * or `uncertain` (a timeout): the §6 flowchart (sendAttempts.ts). A provider
+ * record carrying our send id settles it; otherwise, inside the safe retry
+ * window, a send that is still permitted is replayed — the frozen payload, the
+ * same idempotency key, the same mailbox and key; otherwise a person decides
+ * (`manual_review`). Rows are claimed with SKIP LOCKED so two runs never
+ * replay the same send.
+ */
+export async function reconcileEmailitCampaignSends(options: { now?: Date } = {}) {
+  const rows = await db.execute<{ organizationId: string; mailboxId: string; sendId: string }>(sql`
+    select c.organization_id as "organizationId", e.mailbox_id as "mailboxId", e.id as "sendId"
       from outreach_emails e join outreach_leads l on l.id = e.lead_id join outreach_campaigns c on c.id = l.campaign_id
-      join people p on p.id = l.person_id
-    where c.emailit_mailbox_id = e.mailbox_id and e.status = 'scheduled' and e.created_at < now() - interval '2 minutes'
-      and e.created_at > now() - interval '7 days' order by e.created_at desc limit 15
+    where c.emailit_mailbox_id = e.mailbox_id and e.status in ('scheduled', 'uncertain') and e.created_at < now() - interval '2 minutes'
+    order by e.created_at asc limit 15
   `);
+  const result = { checked: 0, accepted: 0, replayed: 0, manualReview: 0, waiting: 0 };
   for (const row of rows) await runInOrganization(row.organizationId, async () => {
+    result.checked += 1;
     try {
-      const conn = await emailitConnection(row.mailboxId);
-      if (!conn.apiKey) return;
-      const query = new URLSearchParams({ type: "outbound", ...(row.email ? { search: row.email } : {}), limit: "100" });
-      const list = await emailitJson(conn.apiKey, `emails?${query}`, emailList);
-      const match = list.data.find((item) => item.meta?.agentsdr_campaign_send_id === row.sendId);
-      if (match) await delivery({ mailboxId: row.mailboxId, emailId: match.id, status: "email." + (match.status ?? "accepted"), campaignSendId: row.sendId });
+      const outcome = await reconcileOne(row.mailboxId, row.sendId, options.now ?? new Date());
+      if (outcome === "accept") result.accepted += 1;
+      else if (outcome === "replay") result.replayed += 1;
+      else if (outcome === "manual_review") result.manualReview += 1;
+      else result.waiting += 1;
     } catch { /* An ambiguous send stays held for the next reconciliation. */ }
   });
+  return result;
+}
+
+async function reconcileOne(mailboxId: string, sendId: string, now: Date): Promise<UncertainDecision> {
+  const [row] = await db.select({ email: outreachEmails, lead: outreachLeads, campaign: outreachCampaigns, person: people.email, personId: people.id })
+    .from(outreachEmails).innerJoin(outreachLeads, eq(outreachLeads.id, outreachEmails.leadId))
+    .innerJoin(outreachCampaigns, eq(outreachCampaigns.id, outreachLeads.campaignId))
+    .innerJoin(people, eq(people.id, outreachLeads.personId))
+    .where(and(inOrg(outreachCampaigns), inOrg(people), eq(outreachEmails.id, sendId)));
+  if (!row || !["scheduled", "uncertain"].includes(row.email.status)) return "wait";
+  const { email, lead, campaign } = row;
+  const recipient = email.recipient ?? row.person?.toLowerCase() ?? null;
+  const conn = await emailitConnection(mailboxId);
+
+  // 1. A provider record with our send id.
+  let match: z.infer<typeof emailList>["data"][number] | undefined;
+  let searched = false;
+  if (conn.apiKey && recipient) {
+    try {
+      const query = new URLSearchParams({ type: "outbound", search: recipient, limit: "100" });
+      const list = await emailitJson(conn.apiKey, `emails?${query}`, emailList);
+      match = list.data.find((item) => item.meta?.agentsdr_campaign_send_id === sendId);
+      searched = true;
+    } catch { /* Not a full-access key, or Emailit unavailable: webhooks and the replay window only. */ }
+  }
+  if (match) {
+    await delivery({ mailboxId, emailId: match.id, status: "email." + (match.status ?? "accepted"), campaignSendId: sendId });
+    return "accept";
+  }
+
+  // 2. Still permitted, same account, payload intact?
+  const last = await latestSendAttempt(sendId);
+  const claimedAt = email.createdAt ?? now;
+  const windowEnd = last?.safeRetryUntil ?? safeRetryUntil(claimedAt);
+  const payload = recipient && email.subject !== null && email.body !== null ? {
+    from: conn.mailbox.emailAddress, to: [recipient], subject: email.subject, text: email.body, html: email.bodyHtml,
+    inReplyTo: email.inReplyTo, references: email.references, threadId: null,
+  } : null;
+  const sameAccount = Boolean(conn.apiKey && last && payload && email.payloadHash
+    && last.providerAccountId === providerAccountId("emailit", mailboxId, conn.apiKey) && payloadHash(payload) === email.payloadHash);
+  const onThisStep = campaign.sequence[lead.currentStep]?.stepNumber === email.stepNumber;
+  const permitted = Boolean(recipient && onThisStep && conn.mailbox.status === "connected"
+    && await isEmailitCampaignSendCurrent(lead.id, mailboxId, recipient, sequenceApproval(campaign))
+    && !await isSuppressed(recipient) && !await isPersonDoNotContact(db, row.personId)
+    && !(await suppressionFreshness(now)).pause);
+  const decision = uncertainDecision({ match: false, searched, now, safeRetryUntil: windowEnd, permitted, sameAccount, idempotent: true });
+
+  if (decision === "manual_review") {
+    await db.update(outreachEmails).set({ status: "manual_review",
+      error: "Delivery could not be confirmed and replaying it is no longer safe; waiting for a person to decide" })
+      .where(and(eq(outreachEmails.id, sendId), eq(outreachEmails.status, email.status), eq(outreachEmails.leaseVersion, email.leaseVersion)));
+    return decision;
+  }
+  if (decision !== "replay" || !payload || !lead.emailitRoute) return "wait";
+
+  // 3. Replay: the frozen payload, the same key (the email id), the same mailbox and key.
+  let attempt: Awaited<ReturnType<typeof beginSendAttempt>>;
+  try {
+    attempt = await beginSendAttempt({ emailId: sendId, leaseVersion: email.leaseVersion, provider: "emailit",
+      providerAccountId: last!.providerAccountId, payload, kind: "replay" });
+  } catch (error) {
+    if (error instanceof SendFencedError) return "wait";
+    throw error;
+  }
+  try {
+    const sent = await EmailitProvider.sendEmail(mailboxId, lead.emailitRoute, {
+      from: conn.mailbox.emailAddress, fromName: conn.mailbox.displayName, to: [recipient!], subject: payload.subject, text: payload.text,
+      html: payload.html ?? undefined, inReplyTo: payload.inReplyTo ?? undefined, references: payload.references ?? undefined,
+      unsubscribeUrl: unsubscribePostUrl(recipient!), sendId,
+    });
+    await finishSendAttempt(attempt.id, "accepted", { providerStatus: sent.providerStatus, providerMessageId: sent.id });
+    await delivery({ mailboxId, emailId: sent.id, status: "email." + (sent.providerStatus ?? "accepted"), campaignSendId: sendId });
+    await db.update(mailboxes).set({ todayEmailsSent: sql`${mailboxes.todayEmailsSent} + 1` }).where(and(inOrg(mailboxes), eq(mailboxes.id, mailboxId)));
+    return "replay";
+  } catch (error) {
+    const failure = classifySendError(error);
+    await finishSendAttempt(attempt.id, failure.kind === "uncertain" ? "uncertain" : "rejected", { error: failure.message });
+    // A refused replay of an uncertain send proves nothing about the first call: a person decides.
+    if (failure.kind !== "uncertain") {
+      await db.update(outreachEmails).set({ status: "manual_review", error: `The replay was refused (${failure.message}); waiting for a person to decide` })
+        .where(and(eq(outreachEmails.id, sendId), eq(outreachEmails.leaseVersion, email.leaseVersion), inArray(outreachEmails.status, ["scheduled", "uncertain"])));
+      return "manual_review";
+    }
+    await db.update(outreachEmails).set({ status: "uncertain" })
+      .where(and(eq(outreachEmails.id, sendId), eq(outreachEmails.leaseVersion, email.leaseVersion), eq(outreachEmails.status, "scheduled")));
+    return "wait";
+  }
 }

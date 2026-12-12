@@ -156,7 +156,7 @@ export async function setCampaignEmailitConnection(campaignId: string, mailboxId
     if (!row) throw new EmailitError(404, "Campaign unavailable.");
     if (row.emailitMailboxId === mailboxId) return;
     const sends = await tx.execute(sql`select 1 from outreach_emails e join outreach_leads l on l.id = e.lead_id
-      where l.campaign_id = ${campaignId} and e.status in ('sent','scheduled') limit 1`);
+      where l.campaign_id = ${campaignId} and e.status in ('sent','scheduled','uncertain','manual_review') limit 1`);
     if (row.status === "active" || row.status === "completed" || sends.length) throw new EmailitError(409, "Choose the provider before this campaign starts sending.");
     await tx.update(outreachCampaigns).set({ emailitMailboxId: mailboxId, emailitApproval: null, updatedAt: new Date() })
       .where(eq(outreachCampaigns.id, campaignId));

@@ -131,6 +131,19 @@ export const CHANNEL_RULES = {
       safe: { below: 15 },
       warning: "Follow-ups less than 15 minutes apart from one mailbox look automated.",
     },
+    {
+      // Tenant fairness (Baserow plan, Phase 6): the email tick serves organizations in a
+      // random order and stops each one after this many sends, so one organization with
+      // hundreds of mailboxes cannot hold the shared tick while others wait.
+      key: "sendsPerTick",
+      kind: "number",
+      label: "Emails per scheduler pass, across all mailboxes",
+      help: "The sender visits every organization about once a minute. This caps how many of your emails go out in one visit; the rest go on the next. Each mailbox still keeps its own gap and daily limit.",
+      unit: "emails / pass",
+      default: 25,
+      min: 1,
+      max: 200,
+    },
   ],
   linkedin: [
     {

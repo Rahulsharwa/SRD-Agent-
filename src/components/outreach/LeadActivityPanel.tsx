@@ -9,6 +9,7 @@ import {
   RiForbid2Line,
   RiCheckLine,
   RiMailSendLine,
+  RiQuestionLine,
   RiReplyLine,
   RiTimeLine,
   RiUserAddLine,
@@ -60,6 +61,8 @@ type TimelineEvent = {
   message: { from: string; to: string; subject: string | null; body: string | null } | null;
   detail: string | null;
   at: string | Date | null;
+  /** A send waiting for a person to say whether it went out. */
+  reviewEmailId?: string;
 };
 
 /**
@@ -104,6 +107,20 @@ function buildTimeline(lead: Lead, emails: Email[]): TimelineEvent[] {
             })}`
           : null,
         at: null,
+      });
+    } else if (email.status === "uncertain" || email.status === "manual_review") {
+      events.push({
+        id: email.id,
+        icon: RiQuestionLine,
+        tone: "bg-warning-lighter text-warning-base",
+        title: email.status === "uncertain" ? `Step ${email.stepNumber}: checking whether it went out` : `Step ${email.stepNumber}: did it go out?`,
+        subtitle: null,
+        message: null,
+        detail: email.status === "uncertain"
+          ? "The provider did not confirm this send. It is held, never sent twice, until delivery is confirmed."
+          : email.error ?? "Delivery could not be confirmed. Check the mailbox's Sent folder, then decide.",
+        at: email.createdAt,
+        reviewEmailId: email.status === "manual_review" ? email.id : undefined,
       });
     } else if (email.status === "failed") {
       events.push({
@@ -225,7 +242,7 @@ const TABS = [
   { id: "details", label: "Imported data" },
 ] as const;
 
-type StepState = "sent" | "scheduled" | "failed" | "upcoming" | "cancelled";
+type StepState = "sent" | "scheduled" | "held" | "failed" | "upcoming" | "cancelled";
 
 type SequenceRow = {
   stepNumber: number;
@@ -241,6 +258,7 @@ type SequenceRow = {
 const STEP_STATE_LABEL: Record<StepState, string> = {
   sent: "Sent",
   scheduled: "Scheduled",
+  held: "Needs review",
   failed: "Failed",
   upcoming: "Upcoming",
   cancelled: "Not sending",
@@ -249,6 +267,7 @@ const STEP_STATE_LABEL: Record<StepState, string> = {
 const STEP_STATE_COLOR: Record<StepState, React.ComponentProps<typeof Badge.Root>["color"]> = {
   sent: "green",
   scheduled: "blue",
+  held: "yellow",
   failed: "red",
   upcoming: "gray",
   cancelled: "orange",
@@ -281,6 +300,9 @@ function buildSequence(lead: Lead, emails: Email[], sequence: SequenceStep[]): S
 
     if (email?.status === "sent") {
       return { stepNumber: step.stepNumber, subject, state: "sent" as const, at: email.sentAt, waitDays: step.waitDays, error: null };
+    }
+    if (email?.status === "uncertain" || email?.status === "manual_review") {
+      return { stepNumber: step.stepNumber, subject, state: "held" as const, at: email.createdAt, waitDays: step.waitDays, error: email.error };
     }
     if (email?.status === "failed") {
       return { stepNumber: step.stepNumber, subject, state: "failed" as const, at: email.createdAt, waitDays: step.waitDays, error: email.error };
@@ -462,6 +484,25 @@ export default function LeadActivityPanel({
   const [sequence, setSequence] = useState<SequenceStep[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("timeline");
+  const [reload, setReload] = useState(0);
+  const [resolving, setResolving] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+
+  async function resolveReview(emailId: string, outcome: "sent" | "not_sent") {
+    setResolving(emailId);
+    setReviewError(null);
+    try {
+      const res = await fetch(`/api/outreach/sends/${emailId}/review`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ outcome }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "Could not save the decision");
+      setReload((n) => n + 1);
+    } catch (error) {
+      setReviewError(error instanceof Error ? error.message : "Could not save the decision");
+    } finally {
+      setResolving(null);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -479,7 +520,7 @@ export default function LeadActivityPanel({
     return () => {
       cancelled = true;
     };
-  }, [campaignId, leadId]);
+  }, [campaignId, leadId, reload]);
 
   // A modal dialog for keyboard and screen-reader users: focus moves in on open and back to the opener on close.
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -620,6 +661,21 @@ export default function LeadActivityPanel({
                               </p>
                             )}
                             {e.message && <MessageCard {...e.message} />}
+                            {e.reviewEmailId && (
+                              <div className="mt-2 flex flex-wrap items-center gap-2">
+                                <button type="button" disabled={resolving !== null}
+                                  onClick={() => void resolveReview(e.reviewEmailId!, "sent")}
+                                  className="rounded-lg border border-stroke-soft-200 px-3 py-1.5 text-label-sm text-text-strong-950 transition duration-200 ease-out hover:bg-bg-weak-50 disabled:opacity-50">
+                                  It was sent
+                                </button>
+                                <button type="button" disabled={resolving !== null}
+                                  onClick={() => void resolveReview(e.reviewEmailId!, "not_sent")}
+                                  className="rounded-lg border border-stroke-soft-200 px-3 py-1.5 text-label-sm text-text-strong-950 transition duration-200 ease-out hover:bg-bg-weak-50 disabled:opacity-50">
+                                  It was not sent — try again
+                                </button>
+                                {reviewError && resolving === null && <p role="alert" className="w-full text-paragraph-xs text-error-base">{reviewError}</p>}
+                              </div>
+                            )}
                             {e.at && (
                               <p className="mt-1.5 text-paragraph-xs text-text-soft-400">
                                 {relativeTime(e.at)}

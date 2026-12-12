@@ -154,7 +154,7 @@ export async function applyRevisionToEnrollments(tx: Tx, campaignId: string, rev
   const leads = await tx.select({
     id: outreachLeads.id, sequenceStatus: outreachLeads.sequenceStatus, currentStep: outreachLeads.currentStep, campaignRevision: outreachLeads.campaignRevision,
     // Qualified by hand: a column in a select list renders unqualified, which inside this subquery would mean e.id.
-    unsettledSend: sql<boolean>`exists (select 1 from outreach_emails e where e.lead_id = "outreach_leads"."id" and e.status = 'scheduled')`,
+    unsettledSend: sql<boolean>`exists (select 1 from outreach_emails e where e.lead_id = "outreach_leads"."id" and e.status in ('scheduled','uncertain','manual_review'))`,
   }).from(outreachLeads).where(eq(outreachLeads.campaignId, campaignId)).for("update");
   const [previous] = await tx.select({ revision: sql<number | null>`max(${outreachCampaignRevisions.revision})::int` }).from(outreachCampaignRevisions)
     .where(and(inOrg(outreachCampaignRevisions), eq(outreachCampaignRevisions.campaignId, campaignId), lt(outreachCampaignRevisions.revision, revision)));
