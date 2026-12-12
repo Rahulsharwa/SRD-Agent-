@@ -33,6 +33,9 @@ export * from "./publicApi/schema";
 // Social Media approval, publishing and analytics (src/lib/social/).
 export * from "./social/schema";
 
+// Baserow connections, quota groups, workspace assignments (src/lib/baserow/).
+export * from "./baserow/schema";
+
 // Optional modules each organization shows (src/lib/modules/).
 export * from "./modules/schema";
 export * from "./v2/schema";

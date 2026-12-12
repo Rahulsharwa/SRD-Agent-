@@ -110,6 +110,11 @@ const OWNED_TABLES = [
   "channel_settings",
   "api_keys",
   "organization_modules",
+  // Baserow connections (src/lib/baserow/schema.ts)
+  "baserow_quota_groups",
+  "baserow_connections",
+  "baserow_workspaces",
+  "baserow_credential_versions",
   // Social Media (src/lib/social/schema.ts)
   "social_settings",
   "social_accounts",

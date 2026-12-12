@@ -3,9 +3,9 @@ import "server-only";
 import { get } from "node:https";
 import { z } from "zod";
 import { trackApiRequest } from "@/lib/api-usage/track";
+import { parseBaserowOrigin } from "@/lib/baserow/origin";
 import type { BaserowTable, ProviderKey } from "./providers";
 
-const publicBaserow = "https://api.baserow.io";
 
 export class ProviderCheckError extends Error {
   constructor(message: string, readonly status: number | null = null) {
@@ -13,22 +13,15 @@ export class ProviderCheckError extends Error {
   }
 }
 
+/** The shared allow-list (src/lib/baserow/origin.ts), with this provider's error type and wording. */
 export function baserowOrigin(value: string) {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new ProviderCheckError("Enter a valid Baserow instance URL.");
+  const result = parseBaserowOrigin(value);
+  if (!result.ok) {
+    throw new ProviderCheckError(result.reason === "invalid"
+      ? "Enter a valid Baserow instance URL."
+      : "Use the local Baserow URL or an instance allowed by the AgentSDR server.");
   }
-  const allowed = new Set([
-    publicBaserow,
-    process.env.BASEROW_LOCAL_ORIGIN ?? "http://localhost:8080",
-    ...(process.env.BASEROW_ALLOWED_ORIGINS ?? "").split(",").map((origin) => origin.trim()),
-  ]);
-  if (!allowed.has(url.origin) || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
-    throw new ProviderCheckError("Use the local Baserow URL or an instance allowed by the AgentSDR server.");
-  }
-  return url.origin;
+  return result.origin;
 }
 
 async function getJson<T>(provider: ProviderKey, action: string, url: string | URL, headers: HeadersInit, schema: z.ZodType<T>) {

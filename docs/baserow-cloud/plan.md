@@ -466,7 +466,7 @@ database tokens.
 | # | Phase | Main work | Priority |
 |---|---|---|---|
 | 0 | Audit and documents | §2; this revision; confirm Emailit list filters and full-access key, and Baserow's concurrency grouping | critical |
-| 1 | Connections | shared client from `social/baserow.ts`; connection records per purpose with a default; quota groups; `social-baserow` stays Social's connection; health; `credential_versions`; masked mirror to Access | critical |
+| 1 | Connections | **done** (code: `src/lib/baserow/`, `/api/baserow/*`; tables by `scripts/create-baserow-connection-tables.ts`; proof `scripts/e2e/baserow-connections.ts`). Shared client; many connections with one default; quota groups; Social and Imported Leads rows registered in place; health; `baserow_credential_versions`; masked view for the Access mirror | critical |
 | 2 | Blueprints & registry | 4 blueprints with system fields and create permissions; registry tables; structure check; Fix automatically; Kuma prompt generator; Settings → Baserow | critical |
 | 3 | Isolation & credentials | new tables in the registry + contract check; isolation e2e covers Baserow routes; log redaction | critical |
 | 4 | Identities & suppression | `lead_identities` backfill; duplicate reviews; the scoped suppression service and Outreach Eligibility; per-table freshness | critical |

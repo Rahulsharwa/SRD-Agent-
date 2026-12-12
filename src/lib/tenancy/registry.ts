@@ -104,6 +104,11 @@ export const SCOPED_TABLES: readonly ScopedTable[] = [
   snake("whatsapp_campaigns"),
   // Optional modules (src/lib/modules/schema.ts)
   snake("organization_modules"),
+  // Baserow connections (src/lib/baserow/schema.ts)
+  snake("baserow_quota_groups"),
+  snake("baserow_connections"),
+  snake("baserow_workspaces"),
+  snake("baserow_credential_versions"),
   // Social Media (src/lib/social/schema.ts)
   snake("social_settings"),
   snake("social_accounts"),

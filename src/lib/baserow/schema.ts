@@ -1,0 +1,149 @@
+import { sql } from "drizzle-orm";
+import { boolean, check, foreignKey, index, integer, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { organizations } from "@/lib/auth/schema";
+
+/**
+ * Baserow connections, quota groups, workspace assignments and credential
+ * history (Phase 1 of docs/baserow-cloud/plan.md; created by
+ * scripts/create-baserow-connection-tables.ts). All four are scoped.
+ *
+ * Responsibilities, as agreed for Phase 1:
+ *  - connection: credentials (by reference), authentication, health;
+ *  - quota group: shared concurrency, rate-limit cooldown, quota circuit;
+ *  - workspace: which connection serves a purpose, row usage, blueprint.
+ *
+ * Credentials are NOT here. Each connection names a grid_providers row by
+ * its per-organization key (`provider_key`), and the secret stays encrypted
+ * in grid_provider_credentials like every integration's. Looking the row up
+ * by (organization, key) means a connection can never reach another
+ * organization's credentials, and the Social Media and Imported Leads
+ * settings keep working on their rows (`social-baserow`,
+ * `v2-provider-baserow`) unchanged.
+ *
+ * Cross-organization references are impossible at the database level: every
+ * reference is a composite (organization_id, id) foreign key. A connection's
+ * quota group must also share its origin (organization_id, id, origin).
+ */
+
+export type BaserowConnectionPurpose = "general" | "social" | "provisioning";
+export type BaserowConnectionStatus = "unchecked" | "healthy" | "failing" | "auth_failed" | "disconnected";
+export type BaserowQuotaScope = "account" | "workspace" | "instance";
+export type BaserowWorkspacePurpose = "access" | "leads_crm" | "campaigns" | "social" | "custom";
+export type BaserowCredentialSource = "created" | "rotated" | "legacy_settings" | "backfill" | "revoked";
+
+export const baserowQuotaGroups = pgTable("baserow_quota_groups", {
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  origin: text("origin").notNull(),
+  scope: text("scope").notNull().default("account").$type<BaserowQuotaScope>(),
+  maxConcurrency: integer("max_concurrency").notNull().default(8),
+  cooldownUntil: timestamp("cooldown_until", { withTimezone: true }),
+  circuitState: text("circuit_state").notNull().default("closed").$type<"closed" | "open" | "half_open">(),
+  circuitOpenedAt: timestamp("circuit_opened_at", { withTimezone: true }),
+  consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  unique("baserow_quota_groups_org_id_uq").on(t.organizationId, t.id),
+  unique("baserow_quota_groups_org_id_origin_uq").on(t.organizationId, t.id, t.origin),
+  uniqueIndex("baserow_quota_groups_org_name_uq").on(t.organizationId, sql`lower(${t.name})`),
+]);
+
+export const baserowConnections = pgTable("baserow_connections", {
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** grid_providers.key of the row holding the encrypted credentials, in this organization. */
+  providerKey: text("provider_key").notNull(),
+  /** `native` (created here), `social` (social-baserow) or `imported_leads` (v2-provider-baserow). */
+  storage: text("storage").notNull().$type<"native" | "social" | "imported_leads">(),
+  name: text("name").notNull(),
+  purpose: text("purpose").notNull().default("general").$type<BaserowConnectionPurpose>(),
+  origin: text("origin").notNull(),
+  deployment: text("deployment").notNull().$type<"cloud" | "self_hosted">(),
+  authMethod: text("auth_method").notNull().$type<"token" | "password">(),
+  /** The sign-in email for password connections (not secret; shown to admins). */
+  accountEmail: text("account_email"),
+  isDefault: boolean("is_default").notNull().default(false),
+  quotaGroupId: uuid("quota_group_id").notNull(),
+  status: text("status").notNull().default("unchecked").$type<BaserowConnectionStatus>(),
+  lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+  lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+  consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+  lastError: text("last_error"),
+  lastHttpStatus: integer("last_http_status"),
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
+}, (t) => [
+  unique("baserow_connections_org_id_uq").on(t.organizationId, t.id),
+  uniqueIndex("baserow_connections_org_provider_key_uq").on(t.organizationId, t.providerKey),
+  uniqueIndex("baserow_connections_org_name_uq").on(t.organizationId, sql`lower(${t.name})`).where(sql`disconnected_at IS NULL`),
+  uniqueIndex("baserow_connections_org_one_default_uq").on(t.organizationId).where(sql`is_default`),
+  index("baserow_connections_quota_group_idx").on(t.organizationId, t.quotaGroupId),
+  check("baserow_connections_default_is_general", sql`NOT ${t.isDefault} OR (${t.purpose} = 'general' AND ${t.disconnectedAt} IS NULL)`),
+  check("baserow_connections_storage_key", sql`(${t.storage} = 'native' AND ${t.providerKey} = 'baserow-conn-' || ${t.id}::text)
+    OR (${t.storage} = 'social' AND ${t.providerKey} = 'social-baserow')
+    OR (${t.storage} = 'imported_leads' AND ${t.providerKey} = 'v2-provider-baserow')`),
+  foreignKey({
+    name: "baserow_connections_quota_group_fk",
+    columns: [t.organizationId, t.quotaGroupId, t.origin],
+    foreignColumns: [baserowQuotaGroups.organizationId, baserowQuotaGroups.id, baserowQuotaGroups.origin],
+  }),
+]);
+
+export const baserowWorkspaces = pgTable("baserow_workspaces", {
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  id: uuid("id").primaryKey().defaultRandom(),
+  connectionId: uuid("connection_id").notNull(),
+  purpose: text("purpose").notNull().$type<BaserowWorkspacePurpose>(),
+  name: text("name").notNull(),
+  baserowWorkspaceId: integer("baserow_workspace_id"),
+  databaseId: integer("database_id"),
+  blueprintKey: text("blueprint_key"),
+  blueprintVersion: text("blueprint_version"),
+  status: text("status").notNull().default("unchecked"),
+  rowsUsed: integer("rows_used"),
+  rowLimit: integer("row_limit"),
+  rowsCheckedAt: timestamp("rows_checked_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("baserow_workspaces_org_purpose_uq").on(t.organizationId, t.purpose).where(sql`purpose <> 'custom'`),
+  uniqueIndex("baserow_workspaces_org_connection_ws_uq").on(t.organizationId, t.connectionId, t.baserowWorkspaceId).where(sql`baserow_workspace_id IS NOT NULL`),
+  foreignKey({
+    name: "baserow_workspaces_connection_fk",
+    columns: [t.organizationId, t.connectionId],
+    foreignColumns: [baserowConnections.organizationId, baserowConnections.id],
+  }),
+]);
+
+/** Who changed which Baserow credential, and when. No secret material: a masked hint only. */
+export const baserowCredentialVersions = pgTable("baserow_credential_versions", {
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  id: uuid("id").primaryKey().defaultRandom(),
+  connectionId: uuid("connection_id").notNull(),
+  version: integer("version").notNull(),
+  source: text("source").notNull().$type<BaserowCredentialSource>(),
+  authMethod: text("auth_method").notNull().$type<"token" | "password">(),
+  keyHint: text("key_hint"),
+  origin: text("origin").notNull(),
+  changedBy: text("changed_by"),
+  /** grid_provider_credentials.updated_at this version corresponds to; detects saves made in the older settings pages. */
+  credentialUpdatedAt: timestamp("credential_updated_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+}, (t) => [
+  uniqueIndex("baserow_credential_versions_org_connection_version_uq").on(t.organizationId, t.connectionId, t.version),
+  foreignKey({
+    name: "baserow_credential_versions_connection_fk",
+    columns: [t.organizationId, t.connectionId],
+    foreignColumns: [baserowConnections.organizationId, baserowConnections.id],
+  }),
+]);
+
+export type BaserowConnectionRow = typeof baserowConnections.$inferSelect;
+export type BaserowQuotaGroupRow = typeof baserowQuotaGroups.$inferSelect;
+export type BaserowWorkspaceRow = typeof baserowWorkspaces.$inferSelect;
+export type BaserowCredentialVersionRow = typeof baserowCredentialVersions.$inferSelect;
