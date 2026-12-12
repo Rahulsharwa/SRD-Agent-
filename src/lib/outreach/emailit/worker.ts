@@ -18,6 +18,8 @@ import { isPersonDoNotContact } from "@/lib/crm/policies";
 import { isSuppressed } from "../suppression";
 import { suppressionFreshness } from "@/lib/suppression/freshness.server";
 import { markDraftSent } from "../intelligence/personalization";
+import { recordEmailEventSafely } from "@/lib/analytics/events.server";
+import { emailEventTypeFor } from "@/lib/analytics/rules";
 import { EmailitProvider } from "../provider";
 import { unsubscribePostUrl } from "../render";
 import { classifySendError } from "../sendErrors";
@@ -41,7 +43,8 @@ export async function scheduleEmailitReply(reply: ScheduledReply) {
   return row;
 }
 
-type Job = { mailboxId: string; emailId: string; status: string; campaignSendId?: string; messageId?: string };
+/** `eventId`, `occurredAt` and `machine` come from the webhook (analytics, plan §3.7); jobs queued before them lack them. */
+type Job = { mailboxId: string; emailId: string; status: string; campaignSendId?: string; messageId?: string; eventId?: string; occurredAt?: string; machine?: boolean };
 export async function enqueueEmailitJobs(jobs: Array<Job & { key: string }>) {
   if (jobs.length) await db.insert(inboundEvents).values(jobs.map(({ key, ...payload }) => ({
     organizationId: currentOrganizationId(), source: "emailit", eventType: payload.status,
@@ -90,6 +93,14 @@ async function delivery(job: Job) {
     ...(settled ? { status: "sent" as const, sentAt: row.email.sentAt ?? now, threadId: `emailit:${row.lead.id}` } : {}),
   };
   const [saved] = await db.update(outreachEmails).set(patch).where(eq(outreachEmails.id, row.email.id)).returning();
+  const eventType = emailEventTypeFor(status);
+  if (eventType) {
+    const occurred = job.occurredAt ? new Date(job.occurredAt) : null;
+    await recordEmailEventSafely({
+      emailId: row.email.id, provider: "emailit", providerEventId: job.eventId ?? `${job.emailId}:${eventType}`, type: eventType,
+      occurredAt: occurred && Number.isFinite(occurred.getTime()) && occurred.getTime() <= Date.now() + 300_000 ? occurred : now, machine: job.machine,
+    });
+  }
   if (settled && saved.status === "sent" && row.email.draftId) await markDraftSent(row.email.draftId, row.email.id);
   if (row.recipient && ["bounced", "complained", "unsubscribed", "suppressed"].includes(status)) {
     await suppress({

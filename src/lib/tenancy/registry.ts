@@ -35,6 +35,10 @@ export const SCOPED_TABLES: readonly ScopedTable[] = [
   snake("lead_lists"),
   snake("lead_list_memberships"),
   snake("import_chunks"),
+  snake("email_events"),
+  snake("email_engagement"),
+  snake("campaign_daily_metrics"),
+  snake("api_usage_daily"),
   // Prospecting / qualification
   snake("campaigns"),
   snake("targeted_domains"),
@@ -248,6 +252,9 @@ export const PER_ORG_UNIQUES: readonly { table: string; name: string; global: st
   { table: "baserow_reconcile_cursors", name: "baserow_reconcile_cursors_org_table_uq", global: "baserow_reconcile_cursors_table_id_key", definition: "(organization_id, table_id)" },
   { table: "lead_lists", name: "lead_lists_org_name_uq", global: "lead_lists_name_key", definition: "(organization_id, lower(btrim(name)))" },
   { table: "lead_list_memberships", name: "lead_list_memberships_org_list_person_uq", global: "lead_list_memberships_list_id_person_id_key", definition: "(organization_id, list_id, person_id)" },
+  { table: "email_events", name: "email_events_org_provider_event_uq", global: "email_events_provider_provider_event_id_key", definition: "(organization_id, provider, provider_event_id)" },
+  { table: "campaign_daily_metrics", name: "campaign_daily_metrics_org_campaign_channel_day_uq", global: "campaign_daily_metrics_campaign_id_channel_day_key", definition: "(organization_id, campaign_id, channel, day)" },
+  { table: "api_usage_daily", name: "api_usage_daily_org_day_provider_action_uq", global: "api_usage_daily_day_provider_action_key", definition: "(organization_id, day, provider, action)" },
   { table: "baserow_sync_outbox", name: "baserow_sync_outbox_org_table_entity_uq", global: "baserow_sync_outbox_table_id_entity_id_key", definition: "(organization_id, table_id, entity_id)" },
 ];
 

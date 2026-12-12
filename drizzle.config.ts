@@ -129,6 +129,10 @@ const OWNED_TABLES = [
   "lead_lists",
   "lead_list_memberships",
   "import_chunks",
+  "email_events",
+  "email_engagement",
+  "campaign_daily_metrics",
+  "api_usage_daily",
   // Approved AI campaign strategy revisions (src/lib/outreach/schema.ts)
   "outreach_campaign_revisions",
   // Campaign send attempts, written before each provider call

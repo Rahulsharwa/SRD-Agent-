@@ -25,7 +25,7 @@ import { monitoringChecks, type MonitoringCheckRow } from "./schema";
 type Measured = { key: string; organizationId: string | null; result: CheckResult };
 type Count = { organizationId: string; n: number };
 
-const PER_ORG: readonly string[] = [CHECKS.stuckSend.key, CHECKS.uncertainEmails.key, CHECKS.duplicateSend.key, CHECKS.deadLetters.key, CHECKS.freshness.key, CHECKS.backlog.key, CHECKS.credentials.key];
+const PER_ORG: readonly string[] = [CHECKS.stuckSend.key, CHECKS.uncertainEmails.key, CHECKS.duplicateSend.key, CHECKS.deadLetters.key, CHECKS.freshness.key, CHECKS.backlog.key, CHECKS.credentials.key, CHECKS.rowLimit.key];
 
 export async function runMonitoringChecks(now = new Date()): Promise<{ checked: number; failing: number; alerts: number }> {
   const measured: Measured[] = [];
@@ -90,6 +90,15 @@ export async function runMonitoringChecks(now = new Date()): Promise<{ checked: 
       org(CHECKS.freshness.key, row.organizationId, rules.freshness(fresh.state, fresh.ageMinutes));
     });
   }
+
+  // Baserow row limits that are known.
+  const limits = new Map<string, { name: string; used: number; limit: number }[]>();
+  for (const row of await db.execute<{ organizationId: string; name: string; used: number; limit: number }>(sql`
+    select organization_id as "organizationId", name, coalesce(rows_used, 0)::int as used, row_limit as "limit"
+    from baserow_workspaces where row_limit is not null and row_limit > 0`)) {
+    limits.set(row.organizationId, [...(limits.get(row.organizationId) ?? []), { name: row.name, used: Number(row.used), limit: Number(row.limit) }]);
+  }
+  for (const [organizationId, workspaces] of limits) org(CHECKS.rowLimit.key, organizationId, rules.rowLimit(workspaces));
 
   // Provider credentials that stopped working.
   const failedCredentials = new Map<string, string[]>();

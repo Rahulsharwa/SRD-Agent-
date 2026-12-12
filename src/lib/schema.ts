@@ -36,6 +36,8 @@ export * from "./social/schema";
 // Baserow connections, quota groups, workspace assignments (src/lib/baserow/).
 export * from "./baserow/schema";
 export * from "./monitoring/schema";
+// Analytics: email events and engagement, daily campaign metrics, API usage roll-ups (src/lib/analytics/).
+export * from "./analytics/schema";
 // Audit trail (audit_events)
 export * from "./audit/schema";
 

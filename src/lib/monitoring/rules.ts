@@ -20,6 +20,7 @@ export const CHECKS = {
   storage: { key: "database.storage", label: "Database storage", percent: 80 },
   walArchive: { key: "database.wal_archive", label: "WAL archive" },
   credentials: { key: "credentials.failed", label: "Provider credentials" },
+  rowLimit: { key: "baserow.row_limit", label: "Baserow rows", percent: 90 },
 } as const;
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -91,4 +92,15 @@ export function credentials(failed: string[]): CheckResult {
   return failed.length
     ? { status: "critical", value: failed.length, message: `Sign-in failing: ${failed.join(", ")}.`, detail: { failed } }
     : { status: "ok", value: 0, message: "Every provider sign-in works." };
+}
+
+/** Workspaces with a known Baserow row limit (plan §7): warn from 90%, critical once new rows are being held back. */
+export function rowLimit(workspaces: { name: string; used: number; limit: number }[]): CheckResult {
+  const fullest = [...workspaces].sort((a, b) => b.used / b.limit - a.used / a.limit)[0];
+  if (!fullest) return { status: "ok", value: null, message: "No Baserow row limit is set." };
+  const percent = Math.round((fullest.used / fullest.limit) * 1000) / 10;
+  const detail = { workspaces };
+  if (fullest.used >= fullest.limit) return { status: "critical", value: percent, message: `${fullest.name} is at its Baserow row limit (${fullest.used} of ${fullest.limit}); new rows are waiting.`, detail };
+  if (percent >= CHECKS.rowLimit.percent) return { status: "warning", value: percent, message: `${fullest.name} has used ${percent}% of its Baserow rows (${fullest.used} of ${fullest.limit}).`, detail };
+  return { status: "ok", value: percent, message: `Baserow rows: ${percent}% used at most.`, detail };
 }

@@ -27,7 +27,9 @@ export type PlatformJobName =
   | "discovery-live"
   | "social-publishing"
   | "social-analytics"
-  | "monitoring-checks";
+  | "monitoring-checks"
+  | "analytics-refresh"
+  | "analytics-rebuild";
 
 export type PlatformJob = {
   name: PlatformJobName;
@@ -116,6 +118,20 @@ export const PLATFORM_JOBS: readonly PlatformJob[] = [
     schedule: everyMinutes(1),
     get enabled() { return process.env.NODE_ENV === "production" && process.env.PAUSE_MONITORING !== "true"; },
     description: "Monitoring: stuck and duplicate sends, dead letters, workers, sync backlog and freshness, database, credentials",
+  },
+  {
+    // campaign_daily_metrics and api_usage_daily from their sources (plan §3.7).
+    // PAUSE_ANALYTICS=true stops both; email events still refresh their own days.
+    name: "analytics-refresh",
+    schedule: everyMinutes(10),
+    get enabled() { return process.env.NODE_ENV === "production" && process.env.PAUSE_ANALYTICS !== "true"; },
+    description: "Analytics: recompute yesterday's and today's daily metrics and API usage for each organization",
+  },
+  {
+    name: "analytics-rebuild",
+    schedule: dailyAt("02:30", "UTC"),
+    get enabled() { return process.env.NODE_ENV === "production" && process.env.PAUSE_ANALYTICS !== "true"; },
+    description: "Analytics: rebuild the last 35 days of daily metrics and API usage, correcting any drift",
   },
   {
     name: "history-prune",

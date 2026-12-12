@@ -258,6 +258,24 @@ async function release(job: Claimed, status: BaserowOutboxRow["status"], code: s
   }).where(mine(job));
 }
 
+/**
+ * Plan §7, row limit: a create takes one of the workspace's rows first, and is
+ * refused (blocked, `row_limit`) once a known limit is reached; updates never
+ * count. The structure check resets `rows_used` to Baserow's own count.
+ */
+async function reserveRow(ctx: TableCtx): Promise<boolean> {
+  const taken = await db.update(baserowWorkspaces).set({ rowsUsed: sql`coalesce(${baserowWorkspaces.rowsUsed}, 0) + 1` })
+    .where(and(inOrg(baserowWorkspaces), eq(baserowWorkspaces.id, ctx.workspace.id),
+      sql`(${baserowWorkspaces.rowLimit} is null or coalesce(${baserowWorkspaces.rowsUsed}, 0) < ${baserowWorkspaces.rowLimit})`))
+    .returning({ id: baserowWorkspaces.id });
+  return taken.length > 0;
+}
+
+async function releaseRow(ctx: TableCtx) {
+  await db.update(baserowWorkspaces).set({ rowsUsed: sql`greatest(0, coalesce(${baserowWorkspaces.rowsUsed}, 0) - 1)` })
+    .where(and(inOrg(baserowWorkspaces), eq(baserowWorkspaces.id, ctx.workspace.id)));
+}
+
 async function saveMap(ctx: TableCtx, entityId: string, patch: Partial<typeof baserowRowMap.$inferInsert>) {
   const values = { ...patch, updatedAt: new Date() };
   await db.insert(baserowRowMap).values({ organizationId: ctx.table.organizationId, tableId: ctx.table.id, entityId, ...values })
@@ -421,8 +439,17 @@ async function pushOne(job: Claimed, options: SyncOptions): Promise<void> {
     const local = localValues(ctx, record);
     const values = outboundChanges(ctx.managed, local, null);
     const { body, pendingLinks } = await toBaserow(ctx, values);
-    if (!await renew(job, true, ctx.limits.leaseMs)) return;
-    const created = await ctx.client.createRow(ctx.baserowTableId, { ...body, "AgentSDR ID": job.entityId, "AgentSDR Version": claimed });
+    if (!await reserveRow(ctx)) {
+      return release(job, "blocked", "row_limit", "The workspace has reached its Baserow row limit; new rows wait (existing rows still update). Raise the limit in Settings → Baserow.");
+    }
+    if (!await renew(job, true, ctx.limits.leaseMs)) { await releaseRow(ctx); return; }
+    let created: BaserowRow;
+    try {
+      created = await ctx.client.createRow(ctx.baserowTableId, { ...body, "AgentSDR ID": job.entityId, "AgentSDR Version": claimed });
+    } catch (error) {
+      await releaseRow(ctx);
+      throw error;
+    }
     await saveMap(ctx, job.entityId, {
       baserowRowId: created.id, localVersion: record.version, lastSyncedVersion: claimed, lastSyncedValues: await remoteValues(ctx, created),
       lastSyncedAt: new Date(), remoteModifiedAt: remoteModified(created), tombstonedAt: null,

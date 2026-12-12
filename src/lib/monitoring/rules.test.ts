@@ -65,3 +65,12 @@ describe("monitoring rules", () => {
     expect(rules.credentials(["Baserow: Main"])).toMatchObject({ status: "critical", message: "Sign-in failing: Baserow: Main." });
   });
 });
+
+describe("Baserow row limit", () => {
+  test("ok below 90%, warning from 90%, critical at the limit; the fullest workspace decides", () => {
+    expect(rules.rowLimit([]).status).toBe("ok");
+    expect(rules.rowLimit([{ name: "Leads & CRM", used: 800, limit: 1000 }]).status).toBe("ok");
+    expect(rules.rowLimit([{ name: "Leads & CRM", used: 100, limit: 1000 }, { name: "Campaigns", used: 905, limit: 1000 }])).toMatchObject({ status: "warning", value: 90.5 });
+    expect(rules.rowLimit([{ name: "Campaigns", used: 1000, limit: 1000 }]).status).toBe("critical");
+  });
+});

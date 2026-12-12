@@ -7,6 +7,14 @@ import { mailboxes } from "@/lib/outreach/schema";
 import { EmailitError, providerEmailId, readBoundedBody, verifyEmailitSignature, webhookEvents } from "@/lib/outreach/emailit/api";
 import { emailitConnection } from "@/lib/outreach/emailit/connections";
 import { drainEmailitJobs, enqueueEmailitJobs, handledEvents, noteSignedWebhook } from "@/lib/outreach/emailit/worker";
+import { isMachineEvent } from "@/lib/analytics/rules";
+
+/** When the provider says the event happened (ISO string or unix seconds), if it says. */
+function eventTime(object: Record<string, unknown> | null | undefined): string | undefined {
+  const value = object?.created_at ?? object?.timestamp ?? object?.occurred_at;
+  const date = typeof value === "number" ? new Date(value * 1000) : typeof value === "string" ? new Date(value) : null;
+  return date && Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
+}
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const id = z.uuid().safeParse((await params).id);
@@ -35,7 +43,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         return [{ mailboxId: id.data, emailId: email.data, status: event.type,
           key: event.type === "email.received" ? `received:${email.data}` : event.event_id,
           campaignSendId: meta.success && typeof meta.data.agentsdr_campaign_send_id === "string" ? meta.data.agentsdr_campaign_send_id : undefined,
-          messageId: typeof item?.message_id === "string" ? item.message_id : undefined }];
+          messageId: typeof item?.message_id === "string" ? item.message_id : undefined,
+          eventId: event.event_id, occurredAt: eventTime(item) ?? eventTime(event as Record<string, unknown>), machine: isMachineEvent(item) || undefined }];
       });
       await enqueueEmailitJobs(jobs);
       await noteSignedWebhook(id.data);

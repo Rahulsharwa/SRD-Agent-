@@ -48,6 +48,25 @@ export function WorkspaceCard({ view, connections, onChange }: { view: Workspace
     });
   }
 
+  async function setRowLimit() {
+    const value = await dialogs.prompt({
+      title: "Baserow row limit",
+      description: "Your Baserow plan's row limit for this workspace. Once it is reached, new rows wait and existing rows keep updating. Leave empty if you don't know it.",
+      label: "Rows",
+      defaultValue: view.workspace?.rowLimit ? String(view.workspace.rowLimit) : "",
+      placeholder: "e.g. 3000",
+      confirmLabel: "Save",
+      allowEmpty: true,
+    });
+    if (value === null) return;
+    const trimmed = value.replace(/[,\s]/g, "");
+    const rowLimit = trimmed ? Number(trimmed) : null;
+    void run("limit", () => baserowApi<{ requeued: number }>("sync/workspaces", { method: "PATCH", body: { purpose: view.purpose, rowLimit } }), (saved) => {
+      void onChange();
+      return saved.requeued ? `Saved. ${saved.requeued} waiting new row(s) queued again.` : "Saved.";
+    });
+  }
+
   return (
     <Frame>
       <FrameHeader
@@ -78,8 +97,13 @@ export function WorkspaceCard({ view, connections, onChange }: { view: Workspace
             )}
             <span className="text-paragraph-xs text-text-sub-600">
               {view.workspace.checkedAt ? `Checked ${when(view.workspace.checkedAt)}` : "Not checked yet"}
-              {view.workspace.rowsUsed !== null && view.workspace.checkedAt ? ` · ${view.workspace.rowsUsed.toLocaleString("en-US")} rows` : ""}
+              {rowsLabel(view.workspace.rowsUsed, view.workspace.rowLimit)}
             </span>
+            {(view.purpose === "leads_crm" || view.purpose === "campaigns") && (
+              <Button.Root size="small" variant="neutral" mode="ghost" disabled={busy !== null} onClick={() => void setRowLimit()}>
+                {busy === "limit" ? "Saving…" : view.workspace.rowLimit ? "Change row limit" : "Set row limit"}
+              </Button.Root>
+            )}
           </div>
         )}
         {view.workspace && view.blueprint.fixable && view.fixBlocked && actions > 0 && <Callout tone="info">{view.fixBlocked}</Callout>}
@@ -105,6 +129,14 @@ export function WorkspaceCard({ view, connections, onChange }: { view: Workspace
       </FramePanel>
     </Frame>
   );
+}
+
+/** "· 1,240 of 3,000 rows (41%)", or the count alone when the limit is unknown. */
+function rowsLabel(used: number | null, limit: number | null): string {
+  if (used === null && !limit) return "";
+  const count = (used ?? 0).toLocaleString("en-US");
+  if (!limit) return ` · ${count} rows`;
+  return ` · ${count} of ${limit.toLocaleString("en-US")} rows (${Math.min(100, Math.round(((used ?? 0) / limit) * 100))}%)`;
 }
 
 function describePlan(plan: FixPlan): string {

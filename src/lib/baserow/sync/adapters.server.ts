@@ -10,6 +10,8 @@ import { listIdsForPeople, setPersonLists } from "@/lib/leads/lists.server";
 import { findPeopleByIdentity } from "@/lib/leads/records";
 import { companies, importRuns, leadListMemberships, leadLists, people, type ImportRunStatus, type LeadListSource } from "@/lib/leads/schema";
 import { TARGETS } from "@/lib/imports/mapping";
+import { apiUsageDaily, campaignDailyMetrics } from "@/lib/analytics/schema";
+import { CHANNEL_LABEL, dailyKey, parseDailyKey, parseUsageKey, providerLabel, usageKey } from "@/lib/analytics/rules";
 import { mailboxes, outreachCampaignRevisions, outreachCampaigns, outreachEmails, outreachLeads, suppressionList } from "@/lib/outreach/schema";
 import { eligibilityFor } from "@/lib/suppression/eligibility.server";
 import { ELIGIBILITY_LABEL } from "@/lib/suppression/rules";
@@ -25,7 +27,8 @@ import type { Canonical, CanonicalValues } from "./values";
  *
  * Phase 7 covers Leads, Companies and Suppressions both ways and Campaigns,
  * Enrollments and Emails from PostgreSQL to Baserow; Phase 9 adds Lead Lists
- * (both ways), Import History (from PostgreSQL) and Leads' "Lead Lists". The
+ * (both ways), Import History (from PostgreSQL) and Leads' "Lead Lists"; Phase
+ * 10 adds Daily Analytics and API Usage (from PostgreSQL). The
  * rest of the blueprints' tables are added by the phases that own their data.
  */
 
@@ -468,8 +471,70 @@ const emails: Adapter = {
   onLocalDelete: "delete_row",
 };
 
+/* Roll-ups (plan §3.7): keyed by what they count, not by row id, so a rebuild keeps the same Baserow row. */
+
+const dailyAnalytics: Adapter = {
+  key: "daily_analytics",
+  purpose: "campaigns",
+  fields: ["Day", "Date", "Campaign", "Channel", "Sent", "Delivered", "Unique Opens", "Unique Clicks", "Replied", "Positive Replies",
+    "Bounced", "Unsubscribed", "Meetings Booked"],
+  async load(ids) {
+    const keys = ids.map(parseDailyKey).filter((k): k is NonNullable<typeof k> => k !== null);
+    if (!keys.length) return new Map();
+    const rows = await db.select({ metric: campaignDailyMetrics, name: outreachCampaigns.name }).from(campaignDailyMetrics)
+      .innerJoin(outreachCampaigns, eq(outreachCampaigns.id, campaignDailyMetrics.campaignId))
+      .where(and(inOrg(campaignDailyMetrics), inArray(campaignDailyMetrics.campaignId, [...new Set(keys.map((k) => k.campaignId))]),
+        inArray(campaignDailyMetrics.day, [...new Set(keys.map((k) => k.day))])));
+    const wanted = new Set(ids);
+    const out = new Map<string, LocalRecord>();
+    for (const { metric: m, name } of rows) {
+      const id = dailyKey({ campaignId: m.campaignId, channel: m.channel, day: m.day });
+      if (!wanted.has(id)) continue;
+      out.set(id, {
+        version: m.version, updatedAt: m.updatedAt,
+        values: {
+          "Day": `${m.day} · ${name}`, "Date": m.day, "Campaign": [m.campaignId], "Channel": CHANNEL_LABEL[m.channel] ?? "Email",
+          "Sent": m.sent, "Delivered": m.delivered, "Unique Opens": m.uniqueOpens, "Unique Clicks": m.uniqueClicks, "Replied": m.replies,
+          "Positive Replies": m.positiveReplies, "Bounced": m.bounces, "Unsubscribed": m.unsubscribes, "Meetings Booked": m.meetings,
+        },
+      });
+    }
+    return out;
+  },
+  onRemoteDelete: "recreate",
+  onLocalDelete: "delete_row",
+};
+
+const apiUsage: Adapter = {
+  key: "api_usage",
+  purpose: "campaigns",
+  fields: ["Day", "Date", "Provider", "Action", "Requests", "Errors", "Cost USD"],
+  async load(ids) {
+    const keys = ids.map(parseUsageKey).filter((k): k is NonNullable<typeof k> => k !== null);
+    if (!keys.length) return new Map();
+    const rows = await db.select().from(apiUsageDaily).where(and(inOrg(apiUsageDaily),
+      inArray(apiUsageDaily.provider, [...new Set(keys.map((k) => k.provider))]), inArray(apiUsageDaily.day, [...new Set(keys.map((k) => k.day))])));
+    const wanted = new Set(ids);
+    const out = new Map<string, LocalRecord>();
+    for (const row of rows) {
+      const id = usageKey(row);
+      if (!wanted.has(id)) continue;
+      out.set(id, {
+        version: row.version, updatedAt: row.updatedAt,
+        values: {
+          "Day": `${row.day} · ${providerLabel(row.provider)} · ${row.action}`, "Date": row.day, "Provider": providerLabel(row.provider),
+          "Action": row.action, "Requests": row.requests, "Errors": row.errors, "Cost USD": Number(row.costUsd),
+        },
+      });
+    }
+    return out;
+  },
+  onRemoteDelete: "recreate",
+  onLocalDelete: "delete_row",
+};
+
 export const ADAPTERS: Record<string, Adapter> = Object.fromEntries(
-  [leads, companiesAdapter, leadListsAdapter, importHistory, suppressions, campaigns, enrollments, emails].map((adapter) => [`${adapter.purpose}:${adapter.key}`, adapter]),
+  [leads, companiesAdapter, leadListsAdapter, importHistory, suppressions, campaigns, enrollments, emails, dailyAnalytics, apiUsage].map((adapter) => [`${adapter.purpose}:${adapter.key}`, adapter]),
 );
 
 export function adapterFor(purpose: string, key: string): Adapter | null {
@@ -491,6 +556,12 @@ export async function allEntityVersions(purpose: string, key: string): Promise<{
     case "campaigns:emails": return db.select({ id: outreachEmails.id, version: outreachEmails.version }).from(outreachEmails)
       .innerJoin(outreachLeads, eq(outreachLeads.id, outreachEmails.leadId)).innerJoin(outreachCampaigns, eq(outreachCampaigns.id, outreachLeads.campaignId))
       .where(eq(outreachCampaigns.organizationId, org));
+    case "campaigns:daily_analytics": return (await db.select({ campaignId: campaignDailyMetrics.campaignId, channel: campaignDailyMetrics.channel,
+      day: campaignDailyMetrics.day, version: campaignDailyMetrics.version }).from(campaignDailyMetrics).where(eq(campaignDailyMetrics.organizationId, org)))
+      .map((row) => ({ id: dailyKey(row), version: row.version }));
+    case "campaigns:api_usage": return (await db.select({ provider: apiUsageDaily.provider, action: apiUsageDaily.action, day: apiUsageDaily.day,
+      version: apiUsageDaily.version }).from(apiUsageDaily).where(eq(apiUsageDaily.organizationId, org)))
+      .map((row) => ({ id: usageKey(row), version: row.version }));
     default: return [];
   }
 }

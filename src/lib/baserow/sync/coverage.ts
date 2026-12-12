@@ -7,7 +7,7 @@
  */
 export const SYNCED_TABLES = {
   leads_crm: ["leads", "companies", "lead_lists", "import_history", "suppressions"],
-  campaigns: ["campaigns", "enrollments", "emails"],
+  campaigns: ["campaigns", "enrollments", "emails", "daily_analytics", "api_usage"],
 } as const;
 
 export type SyncedPurpose = keyof typeof SYNCED_TABLES;

@@ -105,6 +105,26 @@ export async function setBaserowSync(purpose: string, enabled: boolean, actor: s
   return result;
 }
 
+/**
+ * The workspace's Baserow row limit (plan §7): null = unknown, nothing is
+ * refused. Raising or clearing it puts the creates it held back (`row_limit`)
+ * back in the queue.
+ */
+export async function setBaserowRowLimit(purpose: string, rowLimit: number | null, actor: string | null): Promise<{ purpose: string; rowLimit: number | null; rowsUsed: number | null; requeued: number }> {
+  if (rowLimit !== null && (!Number.isInteger(rowLimit) || rowLimit < 1 || rowLimit > 100_000_000)) throw new SyncAdminError("The row limit must be a whole number above 0, or empty.");
+  const workspace = await workspaceFor(purpose);
+  await db.update(baserowWorkspaces).set({ rowLimit, updatedAt: new Date() })
+    .where(and(inOrg(baserowWorkspaces), eq(baserowWorkspaces.id, workspace.id)));
+  const tableIds = (await db.select({ id: baserowTables.id }).from(baserowTables)
+    .where(and(inOrg(baserowTables), eq(baserowTables.workspaceId, workspace.id)))).map((t) => t.id);
+  const requeued = tableIds.length ? await db.update(baserowSyncOutbox)
+    .set({ status: "pending", errorCode: null, error: null, nextAttemptAt: new Date(), updatedAt: new Date() })
+    .where(and(inOrg(baserowSyncOutbox), inArray(baserowSyncOutbox.tableId, tableIds), eq(baserowSyncOutbox.status, "blocked"), eq(baserowSyncOutbox.errorCode, "row_limit")))
+    .returning({ id: baserowSyncOutbox.id }) : [];
+  console.info(`[baserow sync] ${purpose} row limit set to ${rowLimit ?? "unknown"} by ${actor ?? "unknown"}; ${requeued.length} create(s) requeued`);
+  return { purpose, rowLimit, rowsUsed: workspace.rowsUsed, requeued: requeued.length };
+}
+
 /* ---------------------------------------------------------------- health */
 
 export type SyncHealth = {

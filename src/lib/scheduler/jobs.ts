@@ -89,6 +89,12 @@ export async function startPlatformJob(name: PlatformJobName): Promise<StartedJo
       const summary = await runMonitoringChecks();
       return { body: { ok: true, ...summary }, done: finished };
     }
+    case "analytics-refresh":
+    case "analytics-rebuild": {
+      const { runAnalyticsRollups, REBUILD_DAYS } = await import("@/lib/analytics/jobs.server");
+      const summary = await runAnalyticsRollups(name === "analytics-refresh" ? 2 : REBUILD_DAYS);
+      return { body: { ok: true, ...summary }, done: finished };
+    }
     case "history-prune": {
       // Shared history, once a day for the whole platform (it used to ride
       // along with the LinkedIn daily reset, which is now per organization).
