@@ -134,7 +134,10 @@ export default function DialogProvider({ children }: { children: React.ReactNode
               }
             >
               <Modal.Title>{options.title}</Modal.Title>
-              {options.description && <Modal.Description>{options.description}</Modal.Description>}
+              {options.description && (typeof options.description === "string" || typeof options.description === "number"
+                ? <Modal.Description>{options.description}</Modal.Description>
+                // Radix renders the description as a <p>; a rich one (paragraphs, lists) goes in a <div> so it is valid HTML.
+                : <Modal.Description asChild><div>{options.description}</div></Modal.Description>)}
             </Modal.Header>
 
             {request.kind === "prompt" && (
