@@ -83,7 +83,7 @@ async function main() {
       lines.push({ ok: ws.status === "ok", text: `structure check: ${ws.status}${ws.status === "ok" ? "" : " (run the check, then Fix automatically, in Settings → Baserow)"}` });
       if (ws.row_limit !== null) lines.push({ ok: true, warn: (ws.rows_used ?? 0) >= ws.row_limit * 0.8, text: `rows: ${ws.rows_used ?? "?"} of ${ws.row_limit}` });
       const people = await sql<{ n: number }[]>`select count(*)::int as n from people where organization_id = ${org.id}`;
-      lines.push({ ok: true, text: `${people[0].n} people would be queued once (one outbox row each) when sync is switched on` });
+      if (!ws.sync_enabled) lines.push({ ok: true, text: `${people[0].n} people would be queued once (one outbox row each) when sync is switched on` });
 
       const queue = await sql<{ status: string; n: number; oldest_hours: number | null }[]>`
         select status, count(*)::int as n, extract(epoch from now() - min(created_at)) / 3600 as oldest_hours
@@ -99,6 +99,14 @@ async function main() {
         lines.push({ ok: count("dead_letter") === 0, text: `dead letters: ${count("dead_letter")}` });
         lines.push({ ok: count("blocked") === 0, warn: count("blocked") > 0, text: `blocked: ${count("blocked")}${count("blocked") ? " (a credential, permission or row-limit problem; Sync health says which)" : ""}` });
         lines.push({ ok: oldest < 24, text: `queue: ${queue.reduce((n, q) => n + q.n, 0)} waiting, oldest ${oldest.toFixed(1)} h` });
+        // Nothing drains the queue without the sync loop: it runs only in production and stops under PAUSE_BASEROW_SYNC.
+        const attempted = await sql<{ n: number }[]>`select count(*)::int as n from baserow_sync_outbox where organization_id = ${org.id} and (attempts > 0 or status = 'synced')`;
+        const loop = await sql<{ minutes: number }[]>`select extract(epoch from now() - max(beat_at)) / 60 as minutes from worker_heartbeats where worker = 'baserow-sync'`;
+        const loopMinutes = loop[0]?.minutes ?? null;
+        const waiting = queue.reduce((n, q) => n + q.n, 0);
+        if (waiting > 0 && (loopMinutes === null || loopMinutes > 2)) {
+          lines.push({ ok: false, text: `the sync loop is not running on this server (${loopMinutes === null ? "it has never beaten" : `silent ${Math.round(loopMinutes)} min`}): nothing drains the queue${attempted[0].n === 0 ? ", and no change has been attempted yet" : ""}. It runs in production only, and not under PAUSE_BASEROW_SYNC` });
+        }
         lines.push({ ok: true, warn: conflicts[0].n > 0, text: `open conflicts: ${conflicts[0].n}` });
       }
       const ok = lines.every((l) => l.ok);
