@@ -43,17 +43,9 @@ import { emailitEnrollmentFromThread, emailitReplyContext } from "@/lib/outreach
 import { outreachLeads } from "@/lib/outreach/schema";
 import { inOrg } from "@/lib/tenancy/scope";
 
-/** Deliberately conservative: only direct first-person suppression commands match. */
-export function detectsExplicitDncIntent(text: string): boolean {
-  const normalized = text.toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, " ").trim();
-  return [
-    /\bunsubscribe\s+me\b/,
-    /\bremove\s+me\s+from\s+(?:your|the)\s+(?:list|emails?)\b/,
-    /\b(?:do not|don't)\s+(?:contact|email|message|call)\s+me\b/,
-    /\bstop\s+(?:contacting|emailing|messaging|calling)\s+me\b/,
-    /\bno\s+more\s+(?:emails?|messages?|calls?)\b/,
-  ].some((pattern) => pattern.test(normalized));
-}
+export { detectsExplicitDncIntent } from "./optOut";
+import { detectsComplaintOrBareStop, detectsExplicitDncIntent } from "./optOut";
+import { v2ReplyScope } from "@/lib/outreach/v2/reply.server";
 
 /**
  * True when an applied (non-stale) classification landed on the seeded "Do Not
@@ -222,7 +214,11 @@ async function classificationContext(messageId: string): Promise<{
     expectedContextVersion: scope.record.contextVersion,
     personId: scope.record.personId,
     emailitEnrollmentId: emailitEnrollmentFromThread(scope.conversation.providerThreadId),
-    dncIntent: detectsExplicitDncIntent(scope.message.bodyText),
+    // A V2 email's footer asks the person to reply "stop": on such a thread a bare
+    // stop or a complaint suppresses too, before any draft is written.
+    dncIntent: detectsExplicitDncIntent(scope.message.bodyText) || (scope.conversation.channel === "email"
+      && detectsComplaintOrBareStop(scope.message.bodyText)
+      && await v2ReplyScope(scope.record.personId, scope.conversation.providerThreadId) !== null),
     timeZone: now.timeZone,
     input: {
       ...contextInput,

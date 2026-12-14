@@ -179,7 +179,7 @@ async function loadV2State(input: {
 }
 
 /** The record for this enrollment and stage (null stage: research), from trusted rows only. */
-function v2RecordFor(context: Context, stage: number, research: unknown, organizationName: string) {
+function v2RecordFor(context: Context, stage: number | null, research: unknown, organizationName: string) {
   const v2 = context.v2!;
   const profile = context.profile?.profile as RecordProfile | undefined;
   return buildV2Record({
@@ -194,6 +194,12 @@ function v2RecordFor(context: Context, stage: number, research: unknown, organiz
     dueAt: "dueAt" in v2.timing ? v2.timing.dueAt : null, minGapSatisfied: v2.timing.status === "due", pendingSend: v2.pendingSend,
     history: v2.sent satisfies SentEmail[], research,
   });
+}
+
+/** Agent 04's base record for an enrollment: no stage (a reply), with the enrollment's research when it is ready. */
+export function v2ReplyBaseRecord(context: Context, organizationName: string) {
+  const research = context.v2?.research?.agentOutput as { action?: string; research?: unknown } | null | undefined;
+  return v2RecordFor(context, null, research?.action === "research_ready" ? research.research ?? null : null, organizationName);
 }
 
 /**

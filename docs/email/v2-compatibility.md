@@ -250,3 +250,46 @@ There is one migration script, `scripts/add-draft-agent-output.ts`. It adds the 
   - `scripts/e2e/v2-prompt-editor.ts`: 11 checks on a disposable database (protected-section refusal, request preview, fixture listing, fixture test recorded, publish refused then allowed, impact, tenancy).
   - `scripts/e2e/v2-editor-render.tsx`: 9 render checks of the editor components (run without the `react-server` condition, which cannot render client components).
   - `tsc` passes; lint 0 errors, 90-warning baseline; `npm test` 2056 pass; the build succeeds.
+
+## 14. Phase 6 result: Agent 04 in the CRM reply engine (15 Dec 2026)
+
+- **Scope.** Agent 04 answers only an email reply step (the immediate reply, or the no-sequence reply) on a thread that belongs to exactly one V2 enrollment (`v2ReplyScope`: the person's enrollment whose sent emails carry the thread, or the Emailit route's id). Every other conversation keeps the CRM writer unchanged. Classification, stages, Action required and follow-up sequences are untouched; Agent 04 replaces only the reply writer.
+- **Guards before any model** (`outreach/v2/reply.ts` `v2ReplyGuard`, shared by the agent and the fallback): Do Not Contact, a suppressed address, a stopped enrollment, an explicit opt-out. On a V2 thread a bare "stop" or a spam complaint also counts (`crm/optOut.ts`): the V2 footer asks people to reply stop. Classification already sets Do Not Contact for these, so no draft job is enqueued; the guard repeats the check at drafting. (The classifier call itself still runs, as for every reply; it writes nothing.)
+- **Record** (`reply.server.ts` `buildV2ReplyRecord`): the enrollment's V2 record with no stage, plus:
+  - the CRM thread as history;
+  - the inbound being answered, with its RFC Message-ID and thread;
+  - the calendar as the gateway and provider know it: the open proposal's id as `request_id`, verified free slots with stable `slot_id`s, `existing_event_id`, and `callback_status`.
+  An invitation whose times have all passed is closed first (`meeting_expired`), so the agent may ask again.
+- **Exact calendar verification** (`scheduling/v2Verify.ts`). `callback_status = confirmed` and an `event_id` are given only when all of these hold:
+  - the proposal is provider-settled (`booked`);
+  - a CRM meeting carries the provider event id;
+  - the request id is the proposal;
+  - start and end are within a minute;
+  - the time zone matches;
+  - the attendee is the record's person.
+  Otherwise the status is pending or mismatch, and the validator refuses any text that states a booking.
+- **Decisions** (`planV2Reply`, on `executionEligibility`):
+  - a draft follows the sequence's automatic-reply setting only when eligible (live, not review_required, `queue_for_validation`); otherwise it waits for a person;
+  - suppress and block_address apply even from a preview;
+  - availability, booking and cancellation run through the gateway (`proposeMeeting` / `confirmMeeting` / `cancelMeeting`), and only where the organization books automatically and the request matches the open proposal exactly (request id, slot, attendee, event id); the agent is then asked once more with the result;
+  - a reschedule, a hold, human_review, a mismatch, a pending booking or a refused operation goes to Action required as a failed draft that says why;
+  - defer parks the record until the due date; close idles it.
+- **Fallback.** Any Agent 04 failure (no valid output after the runner's retries, a record that cannot be built) falls back to the CRM writer. The fallback runs after the same guards. Its draft must pass `fallbackDraftIssues`: no booking stated without a confirmed calendar, and no recipient outside the conversation. It is always held for a person (`finishGeneratedDraft` `forceReview`: never auto-sent) and marked `response.v2.fallback = true`.
+- **One run per inbound.** The CRM job queue keeps one draft job per classification. A V2 run also claims its draft revision (`response.v2Claim`); a concurrent prepare is refused while the claim is fresh (3 minutes). `failDraftGeneration` no longer fails a revision a newer run took over (a fix that applies to every CRM draft).
+- **Emailit.** A CRM reply on a V2 enrollment's Emailit route sends the package's nested-table HTML rendered from the approved text (`crm/send.ts`), and Body_Text stays canonical.
+- **Storage.** No migration. Agent 04's validated output goes to `crm_drafts.response.v2`, with the model's Body_HTML replaced by its hash. The decision is recorded as a `draft.v2_decision` CRM event.
+- **Verified:**
+  - `v2Verify.test.ts` and `reply.test.ts`: 16 tests.
+  - `scripts/e2e/v2-reply-agent.ts`: 20 checks on a disposable database, through the real Gmail ingest, classification and draft jobs. They cover:
+    - the reply pausing the campaign, Agent 04 live on the right inbound, Body_Text with the audit, eligibility, and no further campaign sends;
+    - a bare stop suppressed with no run;
+    - fallback marked and never auto-sent;
+    - unconfirmed booking refused for both writers;
+    - an exact provider-settled booking stated; a 10-minute mismatch refused;
+    - pending booking to a person with no run; manual booking mode to a person with nothing booked;
+    - expired invitation closed;
+    - a superseded inbound never answered, and concurrent drafting giving one run and one draft;
+    - three concurrent schedulers sending FU1 once;
+    - tenancy.
+  - Regression on fresh databases: `referral-campaign-thread`, `crm-auto-follow-ups` (31), `meeting-scheduling`, `v2-campaign-send` (29), `failure-scenarios` (11), `campaign-drafts` and `suppression-scopes` all pass.
+  - `tsc` passes. Lint shows 0 errors and the 90-warning baseline. `npm test`: 2072 pass. The build succeeds.

@@ -1,7 +1,9 @@
 import { EmailitProvider } from "@/lib/outreach/provider";
 import { emailitMailboxForAddress, findEmailitEnrollment, permittedEmailitRecipient } from "@/lib/outreach/emailit/campaign";
 import { EmailSendError } from "@/lib/outreach/sendErrors";
-import { appendUnsubscribeFooter, unsubscribePostUrl } from "@/lib/outreach/render";
+import { appendUnsubscribeFooter, unsubscribeFooterHtml, unsubscribePostUrl } from "@/lib/outreach/render";
+import { renderV2EmailHtml } from "@/lib/outreach/v2/html";
+import { isV2Campaign } from "@/lib/outreach/v2/version";
 import { renderEmailHtml } from "@/lib/initial-outreach/content";
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -188,7 +190,9 @@ export const sendThroughCrmProvider: CrmSendAdapter = async (input) => {
       let result: Awaited<ReturnType<typeof EmailitProvider.sendReply>>;
       const text = appendUnsubscribeFooter(input.bodyText, email);
       const original = enrollment.rootSubject || input.subject;
-      const sentEmail = { subject: /^re:/i.test(original) ? original : `Re: ${original}`, text, html: renderEmailHtml(text) };
+      // A V2 campaign's reply carries the package's nested-table HTML, rendered from the approved text (Emailit only).
+      const html = isV2Campaign(enrollment.campaign) ? renderV2EmailHtml(input.bodyText) + unsubscribeFooterHtml(email) : renderEmailHtml(text);
+      const sentEmail = { subject: /^re:/i.test(original) ? original : `Re: ${original}`, text, html };
       try {
         result = await EmailitProvider.sendReply(mailboxId, enrollment.lead.emailitRoute, {
           from: input.accountRef, to: [email], ...sentEmail, inReplyTo: input.inReplyTo, references: input.references,

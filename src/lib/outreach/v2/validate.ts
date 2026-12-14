@@ -20,6 +20,9 @@ const stripRe = (subject: string) => subject.replace(/^(\s*re:\s*)+/i, "").trim(
 /** A booking stated as done: only allowed once the provider has confirmed it. */
 const BOOKING_CLAIM = /\b(meeting|call|invitation|invite|slot|appointment)\b[^.?!\n]{0,60}\b(is|has been|was|are)\s+(now\s+)?(booked|confirmed|scheduled|sent)\b|\b(i|we)('ve| have)\s+(booked|scheduled|sent (you )?(an|the) (invite|invitation))\b/i;
 
+/** True when the text states a booking as done. */
+export const statesUnconfirmedBooking = (text: string) => BOOKING_CLAIM.test(text);
+
 export function calendarVerified(record: Pick<V2Record, "calendar">) {
   const calendar = record.calendar;
   return Boolean(calendar && calendar.callback_status === "confirmed" && calendar.event_id);

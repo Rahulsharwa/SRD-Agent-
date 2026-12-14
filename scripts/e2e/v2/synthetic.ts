@@ -131,3 +131,54 @@ export function openRouterStub(respond: Responder, onCall?: (agent: Agent, recor
     }] });
   }, { preconnect: before.preconnect });
 }
+
+const REPLY = fixture<V2Output>("agent-04/example-output.json");
+
+/**
+ * Agent 04 outputs for the record it answers: a reply draft (optionally one
+ * that claims a booking), a booking request for the first verified slot, a
+ * suppression, or an invalid object (no reply_intelligence) that the runner refuses.
+ */
+export function replyOutput(record: V2Record, kind: "draft" | "claim_booked" | "book" | "suppress" | "review" | "invalid" = "draft"): V2Output {
+  const inbound = record.inbound!;
+  const head = { ...header("v2Reply", record), reason_code: `SYNTHETIC_${kind.toUpperCase()}` };
+  const routing = { technique_id: "23", technique: "Reply-intent classification", reason: "Reads the reply.", location: "state", email_excerpt: null, evidence_ids: [inbound.event_id] };
+  const sales = (uses: object[]) => ({ ...REPLY.sales_intelligence!, techniques_used: uses, evidence_ids: [inbound.event_id] });
+  const reply = (over: Record<string, unknown>) => ({ ...REPLY.reply_intelligence!, inbound_event_id: inbound.event_id, ...over });
+  if (kind === "invalid") return { ...head, action: "draft_reply", review_required: false, history_draft: null, next_action: { action: "await_approval", sequence_complete: false, due_at: null } } as unknown as V2Output;
+  if (kind === "suppress" || kind === "review") {
+    return { ...head, action: kind === "suppress" ? "suppress" : "human_review", review_required: kind === "review", history_draft: null, sales_intelligence: sales([routing]),
+      reply_intelligence: reply(kind === "suppress" ? { primary_intent: "unsubscribe", suppression_scope: "person_and_address" } : { primary_intent: "legal_or_sensitive" }),
+      next_action: { action: kind === "suppress" ? "suppress_person" : "human_review", sequence_complete: false, due_at: null, reason: "Synthetic." } } as unknown as V2Output;
+  }
+  if (kind === "book") {
+    const slot = record.calendar!.slots![0]!;
+    return { ...head, action: "request_booking", review_required: false, history_draft: null, sales_intelligence: sales([routing]),
+      reply_intelligence: reply({ primary_intent: "slot_selected", meeting_status: "booking_pending", calendar_request: {
+        operation: "book", request_id: record.calendar!.request_id, existing_event_id: null, owner_id: null, attendee_email: record.person.email,
+        timezone: record.calendar!.timezone ?? null, duration_minutes: 15, preferred_window: null, slot_id: slot.slot_id, start: slot.start, end: slot.end, purpose: "Discuss the programme" } }),
+      next_action: { action: "create_calendar_event", sequence_complete: false, due_at: null, reason: "Synthetic." } } as unknown as V2Output;
+  }
+  const first = record.person.first_name ?? "there";
+  const subject = record.history.find((item) => item.stage === 0)?.subject ?? "your team";
+  const ids = [...record.history.map((item) => item.message_id), inbound.message_id].filter((id): id is string => Boolean(id));
+  const body = [
+    `Dear ${first},`,
+    kind === "claim_booked" ? "Thank you for the question. Our meeting is booked for Tuesday." : "Thank you for the question. The programme sits beside your current training.",
+    "- One task is scored before and after.\n- The manager reviews the scores after two weeks.",
+    "Would a short call next week help?",
+    "All the best,",
+    record.company_knowledge.approved_signature ?? "",
+    record.company_knowledge.required_footer ?? "",
+  ].filter(Boolean).join("\n\n");
+  return { ...head, action: "draft_reply", review_required: false,
+    history_draft: { Email_Type: "Reply", Sequence: null, To: record.person.email, Subject: `Re: ${subject.replace(/^(\s*re:\s*)+/i, "")}`, Body_Text: body,
+      Body_HTML: renderV2EmailHtml(body), Thread_ID: inbound.thread_id, In_Reply_To: inbound.message_id, References: ids },
+    sales_intelligence: sales([
+      { technique_id: "22", technique: "Active listening", reason: "Acknowledges the question.", location: "Opening", email_excerpt: "Thank you for the question.", evidence_ids: [inbound.event_id] },
+      { technique_id: "27", technique: "Consultative/discovery-led selling", reason: "One low-effort question.", location: "CTA", email_excerpt: "Would a short call next week help?", evidence_ids: [inbound.event_id] },
+      routing,
+    ]),
+    reply_intelligence: reply({ primary_intent: "request_details", meeting_status: record.state.meeting_status ?? "none" }),
+    next_action: { action: "queue_for_validation", sequence_complete: false, due_at: null, reason: "Synthetic reply." } } as unknown as V2Output;
+}
