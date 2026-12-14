@@ -903,3 +903,16 @@ step from ever sending twice; a stale `sending` claim fails the lead as
 refusal one. A reply on any channel marks the Person's enrollments
 `replied` in `ingestInboundReplyInTransaction`, beside email and LinkedIn;
 the reply reaches Action required the usual way.
+
+## Graphify: a local, code-only dependency graph
+
+Graphify (`graphifyy` on PyPI) is installed locally via `pipx install
+graphifyy` for this pilot — local only, code-only, manual refresh, no
+hosted MCP, no LLM backend, no git hooks. Exact refresh and query commands
+live in `.claude/skills/graphify/SKILL.md`, not here. Its output
+(`graphify-out/`) is gitignored and disposable — never commit it, and
+rebuild it with the skill's refresh command rather than assuming it exists.
+`outline`/`importers`/`chain` merge same-named files (e.g. the four
+`worker.ts`), and SQL plus any `build`/`dist`/`target` directory are not in
+the graph — treat graph answers as candidates and confirm with `rg` before
+editing.
