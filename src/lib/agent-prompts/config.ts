@@ -1,16 +1,34 @@
 import { z } from "zod";
 import { strategistOutput } from "@/lib/discovery/recommendation-schema";
 import { AGENT_MODEL_ROLES, type AgentModelRole } from "@/lib/agent-models/config";
+import { isV2Agent, V2_AGENT_IDS, v2Agents, v2PackagePrompt } from "./v2/agents";
 import { promptTokenErrors } from "./variables";
 
-export const agentIdSchema = z.enum(["research", "outreach", "followUp", "reply", "discovery"]);
+export const legacyAgentIds = ["research", "outreach", "followUp", "reply", "discovery"] as const;
+export const agentIdSchema = z.enum([...legacyAgentIds, ...V2_AGENT_IDS]);
 export type AgentId = z.infer<typeof agentIdSchema>;
 
 export const agentIds = agentIdSchema.options;
 
 /** The Settings → AI models role whose routes an agent runs on. */
 export function modelRoleFor(agent: AgentId): AgentModelRole {
-  return agent;
+  return isV2Agent(agent) ? v2Agents[agent].modelRole : agent;
+}
+
+/** The framework an agent's prompts must use: V2 slots are V2.0 only, legacy slots six-section only. */
+export const frameworkFor = (agent: AgentId): PromptFramework => isV2Agent(agent) ? "v2-10" : "legacy6";
+
+/** What the editor shows for an agent, legacy or V2. */
+export function agentDefinition(agent: AgentId) {
+  if (isV2Agent(agent)) {
+    const definition = v2Agents[agent];
+    return {
+      label: definition.label, objective: definition.objective, inputLabel: "V2 record (JSON)", reviewLabel: "V2 output review",
+      exampleInput: JSON.stringify(definition.exampleInput, null, 2),
+    };
+  }
+  const { label, objective, inputLabel, reviewLabel, exampleInput } = agents[agent];
+  return { label, objective, inputLabel, reviewLabel, exampleInput };
 }
 
 const emailDraft = z.object({
@@ -148,7 +166,7 @@ export function stripProtectedSections(systemPrompt: string, framework = detectP
   }).join("");
 }
 
-export const submissionTool = (agent: AgentId) => `submit_${agent === "followUp" ? "follow_up" : agent}_preview`;
+export const submissionTool = (agent: AgentId) => `submit_${agent.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)}_preview`;
 
 export const promptDraft = z.strictObject({
   systemPrompt: z.string().trim().min(1).max(MAX_SYSTEM_PROMPT_CHARS),
@@ -167,6 +185,7 @@ export const promptDraft = z.strictObject({
 export type PromptDraft = z.infer<typeof promptDraft>;
 
 export function starterPrompt(agent: AgentId): PromptDraft {
+  if (isV2Agent(agent)) return { ...v2PackagePrompt(agent, ""), summary: "V2.0 package prompt (14 Dec 2026)" };
   const definition = agents[agent];
   return {
     systemPrompt: `# Role & Objective

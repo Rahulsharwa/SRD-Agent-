@@ -1,0 +1,215 @@
+{
+  "schema_version": "2.0",
+  "agent": 1,
+  "identity": {
+    "workspace_id": "example-workspace",
+    "campaign_id": "example-imtex",
+    "enrollment_id": "example-imtex-enrollment",
+    "person_id": "example-person",
+    "client_name": "Sanjana Verma",
+    "designation": "Sr Executive - L&D",
+    "company_name": "Emerson Innovation Center"
+  },
+  "campaign": {
+    "campaign_type": "Event Outreach",
+    "campaign_name": "imtex learning outreach",
+    "event_name": "IMTEX 2027",
+    "occasion_name": null
+  },
+  "action": "research_ready",
+  "reason_code": "ROLE_BASED_PREVIEW",
+  "review_required": true,
+  "research": {
+    "company_intelligence": "Company name supplied by operator. No independently checked current business details in this fixture.",
+    "prospect_intelligence": "The supplied designation suggests an L&D role. Current employment and purchasing influence are unverified.",
+    "icp_analysis": {
+      "segment": "Technical L&D professionals",
+      "fit_score": 25,
+      "fit_reason": "Role relevance is plausible based on the supplied title; other scoring criteria are unconfirmed.",
+      "buying_influence": null,
+      "qualification": "cold"
+    },
+    "verified_facts": [],
+    "supplied_facts": [
+      {
+        "evidence_id": "E1",
+        "fact": "The operator supplied Sanjana Verma, Sr Executive - L&D, Emerson Innovation Center.",
+        "source_url": null,
+        "source_type": "operator_input",
+        "published_at": null,
+        "checked_at": null,
+        "confidence": "low",
+        "verification": "supplied_unverified"
+      }
+    ],
+    "potential_pain_points": [
+      {
+        "hypothesis": "The team may have a need to measure skills application.",
+        "validation_question": "Are practical learning assessments relevant?"
+      }
+    ],
+    "buying_signals": [],
+    "recommended_offering": "Technical learning and skill assessment",
+    "personalisation_angle": "Use the named IMTEX 2027 event as a context for manufacturing-related skills. Attendance is unknown.",
+    "outreach_approach": "Outcome-Based Selling",
+    "why_this_person": "The supplied L&D role is relevant to learning programmes.",
+    "why_now": "The operator selected IMTEX 2027 as the campaign context. Dates and attendance are not independently verified.",
+    "why_this_approach": "A role-based outcome question is credible without diagnosing an unverified problem.",
+    "alternative_considered": "A research-gap pitch would need a verified gap. None is supplied.",
+    "selected_techniques": [
+      {
+        "technique_id": "01",
+        "technique": "ICP segmentation",
+        "reason": "Choose the role-relevant learning segment."
+      },
+      {
+        "technique_id": "06",
+        "technique": "Single-opportunity targeting",
+        "reason": "Keep one technical learning opportunity."
+      },
+      {
+        "technique_id": "19",
+        "technique": "Outcome-based selling",
+        "reason": "Use a testable learning outcome."
+      },
+      {
+        "technique_id": "33",
+        "technique": "Lead scoring and next-best action",
+        "reason": "Classify as cold while purchasing intent is unknown."
+      }
+    ],
+    "initial_email_strategy": {
+      "sequence": 0,
+      "purpose": "Test event relevance",
+      "new_value": "Discuss technical workforce learning in the context of the named event",
+      "suggested_cta": "Ask if attending IMTEX 2027.",
+      "techniques": [
+        {
+          "technique_id": "10",
+          "technique": "Tactical empathy",
+          "reason": "Respect time."
+        },
+        {
+          "technique_id": "19",
+          "technique": "Outcome-based selling",
+          "reason": "Connect learning to engineering work."
+        },
+        {
+          "technique_id": "16",
+          "technique": "Micro-commitment",
+          "reason": "Ask a simple attendance question."
+        }
+      ],
+      "required_asset_ids": [],
+      "timing_note": "Schedule relative to operator-confirmed event dates."
+    },
+    "followup_strategy": [
+      {
+        "sequence": 1,
+        "purpose": "Add practical value",
+        "new_value": "Connect task scoring to technical handoffs in manufacturing.",
+        "suggested_cta": "Ask which skill area is relevant.",
+        "techniques": [
+          {
+            "technique_id": "25",
+            "technique": "Value-added follow-ups",
+            "reason": "Offer a practical review method."
+          },
+          {
+            "technique_id": "27",
+            "technique": "Consultative/discovery-led selling",
+            "reason": "Check the review process."
+          }
+        ],
+        "required_asset_ids": [
+          "A1"
+        ],
+        "timing_note": "14 days before confirmed event start."
+      },
+      {
+        "sequence": 2,
+        "purpose": "Demonstrate",
+        "new_value": "Illustrate a reporting variance exercise for an engineering team.",
+        "suggested_cta": "Ask whether a short sample would be useful.",
+        "techniques": [
+          {
+            "technique_id": "18",
+            "technique": "Demo-led selling",
+            "reason": "Make the idea concrete."
+          },
+          {
+            "technique_id": "12",
+            "technique": "Proof before promise",
+            "reason": "Label the worked example as illustrative."
+          }
+        ],
+        "required_asset_ids": [
+          "A1"
+        ],
+        "timing_note": "7 days before confirmed event start."
+      },
+      {
+        "sequence": 3,
+        "purpose": "Complement existing process",
+        "new_value": "Offer a focused learning conversation if both parties are attending, or discuss online.",
+        "suggested_cta": "Ask about a brief discussion.",
+        "techniques": [
+          {
+            "technique_id": "10",
+            "technique": "Tactical empathy",
+            "reason": "Respect existing systems."
+          },
+          {
+            "technique_id": "21",
+            "technique": "Objection reframing",
+            "reason": "Suggest a complementary option."
+          }
+        ],
+        "required_asset_ids": [],
+        "timing_note": "2 days before confirmed event start; no assumption of attendance."
+      },
+      {
+        "sequence": 4,
+        "purpose": "Close respectfully",
+        "new_value": "Leave a practical skills review and pilot idea after the event.",
+        "suggested_cta": null,
+        "techniques": [
+          {
+            "technique_id": "26",
+            "technique": "Respectful breakup",
+            "reason": "End silent outreach without pressure."
+          },
+          {
+            "technique_id": "28",
+            "technique": "State-based automation",
+            "reason": "Close only after confirmed acceptance."
+          }
+        ],
+        "required_asset_ids": [],
+        "timing_note": "2 days after confirmed event end."
+      }
+    ],
+    "recommended_cta": "Ask if attending IMTEX 2027.",
+    "confidence_score": 35,
+    "confidence_explanation": "Role and company are supplied but not independently verified. No current buyer trigger is established.",
+    "approved_asset_ids": [
+      "A1"
+    ],
+    "claims_to_avoid": [
+      "Current skill gap, actual training plans, attendance, client ROI, past relationship."
+    ],
+    "missing_information": [
+      "Current role verification",
+      "Verified contact address",
+      "Send clearance",
+      "Buyer requirements"
+    ]
+  },
+  "history_draft": null,
+  "next_action": {
+    "action": "route_to_agent_2",
+    "sequence_complete": false,
+    "due_at": null,
+    "reason": "Safe review-only role-based strategy."
+  }
+}

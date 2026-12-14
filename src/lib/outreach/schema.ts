@@ -293,7 +293,12 @@ export const outreachEmails = pgTable("outreach_emails", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 }, (t) => [uniqueIndex("outreach_emails_lead_step_uq").on(t.leadId, t.stepNumber)]);
 
-export type OutreachDraftStatus = "generating" | "ready" | "approved" | "needs_review" | "failed" | "superseded" | "sent";
+/**
+ * `preview_only`: a V2 draft generated while send prerequisites are missing
+ * (db/migrations/v2-agent-output.sql). Never queued; it needs re-validation
+ * and approval once the prerequisites are met.
+ */
+export type OutreachDraftStatus = "generating" | "ready" | "approved" | "needs_review" | "failed" | "superseded" | "sent" | "preview_only";
 /** Why an AI campaign lead is not sending its next step (ADR-005); null when nothing holds it. */
 export type OutreachHoldReason = "not_eligible" | "agents_not_ready" | "awaiting_approval" | "generation_failed" | "needs_review";
 
@@ -317,7 +322,7 @@ export const outreachEmailDrafts = pgTable("outreach_email_drafts", {
   subject: text("subject"),
   body: text("body"),
   evidence: jsonb("evidence").notNull().default([]).$type<string[]>(),
-  agent: text("agent").$type<"outreach" | "followUp">(),
+  agent: text("agent").$type<"outreach" | "followUp" | "v2Research" | "v2FirstTouch" | "v2FollowUp">(),
   agentPromptVersion: integer("agent_prompt_version"),
   taskPromptVersion: integer("task_prompt_version"),
   profileVersion: integer("profile_version"),
@@ -331,6 +336,13 @@ export const outreachEmailDrafts = pgTable("outreach_email_drafts", {
   approvedBy: uuid("approved_by"),
   editedBy: uuid("edited_by"),
   sentEmailId: uuid("sent_email_id"),
+  /**
+   * The validated V2 agent output (scripts/add-draft-agent-output.ts): the
+   * research plan on the step-0 row, the sales intelligence and technique
+   * audit on email drafts. Body_HTML is reduced to a hash; the email body is
+   * `body` (plain text) and HTML is rendered at send. Null for legacy drafts.
+   */
+  agentOutput: jsonb("agent_output").$type<Record<string, unknown>>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [

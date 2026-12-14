@@ -3,7 +3,7 @@ import { Callout } from "@/components/settings/SettingsKit";
 import { AgentPromptEditor } from "@/components/settings/AgentPromptEditor";
 import { PageContainer, PageHeader } from "@/components/page/PageHeader";
 import { buttonClass } from "@/components/v2/controls";
-import { agentIdSchema } from "@/lib/agent-prompts/config";
+import { agentIdSchema, modelRoleFor } from "@/lib/agent-prompts/config";
 import { promptWorkspace } from "@/lib/agent-prompts/store";
 import { agentModelSettings } from "@/lib/agent-models/store";
 import { getByokSettings } from "@/lib/ai/byok";
@@ -19,7 +19,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
   const agent = parsed.success ? parsed.data : "research";
   const allowed = can(ctx, { aiSettings: ["manage"] });
   const data = allowed ? await runInOrganization(ctx.organizationId, () =>
-    Promise.all([promptWorkspace(agent), agentModelSettings(agent), agentModelSettings("configurator"), getByokSettings(), approvedOrganizationProfile()]),
+    Promise.all([promptWorkspace(agent), agentModelSettings(modelRoleFor(agent)), agentModelSettings("configurator"), getByokSettings(), approvedOrganizationProfile()]),
   ) : null;
   return (
     <PageContainer><PageHeader title="Agent Workflows" description="Configure prompts and test results in the sandbox before publishing."

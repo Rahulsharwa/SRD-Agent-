@@ -84,7 +84,7 @@ export function toDraft(row: DraftRow): DraftRecord {
     approvedAt: row.status === "approved" && row.approvedAt ? row.approvedAt.toISOString() : null, approvedBy: row.approvedBy,
     status: row.status, strategyRevision: row.strategyRevision, agent: row.agent, model: row.model,
     agentPromptVersion: row.agentPromptVersion, taskPromptVersion: row.taskPromptVersion, profileVersion: row.profileVersion,
-    executionId: row.executionId, editedBy: row.editedBy,
+    executionId: row.executionId, editedBy: row.editedBy, agentOutput: row.agentOutput ?? null,
   };
 }
 /** The shape kept in outreach_leads.personalized_drafts, written alongside the table for rollback (ADR-005). */

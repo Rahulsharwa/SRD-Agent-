@@ -14,6 +14,7 @@ import { toast } from "@/components/system/toast";
 import { cn } from "@/utils/cn";
 import type { DraftRecord } from "@/lib/outreach/intelligence/types";
 import { api, ApiError, HOLD_LABEL, previewCache, previewUrl, type LeadPreview as Preview } from "./api";
+import { EmailIntelligence } from "./EmailIntelligence";
 import { ResearchEvidence } from "./ResearchEvidence";
 
 type Part = "all" | "subject" | "body";
@@ -199,11 +200,13 @@ export function LeadPreview({ campaignId, leadId, step, cost, canEdit, aiReady, 
           )}
 
           <AiBadge tone="subtle" label={draft.editedBy ? "AI-written, edited by a person" : "AI-written"}
-            detail={[draft.agent === "followUp" ? "Follow-up agent" : "Outreach agent", draft.model, draft.agentPromptVersion ? `agent prompt v${draft.agentPromptVersion}` : null,
+            detail={[draft.agent === "followUp" || draft.agent === "v2FollowUp" ? "Follow-up agent" : "Outreach agent", draft.model, draft.agentPromptVersion ? `agent prompt v${draft.agentPromptVersion}` : null,
               draft.taskPromptVersion ? `task prompt v${draft.taskPromptVersion}` : null, draft.profileVersion ? `profile v${draft.profileVersion}` : null,
               `strategy v${draft.strategyRevision}`, cost != null ? `$${cost.toFixed(4)}` : null, new Date(draft.generatedAt).toLocaleString()].filter(Boolean).join(" · ")} />
         </SegmentedControl.Root>
       )}
+
+      {draft?.agentOutput && <EmailIntelligence agentOutput={draft.agentOutput} subject={draft.subject} body={draft.body} />}
 
       <section aria-label="Research used" className="rounded-xl bg-bg-weak-50 p-3">
         <h4 className="flex items-center gap-1.5 text-label-xs text-text-strong-950"><RiFileList3Line className="size-3.5" aria-hidden="true" />

@@ -1,0 +1,824 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Agent 01 V2.0 Output",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "enum": [
+        "2.0"
+      ]
+    },
+    "agent": {
+      "enum": [
+        1
+      ]
+    },
+    "identity": {
+      "type": "object",
+      "properties": {
+        "workspace_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "campaign_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enrollment_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "person_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "client_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "designation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "company_name": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "workspace_id",
+        "campaign_id",
+        "enrollment_id",
+        "person_id",
+        "client_name",
+        "designation",
+        "company_name"
+      ],
+      "additionalProperties": false
+    },
+    "campaign": {
+      "type": "object",
+      "properties": {
+        "campaign_type": {
+          "enum": [
+            "Corporate Outreach",
+            "Event Outreach",
+            "Occasion Outreach"
+          ]
+        },
+        "campaign_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "event_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "occasion_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "campaign_type",
+        "campaign_name",
+        "event_name",
+        "occasion_name"
+      ],
+      "additionalProperties": false
+    },
+    "action": {
+      "enum": [
+        "research_ready",
+        "research_needed",
+        "hold",
+        "stop",
+        "route_reply",
+        "human_review"
+      ]
+    },
+    "reason_code": {
+      "type": "string",
+      "minLength": 1
+    },
+    "review_required": {
+      "type": "boolean"
+    },
+    "research": {
+      "type": "object",
+      "properties": {
+        "company_intelligence": {
+          "type": "string",
+          "minLength": 1
+        },
+        "prospect_intelligence": {
+          "type": "string",
+          "minLength": 1
+        },
+        "icp_analysis": {
+          "type": "object",
+          "properties": {
+            "segment": {
+              "type": "string",
+              "minLength": 1
+            },
+            "fit_score": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "fit_reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "buying_influence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "qualification": {
+              "enum": [
+                "cold",
+                "engaged",
+                "MQL",
+                "SQL",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "segment",
+            "fit_score",
+            "fit_reason",
+            "buying_influence",
+            "qualification"
+          ],
+          "additionalProperties": false
+        },
+        "verified_facts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "evidence_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "fact": {
+                "type": "string",
+                "minLength": 1
+              },
+              "source_url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source_type": {
+                "enum": [
+                  "company_website",
+                  "official_event",
+                  "professional_profile",
+                  "public_announcement",
+                  "reputable_report",
+                  "operator_input",
+                  "buyer_reply",
+                  "approved_asset",
+                  "other"
+                ]
+              },
+              "published_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "checked_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "confidence": {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              },
+              "verification": {
+                "enum": [
+                  "verified",
+                  "supplied_unverified"
+                ]
+              }
+            },
+            "required": [
+              "evidence_id",
+              "fact",
+              "source_url",
+              "source_type",
+              "published_at",
+              "checked_at",
+              "confidence",
+              "verification"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0
+        },
+        "supplied_facts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "evidence_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "fact": {
+                "type": "string",
+                "minLength": 1
+              },
+              "source_url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source_type": {
+                "enum": [
+                  "company_website",
+                  "official_event",
+                  "professional_profile",
+                  "public_announcement",
+                  "reputable_report",
+                  "operator_input",
+                  "buyer_reply",
+                  "approved_asset",
+                  "other"
+                ]
+              },
+              "published_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "checked_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "confidence": {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              },
+              "verification": {
+                "enum": [
+                  "verified",
+                  "supplied_unverified"
+                ]
+              }
+            },
+            "required": [
+              "evidence_id",
+              "fact",
+              "source_url",
+              "source_type",
+              "published_at",
+              "checked_at",
+              "confidence",
+              "verification"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0
+        },
+        "potential_pain_points": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "hypothesis": {
+                "type": "string",
+                "minLength": 1
+              },
+              "validation_question": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "hypothesis",
+              "validation_question"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0
+        },
+        "buying_signals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "signal": {
+                "type": "string",
+                "minLength": 1
+              },
+              "evidence_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1
+              },
+              "relevance": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "signal",
+              "evidence_ids",
+              "relevance"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0
+        },
+        "recommended_offering": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "personalisation_angle": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outreach_approach": {
+          "enum": [
+            "Research-Gap Selling",
+            "Demo-Led Selling",
+            "Outcome-Based Selling",
+            null
+          ]
+        },
+        "why_this_person": {
+          "type": "string",
+          "minLength": 1
+        },
+        "why_now": {
+          "type": "string",
+          "minLength": 1
+        },
+        "why_this_approach": {
+          "type": "string",
+          "minLength": 1
+        },
+        "alternative_considered": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "selected_techniques": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "technique_id": {
+                "enum": [
+                  "01",
+                  "02",
+                  "03",
+                  "04",
+                  "05",
+                  "06",
+                  "07",
+                  "08",
+                  "09",
+                  "10",
+                  "11",
+                  "12",
+                  "13",
+                  "14",
+                  "15",
+                  "16",
+                  "17",
+                  "18",
+                  "19",
+                  "20",
+                  "21",
+                  "22",
+                  "23",
+                  "24",
+                  "25",
+                  "26",
+                  "27",
+                  "28",
+                  "29",
+                  "30",
+                  "31",
+                  "32",
+                  "33"
+                ]
+              },
+              "technique": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "technique_id",
+              "technique",
+              "reason"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0
+        },
+        "initial_email_strategy": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4
+                },
+                "purpose": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "new_value": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "suggested_cta": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "techniques": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "technique_id": {
+                        "enum": [
+                          "01",
+                          "02",
+                          "03",
+                          "04",
+                          "05",
+                          "06",
+                          "07",
+                          "08",
+                          "09",
+                          "10",
+                          "11",
+                          "12",
+                          "13",
+                          "14",
+                          "15",
+                          "16",
+                          "17",
+                          "18",
+                          "19",
+                          "20",
+                          "21",
+                          "22",
+                          "23",
+                          "24",
+                          "25",
+                          "26",
+                          "27",
+                          "28",
+                          "29",
+                          "30",
+                          "31",
+                          "32",
+                          "33"
+                        ]
+                      },
+                      "technique": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "technique_id",
+                      "technique",
+                      "reason"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 1
+                },
+                "required_asset_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "minItems": 0
+                },
+                "timing_note": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "sequence",
+                "purpose",
+                "new_value",
+                "suggested_cta",
+                "techniques",
+                "required_asset_ids",
+                "timing_note"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "followup_strategy": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sequence": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4
+              },
+              "purpose": {
+                "type": "string",
+                "minLength": 1
+              },
+              "new_value": {
+                "type": "string",
+                "minLength": 1
+              },
+              "suggested_cta": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "techniques": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "technique_id": {
+                      "enum": [
+                        "01",
+                        "02",
+                        "03",
+                        "04",
+                        "05",
+                        "06",
+                        "07",
+                        "08",
+                        "09",
+                        "10",
+                        "11",
+                        "12",
+                        "13",
+                        "14",
+                        "15",
+                        "16",
+                        "17",
+                        "18",
+                        "19",
+                        "20",
+                        "21",
+                        "22",
+                        "23",
+                        "24",
+                        "25",
+                        "26",
+                        "27",
+                        "28",
+                        "29",
+                        "30",
+                        "31",
+                        "32",
+                        "33"
+                      ]
+                    },
+                    "technique": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "reason": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "technique_id",
+                    "technique",
+                    "reason"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 1
+              },
+              "required_asset_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 0
+              },
+              "timing_note": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "sequence",
+              "purpose",
+              "new_value",
+              "suggested_cta",
+              "techniques",
+              "required_asset_ids",
+              "timing_note"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 4
+        },
+        "recommended_cta": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confidence_score": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "confidence_explanation": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approved_asset_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0
+        },
+        "claims_to_avoid": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0
+        },
+        "missing_information": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "company_intelligence",
+        "prospect_intelligence",
+        "icp_analysis",
+        "verified_facts",
+        "supplied_facts",
+        "potential_pain_points",
+        "buying_signals",
+        "recommended_offering",
+        "personalisation_angle",
+        "outreach_approach",
+        "why_this_person",
+        "why_now",
+        "why_this_approach",
+        "alternative_considered",
+        "selected_techniques",
+        "initial_email_strategy",
+        "followup_strategy",
+        "recommended_cta",
+        "confidence_score",
+        "confidence_explanation",
+        "approved_asset_ids",
+        "claims_to_avoid",
+        "missing_information"
+      ],
+      "additionalProperties": false
+    },
+    "history_draft": {
+      "type": "null"
+    },
+    "next_action": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "enum": [
+            "route_to_agent_2",
+            "await_approval",
+            "queue_for_validation",
+            "wait_for_reply",
+            "schedule_next_followup_on_acceptance",
+            "complete_on_acceptance",
+            "pause_and_route_reply",
+            "hold",
+            "human_review",
+            "stop",
+            "suppress_person",
+            "block_address",
+            "check_calendar",
+            "create_calendar_event",
+            "update_calendar_event",
+            "cancel_calendar_event",
+            "defer",
+            "close",
+            "no_action"
+          ]
+        },
+        "sequence_complete": {
+          "type": "boolean"
+        },
+        "due_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "action",
+        "sequence_complete",
+        "due_at",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "agent",
+    "identity",
+    "campaign",
+    "action",
+    "reason_code",
+    "review_required",
+    "research",
+    "history_draft",
+    "next_action"
+  ],
+  "additionalProperties": false
+}

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { authContextErrorResponse, requirePermission, withOrgContext } from "@/lib/auth/context";
-import { agentIdSchema, promptDraft } from "@/lib/agent-prompts/config";
+import { agentIdSchema, detectPromptFramework, frameworkFor, promptDraft, promptFrameworks } from "@/lib/agent-prompts/config";
 import { promptRouteBudgets } from "@/lib/agent-prompts/budget.server";
 import { PromptPreviewError, runPromptPreview } from "@/lib/agent-prompts/preview";
 import {
@@ -17,7 +17,7 @@ const action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("approve"), version }),
   z.object({ action: z.literal("publish"), version }),
   z.object({ action: z.literal("proposal"), target, instructions: z.string().trim().min(1).max(5000) }),
-  z.object({ action: z.literal("preview"), target, sample: z.string().trim().min(1).max(6000) }),
+  z.object({ action: z.literal("preview"), target, sample: z.string().trim().min(1).max(40_000) }),
 ]);
 type RouteContext = { params: Promise<{ agent: string }> };
 
@@ -60,6 +60,10 @@ export async function POST(request: Request, { params }: RouteContext) {
       }
       const id = agent.data;
       const data = parsed.data;
+      const submitted = data.action === "save" ? data.draft : "target" in data && "draft" in data.target ? data.target.draft : null;
+      if (submitted && detectPromptFramework(submitted.systemPrompt) !== frameworkFor(id)) {
+        return Response.json({ error: `This agent uses the ${promptFrameworks[frameworkFor(id)].label.toLowerCase()} layout.` }, { status: 400 });
+      }
       if (data.action === "preview" || data.action === "proposal") {
         const targetVersion = "version" in data.target ? data.target.version : null;
         const prompt = "draft" in data.target ? data.target.draft : await promptVersion(id, data.target.version);

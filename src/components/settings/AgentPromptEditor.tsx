@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { RiArrowRightLine, RiGitBranchLine } from "@remixicon/react";
 import { Field } from "@/components/settings/SettingsKit";
 import { buttonClass, inputClass, primaryClass } from "@/components/v2/controls";
-import { agentIds, agents, MAX_SYSTEM_PROMPT_CHARS, promptDraft, starterPrompt, type AgentId, type PromptDraft } from "@/lib/agent-prompts/config";
+import { agentDefinition, agentIds, MAX_SYSTEM_PROMPT_CHARS, promptDraft, starterPrompt, type AgentId, type PromptDraft } from "@/lib/agent-prompts/config";
 import type { PromptProposal } from "@/lib/agent-prompts/preview";
 import type { PromptRevision, PromptWorkspace } from "@/lib/agent-prompts/store";
 import { useDialogs } from "@/components/DialogProvider";
@@ -32,7 +32,7 @@ export function AgentPromptEditor({ agent, initial, agentModel, configuratorMode
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const panelHeading = useRef<HTMLHeadingElement>(null);
-  const definition = agents[agent];
+  const definition = agentDefinition(agent);
   const stages = [
     definition.inputLabel, "Retrieve approved context", definition.label, "Run selected model",
     "Submit tool result", "Validate output", "Record execution", definition.reviewLabel,
@@ -124,7 +124,7 @@ export function AgentPromptEditor({ agent, initial, agentModel, configuratorMode
                   .then((ok) => { if (ok) router.push(`/agent-workflows?agent=${id}`); });
               }
             }}>
-            {agents[id].label}
+            {agentDefinition(id).label}
           </Link>
         ))}
       </nav>
@@ -213,7 +213,7 @@ export function AgentPromptEditor({ agent, initial, agentModel, configuratorMode
           <fieldset disabled={Boolean(busy)} className={panel}>
             <h2 className="text-label-md">Sandbox test</h2>
             <Field label="Sample input" htmlFor="agent-preview-input" description={agent === "discovery" ? "Runs against a sanitized fixture. No provider request or charge." : "Use fictional data. Model requests may incur provider charges."}>
-              <textarea id="agent-preview-input" className={inputClass} rows={4} maxLength={6000} value={sample} onChange={(event) => setSample(event.target.value)} />
+              <textarea id="agent-preview-input" className={inputClass} rows={4} maxLength={40_000} value={sample} onChange={(event) => setSample(event.target.value)} />
             </Field>
             <div className="flex flex-wrap gap-2">
               <button className={buttonClass} type="button" disabled={(agent !== "discovery" && !agentModel) || !sample.trim()} onClick={() => void perform("preview")}>Run preview</button>
