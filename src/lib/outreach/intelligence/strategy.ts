@@ -167,6 +167,11 @@ export async function updateCampaignContext(id: string, expected: number, next: 
     await tx.update(outreachCampaigns).set({ intelligence, emailitApproval: null, updatedAt: new Date(),
       sequence: steps.map((step, index) => ({ stepNumber: index + 1, subject: "", body: "", waitDays: step.waitDays })),
     }).where(scope);
+    // Unsent stages are re-timed from the new dates: the send worker computes each lead's
+    // next stage again (and parks it until then); nothing already sent is touched.
+    await tx.update(outreachLeads).set({ holdReason: null, updatedAt: new Date(),
+      nextSendAt: sql`case when ${outreachLeads.sequenceStatus} = 'pending' then null else now() end` })
+      .where(and(eq(outreachLeads.campaignId, id), inArray(outreachLeads.sequenceStatus, ["pending", "initial_sent", "in_follow_up"])));
     return { intelligence, retiredDrafts: retired.length };
   });
 }

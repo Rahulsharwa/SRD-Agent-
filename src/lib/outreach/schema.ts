@@ -300,7 +300,9 @@ export const outreachEmails = pgTable("outreach_emails", {
  */
 export type OutreachDraftStatus = "generating" | "ready" | "approved" | "needs_review" | "failed" | "superseded" | "sent" | "preview_only";
 /** Why an AI campaign lead is not sending its next step (ADR-005); null when nothing holds it. */
-export type OutreachHoldReason = "not_eligible" | "agents_not_ready" | "awaiting_approval" | "generation_failed" | "needs_review";
+export type OutreachHoldReason = "not_eligible" | "agents_not_ready" | "awaiting_approval" | "generation_failed" | "needs_review"
+  // V2 campaigns (send path holds; the stage is never sent in a catch-up burst).
+  | "schedule_missed" | "date_missing" | "research_pending" | "preview_only";
 
 /**
  * One personalized subject and body for a lead and sequence step

@@ -15,7 +15,9 @@ export type BuilderStepId = (typeof BUILDER_STEPS)[number]["id"];
 
 export type Strategy = CampaignIntelligence;
 export type DraftState = "missing" | "generating" | "ready" | "approved" | "needs_review" | "failed" | "sent";
-export type HoldReason = "not_eligible" | "agents_not_ready" | "awaiting_approval" | "generation_failed" | "needs_review";
+export type HoldReason = "not_eligible" | "agents_not_ready" | "awaiting_approval" | "generation_failed" | "needs_review"
+  // V2 campaigns (send path holds; the stage is never sent in a catch-up burst).
+  | "schedule_missed" | "date_missing" | "research_pending" | "preview_only";
 
 export type DraftRow = {
   leadId: string; name: string | null; email: string | null; company: string | null; title: string | null;
@@ -66,6 +68,7 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
 export const HOLD_LABEL: Record<HoldReason, string> = {
   not_eligible: "Not eligible", agents_not_ready: "AI setup incomplete", awaiting_approval: "Awaiting approval",
   generation_failed: "Retrying generation", needs_review: "Needs review",
+  schedule_missed: "Schedule window missed", date_missing: "Date missing", research_pending: "Researching", preview_only: "Preview only",
 };
 export const STATE_LABEL: Record<DraftState, string> = {
   missing: "Not written", generating: "Writing…", ready: "Ready to review", approved: "Approved", needs_review: "Needs review", failed: "Failed", sent: "Sent",

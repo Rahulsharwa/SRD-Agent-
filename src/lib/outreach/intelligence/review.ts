@@ -81,6 +81,7 @@ export async function reviewCampaign(id: string) {
     const approved = candidates.length ? new Set((await db.select({ leadId: outreachEmailDrafts.leadId, step: outreachEmailDrafts.step })
       .from(outreachEmailDrafts).where(and(inOrg(outreachEmailDrafts), eq(outreachEmailDrafts.campaignId, id),
         eq(outreachEmailDrafts.status, "approved"),
+        sql`${outreachEmailDrafts.step} >= 1`, // step 0 is a V2 enrollment's research, never an email
         // The lead's own revision (plan §3.4): current, or the older one a lead mid-sequence keeps.
         sql`${outreachEmailDrafts.strategyRevision} = (select case when l.campaign_revision is not null and l.current_step > 0
           then l.campaign_revision else ${intelligence.revision} end from outreach_leads l where l.id = ${outreachEmailDrafts.leadId})`)))

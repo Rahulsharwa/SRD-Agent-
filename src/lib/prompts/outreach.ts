@@ -27,4 +27,8 @@ export const OUTREACH_PROMPTS = {
     description: "Writes one lead's personalized subject and/or body for one AI campaign step, citing the lead facts it used by evidence ID.",
     template: "Write only the requested content. Make at least one concrete connection to a supplied lead fact and list its exact evidence ID. A missing fact is unknown, not a reason to guess. Avoid repeating past messages, fake familiarity, claims about the recipient’s needs, or unverified claims about the sender. Use plain text without links and leave out signatures and unsubscribe text. Keep the unchanged field intact when given.",
   },
+  "outreach/v2-task": {
+    description: "The task line beside a V2 campaign agent's own system prompt (Research, First-touch or Follow-up): run on the record in the user message and return only the agent's output object.",
+    template: "Act as the {{agent}} for this campaign. The user message holds the complete trusted record. Follow your system prompt, use only facts, evidence ids and assets in that record, and return exactly one output object in the agent's schema. Identifiers, campaign fields, the recipient and thread headers are copied from the record, never invented. In preview mode nothing is sent.",
+  },
 } satisfies Record<string, PromptDefinition>;

@@ -194,3 +194,30 @@ function checkReply(output: V2Output, record: V2Record, errors: string[]) {
   } else if (reply.calendar_request) errors.push(`${output.action} does not take a calendar request.`);
   if (reply.meeting_status === "booked" && !calendarVerified(record)) errors.push("meeting_status=booked needs a provider-confirmed event.");
 }
+
+/**
+ * A person's edit of a V2 draft (pure). The structure rules still hold
+ * (errors: the edit is refused); technique excerpts the edit removed make the
+ * stored audit stale (warnings, kept beside the draft for the reviewer).
+ */
+export function checkEditedV2Text(
+  agent: "v2FirstTouch" | "v2FollowUp",
+  output: { sales_intelligence?: { techniques_used: { technique_id: string; email_excerpt: string | null }[] } | null },
+  text: { subject: string; body: string },
+  knowledge: { required_footer: string | null; approved_signature: string | null },
+) {
+  const errors: string[] = [];
+  const footer = knowledge.required_footer;
+  if (footer && text.body.split(footer).length - 1 !== 1) errors.push(`Keep "${footer}" exactly once.`);
+  if (knowledge.approved_signature && !text.body.includes(knowledge.approved_signature)) errors.push("Keep the approved signature.");
+  if (/[*_#`]{2,}|^#+\s/m.test(text.body)) errors.push("Remove the Markdown formatting.");
+  const bullets = v2Bullets(text.body).length;
+  if (bullets < 2 || bullets > 3) errors.push("Keep 2–3 bullets, each on its own line starting with \"- \".");
+  if (agent === "v2FollowUp" && !/^Re: (?!re:)/i.test(text.subject)) errors.push("A follow-up subject keeps one \"Re:\".");
+  if (agent === "v2FirstTouch" && /^\s*re:/i.test(text.subject)) errors.push("A first touch has no \"Re:\".");
+  if (BOOKING_CLAIM.test(text.body)) errors.push("Do not state a booking the calendar has not confirmed.");
+  const staleExcerpts = (output.sales_intelligence?.techniques_used ?? [])
+    .filter((use) => use.email_excerpt !== null && !text.body.includes(use.email_excerpt) && !text.subject.includes(use.email_excerpt))
+    .map((use) => use.technique_id);
+  return { errors, staleExcerpts };
+}

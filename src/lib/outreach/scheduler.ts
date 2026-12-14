@@ -2,6 +2,8 @@ import { hasPublicHttpsOrigin } from "./intelligence/policy";
 import { draftForCampaignSend, draftStillCurrent, markDraftSent, personalizationContext } from "./intelligence/personalization";
 import type { OutreachHoldReason } from "./schema";
 import { renderEmailHtml } from "@/lib/initial-outreach/content";
+import { isV2Campaign } from "./v2/version";
+import { renderV2EmailHtml } from "./v2/html";
 import { syncCampaignLeadToBaserow } from "./intelligence/crmSync";
 import { enrollmentHasPendingMeeting } from "@/lib/scheduling/outreach";
 import { randomUUID } from "node:crypto";
@@ -35,7 +37,7 @@ import { suppressionFreshness } from "@/lib/suppression/freshness.server";
 import { isWithinWorkingHours } from "./workingHours";
 import { channelRules } from "@/lib/channels/rules.server";
 import { pickInRange } from "@/lib/channels/rules";
-import { appendUnsubscribeFooter, fillTemplate, renderEmail, unsubscribePostUrl, unsubscribeUrl as unsubscribePageUrl } from "./render";
+import { appendUnsubscribeFooter, fillTemplate, renderEmail, unsubscribeFooterHtml, unsubscribePostUrl, unsubscribeUrl as unsubscribePageUrl } from "./render";
 import { isMigrationControlPaused } from "@/lib/migration/controls";
 import { isEmailDoNotContact, isPersonDoNotContact } from "@/lib/crm/policies";
 import { mailboxHasAutoFollowUpWaiting } from "@/lib/crm/autoFollowUps";
@@ -191,12 +193,27 @@ async function tickOrganization(result: TickResult, now: Date, send: SendFunctio
     // Queued while due, but its next step is not due any more: a send that
     // finished while a rebuild read the lead, or a sequence put back for
     // later. It waits for its own time instead of going out a step early.
-    if (lead.sequenceStatus !== "pending" && lead.nextSendAt && lead.nextSendAt > now) continue;
     const campaign = campaignById.get(lead.campaignId);
     if (!campaign || campaign.status !== "active") continue;
+    if (lead.nextSendAt && lead.nextSendAt > now) {
+      if (lead.sequenceStatus !== "pending" && !isV2Campaign(campaign)) continue;
+      if (isV2Campaign(campaign)) {
+        // Queued ahead of its planned time (buildQueue's look-ahead): back to the end of this mailbox's queue.
+        await requeueLater(mailboxId, lead.id);
+        continue;
+      }
+    }
 
     await sendNextStep(lead, campaign, mailbox, now, result, send);
   }
+}
+
+/** Puts a lead back at the end of a mailbox's queue (only ever one row per lead and mailbox). */
+async function requeueLater(mailboxId: string, leadId: string) {
+  await db.execute(sql`
+    insert into outreach_mailbox_queue (mailbox_id, lead_id, position)
+    select ${mailboxId}, ${leadId}, coalesce(max(position), -1) + 1 from outreach_mailbox_queue where mailbox_id = ${mailboxId}
+    on conflict do nothing`);
 }
 
 async function sendNextStep(
@@ -252,6 +269,7 @@ async function sendNextStep(
     .where(and(eq(outreachEmails.leadId, lead.id), eq(outreachEmails.status, "sent")))
     .orderBy(asc(outreachEmails.sentAt));
 
+  const v2 = isV2Campaign(campaign);
   let personalized: Awaited<ReturnType<typeof draftForCampaignSend>>["draft"] = null;
   if (campaign.intelligence) {
     // An AI campaign sends only the lead's own current draft. Anything else
@@ -263,6 +281,12 @@ async function sendNextStep(
     if (!permittedEmailitRecipient(lead.emailitConsent, lead.email)) { await hold("not_eligible"); return; }
     try {
       const prepared = await draftForCampaignSend(await personalizationContext(campaign.id, lead.id, step.stepNumber));
+      if (prepared.waitUntil) {
+        // V2: not due yet. Parked until its planned time, never sent early or in a burst.
+        await db.update(outreachLeads).set({ nextSendAt: prepared.waitUntil, holdReason: null }).where(and(leadsInOrg(), eq(outreachLeads.id, lead.id)));
+        if (prepared.waitUntil.getTime() - now.getTime() < 24 * 3_600_000) await requeueLater(mailbox.id, lead.id);
+        return;
+      }
       if (!prepared.draft) { await hold(prepared.hold); return; }
       personalized = prepared.draft;
     } catch {
@@ -276,7 +300,14 @@ async function sendNextStep(
   let references: string[] | undefined;
   let gmailThreadId: string | undefined;
 
-  if (lead.replyThread && !personalized) {
+  const v2History = v2 ? pastSentEmails.filter((email) => email.stepNumber >= 1) : [];
+  if (v2 && personalized && lead.currentStep > 0 && v2History.length) {
+    // V2 follow-ups are replies on the first touch's thread ("Re: <original subject>", checked by the validator).
+    const sentIds = v2History.map((email) => email.messageId).filter((id): id is string => Boolean(id));
+    inReplyTo = sentIds.at(-1);
+    references = sentIds;
+    gmailThreadId = v2History[0]!.threadId ?? undefined;
+  } else if (lead.replyThread && !personalized) {
     // Every step is a reply on an existing thread of this mailbox (a
     // referral on the referrer's thread): its subject and thread id, replying
     // to our previous step, or to the thread's newest message for the first.
@@ -307,8 +338,10 @@ async function sendNextStep(
   // footer ended up correct in preview but stale in sends.
   const unsubscribeUrl = unsubscribePostUrl(lead.email);
   if (personalized && !hasPublicHttpsOrigin(unsubscribeUrl)) return;
+  // V2: Body_Text is canonical; Emailit gets the package's nested-table HTML rendered from it (never the model's).
   const { body, html } = personalized ? {
-    body: appendUnsubscribeFooter(personalized.body, lead.email), html: renderEmailHtml(personalized.body, unsubscribePageUrl(lead.email)),
+    body: appendUnsubscribeFooter(personalized.body, lead.email),
+    html: v2 && emailit ? renderV2EmailHtml(personalized.body) + unsubscribeFooterHtml(lead.email) : renderEmailHtml(personalized.body, unsubscribePageUrl(lead.email)),
   } : renderEmail(step, lead, mailbox.signatureHtml);
 
   // The unique (lead, step) index is the durable provider-call claim. If a
@@ -322,7 +355,7 @@ async function sendNextStep(
     route = routed?.route ?? null;
     if (!route) return;
   }
-  const claim = { mailboxId: mailbox.id, subject, body, bodyHtml: emailit || personalized ? html : undefined, inReplyTo, references,
+  const claim = { mailboxId: mailbox.id, subject, body, bodyHtml: emailit || (personalized && !v2) ? html : undefined, inReplyTo, references,
     // What this send is built from (plan §3.4).
     strategyRevision: personalized?.strategyRevision ?? null, draftId: personalized?.id ?? null, recipient: lead.email.trim().toLowerCase() };
   const emailRow = await db.transaction(async (tx) => {

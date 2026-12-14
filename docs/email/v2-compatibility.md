@@ -169,3 +169,72 @@ There is one migration script, `scripts/add-draft-agent-output.ts`. It adds the 
   - `tsc` passes. Lint shows 0 errors and the 90-warning baseline. `npm test`: 2041 pass, 0 fail. The build succeeds.
 - **Found, not caused by this work.** `db/schema.sql` is behind the migrations. It lacks 12 tables (including `outreach_campaign_revisions` and `outreach_send_attempts`) and the Baserow `version` and `import_runs` columns. A disposable database needs those `scripts/` migrations after `db:setup`. The snapshot is left as it is.
 - **Known limit.** The cross-type check runs in the enrolling transaction but takes no lock per person. Two enrolments of the same person into campaigns of different types, made at the same instant, could both pass.
+
+## 12. Phase 4 result: Agents 01–03 on the engine, preview mode and send-time checks (15 Dec 2026)
+
+- **The record** (`v2/record.ts`, pure). It is built from trusted rows only, through the same builder in preview and live:
+  - identity comes from the campaign, lead, person and company rows;
+  - the context, brief and offering;
+  - the approved signature (the profile's own, else `Team <brand>` plus the site) and the required footer "Reply stop to end follow-ups.";
+  - the evidence, with only verified research marked verified;
+  - the history: sent stages as plain text, without the platform's unsubscribe line;
+  - the state.
+- **A company name is required.** The package's input contract requires a non-empty `identity.company_name`, so a V2 enrollment needs a company name to be eligible. The e2e found this: without a company every Agent 01 run failed the schema.
+- **Agent 01** (`v2/engine.server.ts` `runV2Research`). It runs once per enrollment, under the same generating claim as drafts, and is stored as the enrollment's step-0 draft row:
+  - `research_ready` gives `ready`; any other decision gives `needs_review` with the reason.
+  - Its key covers the context, recipient, evidence, prompt version and profile, so a change re-runs it.
+  - Failures back off. After the usual number of attempts a person decides (422).
+  - It runs from the research job, after the person's research, or inline before the first draft.
+  - The draft key includes the research row, so research made during drafting reloads the context instead of wasting the draft. The e2e found this too.
+- **Agents 02/03** (`generatePersonalized`, V2 path):
+  - The whole email is written at once: part regeneration is refused so the audit matches the text.
+  - The output is validated in the runner (ajv plus the semantic checks, retried up to 3 times).
+  - Body_Text becomes the draft's `subject`/`body`.
+  - `agent_output` keeps the audit with the model's Body_HTML replaced by `{sha256, matchesRendered}`.
+  - Earlier `preview_only` rows for the step are superseded.
+  - Status comes from `v2DraftStatus`:
+    - preview gives `preview_only`;
+    - an eligible output gives `ready`;
+    - manual mode gives `ready`, which waits for approval;
+    - a forced or model-flagged review gives `needs_review`.
+  - A hold, stop or human-review decision is stored as a `failed` row carrying `agent_output` and is never retried by the scheduler.
+- **Preview mode.** A run is `live` only with an approved strategy, a verified sender and a verified recipient (research row with a verified address). Otherwise the run is a preview:
+  - the scheduler holds the lead as `preview_only` without writing anything;
+  - a writer run (job or builder) produces `preview_only` drafts, which are never sendable: `draftStillCurrent` allows only `ready`/`approved`.
+- **Edits.** A person's edit of a V2 draft is re-checked by `checkEditedV2Text`:
+  - The footer must appear exactly once, the signature must stay, there must be 2–3 bullets, the subject must have the right form, and the text must not claim a booking the calendar has not confirmed. Otherwise the edit is refused.
+  - Techniques whose excerpt the edit removed are recorded as `agent_output.edited.staleExcerpts`.
+  - An edited draft in automatic mode goes to review.
+- **The send path** (`draftForCampaignSend`, V2 branch, before any model work), in order:
+  1. Stage timing: `wait` parks the lead (`nextSendAt`, no hold), `missed` holds it as `schedule_missed`, a missing date holds it as `date_missing`.
+  2. An unsettled send means nothing happens.
+  3. Preview mode holds the lead as `preview_only`.
+  4. Review or decline holds it as `needs_review`.
+  5. Automatic generation, where research still being written holds it as `research_pending`.
+  6. A final re-check of the stored text.
+  The four new hold reasons are labelled in the builder.
+- **Scheduler:**
+  - A V2 follow-up replies on the first touch's thread: In-Reply-To is the last sent message and References are all of them; the subject is "Re: <original>", checked by the validator.
+  - Emailit gets the package's nested-table HTML rendered from Body_Text, plus the unsubscribe footer.
+  - `outreach_emails.body_html` is stored for Emailit sends only; a V2 Gmail send stores no HTML copy.
+  - **Known limit:** `outreach_send_attempts.payload` still records the HTML that was sent, as it does for every send (an existing audit table, unchanged).
+- **Queue.** Stages are due at 09:00 local time, which the once-a-day queue build usually precedes. So `buildQueue` queues V2 leads due within 24 hours, including parked first touches. The send worker puts one that is not yet due back at the end of its mailbox queue, and a lead parked to a time within 24 hours goes straight back in. Legacy campaigns are unchanged.
+- **Advancing a lead.** `advanceLeadAfterSend` reads the campaign context itself, so all five callers (scheduler, reconcile, review, recovery, Emailit worker) time the next V2 stage from the schedule. A stage that cannot be timed is due at once, so the worker records its hold.
+- **Changing the context.** A context change also re-times running leads: pending ones lose their parked time, sending ones are due for re-evaluation.
+- **Step-0 isolation:**
+  - The draft list, bulk review and approval routes all take step ≥ 1.
+  - `reviewDrafts` refuses step 0, and the launch review counts only step ≥ 1.
+  - `outreach_emails.step_number >= 1` is a database CHECK constraint.
+  - The scheduler reads drafts only through the per-step context.
+- **Verified:**
+  - Unit tests: `v2/engine.test.ts`, 12 tests covering the record, edit checks and status mapping.
+  - `scripts/e2e/v2-campaign-send.ts`: 29 checks on a disposable database, with a synthetic OpenRouter stub (`scripts/e2e/v2/synthetic.ts`: new names, not the package fixtures) and a fake Gmail transport. They cover:
+    - research once, a live first touch sent once, text without HTML, the audit kept;
+    - FU1 at 09:00 IST three days on, threaded; FU2 waiting; one send per stage;
+    - preview hold, agent hold not retried;
+    - step-0 isolation including the database CHECK;
+    - schedule_missed, date_missing, a parked event first touch not re-queued, no catch-up burst for a late enrollment;
+    - manual mode, edit refusal and stale excerpts, part regeneration refused;
+    - tenancy.
+  - Legacy regression on fresh databases: `campaign-drafts`, `campaign-intelligence`, `campaign-revisions` (8), `failure-scenarios` (11) and `v2-campaign-context` (22) all pass.
+  - `tsc` passes. Lint shows 0 errors and the 90-warning baseline. `npm test`: 2053 pass, 0 fail. The build succeeds.

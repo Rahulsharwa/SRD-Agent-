@@ -1,3 +1,4 @@
+import { v2DraftStatus } from "../v2/status";
 import { crmConversations, crmConversationMessages } from "@/lib/crm/schema";
 import { withApiUsage } from "@/lib/api-usage/track";
 import "server-only";
@@ -11,6 +12,7 @@ import { inOrg, currentOrganizationId } from "@/lib/tenancy/scope";
 import { currentPublishedPrompt } from "@/lib/agent-prompts/store";
 import { approvedOrganizationProfile } from "@/lib/organization-intelligence/store";
 import { agentModelSettings } from "@/lib/agent-models/store";
+import { modelRoleFor } from "@/lib/agent-prompts/config";
 import { prepareLeadAgent } from "@/lib/imported-leads/model";
 import { initialOutreachContext, researchIsApproved } from "@/lib/initial-outreach/drafts";
 import { leadEligibility } from "@/lib/imported-leads/activity";
@@ -27,6 +29,14 @@ import { ImportedLeadError } from "@/lib/imported-leads/errors";
 import { emailQualityIssues } from "@/lib/email/quality";
 import { getPromptTemplate } from "@/lib/observability/langfuse";
 import { effectiveVerification, mirrorImportedResearch, researchEvidence } from "@/lib/research/store";
+import { v2Context } from "../v2/version";
+import type { CampaignContext } from "../v2/context";
+import { stageTiming } from "../v2/timing";
+import { buildV2Record, type RecordProfile, type SentEmail } from "../v2/record";
+import { campaignSenderVerified, hasUnsettledSend, researchDraftFor, runV2Agent, runV2Research, sentHistory, usableResearch } from "../v2/engine.server";
+import { storableV2Output } from "../v2/persist";
+import { checkEditedV2Text } from "../v2/validate";
+import type { V2Output } from "../v2/types";
 
 type Person = typeof people.$inferSelect;
 type Company = typeof companies.$inferSelect;
@@ -101,9 +111,10 @@ export async function personalizationContext(campaignId: string, enrollmentId: s
     .where(and(eq(outreachCampaigns.id, campaignId), eq(outreachLeads.id, enrollmentId)));
   const strategy = row?.campaign.intelligence ? await leadStrategy(row.campaign.id, row.campaign.intelligence, row.lead) : null;
   if (!row || !strategy || !strategy.steps[step - 1]) throw new IntelligenceError("Personalized campaign step unavailable.", 404);
-  const agent: "outreach" | "followUp" = step === 1 ? "outreach" : "followUp";
+  const v2 = v2Context(row.campaign);
+  const agent = v2 ? (step === 1 ? "v2FirstTouch" as const : "v2FollowUp" as const) : step === 1 ? "outreach" as const : "followUp" as const;
   const [evidence, prompt, profile, model, history, interactions, suppressed, doNotContact, rows] = await Promise.all([
-    leadEvidence(row.person, row.company), currentPublishedPrompt(agent), approvedOrganizationProfile(), agentModelSettings(agent),
+    leadEvidence(row.person, row.company), currentPublishedPrompt(agent), approvedOrganizationProfile(), agentModelSettings(modelRoleFor(agent)),
     db.select({ step: outreachEmails.stepNumber, subject: outreachEmails.subject, body: outreachEmails.body })
       .from(outreachEmails).where(and(eq(outreachEmails.leadId, row.lead.id), eq(outreachEmails.status, "sent")))
       .orderBy(desc(outreachEmails.stepNumber)).limit(8),
@@ -116,22 +127,74 @@ export async function personalizationContext(campaignId: string, enrollmentId: s
     db.select().from(outreachEmailDrafts).where(and(inOrg(outreachEmailDrafts), eq(outreachEmailDrafts.leadId, row.lead.id), eq(outreachEmailDrafts.step, step)))
       .orderBy(desc(outreachEmailDrafts.createdAt)).limit(24),
   ]);
+  const emailValid = Boolean(row.person.email && z.email().safeParse(row.person.email).success);
+  const v2State = v2 ? await loadV2State({ campaign: row.campaign, context: v2, lead: row.lead, email: row.person.email, evidence, strategy, step, emailValid,
+    profileVersion: profile?.version ?? null }) : null;
   const key = draftFingerprint({ campaignId, enrollmentId, step, revision: strategy.revision,
-    email: row.person.email, evidence, history, interactions, prompt: prompt?.version, organization: profile?.version, model });
+    email: row.person.email, evidence, history, interactions, prompt: prompt?.version, organization: profile?.version, model,
+    // A V2 draft is also tied to the context, the run mode and the research it was written from.
+    ...(v2State ? { v2: { context: v2, mode: v2State.mode, research: v2State.research?.id ?? null } } : {}) });
   const live = rows.find((item) => (LIVE as readonly string[]).includes(item.status)) ?? null;
   // A draft counts only for the strategy revision and evidence, prompt, profile and model it was written from:
   // any change to those retires it, approval included.
   const current = live && live.cacheKey === key && live.strategyRevision === strategy.revision ? toDraft(live) : null;
   const failed = rows.filter((item) => item.status === "failed" && item.cacheKey === key);
-  return { ...row, strategy, agent, step, evidence, history, interactions, key, ready: Boolean(prompt && profile),
-    eligible: Boolean(row.person.email && z.email().safeParse(row.person.email).success && !suppressed && !doNotContact && !evidence.suppressed
+  return { ...row, strategy, agent, step, evidence, history, interactions, key, profile, ready: Boolean(prompt && profile && (!v2State || v2State.researchPrompt)),
+    // A V2 enrollment is eligible to be written for when it may be contacted at all; a missing send
+    // prerequisite (verified address, sender, approval) makes it a preview, not ineligible.
+    // (The package's input contract needs the company: identity.company_name is required and non-empty.)
+    eligible: v2State ? Boolean(emailValid && row.company?.name?.trim() && !suppressed && !doNotContact && !evidence.suppressed)
+      : Boolean(emailValid && !suppressed && !doNotContact && !evidence.suppressed
       && (!evidence.digest || evidence.verifiedRecipient) && evidence.facts.length),
+    v2: v2State && { ...v2State,
+      previewDraft: rows.find((item) => item.status === "preview_only" && item.cacheKey === key) ? toDraft(rows.find((item) => item.status === "preview_only" && item.cacheKey === key)!) : null,
+      declined: rows.find((item) => item.status === "failed" && item.cacheKey === key && item.agentOutput) ?? null },
     draft: current, stale: Boolean(live && !current),
     generating: rows.some((item) => item.status === "generating" && Date.now() - item.updatedAt.getTime() < CLAIM_EXPIRY_MS),
     failures: failed.length, retryAt: failed[0]?.nextAttemptAt ?? null, lastError: failed[0]?.lastError ?? null,
     versions: rows.filter((item) => !["generating", "failed"].includes(item.status)).slice(0, 6).map(toDraft) };
 }
 type Context = Awaited<ReturnType<typeof personalizationContext>>;
+
+/**
+ * A V2 enrollment's run state: live or preview (package README: a preview
+ * whenever a send prerequisite is missing), its research row and key, and
+ * when the stage is due. Everything a record needs that the legacy context lacks.
+ */
+async function loadV2State(input: {
+  campaign: typeof outreachCampaigns.$inferSelect; context: CampaignContext; lead: typeof outreachLeads.$inferSelect; email: string | null;
+  evidence: Evidence; strategy: CampaignIntelligence; step: number; emailValid: boolean; profileVersion: number | null;
+}) {
+  const [senderVerified, researchPrompt, research, sent, pendingSend] = await Promise.all([
+    campaignSenderVerified(input.campaign), currentPublishedPrompt("v2Research"), researchDraftFor(input.lead.id), sentHistory(input.lead.id), hasUnsettledSend(input.lead.id)]);
+  const emailVerified = input.emailValid && input.evidence.verifiedRecipient;
+  const live = Boolean(input.strategy.approvedAt && senderVerified && emailVerified);
+  const researchKey = draftFingerprint({ v2Research: true, campaignId: input.campaign.id, enrollmentId: input.lead.id, revision: input.strategy.revision,
+    context: input.context, email: input.email, evidence: input.evidence, prompt: researchPrompt?.version ?? null, organization: input.profileVersion });
+  const stage = input.step - 1;
+  const lastSent = sent.at(-1)?.sentAt ?? null;
+  const timing = stageTiming({ context: input.context, stage, now: new Date(), firstSentAt: sent[0]?.sentAt ?? null, lastSentAt: lastSent });
+  return { context: input.context, mode: live ? "live" as const : "preview" as const, senderVerified, emailVerified, researchPrompt, research,
+    researchKey, research_ready: usableResearch(research, researchKey) !== null, sent, pendingSend, stage, timing };
+}
+
+/** The record for this enrollment and stage (null stage: research), from trusted rows only. */
+function v2RecordFor(context: Context, stage: number, research: unknown, organizationName: string) {
+  const v2 = context.v2!;
+  const profile = context.profile?.profile as RecordProfile | undefined;
+  return buildV2Record({
+    organizationId: currentOrganizationId(), organizationName,
+    campaign: { id: context.campaign.id, name: context.campaign.name, status: context.campaign.status, context: v2.context, brief: context.strategy.brief,
+      approved: Boolean(context.strategy.approvedAt), mode: context.strategy.mode, revision: context.strategy.revision },
+    lead: { id: context.lead.id, personId: context.person.id },
+    person: { firstName: context.person.firstName, lastName: context.person.lastName, fullName: context.person.fullName, title: context.person.title, email: context.person.email },
+    company: context.company ? { name: context.company.name, domain: context.company.domain } : null,
+    profile: profile ?? null, facts: context.evidence.facts, factsVerified: context.evidence.approvedResearch,
+    emailVerified: v2.emailVerified, senderVerified: v2.senderVerified, mode: v2.mode, now: new Date(), stage,
+    dueAt: "dueAt" in v2.timing ? v2.timing.dueAt : null, minGapSatisfied: v2.timing.status === "due", pendingSend: v2.pendingSend,
+    history: v2.sent satisfies SentEmail[], research,
+  });
+}
 
 /**
  * The strategy a lead's draft is written from (plan §3.4): the campaign's current one, or — for a
@@ -182,6 +245,7 @@ async function releaseClaim(context: Context, claimId: string, error: unknown, c
 }
 
 export async function generatePersonalized(context: Context, part: "all" | "subject" | "body", organization: string, signal: AbortSignal, force = false) {
+  if (context.v2) return generateV2(context, part, organization, signal, force);
   if (context.draft && !force && part === "all") return context.draft;
   if (!context.eligible || !context.ready) throw new IntelligenceError("Check recipient eligibility, the published agent prompt and the approved organization profile.");
   if (part !== "all" && !context.draft) throw new IntelligenceError("Generate a complete current draft before regenerating one part.");
@@ -234,6 +298,72 @@ export async function generatePersonalized(context: Context, part: "all" | "subj
   }
 }
 
+
+/** Thrown when Agent 01 held the research, or a writer declined: a person decides, nothing is retried. */
+export class V2HeldError extends IntelligenceError {
+  constructor(message: string) { super(message, 422); }
+}
+
+/**
+ * The enrollment's research, run now when missing or stale. Research held by
+ * Agent 01 (research needed, hold, stop, human review) is a person's to look at.
+ */
+export async function ensureV2Research(context: Context, organization: string, signal: AbortSignal) {
+  const v2 = context.v2!;
+  const current = usableResearch(v2.research, v2.researchKey);
+  if (current) return current;
+  if (v2.research && v2.research.cacheKey === v2.researchKey && v2.research.status === "needs_review") {
+    throw new V2HeldError(`Research is held for review (${v2.research.lastError ?? "agent decision"}).`);
+  }
+  const row = await runV2Research({ campaignId: context.campaign.id, leadId: context.lead.id, personId: context.person.id, key: v2.researchKey,
+    strategyRevision: context.strategy.revision, record: v2RecordFor(context, 0, null, organization), organization, signal });
+  const research = usableResearch(row, v2.researchKey);
+  if (!research) throw new V2HeldError(`Research is held for review (${row.lastError ?? "agent decision"}).`);
+  return research;
+}
+
+/** Agents 02/03: the whole email from the record and Agent 01's research, validated, stored with its audit. */
+async function generateV2(context: Context, part: "all" | "subject" | "body", organization: string, signal: AbortSignal, force: boolean) {
+  const v2 = context.v2!;
+  if (part !== "all") throw new IntelligenceError("A V2 email is written whole, so its technique audit matches the text. Regenerate the email.");
+  if (!force && context.draft) return context.draft;
+  if (!force && v2.previewDraft) return v2.previewDraft;
+  if (!context.eligible || !context.ready) throw new IntelligenceError("Check the recipient, the published V2 agent prompts and the approved organization profile.");
+  if (!force && v2.declined) throw new V2HeldError(`The agent held this email (${v2.declined.lastError ?? "agent decision"}).`);
+  const research = await ensureV2Research(context, organization, signal);
+  // The draft is keyed by the research it is written from: research made just now means a new key.
+  if (!v2.research_ready) {
+    const fresh = await personalizationContext(context.campaign.id, context.lead.id, context.step);
+    if (!fresh.v2?.research_ready) throw new IntelligenceError("The research changed while it was written. Try again.", 409);
+    return generateV2(fresh, part, organization, signal, force);
+  }
+  const claimId = await claimGeneration(context);
+  try {
+    const agent = context.agent as "v2FirstTouch" | "v2FollowUp";
+    const record = v2RecordFor(context, context.step - 1, research, organization);
+    const { output, warnings, info } = await runV2Agent(agent, record, organization, context.person.id, signal);
+    const stored = { ...storableV2Output(output), warnings };
+    const provenance = { model: info.model, agentPromptVersion: info.agentPromptVersion, profileVersion: info.profileVersion,
+      executionId: info.executionId, taskPromptVersion: info.taskPromptVersion };
+    const draft = output.history_draft;
+    if (!draft) {
+      // Hold, stop, human review or a reply to route: kept as the agent's decision, not retried.
+      await db.update(outreachEmailDrafts).set({ status: "failed", agentOutput: stored as never, lastError: `${output.action}: ${output.reason_code}`.slice(0, 500),
+        nextAttemptAt: null, ...provenance, updatedAt: new Date() })
+        .where(and(inOrg(outreachEmailDrafts), eq(outreachEmailDrafts.id, claimId), eq(outreachEmailDrafts.status, "generating")));
+      throw new V2HeldError(`The agent held this email (${output.action}: ${output.reason_code}).`);
+    }
+    const content = draftText.parse({ subject: draft.Subject, body: draft.Body_Text });
+    return await storeDraft(context, content, [...new Set(output.sales_intelligence?.evidence_ids ?? [])], force, {
+      claimId, provenance, agentOutput: stored, status: v2DraftStatus(agent, output, v2.mode, context.strategy.mode),
+    });
+  } catch (error) {
+    if (!(error instanceof V2HeldError)) await releaseClaim(context, claimId, error, signal.aborted);
+    throw error;
+  }
+}
+
+
 /** Other leads' emails for this step and this lead's other steps, for the uniqueness check. */
 async function uniquenessPeers(context: Context) {
   const rows = await db.select({ leadId: outreachEmailDrafts.leadId, step: outreachEmailDrafts.step, subject: outreachEmailDrafts.subject, body: outreachEmailDrafts.body })
@@ -254,13 +384,34 @@ type Provenance = Pick<DraftRow, "model" | "agentPromptVersion" | "profileVersio
 
 /** A person's edit of the current draft: a new version, approval cleared. */
 export async function savePersonalized(context: Context, content: unknown, evidence: string[], replace: boolean, editedBy: string | null = null) {
+  if (context.v2) return saveV2Edit(context, content, evidence, replace, editedBy);
   const provenance: Provenance = { model: context.draft?.model ?? null, agentPromptVersion: context.draft?.agentPromptVersion ?? null,
     profileVersion: context.draft?.profileVersion ?? null, executionId: context.draft?.executionId ?? null, taskPromptVersion: context.draft?.taskPromptVersion ?? null };
   return storeDraft(context, checkedText(content), evidence, replace, { provenance, editedBy });
 }
 
+/**
+ * A person's edit of a V2 draft. The text is canonical, so the structure
+ * rules are re-checked (the edit is refused otherwise) and techniques whose
+ * excerpt the edit removed are marked stale in the stored audit.
+ */
+async function saveV2Edit(context: Context, content: unknown, evidence: string[], replace: boolean, editedBy: string | null) {
+  const current = context.draft;
+  if (!current?.agentOutput) throw new IntelligenceError(context.v2?.previewDraft ? "A preview cannot be edited into a live email. Generate it again once the campaign can send." : "Generate the email before editing it.");
+  const text = draftText.parse(content);
+  const record = v2RecordFor(context, context.step - 1, null, currentOrganizationId());
+  const output = current.agentOutput as V2Output & { warnings?: string[] };
+  const check = checkEditedV2Text(context.agent as "v2FirstTouch" | "v2FollowUp", output, text, record.company_knowledge);
+  if (check.errors.length) throw new IntelligenceError(check.errors.join(" "));
+  const agentOutput = { ...output, edited: { by: editedBy, at: new Date().toISOString(), staleExcerpts: check.staleExcerpts } };
+  const provenance: Provenance = { model: current.model, agentPromptVersion: current.agentPromptVersion, profileVersion: current.profileVersion,
+    executionId: current.executionId, taskPromptVersion: current.taskPromptVersion };
+  return storeDraft(context, text, evidence, replace, { provenance, editedBy, agentOutput,
+    status: context.strategy.mode === "automatic" ? "needs_review" : "ready" });
+}
+
 async function storeDraft(context: Context, content: { subject: string; body: string }, evidence: string[], replace: boolean,
-  options: { claimId?: string; provenance: Provenance; editedBy?: string | null }) {
+  options: { claimId?: string; provenance: Provenance; editedBy?: string | null; agentOutput?: unknown; status?: "preview_only" | "ready" | "needs_review" }) {
   const fresh = await personalizationContext(context.campaign.id, context.lead.id, context.step);
   if (fresh.key !== context.key || !fresh.eligible) throw new IntelligenceError("The contact or strategy changed. Refresh the preview.");
   return changeDraft(fresh, async (tx, live) => {
@@ -271,8 +422,15 @@ async function storeDraft(context: Context, content: { subject: string; body: st
     if (replace && live?.id !== context.draft?.id) throw new IntelligenceError("A newer draft is available. Reload before editing.");
     const now = new Date();
     if (live) await tx.update(outreachEmailDrafts).set({ status: "superseded", updatedAt: now }).where(eq(outreachEmailDrafts.id, live.id));
+    // V2: earlier previews of this step are retired too (they are outside the live unique index).
+    if (options.agentOutput !== undefined) {
+      await tx.update(outreachEmailDrafts).set({ status: "superseded", updatedAt: now }).where(and(inOrg(outreachEmailDrafts),
+        eq(outreachEmailDrafts.leadId, context.lead.id), eq(outreachEmailDrafts.step, context.step), eq(outreachEmailDrafts.status, "preview_only"),
+        options.claimId ? sql`${outreachEmailDrafts.id} <> ${options.claimId}` : undefined));
+    }
     const values = { ...content, evidence, ...options.provenance, editedBy: options.editedBy ?? null,
-      status: writtenDraftStatus(fresh.strategy.mode, fresh.evidence.approvedResearch, evidence.length),
+      ...(options.agentOutput !== undefined ? { agentOutput: options.agentOutput as never } : {}),
+      status: options.status ?? writtenDraftStatus(fresh.strategy.mode, fresh.evidence.approvedResearch, evidence.length),
       cacheKey: context.key, strategyRevision: context.strategy.revision, generatedAt: now, lastError: null, nextAttemptAt: null, updatedAt: now };
     const [row] = options.claimId
       ? await tx.update(outreachEmailDrafts).set(values)
@@ -329,7 +487,8 @@ export async function approvePersonalized(context: Context, id: string, actor: s
  * Automatic mode writes a missing draft here, retrying with backoff; after
  * MAX_AUTOMATIC_ATTEMPTS failures a person must review it. Never a template.
  */
-export async function draftForCampaignSend(context: Context): Promise<{ draft: DraftRecord | null; hold: OutreachHoldReason | null }> {
+export async function draftForCampaignSend(context: Context): Promise<SendPreparation> {
+  if (context.v2) return v2DraftForSend(context);
   if (context.draft?.status === "needs_review") return { draft: null, hold: "needs_review" };
   const decision = sendDecision({ strategy: context.strategy, eligible: context.eligible, ready: context.ready, draft: context.draft,
     failures: context.failures, retryAt: context.retryAt });
@@ -345,6 +504,54 @@ export async function draftForCampaignSend(context: Context): Promise<{ draft: D
     if (error instanceof IntelligenceError && error.status === 409) return { draft: null, hold: null };
     return { draft: null, hold: context.failures + 1 >= MAX_AUTOMATIC_ATTEMPTS ? "needs_review" : "generation_failed" };
   }
+}
+
+export type SendPreparation = { draft: DraftRecord | null; hold: OutreachHoldReason | null;
+  /** V2: the stage is not due yet; the scheduler parks the lead until then (no hold). */
+  waitUntil?: Date };
+
+/**
+ * The V2 send gate, before any model work: the stage must be due in its
+ * window (a closed window is a review, never a catch-up send), the run must
+ * be live (a preview never sends), nothing may be in flight, and the draft
+ * must still pass the V2 text checks it was approved under.
+ */
+async function v2DraftForSend(context: Context): Promise<SendPreparation> {
+  const v2 = context.v2!;
+  if (v2.timing.status === "hold") return { draft: null, hold: "date_missing" };
+  if (v2.timing.status === "missed") return { draft: null, hold: "schedule_missed" };
+  if (v2.timing.status === "wait") return { draft: null, hold: null, waitUntil: v2.timing.dueAt };
+  if (v2.pendingSend) return { draft: null, hold: null };
+  if (v2.mode === "preview") return { draft: null, hold: "preview_only" };
+  if (context.draft?.status === "needs_review" || v2.declined) return { draft: null, hold: "needs_review" };
+  const decision = sendDecision({ strategy: context.strategy, eligible: context.eligible, ready: context.ready, draft: context.draft,
+    failures: context.failures, retryAt: context.retryAt });
+  let draft = context.draft;
+  if (decision === "generate") {
+    if (context.generating) return { draft: null, hold: null };
+    try {
+      draft = await generatePersonalized(context, "all", currentOrganizationId(), AbortSignal.timeout(55000));
+    } catch (error) {
+      // An agent decision, or research out of attempts: a person's (422), never retried here.
+      if (error instanceof V2HeldError || (error instanceof IntelligenceError && error.status === 422)) return { draft: null, hold: "needs_review" };
+      if (error instanceof IntelligenceError && error.status === 409) return { draft: null, hold: v2.research_ready ? null : "research_pending" };
+      return { draft: null, hold: context.failures + 1 >= MAX_AUTOMATIC_ATTEMPTS ? "needs_review" : "generation_failed" };
+    }
+    if (draft.status === "needs_review") return { draft: null, hold: "needs_review" };
+    if (!canSendPersonalized(context.strategy, draft)) return { draft: null, hold: "awaiting_approval" };
+  } else if (decision !== null) {
+    return { draft: null, hold: decision };
+  }
+  if (!draft) return { draft: null, hold: "awaiting_approval" };
+  return v2SendCheck(context, draft) ? { draft, hold: null } : { draft: null, hold: "needs_review" };
+}
+
+/** The stored text re-checked against its audit and the record's signature and footer at send time. */
+function v2SendCheck(context: Context, draft: DraftRecord) {
+  const output = draft.agentOutput as (V2Output & { warnings?: string[] }) | null | undefined;
+  if (!output?.history_draft) return false;
+  const record = v2RecordFor(context, context.step - 1, null, currentOrganizationId());
+  return checkEditedV2Text(context.agent as "v2FirstTouch" | "v2FollowUp", output, { subject: draft.subject, body: draft.body }, record.company_knowledge).errors.length === 0;
 }
 
 /** Used in the final provider gate to reject a draft that was replaced or unapproved after the send claim. */

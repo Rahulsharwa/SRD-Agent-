@@ -26,7 +26,7 @@ import { enrollmentHasPendingMeeting } from "@/lib/scheduling/outreach";
  * starts (queueRefresh.ts); a rebuild re-plans the rest of the day without
  * granting a second daily allowance.
  */
-import { and, asc, desc, eq, inArray, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { initialEmails } from "@/lib/initial-outreach/schema";
 import { people } from "@/lib/leads/schema";
@@ -37,6 +37,7 @@ import { isMigrationControlPaused } from "@/lib/migration/controls";
 import { inOrg, runInOrganization } from "@/lib/tenancy/scope";
 import { leadsInOrg, orgMailboxIds } from "./orgScope";
 import { planMailboxQueues, spareCapacityFor } from "./campaignMailboxes";
+import { isV2Campaign } from "./v2/version";
 
 type MailboxCapacity = {
   mailboxId: string;
@@ -145,6 +146,15 @@ async function buildOrganizationQueues(): Promise<BuildQueueResult> {
     )
   )`;
 
+  // V2 stages are due at a planned local time (09:00 in the campaign's zone), which the once-a-day
+  // build usually precedes: a V2 lead due within the coming day is queued, and the send worker puts
+  // it back until its time (scheduler.ts). Exactly one stage per lead is ever queued.
+  const v2CampaignIds = activeCampaigns.filter(isV2Campaign).map((campaign) => campaign.id);
+  const lookahead = new Date(now.getTime() + 24 * 3_600_000);
+  const dueBy = v2CampaignIds.length
+    ? or(lte(outreachLeads.nextSendAt, now), and(inArray(outreachLeads.campaignId, v2CampaignIds), lte(outreachLeads.nextSendAt, lookahead)))
+    : lte(outreachLeads.nextSendAt, now);
+
   // Leads mid-sequence, due now, pinned to a connected mailbox: most-overdue
   // and deepest-into-sequence first within each priority.
   const dueFollowUps = await db
@@ -156,7 +166,7 @@ async function buildOrganizationQueues(): Promise<BuildQueueResult> {
         inArray(outreachLeads.mailboxId, mailboxIds),
         inArray(outreachLeads.campaignId, activeCampaignIds),
         or(eq(outreachLeads.sequenceStatus, "initial_sent"), eq(outreachLeads.sequenceStatus, "in_follow_up")),
-        lte(outreachLeads.nextSendAt, now),
+        dueBy,
         noUnsettledSend,
         intelligenceQueueReady,
         sql`not ${enrollmentHasPendingMeeting(outreachLeads.id)}`,
@@ -193,6 +203,8 @@ async function buildOrganizationQueues(): Promise<BuildQueueResult> {
             .where(and(inOrg(initialEmails), inOrg(people), eq(initialEmails.campaignId, outreachLeads.campaignId),
               eq(people.id, outreachLeads.personId), inArray(initialEmails.status, initialCampaignClaimStatuses)))})`,
           campaign.emailitMailboxId ? sql`${outreachLeads.emailitConsent} is not null` : undefined,
+          // A V2 first touch parked by the send worker waits for its planned day.
+          isV2Campaign(campaign) ? or(isNull(outreachLeads.nextSendAt), lte(outreachLeads.nextSendAt, lookahead)) : undefined,
         ),
       )
       .orderBy(asc(outreachLeads.createdAt))

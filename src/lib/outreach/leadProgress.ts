@@ -5,8 +5,11 @@
  */
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { outreachLeads, type OutreachLeadStatus, type SequenceStep } from "./schema";
+import { outreachCampaigns, outreachEmails, outreachLeads, type OutreachLeadStatus, type SequenceStep } from "./schema";
 import { leadsInOrg } from "./orgScope";
+import { inOrg } from "@/lib/tenancy/scope";
+import { v2Context } from "./v2/version";
+import { stageTiming } from "./v2/timing";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -27,7 +30,8 @@ export async function advanceLeadAfterSend(
 ) {
   const nextStep = sequence[lead.currentStep + 1];
   const waitDays = Number(nextStep?.waitDays);
-  const nextSendAt = nextStep ? new Date(sentAt.getTime() + (Number.isFinite(waitDays) ? Math.max(0, waitDays) : 0) * DAY_MS) : null;
+  const nextSendAt = nextStep ? await v2NextSendAt(lead, sentAt)
+    ?? new Date(sentAt.getTime() + (Number.isFinite(waitDays) ? Math.max(0, waitDays) : 0) * DAY_MS) : null;
   const status: OutreachLeadStatus = nextStep ? (lead.currentStep === 0 ? "initial_sent" : "in_follow_up") : "sequence_completed";
   const sending = sql`${outreachLeads.sequenceStatus} in ('pending', 'initial_sent', 'in_follow_up')`;
 
@@ -41,6 +45,24 @@ export async function advanceLeadAfterSend(
       updatedAt: new Date(),
     })
     .where(and(leadsInOrg(), eq(outreachLeads.id, lead.id), eq(outreachLeads.currentStep, lead.currentStep)));
+}
+
+/**
+ * A V2 enrollment's next stage time from its campaign's schedule (timing.ts),
+ * or null for any other campaign. A stage that cannot be timed (a missing
+ * date, a closed window) is due now, so the send worker records its hold.
+ */
+async function v2NextSendAt(lead: { id: string; currentStep: number }, sentAt: Date): Promise<Date | null> {
+  const [row] = await db.select({ intelligence: outreachCampaigns.intelligence }).from(outreachLeads)
+    .innerJoin(outreachCampaigns, and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, outreachLeads.campaignId)))
+    .where(and(leadsInOrg(), eq(outreachLeads.id, lead.id))).limit(1);
+  const context = v2Context(row);
+  if (!context) return null;
+  const [first] = lead.currentStep === 0 ? [{ at: sentAt }] : await db.select({ at: sql<Date>`min(${outreachEmails.sentAt})` }).from(outreachEmails)
+    .where(and(eq(outreachEmails.leadId, lead.id), eq(outreachEmails.status, "sent"), sql`${outreachEmails.stepNumber} >= 1`));
+  const firstSentAt = first?.at ? new Date(first.at) : sentAt;
+  const timing = stageTiming({ context, stage: lead.currentStep + 1, now: sentAt, firstSentAt, lastSentAt: sentAt });
+  return timing.status === "due" || timing.status === "wait" ? timing.dueAt : sentAt;
 }
 
 /** The lead's step could not be sent and will not be tried again. */

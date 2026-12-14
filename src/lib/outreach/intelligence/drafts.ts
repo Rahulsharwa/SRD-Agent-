@@ -123,6 +123,8 @@ export async function resolveSelection(campaignId: string, selection: { ids: str
  */
 export async function reviewDrafts(campaignId: string, leadIds: string[], step: number, decision: "approve" | "reject", actor: string) {
   if (!leadIds.length) return { requested: 0, applied: 0, skipped: [] as { reason: string; count: number }[] };
+  // Step 0 is a V2 enrollment's research: never approved or sent as an email.
+  if (!Number.isInteger(step) || step < 1) throw new IntelligenceError("That step is not in the sequence.");
   return db.transaction(async (tx) => {
     const [campaign] = await tx.select({ intelligence: outreachCampaigns.intelligence }).from(outreachCampaigns)
       .where(and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, campaignId))).for("update");

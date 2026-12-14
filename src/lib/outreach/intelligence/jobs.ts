@@ -6,7 +6,7 @@ import { currentOrganizationId, inOrg, runInOrganization } from "@/lib/tenancy/s
 import { researchPerson } from "@/lib/research/run";
 import { outreachCampaigns, outreachGenerationJobItems as items, outreachGenerationJobs as jobs, outreachLeads, type GenerationItemStatus } from "../schema";
 import { IntelligenceError } from "./errors";
-import { generatePersonalized, personalizationContext } from "./personalization";
+import { ensureV2Research, generatePersonalized, personalizationContext, V2HeldError } from "./personalization";
 import { MAX_AUTOMATIC_ATTEMPTS, nextAttemptAt } from "./policy";
 
 /**
@@ -260,11 +260,19 @@ async function generateItem(job: typeof jobs.$inferSelect, leadId: string, step:
   const context = await personalizationContext(job.campaignId, leadId, step);
   if (context.lead.currentStep >= step) return { status: "skipped", error: "Already sent." };
   if (context.draft) return { status: context.draft.status === "needs_review" ? "review" : "done", error: null };
+  if (context.v2?.previewDraft) return { status: "done", error: "Preview only: the campaign cannot send yet." };
+  if (context.v2?.declined) return { status: "review", error: context.v2.declined.lastError ?? "Held by the agent." };
   if (!context.eligible) return { status: "skipped", error: "Not eligible: check the email, suppression and do-not-contact." };
   if (!context.ready) throw new IntelligenceError("Publish the agent prompt and approve the organization profile first.");
   if (context.failures >= MAX_AUTOMATIC_ATTEMPTS) return { status: "review", error: context.lastError ?? "Failed repeatedly; waiting for a person." };
-  const draft = await generatePersonalized(context, "all", job.organizationName, signal);
-  return { status: draft.status === "needs_review" ? "review" : "done", error: null };
+  try {
+    const draft = await generatePersonalized(context, "all", job.organizationName, signal);
+    return { status: draft.status === "needs_review" ? "review" : "done", error: draft.status === "preview_only" ? "Preview only: the campaign cannot send yet." : null };
+  } catch (error) {
+    // A V2 agent decision (research held, email declined) is a person's, never retried.
+    if (error instanceof V2HeldError) return { status: "review", error: error.message };
+    throw error;
+  }
 }
 
 async function researchItem(job: typeof jobs.$inferSelect, leadId: string, signal: AbortSignal): Promise<{ status: GenerationItemStatus; error: string | null }> {
@@ -273,5 +281,18 @@ async function researchItem(job: typeof jobs.$inferSelect, leadId: string, signa
     .where(and(eq(outreachLeads.id, leadId), eq(outreachLeads.campaignId, job.campaignId)));
   if (!lead?.personId) return { status: "skipped", error: "Lead unavailable." };
   const research = await researchPerson(lead.personId, job.organizationName, signal);
+  const context = await personalizationContext(job.campaignId, leadId, 1).catch(() => null);
+  if (context?.v2) {
+    // V2: Agent 01 turns the person's research into this enrollment's plan (the step-0 row).
+    if (!context.eligible) return { status: "skipped", error: "Not eligible: check the email, suppression and do-not-contact." };
+    if (!context.v2.researchPrompt) throw new IntelligenceError("Publish the V2 Research agent prompt first.");
+    try {
+      await ensureV2Research(context, job.organizationName, signal);
+      return { status: "done", error: null };
+    } catch (error) {
+      if (error instanceof V2HeldError) return { status: "review", error: error.message };
+      throw error;
+    }
+  }
   return { status: research?.verification === "verified" ? "done" : "review", error: research?.notes[0] ?? null };
 }
