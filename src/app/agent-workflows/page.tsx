@@ -4,7 +4,8 @@ import { AgentPromptEditor } from "@/components/settings/AgentPromptEditor";
 import { PageContainer, PageHeader } from "@/components/page/PageHeader";
 import { buttonClass } from "@/components/v2/controls";
 import { agentIdSchema, modelRoleFor } from "@/lib/agent-prompts/config";
-import { promptWorkspace } from "@/lib/agent-prompts/store";
+import { currentPublishedPrompt, promptWorkspace } from "@/lib/agent-prompts/store";
+import { isV2Agent, V2_AGENT_IDS, v2Agents } from "@/lib/agent-prompts/v2/agents";
 import { agentModelSettings } from "@/lib/agent-models/store";
 import { getByokSettings } from "@/lib/ai/byok";
 import { can, requirePageOrgContext } from "@/lib/auth/context";
@@ -19,7 +20,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
   const agent = parsed.success ? parsed.data : "research";
   const allowed = can(ctx, { aiSettings: ["manage"] });
   const data = allowed ? await runInOrganization(ctx.organizationId, () =>
-    Promise.all([promptWorkspace(agent), agentModelSettings(modelRoleFor(agent)), agentModelSettings("configurator"), getByokSettings(), approvedOrganizationProfile()]),
+    Promise.all([promptWorkspace(agent), agentModelSettings(modelRoleFor(agent)), agentModelSettings("configurator"), getByokSettings(), approvedOrganizationProfile(),
+      isV2Agent(agent) ? Promise.all(V2_AGENT_IDS.map(async (id) => ({ agent: id, label: v2Agents[id].label, published: (await currentPublishedPrompt(id))?.version ?? null }))) : undefined]),
   ) : null;
   return (
     <PageContainer><PageHeader title="Agent Workflows" description="Configure prompts and test results in the sandbox before publishing."
@@ -27,7 +29,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
       <div className="mt-6">
       {data ? <AgentPromptEditor key={`${ctx.organizationId}-${agent}`} agent={agent} initial={data[0]}
         agentModel={(data[1].primary ?? data[3].defaultModel)?.modelId ?? null}
-        configuratorModel={(data[2].primary ?? data[3].defaultModel)?.modelId ?? null} profileVersion={data[4]?.version ?? null} />
+        configuratorModel={(data[2].primary ?? data[3].defaultModel)?.modelId ?? null} profileVersion={data[4]?.version ?? null} pipeline={data[5]} />
         : <Callout tone="info">Only an organization owner or admin can configure agent prompts.</Callout>}
     </div></PageContainer>
   );

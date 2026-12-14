@@ -24,7 +24,7 @@ export const agentPromptRuns = pgTable("agent_prompt_runs", {
   id: uuid("id").primaryKey(),
   organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
   agent: text("agent").$type<AgentId>().notNull(),
-  purpose: text("purpose").$type<"proposal" | "preview" | "operational">().notNull(),
+  purpose: text("purpose").$type<"proposal" | "preview" | "operational" | "fixture_test">().notNull(),
   promptVersion: integer("prompt_version"),
   profileVersion: integer("profile_version"),
   model: text("model").notNull(),

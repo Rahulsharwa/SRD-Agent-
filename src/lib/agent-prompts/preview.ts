@@ -10,9 +10,18 @@ import { withApiUsage } from "@/lib/api-usage/track";
 import { approvedOrganizationProfile } from "@/lib/organization-intelligence/store";
 import { agentDefinition, modelRoleFor, starterPrompt, submissionTool, type AgentId, type PromptDraft } from "./config";
 import { agentOutputContract } from "./outputContract";
-import { isV2Agent } from "./v2/agents";
+import { isV2Agent, type V2AgentId } from "./v2/agents";
+import { V2_FIXTURES } from "./v2/fixtures";
+import { validateV2Output } from "@/lib/outreach/v2/validate";
+import type { V2Output, V2Record } from "@/lib/outreach/v2/types";
+import { promptRouteBudgets } from "./budget.server";
 import { buildAgentRequest } from "./request";
 import { finishPromptRun, startPromptRun } from "./store";
+import { db } from "@/lib/db";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { inOrg } from "@/lib/tenancy/scope";
+import { agentPromptRuns } from "./schema";
+import { outreachEmailDrafts } from "@/lib/outreach/schema";
 
 export class PromptPreviewError extends Error {}
 
@@ -97,6 +106,19 @@ function previewInput(task: Task) {
   return { ...record, context: { ...context, mode: "preview" } };
 }
 
+/**
+ * Exactly what a run of this prompt would send for a sample (the same
+ * buildAgentRequest as live), with its size against every configured route.
+ * No model call.
+ */
+export async function previewRequest(agent: AgentId, prompt: PromptDraft, sample: string, organizationName: string) {
+  const organization = await approvedOrganizationProfile();
+  const task = { agent, prompt, version: null, organizationName, signal: AbortSignal.timeout(1000), kind: "preview" as const, sample };
+  const built = buildAgentRequest({ prompt, organizationName: organization?.profile.company.name || organizationName, now: new Date(),
+    input: previewInput(task), approvedOrganization: boundedProfile(organization?.profile) });
+  return { ...built, routes: await promptRouteBudgets(agent, prompt) };
+}
+
 export async function runPromptPreview(task: Task) {
   if (task.agent === "discovery") return runDiscoveryFixturePreview(task);
   const proposal = task.kind === "proposal";
@@ -148,9 +170,66 @@ export async function runPromptPreview(task: Task) {
     const metadata = { id, model: result.model, promptVersion: task.version, profileVersion: organization?.version ?? null };
     return proposal
       ? { ...metadata, proposal: generatedDraft(task.agent, proposalSchema.parse(output)) }
-      : { ...metadata, output: contract.parse(output) };
+      : { ...metadata, output: contract.parse(output), ...(isV2Agent(task.agent) ? { validation: v2Validation(task.agent, output, previewInput(task)) } : {}) };
   } catch {
     await finishPromptRun(id, "failed");
     throw new PromptPreviewError("The model could not return a valid result. Check the model, enabled tools, and spending controls.");
   }
+}
+
+/** The server's semantic checks on a sandbox result, against the (preview) record it was given. */
+function v2Validation(agent: V2AgentId, output: unknown, record: unknown) {
+  const result = validateV2Output(agent, output as V2Output, record as V2Record);
+  return { ok: result.ok, errors: result.errors, warnings: result.warnings };
+}
+
+export type FixtureResult = { key: string; label: string; ok: boolean; errors: string[]; warnings: string[] };
+
+/**
+ * Runs a saved V2 version against each of the package's fixtures for its
+ * agent (one model call each, preview only) and records one `fixture_test`
+ * run: succeeded only when every result passes the schema and every
+ * semantic check. Publishing a V2 version requires its latest one to have
+ * succeeded.
+ */
+export async function runFixtureTest(agent: V2AgentId, prompt: PromptDraft, version: number, organizationName: string, signal: AbortSignal) {
+  const results: FixtureResult[] = [];
+  let model = "";
+  for (const fixture of V2_FIXTURES[agent]) {
+    try {
+      const run = await runPromptPreview({ agent, prompt, version, organizationName, signal, kind: "preview", sample: JSON.stringify(fixture.record) });
+      model = run.model;
+      const validation = "validation" in run && run.validation ? run.validation : { ok: false, errors: ["No validation result."], warnings: [] };
+      results.push({ key: fixture.key, label: fixture.label, ok: validation.ok, errors: validation.errors, warnings: validation.warnings });
+    } catch (error) {
+      results.push({ key: fixture.key, label: fixture.label, ok: false, errors: [error instanceof Error ? error.message : "The run failed."], warnings: [] });
+    }
+  }
+  const id = randomUUID();
+  const organization = await approvedOrganizationProfile();
+  await startPromptRun({ id, agent, purpose: "fixture_test", promptVersion: version, profileVersion: organization?.version ?? null, model: model || "none" });
+  await finishPromptRun(id, results.every((result) => result.ok) ? "succeeded" : "failed");
+  return { passed: results.every((result) => result.ok), results };
+}
+
+/** Whether a version's latest fixture test passed (the V2 publish gate). */
+export async function fixtureTestPassed(agent: AgentId, version: number) {
+  const [latest] = await db.select({ status: agentPromptRuns.status }).from(agentPromptRuns)
+    .where(and(inOrg(agentPromptRuns), eq(agentPromptRuns.agent, agent), eq(agentPromptRuns.purpose, "fixture_test"), eq(agentPromptRuns.promptVersion, version)))
+    .orderBy(desc(agentPromptRuns.startedAt)).limit(1);
+  return latest?.status === "succeeded";
+}
+
+/**
+ * Unsent drafts written by this agent from another prompt version: publishing
+ * makes their fingerprint stale, so they are written again before they send.
+ */
+export async function publishImpact(agent: AgentId, version: number) {
+  const [row] = await db.select({
+    drafts: sql<number>`count(*)::int`,
+    approved: sql<number>`count(*) filter (where ${outreachEmailDrafts.status} = 'approved')::int`,
+  }).from(outreachEmailDrafts).where(and(inOrg(outreachEmailDrafts), sql`${outreachEmailDrafts.agent} = ${agent}`,
+    inArray(outreachEmailDrafts.status, ["ready", "approved", "needs_review", "preview_only"]),
+    sql`${outreachEmailDrafts.agentPromptVersion} is distinct from ${version}`));
+  return { drafts: row?.drafts ?? 0, approved: row?.approved ?? 0 };
 }

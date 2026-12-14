@@ -238,3 +238,15 @@ There is one migration script, `scripts/add-draft-agent-output.ts`. It adds the 
     - tenancy.
   - Legacy regression on fresh databases: `campaign-drafts`, `campaign-intelligence`, `campaign-revisions` (8), `failure-scenarios` (11) and `v2-campaign-context` (22) all pass.
   - `tsc` passes. Lint shows 0 errors and the 90-warning baseline. `npm test`: 2053 pass, 0 fail. The build succeeds.
+
+## 13. Phase 5 result: n8n-style V2 prompt editor (15 Dec 2026)
+
+- **Section-locked editing.** A V2 agent's system prompt is edited section by section (`src/lib/agent-prompts/sections.ts`, `V2PromptTools.tsx`). Sections 3 (Available Tools) and 10 (Output Format) are shown read-only, "Fixed by the platform". The API enforces it too: a submitted V2 draft whose protected sections differ from the organization's rendering of the package (or the neutral one) is refused. Variables are inserted at the cursor from the registry chips.
+- **The request as it will run.** "Show request" calls `buildAgentRequest` through the same path a live run uses (`previewRequest`), with the token estimate against each route's model (`promptRouteBudgets`).
+- **Sandbox with validation.** A preview run of a V2 agent returns the package's validation result (ajv + the semantic checks) against the preview record. Samples come from the package fixtures (`v2/fixtures.ts`: Corporate, Event/IMTEX and Occasion/Christmas for research and first touch; Corporate for follow-up; Corporate, opt-out and booking for reply).
+- **Publish gate.** Publishing a V2 version needs a passing *package fixture test* for that version (`runFixtureTest`, recorded as an `agent_prompt_runs` row with purpose `fixture_test`; the column is text, so no migration), else 422 `fixture_test_required`. The confirm dialog shows the impact: unsent drafts written by other versions (`publishImpact`). Draft → approve → publish and restore are unchanged.
+- **Verified:**
+  - `sections.test.ts`: 3 tests.
+  - `scripts/e2e/v2-prompt-editor.ts`: 11 checks on a disposable database (protected-section refusal, request preview, fixture listing, fixture test recorded, publish refused then allowed, impact, tenancy).
+  - `scripts/e2e/v2-editor-render.tsx`: 9 render checks of the editor components (run without the `react-server` condition, which cannot render client components).
+  - `tsc` passes; lint 0 errors, 90-warning baseline; `npm test` 2056 pass; the build succeeds.

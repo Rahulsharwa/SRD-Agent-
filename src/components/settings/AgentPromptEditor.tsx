@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RiArrowRightLine, RiGitBranchLine } from "@remixicon/react";
 import { Field } from "@/components/settings/SettingsKit";
 import { buttonClass, inputClass, primaryClass } from "@/components/v2/controls";
@@ -10,15 +10,25 @@ import { agentDefinition, agentIds, MAX_SYSTEM_PROMPT_CHARS, promptDraft, starte
 import type { PromptProposal } from "@/lib/agent-prompts/preview";
 import type { PromptRevision, PromptWorkspace } from "@/lib/agent-prompts/store";
 import { useDialogs } from "@/components/DialogProvider";
+import { isV2Agent } from "@/lib/agent-prompts/v2/agents";
+import { PromptChecks, RequestView, SectionEditor, V2Pipeline, ValidationView, type BuiltRequest, type PipelineStep, type Validation } from "./V2PromptTools";
 
 const panel = "space-y-4 rounded-xl border border-stroke-soft-200 bg-bg-white-0 p-4 sm:p-5";
 const textArea = `${inputClass} font-mono leading-relaxed`;
-type Preview = { id: string; model: string; profileVersion: number | null; promptVersion: number | null; output: unknown };
+type Preview = { id: string; model: string; profileVersion: number | null; promptVersion: number | null; output: unknown; validation?: Validation };
 type Action = "save" | "approve" | "publish" | "restore" | "proposal" | "preview";
+type Fixture = { key: string; label: string; sample: string };
+type FixtureTest = { passed: boolean; results: (Validation & { key: string; label: string })[] };
 
-export function AgentPromptEditor({ agent, initial, agentModel, configuratorModel, profileVersion }: {
+export function AgentPromptEditor({ agent, initial, agentModel, configuratorModel, profileVersion, pipeline }: {
   agent: AgentId; initial: PromptWorkspace; agentModel: string | null; configuratorModel: string | null; profileVersion: number | null;
+  /** V2 agents: the four email agents and their published versions. */
+  pipeline?: PipelineStep[];
 }) {
+  const v2 = isV2Agent(agent);
+  const [fixtures, setFixtures] = useState<Fixture[]>([]);
+  const [built, setBuilt] = useState<BuiltRequest | null>(null);
+  const [fixtureTest, setFixtureTest] = useState<FixtureTest | null>(null);
   const [workspace, setWorkspace] = useState(initial);
   const dialogs = useDialogs();
   const router = useRouter();
@@ -38,6 +48,10 @@ export function AgentPromptEditor({ agent, initial, agentModel, configuratorMode
     "Submit tool result", "Validate output", "Record execution", definition.reviewLabel,
   ];
   const endpoint = `/api/agent-workflows/${agent}`;
+  useEffect(() => {
+    if (!v2) return;
+    void fetch(`${endpoint}?fixtures=1`).then((response) => response.json()).then((data: { fixtures?: Fixture[] }) => setFixtures(data.fixtures ?? [])).catch(() => undefined);
+  }, [endpoint, v2]);
   const status = viewed?.publishedAt ? "Published" : viewed?.approvedAt ? "Approved" : "Draft";
   const dirty = !viewed || ["systemPrompt", "userPrompt", "summary"].some((key) => draft[key as keyof PromptDraft] !== viewed[key as keyof PromptDraft]);
 
@@ -62,6 +76,43 @@ export function AgentPromptEditor({ agent, initial, agentModel, configuratorMode
     try {
       openRevision(await request<PromptRevision>(`${endpoint}?version=${version}`));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not open the version."); }
+    finally { setBusy(""); }
+  }
+
+  /** V2: what publishing would rewrite, and the fixture test it needs first. */
+  async function confirmPublish() {
+    if (!viewed) return;
+    setError("");
+    const impact = await request<{ drafts: number; approved: number; fixtureTestPassed: boolean | null }>(`${endpoint}?impact=${viewed.version}`).catch(() => null);
+    if (!impact) { setError("Could not check what publishing would change."); return; }
+    if (impact.fixtureTestPassed === false) { setError("Run the package fixture test on this version, and have it pass, before publishing."); return; }
+    const ok = await dialogs.confirm({ title: `Publish version ${viewed.version}?`,
+      description: impact.drafts ? `${impact.drafts} unsent draft${impact.drafts === 1 ? " was" : "s were"} written with another version${impact.approved ? ` (${impact.approved} approved)` : ""}. They will be written again with this one before they send.`
+        : "No unsent drafts are affected.", confirmLabel: "Publish" });
+    if (ok) void perform("publish");
+  }
+
+  async function showRequest() {
+    setError("");
+    const target = viewed && !dirty ? { version: viewed.version } : { draft };
+    setBusy("request");
+    try { setBuilt((await request<{ request: BuiltRequest }>(endpoint, { action: "request", target, sample })).request); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not build the request."); }
+    finally { setBusy(""); }
+  }
+
+  async function testFixtures() {
+    if (!viewed) return;
+    setError("");
+    setNotice("");
+    setFixtureTest(null);
+    setBusy("fixtureTest");
+    try {
+      const data = await request<{ result: FixtureTest; workspace: PromptWorkspace }>(endpoint, { action: "fixtureTest", version: viewed.version });
+      setFixtureTest(data.result);
+      setWorkspace(data.workspace);
+      setNotice(data.result.passed ? `Version ${viewed.version} passed every package fixture.` : `Version ${viewed.version} did not pass every fixture.`);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not run the fixture test."); }
     finally { setBusy(""); }
   }
 
@@ -134,9 +185,9 @@ export function AgentPromptEditor({ agent, initial, agentModel, configuratorMode
             <h2 id="agent-flow-heading" className="flex items-center gap-2 text-label-md"><RiGitBranchLine aria-hidden />{definition.label} preview flow</h2>
             <p className="mt-1 text-paragraph-sm text-text-sub-600">{definition.objective}</p>
           </div>
-          <span className="rounded-full bg-bg-weak-50 px-2.5 py-1 text-label-xs">Sandbox · review only</span>
+          <span className="rounded-full bg-bg-weak-50 px-2.5 py-1 text-label-xs">{v2 ? "V2.0 ten sections · " : ""}Sandbox · review only</span>
         </div>
-        <ol className="grid gap-2 sm:grid-cols-4 xl:grid-cols-8">
+        {v2 && pipeline ? <V2Pipeline steps={pipeline} current={agent} /> : <ol className="grid gap-2 sm:grid-cols-4 xl:grid-cols-8">
           {stages.map((stage, index) => (
             <li key={stage} className="flex items-center gap-1.5">
               {index === 2
@@ -145,7 +196,7 @@ export function AgentPromptEditor({ agent, initial, agentModel, configuratorMode
               {index < stages.length - 1 && <RiArrowRightLine className="hidden shrink-0 text-text-soft-400 xl:block" aria-hidden />}
             </li>
           ))}
-        </ol>
+        </ol>}
         <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-stroke-soft-200 pt-3 text-paragraph-xs text-text-sub-600">
           <span>Agent model · {agentModel ?? "Choose a model"}</span>
           <span>Configurator model · {configuratorModel ?? "Choose a model"}</span>
@@ -164,16 +215,21 @@ export function AgentPromptEditor({ agent, initial, agentModel, configuratorMode
               {viewed ? `v${viewed.version} · ${status}${dirty ? " · unsaved edits" : ""}` : "Unsaved draft"}
             </span>
           </div>
-          <Field label="System prompt" htmlFor="agent-system-prompt" description="Keep all six sections. Runtime variables include {{organization_name}} and {{current_datetime}}.">
+          {v2 ? <div className="space-y-2">
+            <h3 className="text-label-sm">System prompt</h3>
+            <p className="text-paragraph-xs text-text-sub-600">Edit any section except the two the platform fixes. Click a variable to insert it at the cursor.</p>
+            <SectionEditor value={draft.systemPrompt} disabled={Boolean(busy)} onChange={(systemPrompt) => setDraft({ ...draft, systemPrompt })} />
+          </div> : <Field label="System prompt" htmlFor="agent-system-prompt" description="Keep all six sections. Runtime variables include {{organization_name}} and {{current_datetime}}.">
             <textarea id="agent-system-prompt" className={textArea} rows={13} spellCheck={false} maxLength={MAX_SYSTEM_PROMPT_CHARS}
               value={draft.systemPrompt} onChange={(event) => setDraft({ ...draft, systemPrompt: event.target.value })} />
             <span className="text-paragraph-xs text-text-sub-600">{draft.systemPrompt.length.toLocaleString()} characters</span>
-          </Field>
+          </Field>}
           <Field label="User prompt" htmlFor="agent-user-prompt">
             <textarea id="agent-user-prompt" className={textArea} rows={6} spellCheck={false} maxLength={12000}
               value={draft.userPrompt} onChange={(event) => setDraft({ ...draft, userPrompt: event.target.value })} />
             <span className="text-paragraph-xs text-text-sub-600">{draft.userPrompt.length.toLocaleString()} characters</span>
           </Field>
+          <PromptChecks systemPrompt={draft.systemPrompt} userPrompt={draft.userPrompt} />
           <Field label="Change summary" htmlFor="agent-change-summary">
             <input id="agent-change-summary" className={inputClass} maxLength={600} value={draft.summary}
               onChange={(event) => setDraft({ ...draft, summary: event.target.value })} />
@@ -181,7 +237,7 @@ export function AgentPromptEditor({ agent, initial, agentModel, configuratorMode
           <div className="flex flex-wrap gap-2">
             <button className={primaryClass} type="button" disabled={!dirty} onClick={() => void perform("save")}>Save new draft</button>
             <button className={buttonClass} type="button" disabled={dirty || !viewed || Boolean(viewed.approvedAt)} onClick={() => void perform("approve")}>Approve version</button>
-            <button className={buttonClass} type="button" disabled={dirty || !viewed?.approvedAt || Boolean(viewed?.publishedAt)} onClick={() => void perform("publish")}>Publish approved version</button>
+            <button className={buttonClass} type="button" disabled={dirty || !viewed?.approvedAt || Boolean(viewed?.publishedAt)} onClick={() => void (v2 ? confirmPublish() : perform("publish"))}>Publish approved version</button>
             <button className={buttonClass} type="button" disabled={!viewed || dirty} onClick={() => void perform("restore")}>Restore as new draft</button>
           </div>
         </fieldset>
@@ -217,14 +273,27 @@ export function AgentPromptEditor({ agent, initial, agentModel, configuratorMode
             </Field>
             <div className="flex flex-wrap gap-2">
               <button className={buttonClass} type="button" disabled={(agent !== "discovery" && !agentModel) || !sample.trim()} onClick={() => void perform("preview")}>Run preview</button>
-              <button className={buttonClass} type="button" onClick={() => setSample(definition.exampleInput)}>Use example</button>
+              {v2 ? fixtures.map((fixture) => (
+                <button key={fixture.key} className={buttonClass} type="button" onClick={() => { setSample(fixture.sample); setBuilt(null); }}>{fixture.label}</button>
+              )) : <button className={buttonClass} type="button" onClick={() => setSample(definition.exampleInput)}>Use example</button>}
+              {v2 && <button className={buttonClass} type="button" disabled={!sample.trim()} onClick={() => void showRequest()}>Show request</button>}
             </div>
+            {built && <RequestView request={built} />}
             {busy && <p role="status" className="text-paragraph-sm text-text-sub-600">Working…</p>}
             {preview && <div className="space-y-2">
               <p className="text-paragraph-xs text-text-sub-600">{preview.model} · {preview.promptVersion ? `Prompt v${preview.promptVersion}` : "Unsaved draft"} · {preview.profileVersion ? `Knowledge v${preview.profileVersion}` : "No approved knowledge"}</p>
+              {preview.validation && <ValidationView validation={preview.validation} />}
               <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-bg-weak-50 p-3 text-paragraph-xs">{JSON.stringify(preview.output, null, 2)}</pre>
             </div>}
           </fieldset>
+          {v2 && <fieldset disabled={Boolean(busy)} className={panel}>
+            <h2 className="text-label-md">Package fixture test</h2>
+            <p className="text-paragraph-xs text-text-sub-600">Runs the saved version on each package fixture for this agent (preview only; one model request each) and checks every result. A V2 version publishes only after its latest test passed.</p>
+            <button className={buttonClass} type="button" disabled={!viewed || dirty || !agentModel} onClick={() => void testFixtures()}>
+              {viewed ? `Test v${viewed.version} against ${fixtures.length || "the"} fixtures` : "Save a version first"}
+            </button>
+            {fixtureTest && <div className="space-y-2">{fixtureTest.results.map((result) => <ValidationView key={result.key} label={result.label} validation={result} />)}</div>}
+          </fieldset>}
         </div>
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
@@ -244,7 +313,7 @@ export function AgentPromptEditor({ agent, initial, agentModel, configuratorMode
           <h2 className="text-label-md">Recent executions</h2>
           {workspace.runs.length ? <ul className="divide-y divide-stroke-soft-200 text-paragraph-xs">{workspace.runs.map((run) => (
             <li key={run.id} className="space-y-0.5 py-2">
-              <p className="font-medium capitalize">{run.purpose} · {run.status}</p>
+              <p className="font-medium capitalize">{run.purpose.replace("_", " ")} · {run.status}</p>
               <p>{run.model} · {run.promptVersion ? `Prompt v${run.promptVersion}` : "Unsaved prompt"} · {run.profileVersion ? `Knowledge v${run.profileVersion}` : "No approved profile"}</p>
               <p className="break-all text-text-sub-600">{run.startedAt.slice(0, 19).replace("T", " ")} UTC · {run.id}</p>
             </li>
