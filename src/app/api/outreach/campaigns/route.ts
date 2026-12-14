@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { listCampaigns, createCampaign } from "@/lib/outreach/campaigns";
 import { withOrgContext, authContextErrorResponse, requirePermission } from "@/lib/auth/context";
 import { parseCampaignPriority, type CampaignPriority } from "@/lib/campaigns/priority";
+import { campaignContext } from "@/lib/outreach/v2/context";
 
 // GET /api/outreach/campaigns — list campaigns with lead counts.
 export async function GET(request: NextRequest) {
@@ -20,11 +21,11 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST /api/outreach/campaigns — { name, priority?, emailitMailboxId?, mode? }: every new campaign is AI-personalized (ADR-005, D2)
+// POST /api/outreach/campaigns — { name, priority?, emailitMailboxId?, mode?, context? }: every new campaign is AI-personalized (ADR-005, D2)
 export async function POST(req: NextRequest) {
   try {
     return await withOrgContext(req, async (org) => {
-      let body: { name?: string; priority?: unknown; emailitMailboxId?: unknown; mode?: unknown } | null;
+      let body: { name?: string; priority?: unknown; emailitMailboxId?: unknown; mode?: unknown; context?: unknown } | null;
       try {
         body = await req.json();
       } catch {
@@ -52,7 +53,14 @@ export async function POST(req: NextRequest) {
       }
       const mode = z.enum(["manual", "automatic"]).safeParse(body.mode ?? "manual");
       if (!mode.success) return NextResponse.json({ error: "Choose manual or automatic approval." }, { status: 400 });
-      const campaign = await createCampaign({ name: body.name, priority, emailitMailboxId, ai: { mode: mode.data } });
+      // A context makes this a V2 campaign (Corporate, Event or Occasion), for good; without one it is a legacy campaign.
+      let context;
+      if (body.context !== undefined) {
+        const parsed = campaignContext.safeParse(body.context);
+        if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Check the campaign context." }, { status: 400 });
+        context = parsed.data;
+      }
+      const campaign = await createCampaign({ name: body.name, priority, emailitMailboxId, ai: { mode: mode.data }, context });
       return NextResponse.json({ campaign }, { status: 201 });
     });
   } catch (error) {

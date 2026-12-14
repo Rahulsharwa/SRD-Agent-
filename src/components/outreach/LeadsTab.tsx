@@ -377,7 +377,7 @@ export default function LeadsTab({
             onImported();
             void dialogs.alert({
               title: `Added ${result.added} of ${result.requested} selected contacts`,
-              description: `${result.skippedDuplicate} already enrolled · ${result.skippedMissingIdentity} invalid or unavailable · ${result.skippedSuppressed} suppressed${result.syncPending ? ` · ${result.syncPending} Baserow updates pending` : ""}`,
+              description: `${result.skippedDuplicate} already enrolled · ${result.skippedMissingIdentity} invalid or unavailable · ${result.skippedSuppressed} suppressed${result.skippedOtherCampaignType ? ` · ${result.skippedOtherCampaignType} in another campaign type` : ""}${result.syncPending ? ` · ${result.syncPending} Baserow updates pending` : ""}`,
             });
           }}
         />

@@ -38,6 +38,7 @@ export default async function CampaignBuildPage({ params, searchParams }: {
         emailitMailboxId: campaign.emailitMailboxId, mailboxIds: campaign.mailboxIds },
       strategy: campaign.intelligence ?? { revision: 0, mode: "manual" as const, brief: emptyBrief, steps: [], approvedAt: null, approvedBy: null, history: [] },
       leadCount: leads.total,
+      offerings: (profile?.profile.services ?? []).map((service) => service.name).filter(Boolean),
       readiness: { aiConnected: Boolean(byok.connectionId && (model.primary ?? byok.defaultModel)), outreachPrompt: Boolean(outreach),
         followUpPrompt: Boolean(followUp), profileApproved: Boolean(profile) },
       senders: mailboxes.filter((mailbox) => mailbox.status !== "disabled").map((mailbox) => ({
@@ -59,7 +60,7 @@ export default async function CampaignBuildPage({ params, searchParams }: {
   return (
     <PageContainer>
       <CampaignBuilder campaign={data.campaign} initialStrategy={data.strategy} initialLeadCount={data.leadCount} canEdit={canEdit}
-        readiness={data.readiness} senders={data.senders} initialStep={initialStep} initialPreview={initialPreview} />
+        readiness={data.readiness} senders={data.senders} offerings={data.offerings} initialStep={initialStep} initialPreview={initialPreview} />
     </PageContainer>
   );
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { v2TypeConflicts } from "@/lib/outreach/v2/enrollment.server";
 
 import { requestSameDayQueueRefresh } from "@/lib/outreach/queueRefresh";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -12,6 +13,8 @@ import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 
 export type AssignmentResult = {
   requested: number;
+  /** People already open in a V2 campaign of another type (v2/enrollment.server.ts), with why. */
+  skippedOtherCampaignType?: number;
   added: number;
   skippedMissingIdentity: number;
   skippedDuplicate: number;
@@ -49,6 +52,7 @@ async function addPeopleToEmailCampaignInTransaction(campaignId: string, personI
     const existing = new Set(existingRows.map((row) => row.personId));
     const suppressed = new Set(suppressedRows.map((row) => row.email.toLowerCase()));
     const blocked = new Set(policies.map((row) => row.personId));
+    const { byPerson: otherType } = await v2TypeConflicts(tx, campaignId, { personIds: rows.map(({ person }) => person.id) });
     const additions = [];
     const result: AssignmentResult = { requested: uniqueIds.length, added: 0, skippedMissingIdentity: 0, skippedDuplicate: 0, skippedSuppressed: 0 };
 
@@ -63,6 +67,10 @@ async function addPeopleToEmailCampaignInTransaction(campaignId: string, personI
       }
       if (existing.has(person.id)) {
         result.skippedDuplicate += 1;
+        continue;
+      }
+      if (otherType.has(person.id)) {
+        result.skippedOtherCampaignType = (result.skippedOtherCampaignType ?? 0) + 1;
         continue;
       }
       additions.push({ personId: person.id, campaignId, sequenceStatus: "pending" as const });

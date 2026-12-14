@@ -98,10 +98,11 @@ function AddPeople({ campaignId, onAdded }: { campaignId: string; onAdded: (adde
         ...(debounced.source === "people" ? Object.fromEntries(Object.entries({ title: debounced.title, company: debounced.company, industry: debounced.industry,
           country: debounced.country, crmCategory: debounced.crmCategory, discovery: debounced.discovery }).filter(([, value]) => value.trim())) : {}),
         ...(debounced.source === "people" && debounced.unassigned ? { unassigned: "true" } : {}) };
-      const result = await api<{ added: number; requested: number; skippedDuplicate: number; skippedMissingIdentity: number; skippedSuppressed: number; syncPending?: number }>(
+      const result = await api<{ added: number; requested: number; skippedDuplicate: number; skippedMissingIdentity: number; skippedSuppressed: number; skippedOtherCampaignType?: number; syncPending?: number }>(
         `/api/outreach/campaigns/${campaignId}/people`, { body: { filter, selection: toPayload(selection) } });
       toast.success(`Added ${result.added.toLocaleString("en-US")} of ${result.requested.toLocaleString("en-US")}`, {
         description: [`${result.skippedDuplicate} already in`, `${result.skippedMissingIdentity} invalid`, `${result.skippedSuppressed} suppressed`,
+          result.skippedOtherCampaignType ? `${result.skippedOtherCampaignType} in another campaign type` : "",
           result.syncPending ? `${result.syncPending} Baserow updates pending` : ""].filter(Boolean).join(" · ") });
       onAdded(result.added);
       setSelection(emptySelection);

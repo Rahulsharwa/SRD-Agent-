@@ -143,3 +143,29 @@ The prompts say "…for AgentSDR", and §4 uses ProTechSavvy as an example tenan
 | Live-path tests | A synthetic end-to-end test on a local database, with stubbed model, email and calendar. |
 
 There is one migration script, `scripts/add-draft-agent-output.ts`. It adds the `agent_output` column and the step CHECK constraint.
+
+## 11. Phase 3 result: campaign types, context and timing (15 Dec 2026)
+
+- **Context.** `src/lib/outreach/v2/context.ts` holds the contract: type, event or occasion fields, participation, time zone, offering, objective, minimum gap and schedule. It is stored in `intelligence.context` and copied into each approved revision's `campaign_snapshot.context`; the revision's `prompt_versions` also records the four V2 prompts. `createCampaign` and `POST /api/outreach/campaigns` take it optionally. **Without a context a campaign is legacy, exactly as before.**
+- **Five stages.** A V2 campaign starts with five steps (`v2/steps.ts`). `saveCampaignIntelligence` and `suggestCampaign` refuse any other count, and `waitDays` always follows the schedule. A save never drops the context.
+- **Context changes.** These go through `PATCH /api/outreach/campaigns/:id/context`, using `updateCampaignContext`:
+  - Each change is a new, unapproved revision, and the old context stays in history.
+  - The type is fixed after creation.
+  - A change is refused while the campaign is active or a send is still settling.
+  - Unsent drafts, including step-0 research, are retired; sent ones stay.
+- **Timing** (`v2/timing.ts`, pure). A due time is computed from the current context each time it is checked:
+  - **Corporate:** days after the first send. **Event:** before the start, then after the end. **Occasion:** relative to the date.
+  - Each stage is due at 09:00 local time in the campaign's zone. DST is handled through `Intl`, and a time that falls in a spring-forward gap resolves to just after the gap.
+  - A stage is never due sooner than `minGapHours` after the previous send.
+  - A stage whose window has closed returns `missed`: the scheduler holds it as `schedule_missed`, never sends it late. A missing date returns `hold`.
+- **One type at a time.** `v2/enrollment.server.ts` stops a person who is open in a V2 campaign of one type from being enrolled in a V2 campaign of another type. This applies to People selection and to CSV/API import, and the import reports the reason per row. Legacy campaigns and same-type campaigns are unaffected.
+- **UI:**
+  - The New campaign form gains the type choice, event and occasion fields, the offering dropdown (from the approved profile's services), time zone, objective, schedule and a "Selected campaign configuration" summary. The classic campaign is one click away.
+  - The Brief step gains a context panel.
+  - The Sequence step shows the five fixed stages with their timing in words.
+- **Verified:**
+  - Unit tests: `v2/timing.test.ts` (11), `v2/steps.test.ts` (5) and `leadImportPlan.test.ts` (2).
+  - `scripts/e2e/v2-campaign-context.ts`: 22 checks on a disposable local database, all passing.
+  - `tsc` passes. Lint shows 0 errors and the 90-warning baseline. `npm test`: 2041 pass, 0 fail. The build succeeds.
+- **Found, not caused by this work.** `db/schema.sql` is behind the migrations. It lacks 12 tables (including `outreach_campaign_revisions` and `outreach_send_attempts`) and the Baserow `version` and `import_runs` columns. A disposable database needs those `scripts/` migrations after `db:setup`. The snapshot is left as it is.
+- **Known limit.** The cross-type check runs in the enrolling transaction but takes no lock per person. Two enrolments of the same person into campaigns of different types, made at the same instant, could both pass.

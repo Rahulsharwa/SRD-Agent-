@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { CampaignContext } from "../v2/context";
 
 const guidance = z.string().trim().min(1).max(1800);
 export const campaignBrief = z.strictObject({
@@ -22,7 +23,9 @@ export type CampaignIntelligence = {
   steps: AiStep[];
   approvedAt: string | null;
   approvedBy: string | null;
-  history: { revision: number; brief: Brief; steps: AiStep[]; approvedAt: string | null }[];
+  history: { revision: number; brief: Brief; steps: AiStep[]; approvedAt: string | null; context?: CampaignContext }[];
+  /** Present only on V2 campaigns (`architecture: "v2"`, set at creation); see outreach/v2/version.ts. */
+  context?: CampaignContext;
 };
 export type PersonalizedDraft = z.infer<typeof draftText> & {
   id: string; cacheKey: string; step: number; generatedAt: string; evidence: string[];

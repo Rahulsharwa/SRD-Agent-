@@ -27,9 +27,9 @@ type SaveState = { kind: "saved" | "saving" | "dirty" | "incomplete" | "error" |
  * were. The brief and sequence autosave as the working strategy version; the
  * same AI panel sits beside every step.
  */
-export function CampaignBuilder({ campaign: initialCampaign, initialStrategy, initialLeadCount, canEdit, readiness, senders, initialStep, initialPreview }: {
+export function CampaignBuilder({ campaign: initialCampaign, initialStrategy, initialLeadCount, canEdit, readiness, senders, initialStep, initialPreview, offerings = [] }: {
   campaign: BuilderCampaign; initialStrategy: Strategy; initialLeadCount: number; canEdit: boolean; readiness: Readiness;
-  senders: SenderOption[]; initialStep: BuilderStepId; initialPreview?: InitialPreview;
+  senders: SenderOption[]; initialStep: BuilderStepId; initialPreview?: InitialPreview; offerings?: string[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -114,7 +114,8 @@ export function CampaignBuilder({ campaign: initialCampaign, initialStrategy, in
   if (step === "setup") content = <SetupStep campaign={campaign} mode={mode} onMode={setMode} senders={senders} canEdit={!locked} onSaved={setCampaign} onNext={nav.next!} />;
   else if (step === "audience") content = <AudienceStep campaignId={campaign.id} canEdit={canEdit && campaign.status !== "completed"} leadCount={leadCount} onLeadCount={setLeadCount} nav={nav} />;
   else if (step === "brief") content = <BriefStep campaignId={campaign.id} brief={brief} onBrief={setBrief} onSteps={setSteps} hasSteps={steps.length > 0}
-    leadCount={leadCount} locked={locked} aiReady={aiReady} nav={nav} />;
+    leadCount={leadCount} locked={locked} aiReady={aiReady} nav={nav}
+    v2={strategy.context ? { context: strategy.context, campaignName: campaign.name, offerings, revision: strategy.revision, dirty: working !== savedKey, onStrategy: applyStrategy } : undefined} />;
   else if (step === "sequence") content = <SequenceStep campaignId={campaign.id} brief={brief} steps={steps} onSteps={setSteps} strategy={strategy} locked={locked}
     dirty={working !== savedKey} gaps={gaps} aiReady={aiReady} followUpReady={readiness.followUpPrompt} onSaveNow={() => persist(false)} onApproved={applyStrategy} nav={nav} />;
   else if (step === "preview") content = <PreviewStep campaignId={campaign.id} strategy={strategy} canEdit={canEdit} aiReady={aiReady}

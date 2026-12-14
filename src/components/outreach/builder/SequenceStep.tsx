@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { V2_STAGES } from "@/lib/outreach/v2/context";
+import { stageTimingLabel } from "@/lib/outreach/v2/steps";
 import { RiAddLine, RiArrowDownLine, RiArrowLeftLine, RiArrowRightLine, RiArrowUpLine, RiCheckDoubleLine, RiDeleteBinLine, RiMailSendLine, RiTimeLine } from "@remixicon/react";
 import * as Badge from "@/components/alignui/badge";
 import * as Button from "@/components/alignui/button";
@@ -31,6 +33,10 @@ export function SequenceStep({ campaignId, brief, steps, onSteps, strategy, lock
   const [approving, setApproving] = useState(false);
   const current = steps[Math.min(selected, steps.length - 1)];
   const index = Math.min(selected, steps.length - 1);
+  // A V2 campaign has five fixed stages whose timing comes from the campaign context.
+  const v2 = strategy.context ?? null;
+  const stageName = (position: number) => v2 ? V2_STAGES[position]?.label ?? `Step ${position + 1}` : `Step ${position + 1}`;
+  const agentName = (position: number) => v2 ? (position === 0 ? "First-touch agent" : "Follow-up agent") : position === 0 ? "Outreach agent" : "Follow-up agent";
 
   function change(patch: Partial<AiStep>) { onSteps(steps.map((step, position) => position === index ? { ...step, ...patch } : step)); }
   function move(delta: number) {
@@ -93,20 +99,21 @@ export function SequenceStep({ campaignId, brief, steps, onSteps, strategy, lock
           <ol className="space-y-1">
             {steps.map((step, position) => (
               <li key={position}>
-                {position > 0 && <p className="flex items-center gap-1.5 py-1 pl-4 text-paragraph-xs text-text-soft-400"><RiTimeLine className="size-3.5" aria-hidden="true" /> wait {step.waitDays} day{step.waitDays === 1 ? "" : "s"}</p>}
+                {v2 ? <p className="flex items-center gap-1.5 py-1 pl-4 text-paragraph-xs text-text-soft-400"><RiTimeLine className="size-3.5" aria-hidden="true" /> {stageTimingLabel(v2, position)}</p>
+                  : position > 0 && <p className="flex items-center gap-1.5 py-1 pl-4 text-paragraph-xs text-text-soft-400"><RiTimeLine className="size-3.5" aria-hidden="true" /> wait {step.waitDays} day{step.waitDays === 1 ? "" : "s"}</p>}
                 <button type="button" onClick={() => setSelected(position)} aria-current={position === index ? "true" : undefined}
                   className={cn("flex w-full items-start gap-2.5 rounded-xl p-2.5 text-left outline-none transition-colors duration-(--duration-fast) focus-visible:ring-2 focus-visible:ring-primary-base",
                     position === index ? "bg-primary-alpha-10" : "hover:bg-bg-weak-50")}>
                   <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full text-label-xs", position === index ? "bg-primary-base text-static-white" : "bg-bg-weak-50 text-text-sub-600")}>{position + 1}</span>
                   <span className="min-w-0">
                     <span className="block truncate text-label-sm text-text-strong-950">{step.objective || "Untitled step"}</span>
-                    <span className="block text-paragraph-xs text-text-sub-600">{position === 0 ? "Outreach agent" : "Follow-up agent"}</span>
+                    <span className="block text-paragraph-xs text-text-sub-600">{v2 ? `${stageName(position)} · ${agentName(position)}` : agentName(position)}</span>
                   </span>
                 </button>
               </li>
             ))}
           </ol>
-          {!locked && steps.length < 8 && (
+          {!locked && !v2 && steps.length < 8 && (
             <Button.Root className="mt-2 w-full" size="xsmall" variant="neutral" mode="stroke"
               onClick={() => { onSteps([...steps, { ...emptyStep }]); setSelected(steps.length); }}><Button.Icon as={RiAddLine} /> Add step</Button.Root>
           )}
@@ -116,10 +123,10 @@ export function SequenceStep({ campaignId, brief, steps, onSteps, strategy, lock
           <section aria-label={`Step ${index + 1} instructions`} className="space-y-4 rounded-2xl bg-bg-white-0 p-5 ring-1 ring-inset ring-stroke-soft-200">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <h2 className="text-title-h6 text-text-strong-950">Step {index + 1}</h2>
-                <Badge.Root size="medium" variant="lighter" color="purple">{index === 0 ? "Outreach agent" : "Follow-up agent"}</Badge.Root>
+                <h2 className="text-title-h6 text-text-strong-950">{stageName(index)}</h2>
+                <Badge.Root size="medium" variant="lighter" color="purple">{agentName(index)}</Badge.Root>
               </div>
-              {!locked && (
+              {!locked && !v2 && (
                 <div className="flex gap-1">
                   <Button.Root size="xxsmall" variant="neutral" mode="ghost" aria-label="Move step up" disabled={index === 0} onClick={() => move(-1)}><Button.Icon as={RiArrowUpLine} /></Button.Root>
                   <Button.Root size="xxsmall" variant="neutral" mode="ghost" aria-label="Move step down" disabled={index === steps.length - 1} onClick={() => move(1)}><Button.Icon as={RiArrowDownLine} /></Button.Root>
@@ -147,14 +154,19 @@ export function SequenceStep({ campaignId, brief, steps, onSteps, strategy, lock
                     hasError={!current[field.key].trim()} value={current[field.key]} onChange={(event) => change({ [field.key]: event.target.value })} />
                 </div>
               ))}
-              <div>
+              {v2 ? (
+                <div>
+                  <p className="mb-1.5 text-label-sm text-text-strong-950">When</p>
+                  <p className="text-paragraph-sm text-text-sub-600">{stageTimingLabel(v2, index)}. Change it in the campaign context on the Brief step.</p>
+                </div>
+              ) : <div>
                 <label htmlFor="step-wait" className="mb-1.5 block text-label-sm text-text-strong-950">Days after the previous step</label>
                 <Input.Root size="small" className="w-28">
                   <Input.Wrapper><Input.Input id="step-wait" type="number" min={0} max={60} disabled={locked || index === 0 || refining}
                     value={index === 0 ? 0 : current.waitDays} onChange={(event) => change({ waitDays: Math.max(0, Math.min(60, Number(event.target.value) || 0)) })} /></Input.Wrapper>
                 </Input.Root>
                 {index === 0 && <p className="mt-1 text-paragraph-xs text-text-sub-600">The first step sends at launch.</p>}
-              </div>
+              </div>}
             </div>
           </section>
         )}
