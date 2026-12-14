@@ -7,6 +7,8 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { cn } from "@/utils/cn";
 import { useModules } from "@/components/modules/useModules";
 import { paletteItems, type PaletteItem } from "./navConfig";
+import { useBranding } from "@/components/brand/BrandingProvider";
+import { helpLinks } from "@/lib/support";
 
 /**
  * "Search or jump to…": every page, settings screen and create shortcut,
@@ -19,7 +21,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const [index, setIndex] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
   const modules = useModules();
-  const items = useMemo(() => paletteItems(modules), [modules]);
+  const branding = useBranding();
+  const items = useMemo(() => paletteItems(modules, helpLinks(branding)), [modules, branding]);
 
   const matches = useMemo(() => {
     const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);

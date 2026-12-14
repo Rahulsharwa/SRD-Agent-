@@ -114,7 +114,7 @@ export function VoiceCompareTab({ campaign }: { campaign: AiCampaignDetail }) {
           {connected ? (
             <>
               <p className="text-paragraph-xs text-text-sub-600">
-                {mode === "realtime" ? "Realtime mode" : "Standard mode"}, voice {voice?.name ?? "Monika Sogam"}. AgentSDR sets the agent up in your ElevenLabs account.
+                {mode === "realtime" ? "Realtime mode" : "Standard mode"}, voice {voice?.name ?? "Monika Sogam"}. The agent is set up in your ElevenLabs account.
               </p>
               <ElevenLabsVoiceRehearsal key={`eleven|${contactId}|${mode}|${voiceId}`} campaignId={campaign.id} contactId={lead} mode={mode} voiceId={voiceId} />
             </>

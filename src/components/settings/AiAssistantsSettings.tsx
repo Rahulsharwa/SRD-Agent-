@@ -1,5 +1,6 @@
 "use client";
 
+import { useBranding } from "@/components/brand/BrandingProvider";
 import { useCallback, useEffect, useState } from "react";
 import * as Button from "@/components/alignui/button";
 import * as Input from "@/components/alignui/input";
@@ -93,6 +94,8 @@ const PROMPTS = [
 ];
 
 export function AiAssistantsSettings({ serverUrl }: { serverUrl: string }) {
+  // The connector is named after the organization's brand; its server id (agentsdr) stays as it is.
+  const brand = useBranding().name;
   const dialogs = useDialogs();
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("claude");
   const [connections, setConnections] = useState<Connection[] | null>(null);
@@ -230,10 +233,10 @@ export function AiAssistantsSettings({ serverUrl }: { serverUrl: string }) {
               <Steps
                 items={[
                   <>Open Claude and go to <b>Customize → Connectors</b> (also reachable from Settings).</>,
-                  <>Choose <b>Add → Add custom connector</b>. Name it <b>AgentSDR</b>, paste the server URL above, and choose <b>Continue</b>.</>,
+                  <>Choose <b>Add → Add custom connector</b>. Name it <b>{brand}</b>, paste the server URL above, and choose <b>Continue</b>.</>,
                   <>Once Claude has checked the server, choose <b>Add</b>, then <b>Connect</b>.</>,
-                  <>Sign in to AgentSDR if asked, check the organization, and choose <b>Allow</b>.</>,
-                  <>In a chat, switch AgentSDR on from the tools menu and ask, for example, &ldquo;What&apos;s in my Action required queue?&rdquo;</>,
+                  <>Sign in to {brand} if asked, check the organization, and choose <b>Allow</b>.</>,
+                  <>In a chat, switch {brand} on from the tools menu and ask, for example, &ldquo;What&apos;s in my Action required queue?&rdquo;</>,
                 ]}
               />
               <Callout tone="info">
@@ -252,7 +255,7 @@ export function AiAssistantsSettings({ serverUrl }: { serverUrl: string }) {
                 </div>,
                 <>Start Claude Code and run <code>/mcp</code>.</>,
                 <>Select <b>agentsdr</b>, choose <b>Authenticate</b>, and your browser opens.</>,
-                <>Sign in to AgentSDR if asked and choose <b>Allow</b>.</>,
+                <>Sign in to {brand} if asked and choose <b>Allow</b>.</>,
               ]}
             />
           )}
@@ -261,7 +264,7 @@ export function AiAssistantsSettings({ serverUrl }: { serverUrl: string }) {
             <div className="flex flex-col gap-4 text-paragraph-sm text-text-sub-600">
               <p>
                 Any client that supports remote MCP over Streamable HTTP with OAuth works with the same server URL, including
-                ChatGPT (add AgentSDR as a custom app in its settings), Cursor and other editors.
+                ChatGPT (add {brand} as a custom app in its settings), Cursor and other editors.
               </p>
               <p>
                 For a setup with no browser, an owner or admin can create an API key under <b>Settings → API keys</b> and

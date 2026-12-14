@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "AgentSDR Call Recorder",
+  "name": "Call Recorder",
   "version": "0.28.6",
-  "description": "Places WhatsApp Web calls from AgentSDR, records them from pickup to hang-up (your microphone left, the lead right), and uploads them.",
+  "description": "Places WhatsApp Web calls from your sales workspace, records them from pickup to hang-up (your microphone left, the lead right), and uploads them.",
   "icons": {
     "16": "icon-16.png",
     "32": "icon-32.png",
@@ -25,7 +25,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "AgentSDR Call Recorder",
+    "default_title": "Call Recorder",
     "default_icon": {
       "16": "icon-16.png",
       "32": "icon-32.png"

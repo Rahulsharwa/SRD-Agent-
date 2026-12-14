@@ -10,7 +10,7 @@ The public API lets another application work with your email campaigns: list the
 
 Owners and admins create keys in **Settings, API keys**. Give each key the name of the application that uses it.
 
-- The key is shown **once**, when you create it. Copy it into the other application's settings. AgentSDR stores only a hash of it, so a lost key cannot be shown again: revoke it and create a new one.
+- The key is shown **once**, when you create it. Copy it into the other application's settings. The platform stores only a hash of it, so a lost key cannot be shown again: revoke it and create a new one.
 - A key acts for the **whole organization** that created it, and only that organization.
 - A key does only what was ticked when it was created: **Read campaigns** (`campaigns:read`) lists campaigns, **Manage campaign leads** (`campaigns:write`) adds and stops leads. The CRM permissions (`crm:read`, `crm:write`, `crm:send`) let the key connect an AI assistant instead; see [AI assistants (MCP)](/mcp). Keys created before permissions existed can do everything.
 - **Revoke** stops a key at once. Settings keeps showing when each key was last used.
@@ -18,7 +18,7 @@ Owners and admins create keys in **Settings, API keys**. Give each key the name 
 Send the key in the `Authorization` header of every request:
 
 ```sh
-curl https://agentsdr.example.com/api/v1/campaigns \
+curl https://app.example.com/api/v1/campaigns \
   -H "Authorization: Bearer asdr_..."
 ```
 
@@ -43,7 +43,7 @@ Use the `id` in the calls below. You can also copy it from the campaign's addres
 `POST /api/v1/campaigns/:id/leads`
 
 ```sh
-curl -X POST https://agentsdr.example.com/api/v1/campaigns/0b6a3c1e-.../leads \
+curl -X POST https://app.example.com/api/v1/campaigns/0b6a3c1e-.../leads \
   -H "Authorization: Bearer asdr_..." \
   -H "Content-Type: application/json" \
   -d '{
@@ -86,7 +86,7 @@ New leads start the sequence like any other: when the campaign is active, inside
 `POST /api/v1/campaigns/:id/leads/stop`
 
 ```sh
-curl -X POST https://agentsdr.example.com/api/v1/campaigns/0b6a3c1e-.../leads/stop \
+curl -X POST https://app.example.com/api/v1/campaigns/0b6a3c1e-.../leads/stop \
   -H "Authorization: Bearer asdr_..." \
   -H "Content-Type: application/json" \
   -d '{ "emails": ["maker@example.com"] }'

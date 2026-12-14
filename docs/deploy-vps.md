@@ -1,6 +1,6 @@
 # Moving to a VPS (SSD Nodes or any Docker host)
 
-Netlify runs AgentSDR until the VPS is ready (docs/deploy-netlify.md). On a
+Netlify runs the platform until the VPS is ready (docs/deploy-netlify.md). On a
 VPS one `docker compose` runs everything that Netlify and the hosted services
 run separately:
 
@@ -68,7 +68,7 @@ the old database after the dump.
 In the old Baserow, export each database (workspace → database → Export).
 Start the new one (`docker compose up -d baserow caddy`), create the admin
 account at `https://<BASEROW_DOMAIN>`, and import the exports. Then, in
-AgentSDR's Settings, point the Baserow connections (Imported Leads, Social
+the platform's Settings, point the Baserow connections (Imported Leads, Social
 Media) at `https://<BASEROW_DOMAIN>` with a token from the new instance.
 
 ## 5. Start and switch over

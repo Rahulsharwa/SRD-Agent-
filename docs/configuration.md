@@ -1,6 +1,6 @@
 ---
 title: "Configuration reference"
-description: "Every environment variable AgentSDR reads: what it does, whether you need it, how to generate it, its default and where it is read."
+description: "Every environment variable the platform reads: what it does, whether you need it, how to generate it, its default and where it is read."
 icon: "sliders-horizontal"
 ---
 
@@ -10,7 +10,7 @@ it, what happens without it, and how to get a value.
 
 ## How configuration works
 
-AgentSDR keeps almost nothing in environment variables. The environment holds
+The platform keeps almost nothing in environment variables. The environment holds
 only four kinds of thing:
 
 1. **What the app needs before it can read the database**: the database
@@ -37,7 +37,7 @@ Google service-account key: they are not read. See
 
 ### Which file holds the values
 
-| How you run AgentSDR | File | Notes |
+| How you run the platform | File | Notes |
 |---|---|---|
 | Docker Compose | `docker-compose.yml`, or a `.env` next to it | Every setting is listed by name in the compose file; a `.env` value wins over it. See [Docker Compose](self-hosting/docker-compose.mdx). |
 | From source (`bun run dev`, `next start`) | `.env.local` | Next.js and Bun load it. See [From source](self-hosting/from-source.mdx). |
@@ -74,8 +74,8 @@ DATABASE_URL=postgres://agentsdr:CHANGE-ME@db.example.com:5432/agentsdr
 # Leave it out to require TLS, which hosted databases expect.
 DATABASE_SSL=disable
 
-# The address people and webhooks use to reach AgentSDR. No trailing slash.
-BETTER_AUTH_URL=https://agentsdr.example.com
+# The address people and webhooks use to reach the app. No trailing slash.
+BETTER_AUTH_URL=https://app.example.com
 
 # Signs login sessions. Changing it later signs everyone out.
 BETTER_AUTH_SECRET=<openssl rand -hex 32>
@@ -90,7 +90,7 @@ UNSUBSCRIBE_SECRET=<openssl rand -hex 32>
 # Needed before you invite anyone. Without it these emails go to the log.
 RESEND_API_KEY=re_xxxxxxxxxxxx
 # The sender. Its domain must be verified in Resend.
-AUTH_EMAIL_FROM="AgentSDR <auth@yourdomain.com>"
+AUTH_EMAIL_FROM="Workspace <auth@yourdomain.com>"
 ```
 
 Optional additions: `AUTH_SIGNUP=open` if anyone may sign up, and
@@ -155,7 +155,7 @@ newer. With it, set `DATABASE_SSL` empty unless your database has no TLS. See
 
 ## Auth and sign-up
 
-AgentSDR uses Better Auth: email and password with verified email, plus Google
+The platform uses Better Auth: email and password with verified email, plus Google
 when configured.
 
 ### `BETTER_AUTH_SECRET`
@@ -252,8 +252,8 @@ clicking. That is a compliance problem. See
 | **Required?** | Yes. |
 | **Default** | `NEXT_PUBLIC_APP_URL` if that is set, otherwise none. |
 | **What it does** | The app's public origin, no trailing slash. It is read at **runtime** and used for Better Auth's links and trusted origin (sign-in from any other origin is refused), the unsubscribe links in sent email, and the Unipile hosted-auth redirect and webhook URLs. If it is wrong, links in email point to the wrong place and webhooks never arrive. |
-| **How to get it** | The address you open AgentSDR at, including `https://`. It must be reachable from the internet if you use Gmail push, Unipile or the call recorder. |
-| **Example** | `BETTER_AUTH_URL=https://agentsdr.example.com` |
+| **How to get it** | The address you open the platform at, including `https://`. It must be reachable from the internet if you use Gmail push, Unipile or the call recorder. |
+| **Example** | `BETTER_AUTH_URL=https://app.example.com` |
 | **Also used for** | The AI assistants (MCP) server: OAuth tokens are issued for, and only accepted at, `<BETTER_AUTH_URL>/api/mcp`, so it must be the public address. See [AI assistants](/mcp). |
 | **Read in** | `src/lib/auth/server.ts`, `src/lib/http/publicAppUrl.ts`, `src/lib/outreach/render.ts`, `src/lib/linkedin/hostedAuthUrls.ts` |
 
@@ -273,7 +273,7 @@ clicking. That is a compliance problem. See
 | **Required?** | No. |
 | **Default** | `http://localhost:3000` |
 | **What it does** | Sent to OpenRouter as the `HTTP-Referer` header so requests are attributed to your site. It does not affect whether AI works: the OpenRouter key itself is per organization (**Settings → AI provider**). |
-| **Example** | `OPENROUTER_SITE_URL=https://agentsdr.example.com` |
+| **Example** | `OPENROUTER_SITE_URL=https://app.example.com` |
 | **Read in** | `src/lib/ai/server/openrouter.ts` |
 
 ### `DEFAULT_PHONE_COUNTRY`
@@ -295,9 +295,35 @@ clicking. That is a compliance problem. See
 | **What it does** | The host port Compose publishes the app on (`${PORT:-3000}:3000`). It is not the port the app listens on inside the container, which is always `3000`. If you change it, change `BETTER_AUTH_URL` to match. |
 | **Read in** | `docker-compose.yml` |
 
+## Product name and docs
+
+Each organization sets its own name, logo, favicon, colours, website and
+support email in **Settings → Organization → Branding**. These two settings
+cover what no organization's branding reaches.
+
+### `PRODUCT_NAME`
+
+| | |
+|---|---|
+| **Required?** | No. |
+| **Default** | `Growth Workspace` |
+| **What it does** | The neutral product name on pages without an organization (sign-in, sign-up, setup), in sign-up and password-reset emails, and as the browser-tab title before a workspace is open. Read at runtime; at most 60 characters. With Docker Compose, add it to the app service's `environment`. |
+| **Example** | `PRODUCT_NAME=Acme Outreach` |
+| **Read in** | `src/lib/branding/product.ts` |
+
+### `NEXT_PUBLIC_DOCS_URL`
+
+| | |
+|---|---|
+| **Required?** | No. |
+| **Default** | None: documentation links are hidden. |
+| **What it does** | The base URL of your published documentation. The app's "Docs" links and the Help menu point there. Next.js inlines `NEXT_PUBLIC_*` values into the build, so set it before building the image. |
+| **Example** | `NEXT_PUBLIC_DOCS_URL=https://docs.example.com` |
+| **Read in** | `src/lib/support.ts` |
+
 ## Email for sign-in (Resend)
 
-AgentSDR sends sign-up verification, password reset and invitation emails
+The platform sends sign-up verification, password reset and invitation emails
 through [Resend](https://resend.com). This is separate from your outreach
 mailboxes, which send through Gmail. Setup steps:
 [Resend](integrations/resend.mdx).
@@ -321,7 +347,7 @@ mailboxes, which send through Gmail. Setup steps:
 | **Default** | None. |
 | **What it does** | The sender of auth email. Its domain must be verified in Resend, or Resend refuses the message (`Resend refused the email`). |
 | **How to get it** | Verify your domain in Resend under **Domains**, then use any address on it. |
-| **Example** | `AUTH_EMAIL_FROM="AgentSDR <auth@yourdomain.com>"` |
+| **Example** | `AUTH_EMAIL_FROM="Workspace <auth@yourdomain.com>"` |
 | **Read in** | `src/lib/auth/email.ts` |
 
 ## Google sign-in
@@ -339,7 +365,7 @@ integration, [Google Workspace](integrations/google-workspace.mdx).
 | **Default** | None. |
 | **What it does** | Enables Google sign-in. With `AUTH_SIGNUP=invite-only`, Google sign-in follows the same invitation rule as email sign-up. |
 | **How to get it** | In the Google Cloud console, open Google Auth Platform → **Clients**, click **Create client**, choose **Web application**, and add the authorized redirect URI below. Google shows the client secret when you create the client, so copy it then. See Google's [OAuth client setup](https://support.google.com/cloud/answer/6158849). |
-| **Redirect URI** | `<BETTER_AUTH_URL>/api/auth/callback/google`, for example `https://agentsdr.example.com/api/auth/callback/google`. Google requires HTTPS except for `localhost`. |
+| **Redirect URI** | `<BETTER_AUTH_URL>/api/auth/callback/google`, for example `https://app.example.com/api/auth/callback/google`. Google requires HTTPS except for `localhost`. |
 | **Example** | `GOOGLE_CLIENT_ID=1234-abc.apps.googleusercontent.com` |
 | **Read in** | `src/lib/auth/server.ts` |
 

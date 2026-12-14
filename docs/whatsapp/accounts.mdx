@@ -1,10 +1,10 @@
 ---
 title: "WhatsApp numbers"
-description: "Link WhatsApp numbers through Unipile, sync them into AgentSDR, and understand the guards that protect each number from bans."
+description: "Link WhatsApp numbers through Unipile, sync them into the platform, and understand the guards that protect each number from bans."
 icon: "message-circle"
 ---
 
-AgentSDR messages over WhatsApp from numbers you link in Unipile. Each number has a status, a warm-up period after linking and its own daily limit for starting new chats. This page covers linking, syncing and the guards that every WhatsApp send passes through.
+The platform messages over WhatsApp from numbers you link in Unipile. Each number has a status, a warm-up period after linking and its own daily limit for starting new chats. This page covers linking, syncing and the guards that every WhatsApp send passes through.
 
 ## Before you start
 
@@ -17,16 +17,16 @@ WhatsApp messaging and calling run on your organization's Unipile connection, th
     In the Unipile dashboard choose **Accounts → Connect → WhatsApp** and scan the QR code with the phone that owns the number.
   </Step>
   <Step title="Open Numbers">
-    In AgentSDR go to **Settings → WhatsApp → Numbers**.
+    In the platform go to **Settings → WhatsApp → Numbers**.
   </Step>
   <Step title="Sync">
-    Click **Sync from Unipile**. AgentSDR reads the WhatsApp numbers Unipile has and lists them. If Unipile has none yet, the page says so.
+    Click **Sync from Unipile**. The platform reads the WhatsApp numbers Unipile has and lists them. If Unipile has none yet, the page says so.
   </Step>
 </Steps>
 
 Sync reads only WhatsApp accounts, never your LinkedIn ones. A number that Unipile no longer lists is marked **Disconnected** at the next sync.
 
-The first time AgentSDR sees a number connected, it records that moment. The warm-up below counts from it.
+The first time the platform sees a number connected, it records that moment. The warm-up below counts from it.
 
 ## What the Numbers page shows
 
@@ -65,7 +65,7 @@ Every WhatsApp send passes through the same checks: replies from the Messages pa
 
 | Guard | Default | What happens |
 | --- | --- | --- |
-| Warm-up after linking | 24 hours | A new number answers existing chats right away but starts no new chats until the warm-up ends. A number AgentSDR has never seen connected cannot start new chats at all. Sync, then try again. |
+| Warm-up after linking | 24 hours | A new number answers existing chats right away but starts no new chats until the warm-up ends. A number the platform has never seen connected cannot start new chats at all. Sync, then try again. |
 | New chats per day | 25 per number | Once a number has started this many new chats in a rolling 24 hours, further new chats are refused. Existing chats can still be answered. |
 | Gap between sends | 10 seconds | A second message from the same number sooner than this is refused with a wait time. |
 | Do Not Contact | Always on | A message to a lead marked Do Not Contact is refused. |
@@ -78,7 +78,7 @@ Other refusals you may see: the number is not connected, the message is empty, o
 
 The numbers above are your organization's **Sending rules** for WhatsApp, on **Settings → WhatsApp → Sending rules**:
 
-- **Warm-up after linking a number**: 0 to 336 hours. AgentSDR warns below 24.
+- **Warm-up after linking a number**: 0 to 336 hours. The platform warns below 24.
 - **New chats per day, per number**: 1 to 200. It warns above 25.
 - **Seconds between messages, per number**: 3 to 600. It warns below 10.
 - **Sending hours for campaigns**: any time unless you set hours. These apply to campaigns only, not to messages you send yourself.
@@ -94,8 +94,8 @@ Keep the defaults for the first weeks of a new number. WhatsApp bans numbers tha
 Chats on your linked numbers appear under **WhatsApp → Messages**. Each message has an origin:
 
 - **lead**: the person wrote it.
-- **agentsdr**: AgentSDR sent it through Unipile.
-- **phone**: an echo of something you typed on your phone or in WhatsApp Web, which AgentSDR did not send.
+- **agentsdr**: The platform sent it through Unipile.
+- **phone**: an echo of something you typed on your phone or in WhatsApp Web, which the platform did not send.
 
 A reply from a lead you already know by phone lands in the [CRM](/crm/overview) on a WhatsApp conversation. A message you send from your phone also counts as answering the lead.
 

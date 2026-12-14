@@ -1,6 +1,6 @@
 # Deploying on Netlify
 
-AgentSDR was built as one always-on server (the Docker image,
+The platform was built as one always-on server (the Docker image,
 `output: "standalone"`). Netlify runs Next.js as short-lived functions and
 keeps no process alive, so two things work differently there:
 
@@ -98,7 +98,7 @@ site at the next deploy.
 | `BETTER_AUTH_SECRET` | session signing; also encrypts the OAuth JWT key |
 | `INTEGRATION_CREDENTIALS_KEY` | decrypts every saved integration; must be the value the data was written with |
 | `UNSUBSCRIBE_SECRET` | signs unsubscribe links |
-| `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL` | `https://agentsdroutreach.netlify.app` (or the custom domain) |
+| `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL` | `https://your-site.netlify.app` (or the custom domain) |
 | `CRON_SECRET` | authorizes the background pass; the scheduled function reads it too |
 | `BACKGROUND_WORKERS` | `false` (implied on Netlify; set to be explicit) |
 | `RESEND_API_KEY`, `AUTH_EMAIL_FROM` | auth mail (without them, mail is only logged) |

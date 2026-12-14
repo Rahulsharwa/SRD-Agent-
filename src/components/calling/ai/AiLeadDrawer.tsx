@@ -53,7 +53,7 @@ function callTitle(call: NonNullable<AiLeadActivity["call"]>): string {
 
 const MESSAGE_ORIGIN = {
   lead: "They wrote on WhatsApp",
-  agentsdr: "WhatsApp sent from AgentSDR",
+  agentsdr: "WhatsApp sent from here",
   phone: "WhatsApp typed on the phone",
 } as const;
 

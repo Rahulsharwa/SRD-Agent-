@@ -1,6 +1,6 @@
-# AgentSDR documentation
+# Documentation
 
-Read these as a site at **[docs.agentsdr.ai](https://docs.agentsdr.ai)**. This folder
+Read these as a published docs site, or as files here. This folder
 is its source (Mintlify, configured in [docs.json](docs.json)); see
 [Development](development.md#documentation).
 

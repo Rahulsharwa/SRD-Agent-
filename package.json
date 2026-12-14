@@ -2,16 +2,8 @@
   "name": "agentsdr",
   "version": "0.4.0",
   "private": true,
-  "description": "Open-source AI sales development platform: lead database, email, LinkedIn and WhatsApp outreach, and an AI-assisted CRM, for teams that self-host.",
+  "description": "Self-hosted, multi-tenant sales development platform: lead database, email, LinkedIn and WhatsApp outreach, and an AI-assisted CRM, with per-organization branding.",
   "license": "MIT",
-  "homepage": "https://github.com/Kandid-ai/AgentSDR#readme",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/Kandid-ai/AgentSDR.git"
-  },
-  "bugs": {
-    "url": "https://github.com/Kandid-ai/AgentSDR/issues"
-  },
   "engines": {
     "node": ">=20.9.0",
     "bun": ">=1.2.0"

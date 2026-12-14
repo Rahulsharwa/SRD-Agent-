@@ -1,19 +1,23 @@
 /**
  * Where people go for help, in one client-safe place so the app's Help menu
- * and the docs point at the same URLs. No imports.
+ * and the "How to connect" links agree. No imports.
+ *
+ * White-label: nothing here names a vendor. The platform's documentation
+ * site is NEXT_PUBLIC_DOCS_URL (inlined at build; unset hides every docs
+ * link), and each organization's own website and support email come from
+ * its branding (src/lib/branding/).
  */
 
-const REPO = "https://github.com/Kandid-ai/AgentSDR";
+function normalizeBase(value: string | undefined): string | undefined {
+  const trimmed = value?.trim().replace(/\/+$/, "");
+  return trimmed && /^https?:\/\//i.test(trimmed) ? trimmed : undefined;
+}
 
-export const SUPPORT_LINKS = {
-  docs: "https://docs.agentsdr.ai",
-  featureRequest: `${REPO}/issues/new?template=feature_request.yml`,
-  community: `${REPO}/discussions`,
-  security: `${REPO}/security/advisories/new`,
-} as const;
+/** The documentation site the in-app links point into, or undefined for none. */
+export const DOCS_URL: string | undefined = normalizeBase(process.env.NEXT_PUBLIC_DOCS_URL);
 
 /**
- * The pages of our own docs (docs/*.mdx, served at SUPPORT_LINKS.docs) the
+ * The pages of the platform docs (docs/*.mdx, served at DOCS_URL) the
  * app links to, optionally with a section anchor (Mintlify slugifies the
  * heading). Listed here so a link cannot point at a page that does not
  * exist: support.test.ts checks every entry against docs/.
@@ -36,21 +40,30 @@ export const DOCS_PAGES = [
 
 export type DocsPage = (typeof DOCS_PAGES)[number];
 
-/** The public URL of one of our docs pages, e.g. `docsPageUrl("integrations/unipile")`. */
-export function docsPageUrl(page: DocsPage): string {
-  return `${SUPPORT_LINKS.docs}/${page}`;
+/**
+ * The URL of one docs page, e.g. `docsPageUrl("integrations/unipile")`, or
+ * undefined when no docs site is configured (the link is then not shown).
+ */
+export function docsPageUrl(page: DocsPage, base: string | undefined = DOCS_URL): string | undefined {
+  return base ? `${base}/${page}` : undefined;
 }
 
+export type HelpLink = { kind: "docs" | "website" | "support"; label: string; href: string };
+
 /**
- * The bug form, with its `version` field prefilled (GitHub issue forms read a
- * query param named after the field id). Only the app version goes in the
- * link: never the page, the person or their organization.
+ * The Help menu: the docs site when one is configured, then the active
+ * organization's own website and support email when it has set them.
+ * Nothing about the person or the page goes into a link.
  */
-export function bugReportUrl(version: string | undefined): string {
-  const url = new URL(`${REPO}/issues/new`);
-  url.searchParams.set("template", "bug_report.yml");
-  if (version) url.searchParams.set("version", version);
-  return url.toString();
+export function helpLinks(
+  contact: { websiteUrl: string | null; supportEmail: string | null },
+  docsUrl: string | undefined = DOCS_URL,
+): HelpLink[] {
+  const links: HelpLink[] = [];
+  if (docsUrl) links.push({ kind: "docs", label: "Documentation", href: docsUrl });
+  if (contact.websiteUrl) links.push({ kind: "website", label: "Website", href: contact.websiteUrl });
+  if (contact.supportEmail) links.push({ kind: "support", label: "Contact support", href: `mailto:${contact.supportEmail}` });
+  return links;
 }
 
 /** package.json's version, inlined at build time by next.config.ts (env.NEXT_PUBLIC_APP_VERSION). */

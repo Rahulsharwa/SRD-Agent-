@@ -1,20 +1,20 @@
 ---
 title: "Concepts"
-description: "The mental model behind AgentSDR: organizations, one lead record, channels, campaigns, the reply queue and the rules that protect your accounts."
+description: "The mental model behind the platform: organizations, one lead record, channels, campaigns, the reply queue and the rules that protect your accounts."
 icon: "lightbulb"
 ---
 
-A few ideas explain most of how AgentSDR behaves. Read this once and the rest of the guides will fit together.
+A few ideas explain most of how the platform behaves. Read this once and the rest of the guides will fit together.
 
 ## Organizations, members and teams
 
-Everything you do in AgentSDR happens inside an **organization**. Leads, campaigns, conversations, connected accounts, AI settings and sending rules each belong to exactly one organization. A second organization on the same instance sees, changes and counts nothing of the first.
+Everything you do in the platform happens inside an **organization**. Leads, campaigns, conversations, connected accounts, AI settings and sending rules each belong to exactly one organization. A second organization on the same instance sees, changes and counts nothing of the first.
 
 People join an organization as **owner**, **admin** or **member**. **Teams** group people inside an organization, but they do not split the data: everyone in the organization sees the same leads, campaigns and conversations. You can belong to several organizations and switch between them from the account menu at the bottom of the sidebar. See [Organizations and members](/workspace/organizations).
 
 ## One lead record
 
-AgentSDR keeps **people** and **companies** in a single lead database, on the **Leads** page. A person is one record no matter how many channels you reach them on, so their email, LinkedIn and WhatsApp activity all attach to the same person.
+The platform keeps **people** and **companies** in a single lead database, on the **Leads** page. A person is one record no matter how many channels you reach them on, so their email, LinkedIn and WhatsApp activity all attach to the same person.
 
 Importing creates or updates people only. A CRM record begins when a lead replies. Columns in your file beyond the basics become merge fields, and you can define your own custom fields per organization. See [Leads](/leads/overview).
 
@@ -24,7 +24,7 @@ A channel is a way of reaching people: **Email**, **LinkedIn** or **WhatsApp**.
 
 - Email sends from Google Workspace mailboxes you connect.
 - LinkedIn and WhatsApp run through Unipile accounts you link.
-- WhatsApp also supports recorded calls placed from AgentSDR.
+- WhatsApp also supports recorded calls placed from the platform.
 
 Each channel has its own page set under **Settings**: its accounts, the connection to the service behind it, and its sending rules. A channel works only while its service is connected.
 
@@ -43,7 +43,7 @@ When a lead replies on any channel, their campaign enrollments are marked as rep
 
 ## Do Not Contact
 
-**Do Not Contact** is a flag on a person, and it applies to every channel. When it is set, AgentSDR refuses to send to that person, whether from the CRM or from WhatsApp. It is set when a lead asks not to be contacted, when someone sets it by hand or when an integration does. For guidance on lawful outreach, see [Responsible use](/responsible-use).
+**Do Not Contact** is a flag on a person, and it applies to every channel. When it is set, the platform refuses to send to that person, whether from the CRM or from WhatsApp. It is set when a lead asks not to be contacted, when someone sets it by hand or when an integration does. For guidance on lawful outreach, see [Responsible use](/responsible-use).
 
 ## Sending rules
 
@@ -51,7 +51,7 @@ The operational numbers that keep your accounts healthy are not hardcoded. Email
 
 ## Bring your own keys
 
-AgentSDR does not ship with shared API keys, and service credentials are not environment variables. Each organization connects its own services inside the app:
+The platform does not ship with shared API keys, and service credentials are not environment variables. Each organization connects its own services inside the app:
 
 - Unipile, Google Workspace and Cloudflare R2 on the connection page of the channel they power.
 - OpenRouter for every AI feature, with your own key. See [AI provider](/workspace/ai-provider).

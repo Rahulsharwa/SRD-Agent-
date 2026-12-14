@@ -6,7 +6,7 @@ import { useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { RiMenuLine } from "@remixicon/react";
 
-import { Logo } from "@/components/brand/Logo";
+import { Logo, useHomeLabel } from "@/components/brand/Logo";
 import Sidebar from "@/components/Sidebar";
 import { SessionGate } from "@/components/auth/SessionGate";
 import { DemoBanner } from "@/components/demo/DemoProvider";
@@ -40,6 +40,7 @@ export function isChromeless(pathname: string) {
  */
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const homeLabel = useHomeLabel();
   const [drawerOpen, setDrawerOpen] = useState(false);
   // Close the drawer when a link in it navigates (derived during render, not in an effect).
   const [drawerPath, setDrawerPath] = useState(pathname);
@@ -60,7 +61,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-stroke-soft-200 bg-bg-white-0 px-4 md:hidden">
-        <Link href="/analytics" aria-label="AgentSDR home">
+        <Link href="/analytics" aria-label={homeLabel}>
           <Logo className="text-text-strong-950" iconClassName="size-6" textClassName="text-[17px]" />
         </Link>
         <button

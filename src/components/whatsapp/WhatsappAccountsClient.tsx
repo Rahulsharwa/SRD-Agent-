@@ -159,7 +159,7 @@ export function WhatsappAccountsClient({ rules }: { rules: WhatsappNumberRules }
   return (
     <SettingsPage
       title="WhatsApp accounts"
-      description="The numbers AgentSDR messages from, linked in Unipile. Calls are placed from web.whatsapp.com by the recorder extension."
+      description="The numbers messages go out from, linked in Unipile. Calls are placed from web.whatsapp.com by the recorder extension."
       actions={syncAction}
     >
       <div className="space-y-5">

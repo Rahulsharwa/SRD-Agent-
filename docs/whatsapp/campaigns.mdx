@@ -1,6 +1,6 @@
 ---
 title: "Message campaigns"
-description: "Send a first WhatsApp message and timed follow-ups from your numbers, and know exactly when AgentSDR sends, waits or stops."
+description: "Send a first WhatsApp message and timed follow-ups from your numbers, and know exactly when the platform sends, waits or stops."
 icon: "message-square"
 ---
 
@@ -35,7 +35,7 @@ Click **New campaign** and the wizard walks through four steps. The campaign is 
 
 A sequence has at most six messages: one first message and five follow-ups. For each follow-up you set **Wait**, the time after the previous message. The wait is from 1 hour to 30 days, set in hours or days, and a new follow-up defaults to 48 hours. Each message can be up to 4,096 characters.
 
-Personalize with merge fields. The editor offers **First name**, **Last name** and **Company**, written as `{{firstName}}`, `{{lastName}}` and `{{companyName}}`. Any column you imported but did not map also works. AgentSDR turns its header into camel case, so a column named "Job Title" becomes `{{jobTitle}}`. Field names are not case sensitive. A field the lead has no value for becomes empty text, so check the preview.
+Personalize with merge fields. The editor offers **First name**, **Last name** and **Company**, written as `{{firstName}}`, `{{lastName}}` and `{{companyName}}`. Any column you imported but did not map also works. The platform turns its header into camel case, so a column named "Job Title" becomes `{{jobTitle}}`. Field names are not case sensitive. A field the lead has no value for becomes empty text, so check the preview.
 
 Use **Preview as** to render a message for a real lead. The preview lists any merge fields it could not fill. A list that holds only a full name still fills the first and last name from it.
 
@@ -59,9 +59,9 @@ Sending is a loop that runs about every 30 seconds.
 - **Sending hours.** If you set **Sending hours for campaigns** under **Settings → WhatsApp → Sending rules**, nothing sends outside them. With none set, campaigns send at any time.
 - **Same guards as everything else.** Warm-up, new chats per day, the gap between sends and Do Not Contact all apply.
 
-When a guard refuses a message, AgentSDR reacts to the reason:
+When a guard refuses a message, the platform reacts to the reason:
 
-| What happened | What AgentSDR does |
+| What happened | What the platform does |
 | --- | --- |
 | Gap between sends, or WhatsApp rate limit | Waits and tries again next round. |
 | Warm-up or new-chat limit reached | Holds first messages on that number and keeps sending its follow-ups. |
@@ -76,9 +76,9 @@ Self-hosters can pause all WhatsApp campaign sending with the `PAUSE_WHATSAPP_OU
 
 ## Never twice
 
-Before a message goes out, AgentSDR records a claim for that lead and step. A step cannot be sent twice, even after a crash or a deploy.
+Before a message goes out, the platform records a claim for that lead and step. A step cannot be sent twice, even after a crash or a deploy.
 
-If a claim was left half done, AgentSDR cannot know whether the message reached WhatsApp. It does not resend. It marks the lead **Failed** with the message "Delivery of message N is uncertain — check Messages before resuming". Open the chat, see whether the message is there, then use **Resume sequence** if it is not.
+If a claim was left half done, the platform cannot know whether the message reached WhatsApp. It does not resend. It marks the lead **Failed** with the message "Delivery of message N is uncertain — check Messages before resuming". Open the chat, see whether the message is there, then use **Resume sequence** if it is not.
 
 ## Lead statuses
 
@@ -95,7 +95,7 @@ On the **Leads** tab, the menu on each row offers **Stop sequence** (for queued 
 
 ## Replies stop the sequence
 
-When a lead replies by email, LinkedIn or WhatsApp, their email and LinkedIn campaign enrollments and their WhatsApp campaign enrollment all stop, and the reply goes to **Action required** in the [CRM](/crm/action-required). AgentSDR also checks the chat just before each send. If the lead has written since they joined, the lead becomes **Replied** instead of receiving another message.
+When a lead replies by email, LinkedIn or WhatsApp, their email and LinkedIn campaign enrollments and their WhatsApp campaign enrollment all stop, and the reply goes to **Action required** in the [CRM](/crm/action-required). The platform also checks the chat just before each send. If the lead has written since they joined, the lead becomes **Replied** instead of receiving another message.
 
 Messages in a conversation carry an origin: **lead**, **agentsdr** (sent through Unipile) or **phone** (typed on your phone or in WhatsApp Web). If you answer from your phone, the CRM treats the lead as answered.
 

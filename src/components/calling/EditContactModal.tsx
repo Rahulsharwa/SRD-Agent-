@@ -147,7 +147,7 @@ export function EditContactModal({
       <Modal.Content>
         <Modal.Header icon={RiPencilLine}>
           <Modal.Title>Edit contact</Modal.Title>
-          <Modal.Description>Edits the People record — shared everywhere this person appears in AgentSDR.</Modal.Description>
+          <Modal.Description>Edits the People record — shared everywhere this person appears.</Modal.Description>
         </Modal.Header>
         <Modal.Body className="space-y-3">
           {error && <FormError>{error}</FormError>}

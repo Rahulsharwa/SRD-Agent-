@@ -4,7 +4,7 @@ description: "Connect data providers such as Apollo, Hunter and Lusha, and add e
 icon: "zap"
 ---
 
-An enrichment column calls a data provider once per row. You map the provider's inputs (for example a LinkedIn URL) to columns in your table, pick which results you want, and each result becomes its own column. AgentSDR supports 17 providers.
+An enrichment column calls a data provider once per row. You map the provider's inputs (for example a LinkedIn URL) to columns in your table, pick which results you want, and each result becomes its own column. The platform supports 17 providers.
 
 ## Connect a provider account
 
@@ -18,7 +18,7 @@ Provider accounts belong to your [organization](/workspace/organizations), so ev
     Click one. If you haven't connected it yet you see **Connect (provider) to use its actions**.
   </Step>
   <Step title="Add the account">
-    Click **Add account**. Enter an account name and the credential fields the provider asks for (usually one API key). AgentSDR makes a live call to the provider to verify the credentials before saving them. If verification fails, nothing is saved.
+    Click **Add account**. Enter an account name and the credential fields the provider asks for (usually one API key). The platform makes a live call to the provider to verify the credentials before saving them. If verification fails, nothing is saved.
   </Step>
 </Steps>
 
@@ -89,7 +89,7 @@ Check each action's output list in the setup screen for the exact fields. Some a
 
 ## Credits and cost
 
-Providers charge you on your own account with them, and each action lists a credits figure in its definition. AgentSDR doesn't convert these to money and doesn't show a per-run cost for enrichment. It records the provider and result for each cell. Watch your usage in the provider's own dashboard, and test with **Save & run 10 rows** before running a whole table.
+Providers charge you on your own account with them, and each action lists a credits figure in its definition. The platform doesn't convert these to money and doesn't show a per-run cost for enrichment. It records the provider and result for each cell. Watch your usage in the provider's own dashboard, and test with **Save & run 10 rows** before running a whole table.
 
 <Warning>
 Running a column spends credits on your provider account. Cells with a blank required input are skipped before they reach the provider, but re-running a column re-queries every row you include.

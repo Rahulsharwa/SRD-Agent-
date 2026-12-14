@@ -42,7 +42,7 @@ export function pickupNotification(
   permission: NotificationPermission | "unsupported",
 ): { title: string; body: string } | null {
   if (!tabHidden || permission !== "granted") return null;
-  return { title: `${call.leadName} picked up`, body: call.leadCompany ?? "Go back to AgentSDR and talk now." };
+  return { title: `${call.leadName} picked up`, body: call.leadCompany ?? "Go back to the app and talk now." };
 }
 
 /** The bar's headline: whether it is green (picked up) and what it says. */

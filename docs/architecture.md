@@ -4,7 +4,7 @@ description: "How the app is put together: request flow, background work and the
 icon: "blocks"
 ---
 
-AgentSDR is **one Next.js 16 App Router application** (React 19, TypeScript,
+The platform is **one Next.js 16 App Router application** (React 19, TypeScript,
 Tailwind) on **one PostgreSQL database**, accessed through Drizzle ORM and the
 `postgres` driver. It runs as a single Node/Bun process. There is no message
 broker and no separate worker deployment: background work runs inside the app
@@ -151,7 +151,7 @@ Each table is classified in `src/lib/tenancy/registry.ts` as scoped (has its own
 `organization_id`), inherited (scoped through a NOT NULL parent), global, auth
 or legacy, and `bun run db:check` fails if a table is unclassified. See
 [multi-tenancy/conventions.md](multi-tenancy/conventions.md) and
-[multi-tenancy/plan.md](https://github.com/Kandid-ai/AgentSDR/blob/main/docs/multi-tenancy/plan.md).
+[multi-tenancy/plan.md](multi-tenancy/plan.md).
 
 ## AI assistants (MCP)
 

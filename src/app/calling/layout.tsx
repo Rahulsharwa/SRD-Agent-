@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { sectionTitle } from "@/lib/branding/active.server";
 import { RequiresModule } from "@/components/modules/RequiresModule";
 
 /**
@@ -10,13 +11,9 @@ import { RequiresModule } from "@/components/modules/RequiresModule";
  * calling station's), and a station's number also messages without Unipile.
  * What still needs Unipile (syncing Unipile numbers) says so where it is used.
  */
-export const metadata: Metadata = {
-  title: {
-    default: "WhatsApp Calling · AgentSDR",
-    template: "%s · WhatsApp Calling · AgentSDR",
-  },
-  description: "Call leads over WhatsApp and follow up",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: await sectionTitle("WhatsApp Calling"), description: "Call leads over WhatsApp and follow up" };
+}
 
 // Reads the database (is the WhatsApp module on?), so the segment renders per request.
 export const dynamic = "force-dynamic";

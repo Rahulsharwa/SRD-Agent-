@@ -34,7 +34,7 @@ export function WorkspaceCard({ view, connections, onChange }: { view: Workspace
       title: `Fix ${view.blueprint.workspaceName}?`,
       description: (
         <div className="flex flex-col gap-2">
-          <p>AgentSDR will make {plan.actions.length} change{plan.actions.length === 1 ? "" : "s"} in Baserow: {summary}.</p>
+          <p>This will make {plan.actions.length} change{plan.actions.length === 1 ? "" : "s"} in Baserow: {summary}.</p>
           <p>Nothing is deleted or renamed, and fields you added yourself are left alone.</p>
           {plan.skipped.length > 0 && <p>{plan.skipped.length} difference{plan.skipped.length === 1 ? "" : "s"} on tables that hold rows will be left for you to change by hand.</p>}
         </div>
@@ -68,7 +68,7 @@ export function WorkspaceCard({ view, connections, onChange }: { view: Workspace
               {summary.losses.slice(0, 20).map((l) => <li key={l.rowId}>Row {l.rowId}: “{l.value}”, {l.reason}</li>)}
             </ul>
           )}
-          <p>Every value is kept in AgentSDR first; those that cannot convert are left empty in Baserow and listed afterwards. {p.afterwards}</p>
+          <p>Every value is kept here first; those that cannot convert are left empty in Baserow and listed afterwards. {p.afterwards}</p>
         </div>
       ),
       confirmLabel: summary.lost ? `Convert, leaving ${summary.lost} empty` : "Convert",
@@ -351,7 +351,7 @@ function LastFix({ run }: { run: NonNullable<WorkspaceView["lastFix"]> }) {
   return (
     <Callout tone={tone} title={`${label} · ${when(run.createdAt)}${run.startedBy ? ` · ${run.startedBy}` : ""}`}>
       {run.kind === "upgrade" ? `Upgrade v${run.fromVersion ?? "?"} → v${run.toVersion}: ` : ""}{run.steps.length} change(s){run.verifiedAt ? ", verified by a second check" : ""}.{run.error ? ` ${run.error}` : ""}
-      {run.refilled > 0 && <> {run.refilled} record(s) written again from AgentSDR.</>}
+      {run.refilled > 0 && <> {run.refilled} record(s) written again from here.</>}
       {run.lost.length > 0 && (
         <p className="mt-1">Recreated empty (their values lived only in Baserow): {run.lost.map((l) => `${l.table} → ${l.field}`).join(", ")}.</p>
       )}

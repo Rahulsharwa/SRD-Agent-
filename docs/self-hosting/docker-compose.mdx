@@ -1,6 +1,6 @@
 ---
 title: "Docker Compose"
-description: "Install AgentSDR with one docker-compose.yml: set your secrets, run docker compose up -d, and create your admin account. Database, schema setup and scheduled jobs included."
+description: "Install the platform with one docker-compose.yml: set your secrets, run docker compose up -d, and create your admin account. Database, schema setup and scheduled jobs included."
 icon: "container"
 ---
 
@@ -25,7 +25,7 @@ This is the recommended install. You download one file, set a few secrets, and r
   <Step title="Set your secrets">
     Every setting is listed by name in the file as `${NAME:-default}`. The ones you must replace are marked `# CHANGEME` and carry a `changeme-...` placeholder: your public `APP_URL` and four secrets. You can set them in either of two ways, and mix them freely.
 
-    **Option A: write a `.env` file.** Docker Compose reads a `.env` next to `docker-compose.yml`, and a value there wins over the default in the file. This one command writes it with fresh random secrets (replace the `APP_URL` line with your own address; leave it as is to try AgentSDR on your own machine):
+    **Option A: write a `.env` file.** Docker Compose reads a `.env` next to `docker-compose.yml`, and a value there wins over the default in the file. This one command writes it with fresh random secrets (replace the `APP_URL` line with your own address; leave it as is to try the platform on your own machine):
 
     ```sh
     {
@@ -36,7 +36,7 @@ This is the recommended install. You download one file, set a few secrets, and r
     } > .env
     ```
 
-    **Option B: edit the file.** Open `docker-compose.yml` and replace each `changeme-...` value after the `:-` with the output of `openssl rand -hex 32`. Leave `APP_URL` pointing where people will reach AgentSDR.
+    **Option B: edit the file.** Open `docker-compose.yml` and replace each `changeme-...` value after the `:-` with the output of `openssl rand -hex 32`. Leave `APP_URL` pointing where people will reach the platform.
 
     <Warning>
     Keep `INTEGRATION_CREDENTIALS_KEY` safe and never change it after you connect integrations. It encrypts every saved integration credential, and a database restored without it cannot read them.
@@ -57,7 +57,7 @@ This is the recommended install. You download one file, set a few secrets, and r
     | Service | What it does |
     |---|---|
     | `db` | PostgreSQL 18 with a persistent `db-data` volume. It publishes no port: only `app` reaches it. |
-    | `app` | AgentSDR, listening on port 3000 (host port `PORT`). On start it creates the schema if the database is empty (it does nothing to an existing one), and it runs the [scheduled jobs](/self-hosting/production#scheduled-jobs) itself. |
+    | `app` | The platform, listening on port 3000 (host port `PORT`). On start it creates the schema if the database is empty (it does nothing to an existing one), and it runs the [scheduled jobs](/self-hosting/production#scheduled-jobs) itself. |
 
     Check that it is up and watch the logs:
 
@@ -71,7 +71,7 @@ This is the recommended install. You download one file, set a few secrets, and r
     Open your `APP_URL` (`http://localhost:3000` by default). While no account exists, every page sends you to **/setup**. Fill in:
 
     - **Name**: your name.
-    - **Organization**: the name of your workspace. Everything in AgentSDR belongs to an organization.
+    - **Organization**: the name of your workspace. Everything in the platform belongs to an organization.
     - **Email** and **Password**: what you will sign in with.
 
     Choose **Create admin account**. You become the owner of the new organization and are signed in. The account is verified immediately, so this step needs no email and no Resend.

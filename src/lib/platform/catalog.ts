@@ -135,7 +135,7 @@ export const PLATFORM_INTEGRATIONS: readonly PlatformIntegration[] = [
       "Sign in to the Unipile dashboard at dashboard.unipile.com.",
       "Copy your DSN — the API address shown at the top of the dashboard.",
       "Under Access tokens, generate a token and copy it. It is shown only once.",
-      "Save. AgentSDR registers the webhooks it needs in your Unipile workspace itself, with a secret it generates.",
+      "Save. The app registers the webhooks it needs in your Unipile workspace itself, with a secret it generates.",
     ],
     fields: [
       {
@@ -158,7 +158,7 @@ export const PLATFORM_INTEGRATIONS: readonly PlatformIntegration[] = [
       {
         key: "notifySecret",
         label: "Webhook secret",
-        help: "Leave empty: AgentSDR generates one and registers the webhooks with it. Fill it in only to keep a secret you already use.",
+        help: "Leave empty: one is generated and registers the webhooks with it. Fill it in only to keep a secret you already use.",
         inputType: "password",
         required: false,
         secret: true,
@@ -309,7 +309,7 @@ export const PLATFORM_INTEGRATIONS: readonly PlatformIntegration[] = [
   {
     key: "calcom",
     name: "Cal.com",
-    description: "Tells AgentSDR when a lead books, moves or cancels a meeting — from the booking link an AI calling campaign sent, or the {{booking_link}} in a CRM reply — so the CRM moves them to Meeting Booked and asks afterwards whether they showed up.",
+    description: "Tells the app when a lead books, moves or cancels a meeting — from the booking link an AI calling campaign sent, or the {{booking_link}} in a CRM reply — so the CRM moves them to Meeting Booked and asks afterwards whether they showed up.",
     enables: ["Meetings booked from AI calling campaigns", "Meetings booked from CRM replies"],
     websiteUrl: "https://cal.com",
     iconUrl: "https://www.google.com/s2/favicons?domain=cal.com&sz=64",
@@ -324,7 +324,7 @@ export const PLATFORM_INTEGRATIONS: readonly PlatformIntegration[] = [
       {
         key: "webhookSecret",
         label: "Webhook secret",
-        help: "The Secret you typed on the Cal.com webhook. AgentSDR refuses deliveries that are not signed with it.",
+        help: "The Secret you typed on the Cal.com webhook. Deliveries that are not signed with it are refused.",
         inputType: "password",
         required: true,
         secret: true,
@@ -343,7 +343,7 @@ export const PLATFORM_INTEGRATIONS: readonly PlatformIntegration[] = [
   {
     key: "langfuse",
     name: "Langfuse",
-    description: "Holds the prompts AgentSDR's AI uses, versioned and editable without a deploy, and traces every AI call.",
+    description: "Holds the prompts the AI uses, versioned and editable without a deploy, and traces every AI call.",
     enables: [
       "Editing the AI's prompts in Langfuse (versioned)",
       "Traces of every AI call: inputs, outputs, tokens and cost, phone calls as sessions",
@@ -353,10 +353,10 @@ export const PLATFORM_INTEGRATIONS: readonly PlatformIntegration[] = [
     guideUrl: docsPageUrl("integrations/langfuse"),
     docsUrl: "https://langfuse.com/docs",
     setupSteps: [
-      "In Langfuse (cloud.langfuse.com, or your own Langfuse v3+), create a project for AgentSDR, or open an existing one.",
+      "In Langfuse (cloud.langfuse.com, or your own Langfuse v3+), create a project for this app, or open an existing one.",
       "Open the project's Settings → API Keys → Create new API keys. Copy the public and the secret key; the secret is shown only once.",
       "Paste the host, the public key and the secret key below.",
-      "Save. AgentSDR uploads its prompts to the project, labelled production. Prompts already in the project are never overwritten.",
+      "Save. The app uploads its prompts to the project, labelled production. Prompts already in the project are never overwritten.",
     ],
     fields: [
       {
@@ -391,15 +391,15 @@ export const PLATFORM_INTEGRATIONS: readonly PlatformIntegration[] = [
   {
     key: "elevenlabs",
     name: "ElevenLabs",
-    description: "A second voice engine for AI calls: ElevenLabs' phone agent hears the lead, thinks and speaks with Indian-English and Hindi voices. AgentSDR creates and updates the agent in your ElevenLabs account itself; you only connect the key.",
+    description: "A second voice engine for AI calls: ElevenLabs' phone agent hears the lead, thinks and speaks with Indian-English and Hindi voices. The app creates and updates the agent in your ElevenLabs account itself; you only connect the key.",
     enables: ["Comparing ElevenLabs with Gemini on an AI campaign's calls", "Indian-English and Hindi voices for the AI agent"],
     websiteUrl: "https://elevenlabs.io",
     iconUrl: "https://www.google.com/s2/favicons?domain=elevenlabs.io&sz=64",
     docsUrl: "https://elevenlabs.io/docs/eleven-agents/overview",
     setupSteps: [
-      "In ElevenLabs, open Developers → API keys and create a key for AgentSDR.",
+      "In ElevenLabs, open Developers → API keys and create a key for this app.",
       "Give it access to Text to Speech, Voices and ElevenLabs Agents (or leave it unrestricted).",
-      "Paste the key below and save. AgentSDR checks it with one call to ElevenLabs.",
+      "Paste the key below and save. It is checked with one call to ElevenLabs.",
     ],
     fields: [
       {

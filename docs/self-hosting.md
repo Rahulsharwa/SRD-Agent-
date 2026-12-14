@@ -1,10 +1,10 @@
 ---
 title: "Self-hosting"
-description: "What you run, what you need, which outside accounts power which features, and the order to set AgentSDR up."
+description: "What you run, what you need, which outside accounts power which features, and the order to set the platform up."
 icon: "server"
 ---
 
-AgentSDR is one Next.js application backed by one PostgreSQL database. There is
+The platform is one Next.js application backed by one PostgreSQL database. There is
 no queue server, no Redis and no separate worker process. This page is the map;
 the step-by-step guides are linked in [Choose your path](#choose-your-path).
 
@@ -82,7 +82,7 @@ variable is in the [configuration reference](configuration.md).
    server log instead, so you can copy the link from there
    (`docker compose logs app`).
 2. A signed-in user with no organization is sent to `/onboarding`.
-3. Everything in AgentSDR belongs to an organization. Invite teammates from
+3. Everything in the platform belongs to an organization. Invite teammates from
    Settings, Members; an invitation is sent by email and expires after 7 days.
 4. Connect your services in Settings, Integrations
    ([integrations.md](integrations.md)).

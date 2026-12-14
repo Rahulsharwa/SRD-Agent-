@@ -21,7 +21,7 @@ export default async function Page() {
       <Link href="/analytics" className="mb-3 inline-flex items-center gap-1 text-label-sm text-text-sub-600 hover:text-text-strong-950">
         <RiArrowLeftLine className="size-4" aria-hidden /> Analytics
       </Link>
-      <SocialHeader title="Social analytics" description="Likes, comments, views, reach, impressions, shares, saves and clicks for the posts AgentSDR published, as Zernio reports them." active="/analytics/social" />
+      <SocialHeader title="Social analytics" description="Likes, comments, views, reach, impressions, shares, saves and clicks for the posts published from here, as Zernio reports them." active="/analytics/social" />
       <SocialAnalytics data={data} canRefresh={zernio} />
     </div>
   );

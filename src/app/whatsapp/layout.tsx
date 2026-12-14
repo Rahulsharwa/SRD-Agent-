@@ -1,16 +1,13 @@
 import type { Metadata } from "next";
+import { sectionTitle } from "@/lib/branding/active.server";
 import { RequiresModule } from "@/components/modules/RequiresModule";
 import { RequiresPlatform } from "@/components/settings/RequiresPlatform";
 import { docsPageUrl } from "@/lib/support";
 
 /** WhatsApp message campaigns share the padded, scrolling surface of the calling pages. */
-export const metadata: Metadata = {
-  title: {
-    default: "WhatsApp · AgentSDR",
-    template: "%s · WhatsApp · AgentSDR",
-  },
-  description: "Message leads over WhatsApp and follow up",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: await sectionTitle("WhatsApp"), description: "Message leads over WhatsApp and follow up" };
+}
 
 // Reads the database (is Unipile connected?), so the segment renders per request.
 export const dynamic = "force-dynamic";

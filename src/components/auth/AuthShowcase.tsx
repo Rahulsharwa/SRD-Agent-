@@ -77,8 +77,8 @@ export function AuthShowcase({ className }: { className?: string }) {
       {/* Status line, table and chips: one column, centred, bleeding off the right edge. */}
       <div className="absolute inset-y-0 left-[8%] right-0 flex flex-col justify-center gap-6 py-10">
         <div className={cn(glass, "flex items-center gap-2.5 self-start rounded-full py-1.5 pl-1.5 pr-3 text-paragraph-sm")}>
-          <AppIcon small className="size-6" />
-          <span className="font-medium">AgentSDR sorted 24 replies overnight</span>
+          <AppIcon neutral small className="size-6" />
+          <span className="font-medium">24 replies sorted overnight</span>
           <RiArrowRightSLine className="size-4 text-white/60" />
         </div>
 

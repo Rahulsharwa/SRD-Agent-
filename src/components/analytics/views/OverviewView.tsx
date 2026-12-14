@@ -83,7 +83,7 @@ export function OverviewView({ data, loading, onSelectView }: ViewProps<"overvie
         <FunnelChart stages={data.funnel} />
       </ChartCard>
 
-      <SectionHeading className="mt-2 lg:col-span-12" title="Social media" description="How the posts AgentSDR published are doing." />
+      <SectionHeading className="mt-2 lg:col-span-12" title="Social media" description="How the published posts are doing." />
       <SocialEngagementCard className="lg:col-span-12" />
     </div>
   );

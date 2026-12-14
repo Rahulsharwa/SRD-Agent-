@@ -14,7 +14,7 @@ export default function Page() {
         { platform: "calcom", note: "Only needed for AI calling campaigns that book meetings: tells them when a lead books.", webhookUrl: true },
       ]}
       title="WhatsApp integrations"
-      description="Unipile connects your WhatsApp numbers for messaging and calling. Calls placed from AgentSDR are recorded by the Call Recorder extension and stored in your Cloudflare R2 bucket, along with contact photos. Transcription uses the model chosen in AI provider."
+      description="Unipile connects your WhatsApp numbers for messaging and calling. Calls placed from here are recorded by the Call Recorder extension and stored in your Cloudflare R2 bucket, along with contact photos. Transcription uses the model chosen in AI provider."
     >
       <RecorderExtensionCard />
     </ConnectionSettingsPage>

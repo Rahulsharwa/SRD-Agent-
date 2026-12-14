@@ -643,7 +643,7 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
         step={2}
         done={stepsDone[1]}
         title="Model catalogue"
-        description="Selected models are available to AgentSDR. Billing follows the connected account’s OpenRouter settings."
+        description="Selected models are available in the app. Billing follows the connected account’s OpenRouter settings."
         actions={
           <Button.Root type="button" variant="neutral" mode="stroke" size="xsmall" onClick={() => void refreshDiscovery()} disabled={refreshing || !settings.connectionId}>
             <Button.Icon as={refreshing ? RiLoader4Line : RiRefreshLine} className={cn(refreshing && "animate-spin")} />

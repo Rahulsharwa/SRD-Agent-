@@ -4,7 +4,7 @@ description: "Local setup, scripts, tests, database changes and code conventions
 icon: "code"
 ---
 
-How to run AgentSDR locally, test it, and change it. Read
+How to run the platform locally, test it, and change it. Read
 [architecture.md](architecture.md) first for the shape of the code.
 
 ## Prerequisites
@@ -175,7 +175,7 @@ research and verification status.
 
 The research queue shows pending, failed, and partial records. Run research
 or email verification on a selected page of leads, or use the corresponding
-lead detail actions. Detail history is pulled from existing AgentSDR records
+lead detail actions. Detail history is pulled from existing records
 linked by the workspace's email or LinkedIn identity. Saved list views are
 scoped to the user and organization in the current browser.
 
@@ -242,7 +242,7 @@ All from `package.json`. `bun run <name>`.
 | `build:recorder` | Build the WhatsApp recorder extension into `extensions/whatsapp-recorder/dist`. |
 | `rotate:integration-credentials` | Re-encrypt stored integration credentials after a key change. |
 | `test:integrations:live` | Call real enrichment providers with a test person (needs `LIVE_TEST_PERSON` or `--person`); not part of the test suite. |
-| `preflight:people`, `postflight:people`, `snapshot:outreach`, `audit:*`, `replay:linkedin-webhooks`, `cleanup:crm-identity`, `resolve:legacy-linkedin`, `rollback:people`, `export:people-reconciliation` | Tooling from the unified-People data migration. Run only if you are reading [design/people-migration-cutover-rollback-runbook.md](https://github.com/Kandid-ai/AgentSDR/blob/main/docs/design/people-migration-cutover-rollback-runbook.md). |
+| `preflight:people`, `postflight:people`, `snapshot:outreach`, `audit:*`, `replay:linkedin-webhooks`, `cleanup:crm-identity`, `resolve:legacy-linkedin`, `rollback:people`, `export:people-reconciliation` | Tooling from the unified-People data migration. Run only if you are reading [design/people-migration-cutover-rollback-runbook.md](design/people-migration-cutover-rollback-runbook.md). |
 
 ## Testing
 
@@ -397,7 +397,7 @@ Markdown pages and root paths (`/email/campaigns`) in the MDX ones.
 
 Apply `bun scripts/add-emailit-campaigns.ts` to an existing database. Fresh installations receive the same schema from `db/schema.sql`. The migration adds Emailit connection configuration, campaign approval, enrollment permission and routing, message delivery tracking, and webhook deduplication and retry fields to the existing data model.
 
-An administrator can open **Campaigns → Connect Emailit**, save a Full Access API key and sender details, and copy the generated webhook URL. The webhook ID, signing secret, inbound DNS and incoming-mail checks are optional for connecting and sending. The connection becomes active after the API key is verified; a campaign still requires a verified outgoing sender domain before it can send. To enable replies and delivery/tracking updates later, register the displayed AgentSDR webhook URL in Emailit, enter its webhook ID and signing secret, configure the inbound subdomain and add an MX record pointing to `inbound.emailitmail.com` with priority `10` and automatic TTL. Keep existing root-domain MX records in place. Subscribe the webhook to `email.received` and the supported delivery and tracking events (`email.accepted`, `email.delivered`, `email.loaded`, `email.clicked`, `email.bounced`, `email.complained`, `email.unsubscribed`, `email.failed` and `email.suppressed`). Send a test message to the inbound subdomain and check that the connection reports incoming mail received. [Inbound setup](https://emailit.com/docs/inbound/set-up/) · [Webhook requests](https://emailit.com/docs/webhooks/webhook-requests/)
+An administrator can open **Campaigns → Connect Emailit**, save a Full Access API key and sender details, and copy the generated webhook URL. The webhook ID, signing secret, inbound DNS and incoming-mail checks are optional for connecting and sending. The connection becomes active after the API key is verified; a campaign still requires a verified outgoing sender domain before it can send. To enable replies and delivery/tracking updates later, register the displayed the platform webhook URL in Emailit, enter its webhook ID and signing secret, configure the inbound subdomain and add an MX record pointing to `inbound.emailitmail.com` with priority `10` and automatic TTL. Keep existing root-domain MX records in place. Subscribe the webhook to `email.received` and the supported delivery and tracking events (`email.accepted`, `email.delivered`, `email.loaded`, `email.clicked`, `email.bounced`, `email.complained`, `email.unsubscribed`, `email.failed` and `email.suppressed`). Send a test message to the inbound subdomain and check that the connection reports incoming mail received. [Inbound setup](https://emailit.com/docs/inbound/set-up/) · [Webhook requests](https://emailit.com/docs/webhooks/webhook-requests/)
 
 The webhook requires a public HTTPS origin. Set the existing `BETTER_AUTH_URL` to the public HTTPS origin. `NEXT_PUBLIC_APP_URL` is the fallback. A local connection page on port 3000 can manage settings, but Emailit needs a reachable callback URL to deliver live events. The existing `OUTREACH_TICK_SECRET` protects the background tick used for retries, campaign dispatch and scheduled replies. The integration uses the existing encrypted integration storage and needs no Emailit-specific environment variable. The standalone Initial Outreach composer has its own webhook configuration.
 

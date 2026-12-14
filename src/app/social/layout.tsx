@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
+import { sectionTitle } from "@/lib/branding/active.server";
 
 /** Social Media pages: the padded, scrolling content surface; the app shell supplies the sidebar. */
-export const metadata: Metadata = {
-  title: { default: "Social Media · AgentSDR", template: "%s · Social Media · AgentSDR" },
-  description: "Approve, schedule and publish social content",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: await sectionTitle("Social Media"), description: "Approve, schedule and publish social content" };
+}
 
 export default function SocialLayout({ children }: { children: React.ReactNode }) {
   return (

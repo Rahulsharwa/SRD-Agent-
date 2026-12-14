@@ -91,7 +91,7 @@ function prepare(pip: Window): () => void {
   const doc = pip.document;
   for (const node of Array.from(document.head.querySelectorAll('link[rel="stylesheet"], style'))) copyStyle(node, doc);
   copyTheme(doc);
-  doc.title = "AgentSDR call";
+  doc.title = "Call";
   doc.body.className = "bg-bg-white-0 text-text-strong-950 antialiased";
   doc.body.style.margin = "0";
 

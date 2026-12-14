@@ -79,7 +79,7 @@ export function RecorderExtensionCard() {
                 )}
               </div>
               <p className="mt-1 text-paragraph-sm text-text-sub-600">
-                Places WhatsApp calls from AgentSDR and records them. Chrome only, loaded unpacked.
+                Places WhatsApp calls from here and records them. Chrome only, loaded unpacked.
               </p>
               <p className="mt-1 text-paragraph-xs text-text-soft-400">Latest version: {LATEST_RECORDER_VERSION}</p>
             </div>

@@ -1,10 +1,10 @@
 ---
 title: "Public demo"
-description: "Run a read-only AgentSDR anyone can open without signing in, filled with a fictional company's three months of outbound."
+description: "Run a read-only instance anyone can open without signing in, filled with a fictional company's three months of outbound."
 icon: "presentation"
 ---
 
-A demo deployment lets people explore AgentSDR before installing it. Visitors open the address and are already inside the app as Alex Morgan, Head of Sales at **Northwind**, a fictional company. Every page has data: campaigns on all three channels, replies with AI drafts waiting for review, the CRM pipeline, call transcripts, Tables and Analytics. Nothing a visitor does is saved.
+A demo deployment lets people explore the platform before installing it. Visitors open the address and are already inside the app as Alex Morgan, Head of Sales at **Northwind**, a fictional company. Every page has data: campaigns on all three channels, replies with AI drafts waiting for review, the CRM pipeline, call transcripts, Tables and Analytics. Nothing a visitor does is saved.
 
 <Warning>
 A demo is its **own deployment with its own database**. Never set `DEMO_MODE` on an instance that holds real data: every visitor is signed in with no password. The app refuses to move the demo's clock if any organization in the database is not a seeded demo one, but sign-in has no such check.

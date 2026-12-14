@@ -10,6 +10,8 @@ import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { mcp } from "@better-auth/mcp";
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { getOrganizationBranding } from "@/lib/branding/branding.server";
+import { productName } from "@/lib/branding/product";
 import { authEmail, sendAuthEmail } from "./email";
 import { ac, roles } from "./permissions";
 import { authSchema, members } from "./schema";
@@ -54,7 +56,7 @@ async function initialOrganizationId(userId: string): Promise<string | null> {
 }
 
 export const auth = betterAuth({
-  appName: "AgentSDR",
+  appName: productName(),
   baseURL,
   secret: process.env.BETTER_AUTH_SECRET,
   trustedOrigins: baseURL ? [baseURL] : [],
@@ -78,10 +80,11 @@ export const auth = betterAuth({
       void sendAuthEmail(
         authEmail({
           to: user.email,
-          subject: "Reset your AgentSDR password",
-          intro: "Someone asked to reset the password for this AgentSDR account.",
+          subject: `Reset your ${productName()} password`,
+          intro: `Someone asked to reset the password for this ${productName()} account.`,
           action: "Choose a new password",
           url,
+          brand: { name: productName() },
         }),
       ).catch((error) => console.error("[auth] reset email failed:", error));
     },
@@ -94,10 +97,11 @@ export const auth = betterAuth({
       void sendAuthEmail(
         authEmail({
           to: user.email,
-          subject: "Confirm your email for AgentSDR",
-          intro: `Welcome to AgentSDR, ${user.name}. Confirm this is your email address to finish creating your account.`,
+          subject: `Confirm your email for ${productName()}`,
+          intro: `Welcome to ${productName()}, ${user.name}. Confirm this is your email address to finish creating your account.`,
           action: "Confirm email",
           url,
+          brand: { name: productName() },
         }),
       ).catch((error) => console.error("[auth] verification email failed:", error));
     },
@@ -134,7 +138,7 @@ export const auth = betterAuth({
         before: async (user) => {
           if (!(await mayCreateAccount(user.email))) {
             throw new APIError("FORBIDDEN", {
-              message: "Sign-up on this AgentSDR instance is by invitation only. Ask an admin to invite you.",
+              message: "Sign-up here is by invitation only. Ask an admin to invite you.",
             });
           }
         },
@@ -161,16 +165,22 @@ export const auth = betterAuth({
       invitationExpiresIn: 7 * 24 * 60 * 60,
       cancelPendingInvitationsOnReInvite: true,
       sendInvitationEmail: async ({ id, email, organization, inviter }) => {
-        void sendAuthEmail(
-          authEmail({
-            to: email,
-            subject: `${inviter.user.name} invited you to ${organization.name} on AgentSDR`,
-            intro: `${inviter.user.name} (${inviter.user.email}) invited you to join ${organization.name} on AgentSDR.`,
-            action: "Accept invitation",
-            url: `${baseURL}/accept-invitation/${id}`,
-            outro: "This invitation expires in 7 days. If you weren't expecting it, you can ignore this email.",
-          }),
-        ).catch((error) => console.error("[auth] invitation email failed:", error));
+        // White-label: the invitation carries the inviting organization's own branding.
+        void getOrganizationBranding(organization.id)
+          .then((branding) =>
+            sendAuthEmail(
+              authEmail({
+                to: email,
+                subject: `${inviter.user.name} invited you to ${organization.name} on ${branding.name}`,
+                intro: `${inviter.user.name} (${inviter.user.email}) invited you to join ${organization.name} on ${branding.name}.`,
+                action: "Accept invitation",
+                url: `${baseURL}/accept-invitation/${id}`,
+                outro: "This invitation expires in 7 days. If you weren't expecting it, you can ignore this email.",
+                brand: { name: branding.name, primaryColor: branding.primaryColor },
+              }),
+            ),
+          )
+          .catch((error) => console.error("[auth] invitation email failed:", error));
       },
     }),
     // OAuth 2.1 for MCP clients (Claude, Claude Desktop, Claude Code): /api/mcp

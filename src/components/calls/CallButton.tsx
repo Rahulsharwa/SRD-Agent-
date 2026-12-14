@@ -154,7 +154,7 @@ export function CallButton({ personId, crmRecordId, campaignContactId, phone, on
     if (!isRecorderInstalled()) {
       setNotice({
         title: "Call recorder not found",
-        description: "Install the AgentSDR Call Recorder extension to call from here.",
+        description: "Install the Call Recorder extension to call from here.",
         download: true,
         guide: { page: "whatsapp/calling#install-the-extension", label: "How to install" },
       });
@@ -164,7 +164,7 @@ export function CallButton({ personId, crmRecordId, campaignContactId, phone, on
     if (isRecorderOutdated(version)) {
       setNotice({
         title: "Reload the call recorder",
-        description: `Chrome is running version ${version ?? "unknown"} of the extension; this page needs ${MIN_RECORDER_VERSION} or newer. Download the latest, replace the extension's folder with it, then click the reload arrow on AgentSDR Call Recorder in chrome://extensions and reload this page.`,
+        description: `Chrome is running version ${version ?? "unknown"} of the extension; this page needs ${MIN_RECORDER_VERSION} or newer. Download the latest, replace the extension's folder with it, then click the reload arrow on the Call Recorder extension in chrome://extensions and reload this page.`,
         download: true,
         guide: { page: "whatsapp/calling#update-the-extension", label: "How to update" },
       });
@@ -191,7 +191,7 @@ export function CallButton({ personId, crmRecordId, campaignContactId, phone, on
     if (!version || isOlderVersion(version, MIN_AGENT_RECORDER_VERSION)) {
       setNotice({
         title: "Reload the call recorder",
-        description: `AI agent calls from this browser need version ${MIN_AGENT_RECORDER_VERSION} of the extension; Chrome is running ${version ?? "an unknown version"}. Rebuild it, click the reload arrow on AgentSDR Call Recorder in chrome://extensions, then reload this page and WhatsApp Web.`,
+        description: `AI agent calls from this browser need version ${MIN_AGENT_RECORDER_VERSION} of the extension; Chrome is running ${version ?? "an unknown version"}. Rebuild it, click the reload arrow on the Call Recorder extension in chrome://extensions, then reload this page and WhatsApp Web.`,
       });
       return false;
     }

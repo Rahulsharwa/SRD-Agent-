@@ -43,7 +43,7 @@ import { callApi, getCallStatus, uploadRecording } from "./upload";
 
 const ACTIVE_CALL_KEY = "activeCall";
 /** The toolbar icon's tooltip between calls. */
-const IDLE_TITLE = "AgentSDR Call Recorder";
+const IDLE_TITLE = "Call Recorder";
 const RECENT_CALLS_KEY = "recentCalls";
 /** How long the WhatsApp tab can keep asking about a finished call. */
 const RECENT_CALL_TTL_MS = 2 * 60 * 60 * 1000;

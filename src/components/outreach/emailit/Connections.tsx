@@ -116,7 +116,7 @@ export function EmailitConnections({ initial }: { initial: EmailitConnectionView
           {field("workspaceId", "Workspace ID (optional)")}
           {field("signingSecret", "Webhook signing secret (optional)")}
         </>)}
-        {group("Incoming mail", "Replies reach AgentSDR through an MX record on this subdomain.", <>
+        {group("Incoming mail", "Replies arrive here through an MX record on this subdomain.", <>
           {field("inboundDomain", "Inbound subdomain", "For example reply.yourdomain.com")}
         </>)}
         <details className="group border-t border-stroke-soft-200 pt-5">
@@ -129,7 +129,7 @@ export function EmailitConnections({ initial }: { initial: EmailitConnectionView
               <input className={inputClass} value={values.webhookId} onChange={(event) => setValues({ ...values, webhookId: event.target.value })} placeholder="Add later in Emailit" />
             </label>
             <div className="space-y-1 text-paragraph-xs text-text-sub-600 sm:col-span-2">
-              <p>Sending works without a webhook. Once AgentSDR runs on a public HTTPS origin (BETTER_AUTH_URL), save this connection and copy the endpoint into Emailit with these events:</p>
+              <p>Sending works without a webhook. Once the app runs on a public HTTPS origin (BETTER_AUTH_URL), save this connection and copy the endpoint into Emailit with these events:</p>
               <p className="text-text-strong-950">{requiredEmailitWebhookEvents.join(" · ")}</p>
             </div>
           </div>

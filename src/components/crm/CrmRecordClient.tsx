@@ -78,7 +78,7 @@ const eventLabels: Record<string, string> = {
   "referral.dismissed": "Referral dismissed",
   "record.created": "CRM record created",
   "reply.received": "Reply received",
-  "message.recorded": "Message sent outside AgentSDR",
+  "message.recorded": "Message sent outside the app",
   "workflow.state_changed": "Workflow updated",
   "classification.proposed": "AI classification proposed",
   "classification.auto_applied": "Classification applied",

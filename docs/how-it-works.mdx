@@ -1,17 +1,17 @@
 ---
-title: "How AgentSDR works"
+title: "How the platform works"
 description: "What runs where, how a lead moves from import to reply, what stops outreach, and what data leaves your server."
 icon: "workflow"
 ---
 
-This page explains AgentSDR as an operator sees it: what is running, what talks
+This page explains the platform as an operator sees it: what is running, what talks
 to what, and what happens to a lead. You do not need it to use the product, but
 it helps when you host it, connect services or answer "why did that send?". For
 the code-level view, read [Architecture](/architecture).
 
 ## The system
 
-AgentSDR is **one web application and one PostgreSQL database**. There is no
+The platform is **one web application and one PostgreSQL database**. There is no
 queue server and no separate worker deployment. The background work runs inside
 the same process as the web app, including a small scheduler for the periodic
 jobs.
@@ -51,7 +51,7 @@ copy of the app. The schedule is in
 [Configuration](/configuration#scheduled-jobs); the tuning knobs are in
 [Workers and tuning](/configuration#workers-and-tuning).
 
-Anything that reaches AgentSDR from outside (a Gmail notification, a Unipile
+Anything that reaches the platform from outside (a Gmail notification, a Unipile
 webhook) needs your public address to be reachable from the internet. That is
 the `BETTER_AUTH_URL` setting.
 
@@ -159,7 +159,7 @@ flowchart TD
   does not set Do Not Contact for LinkedIn or WhatsApp. The link depends on
   `UNSUBSCRIBE_SECRET`, which you must never change after sending
   ([Configuration](/configuration#secrets)).
-- **A bounce.** When Gmail delivers a bounce report, AgentSDR reads the failed
+- **A bounce.** When Gmail delivers a bounce report, the platform reads the failed
   address, adds it to the suppression list (reason `bounced`) and marks the
   enrollment bounced, so no campaign emails it again. A report that only says
   delivery is delayed does not suppress yet, and a report that cannot be read
@@ -171,12 +171,12 @@ linked, and a daily cap on new chats per number. See
 
 ## Where your data lives, and what leaves your server
 
-Everything AgentSDR stores is in **your PostgreSQL**: people, companies,
+Everything the platform stores is in **your PostgreSQL**: people, companies,
 campaigns, messages, the CRM and the settings. Saved integration credentials
 are in the same database, encrypted with `INTEGRATION_CREDENTIALS_KEY`.
 Recordings are the one thing stored elsewhere, in your own Cloudflare R2 bucket.
 
-AgentSDR sends data out only to services you connect, only when a feature needs
+The platform sends data out only to services you connect, only when a feature needs
 them, and never from environment variables you did not set.
 
 ```mermaid
@@ -233,7 +233,7 @@ the rulebook is in [Multi-tenancy conventions](/multi-tenancy/conventions).
     The words the product uses, in one place.
   </Card>
   <Card title="Self-hosting" icon="server" href="/self-hosting">
-    Run AgentSDR on your own server.
+    Run the platform on your own server.
   </Card>
   <Card title="Architecture" icon="blocks" href="/architecture">
     The developer view of the same system.

@@ -8,7 +8,7 @@ The **Messages** page is the LinkedIn inbox for your campaigns. It shows each co
 
 ## How messages get here
 
-AgentSDR does not poll LinkedIn. Unipile sends an event to AgentSDR for each new message and each accepted invitation, and AgentSDR stores them. This is why the Unipile webhooks on [LinkedIn accounts](/linkedin/accounts) must show as registered. If they are not, nothing new arrives.
+The platform does not poll LinkedIn. Unipile sends an event to the platform for each new message and each accepted invitation, and the platform stores them. This is why the Unipile webhooks on [LinkedIn accounts](/linkedin/accounts) must show as registered. If they are not, nothing new arrives.
 
 - **An invitation is accepted.** The person appears under **Connections**, and the campaign's acceptance message is sent.
 - **Someone replies.** The message is saved to their conversation. If they are a campaign lead, the lead becomes **Replied** and the automated sequence stops for them, so no more follow-ups go out.
@@ -28,7 +28,7 @@ The page title is **Messages**: "LinkedIn conversations from your campaigns, and
 
 Search by name, or use filters for **Campaign**, **Sender**, **Last activity** (**All time**, **Last 7 days**, **Last 30 days**, **Last 90 days**) and **CRM category**. The category filter applies when the list shows **Replied** or **Needs reply**.
 
-Select a conversation to read it. Messages that AgentSDR sent are labelled with their step (Invitation, Acceptance, Follow-up 1 to 3). Opening a thread marks its messages as seen.
+Select a conversation to read it. Messages that the platform sent are labelled with their step (Invitation, Acceptance, Follow-up 1 to 3). Opening a thread marks its messages as seen.
 
 <Note>
 Campaigns of the **Personal** type do not appear in the campaign filter, and their replies are kept out of the shared Messages workspace and the CRM. See [LinkedIn campaigns](/linkedin/campaigns).

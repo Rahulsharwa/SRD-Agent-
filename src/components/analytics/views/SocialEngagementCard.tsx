@@ -74,7 +74,7 @@ export function SocialEngagementCard({ className }: { className?: string }) {
             title="No social engagement yet"
             description={data.publishedWithoutSnapshot
               ? `${data.publishedWithoutSnapshot} published ${data.publishedWithoutSnapshot === 1 ? "post is" : "posts are"} waiting for their first metrics from Zernio.`
-              : "Likes, comments, shares and views appear here once AgentSDR publishes a post."}
+              : "Likes, comments, shares and views appear here once a post is published."}
             action={<Button.Root asChild variant="neutral" mode="stroke" size="xsmall"><Link href="/social/posts">Go to Posts</Link></Button.Root>}
           />
         </FramePanel>

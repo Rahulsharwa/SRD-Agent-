@@ -4,6 +4,7 @@ import { createMcpHandler, McpServer, type McpRequestContext } from "@modelconte
 import type { McpCaller } from "./caller";
 import { appBaseUrl } from "./oauth";
 import { registerCrmTools } from "./tools/crm";
+import { productName } from "@/lib/branding/product";
 
 /**
  * AgentSDR's MCP server: AI assistants (Claude, Claude Desktop, Claude Code,
@@ -41,7 +42,8 @@ function buildServer(context: McpRequestContext): McpServer {
   const server = new McpServer(
     {
       name: "agentsdr",
-      title: "AgentSDR",
+      // Display title only (white-label: PRODUCT_NAME). The server id, description and instructions are unchanged.
+      title: productName(),
       version: MCP_SERVER_VERSION,
       description:
         "Work your AgentSDR CRM from chat: the Action required queue, lead threads across email, LinkedIn and WhatsApp, AI drafts, stages and follow-ups.",

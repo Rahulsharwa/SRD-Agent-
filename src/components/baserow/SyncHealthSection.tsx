@@ -10,7 +10,7 @@ import type { SyncHealth, SyncSwitchResult } from "@/lib/baserow/sync/admin.serv
 import { baserowApi, useAction } from "./kit";
 
 const SHORT: Record<string, string> = { leads_crm: "Leads & CRM", campaigns: "Campaigns & Analytics" };
-const DIRECTION: Record<string, string> = { push: "AgentSDR → Baserow", pull: "Baserow → AgentSDR", both: "Both ways" };
+const DIRECTION: Record<string, string> = { push: "App → Baserow", pull: "Baserow → App", both: "Both ways" };
 const STATUS_LABEL: Record<string, string> = {
   pending: "queued", processing: "sending", uncertain: "uncertain", reconciling: "checking", synced: "synced",
   retry_wait: "retrying", conflict: "conflict", manual_review: "needs review", blocked: "blocked", dead_letter: "failed",
@@ -116,14 +116,14 @@ export function SyncHealthSection() {
             <div key={c.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-stroke-soft-200 px-3 py-2 text-paragraph-xs">
               <Pill tone="warning">{KIND_LABEL[c.kind] ?? c.kind}</Pill>
               <span className="text-text-strong-950">{c.table}{c.baserowRowId ? ` row ${c.baserowRowId}` : ""}{c.field ? ` · ${c.field}` : ""}</span>
-              {c.field && <span className="text-text-sub-600">AgentSDR: {show(c.agentsdrValue)} · Baserow: {show(c.baserowValue)}</span>}
+              {c.field && <span className="text-text-sub-600">Here: {show(c.agentsdrValue)} · Baserow: {show(c.baserowValue)}</span>}
               {c.detail && <span className="text-text-sub-600">{c.detail}</span>}
               <span className="ml-auto flex gap-1">
                 {c.kind === "remote_delete" && c.entityId && (
                   <Button.Root size="xxsmall" variant="primary" mode="lighter" disabled={busy !== null} onClick={() => void run(`c:${c.id}`, () => baserowApi("sync/conflicts/" + c.id, { body: { answer: "recreate" } }), () => { void load(); return "The row will be put back in Baserow."; })}>Put back</Button.Root>
                 )}
                 {c.kind !== "remote_delete" && c.entityId && (
-                  <Button.Root size="xxsmall" variant="primary" mode="lighter" disabled={busy !== null} onClick={() => void run(`c:${c.id}`, () => baserowApi("sync/conflicts/" + c.id, { body: { answer: "keep_agentsdr" } }), () => { void load(); return "AgentSDR's value will be written to Baserow."; })}>Use AgentSDR&apos;s</Button.Root>
+                  <Button.Root size="xxsmall" variant="primary" mode="lighter" disabled={busy !== null} onClick={() => void run(`c:${c.id}`, () => baserowApi("sync/conflicts/" + c.id, { body: { answer: "keep_agentsdr" } }), () => { void load(); return "The app's value will be written to Baserow."; })}>Use the app&apos;s</Button.Root>
                 )}
                 <Button.Root size="xxsmall" variant="neutral" mode="stroke" disabled={busy !== null} onClick={() => void run(`c:${c.id}`, () => baserowApi("sync/conflicts/" + c.id, { body: { answer: "dismiss" } }), () => { void load(); })}>Dismiss</Button.Root>
               </span>

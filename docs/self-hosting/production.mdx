@@ -1,6 +1,6 @@
 ---
 title: "Going to production"
-description: "Checklist for a live AgentSDR: domain and HTTPS, sign-up policy, email, scheduled jobs, webhooks, database connections, backups and upgrades."
+description: "Checklist for a live deployment: domain and HTTPS, sign-up policy, email, scheduled jobs, webhooks, database connections, backups and upgrades."
 icon: "rocket"
 ---
 
@@ -50,7 +50,7 @@ The "platform operator" is an owner or admin of the organization flagged `initia
 
 ## Transactional email (Resend)
 
-Invitations, sign-up verification and password reset are sent through [Resend](https://resend.com). Set `RESEND_API_KEY` and `AUTH_EMAIL_FROM` (an address on a domain you have verified in Resend), for example `AgentSDR <auth@yourdomain.com>`. Setup steps: [Resend](/integrations/resend).
+Invitations, sign-up verification and password reset are sent through [Resend](https://resend.com). Set `RESEND_API_KEY` and `AUTH_EMAIL_FROM` (an address on a domain you have verified in Resend), for example `Workspace <auth@yourdomain.com>`. Setup steps: [Resend](/integrations/resend).
 
 Without `RESEND_API_KEY`, verification, reset and invitation emails are written to the server log (with a one-time warning in production) instead of sent. The first admin account, created on the setup page, needs none of them; you need Resend before inviting anyone, since invited people must confirm their email before password sign-in works.
 
@@ -141,11 +141,11 @@ Do not expose `/api/webhooks/[id]` publicly; it is behind sign-in on purpose.
 
 ### WhatsApp call recorder extension
 
-Calls placed from AgentSDR are recorded by the Chrome extension in `extensions/whatsapp-recorder/`. The extension only talks to AgentSDR addresses it knows. To use it with your own domain:
+Calls placed from the platform are recorded by the Chrome extension in `extensions/whatsapp-recorder/`. The extension only talks to the addresses it knows. To use it with your own domain:
 
 1. Build it with `bun run build:recorder` and load `extensions/whatsapp-recorder/dist` as an unpacked extension in Chrome (`chrome://extensions`, Developer mode, Load unpacked).
-2. Open the extension's **Options** (`chrome://extensions`, Details, Extension options), add your AgentSDR address (for example `https://sdr.yourcompany.com`), and allow access when Chrome asks.
-3. Reload any AgentSDR tab that was already open.
+2. Open the extension's **Options** (`chrome://extensions`, Details, Extension options), add your workspace address (for example `https://sdr.yourcompany.com`), and allow access when Chrome asks.
+3. Reload any open tab of the app that was already open.
 
 Each person who places calls does this once in their own Chrome; nothing is rebuilt per domain. Recordings are stored in your Cloudflare R2 bucket ([Cloudflare R2](/integrations/cloudflare-r2)); see [WhatsApp calling](/whatsapp/calling).
 
@@ -181,7 +181,7 @@ Upgrading an existing install is **not** done with `db:setup`, and the app's sta
    git log --diff-filter=A --name-only --format= OLD..NEW -- scripts/
    ```
 
-   The release notes in [CHANGELOG.md](https://github.com/Kandid-ai/AgentSDR/blob/main/CHANGELOG.md) name any migration you must run.
+   The release notes in [CHANGELOG.md](../../CHANGELOG.md) name any migration you must run.
 4. Run each new migration against your database, for example `bun scripts/<name>.ts` (older ones are plain JavaScript, run with `node scripts/<name>.js`). They load `.env.local` and connect with `DATABASE_URL`, are guarded with `IF NOT EXISTS` / `IF EXISTS`, and are safe to re-run. The Docker image contains only `scripts/db/setup.ts` and `scripts/create-scheduled-job-runs.ts`, so run other migrations from a checkout of the repository that can reach your database. For the scheduler's migration on Docker Compose:
 
    ```sh

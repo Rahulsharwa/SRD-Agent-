@@ -9,7 +9,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
     <html lang="en">
       <body style={{ margin: 0, minHeight: "100vh", display: "grid", placeItems: "center", fontFamily: "system-ui, sans-serif", colorScheme: "light dark", background: "Canvas", color: "CanvasText" }}>
         <main role="alert" style={{ maxWidth: 420, padding: 24 }}>
-          <h1 style={{ fontSize: 20, margin: "0 0 8px" }}>AgentSDR didn&apos;t load</h1>
+          <h1 style={{ fontSize: 20, margin: "0 0 8px" }}>The app didn&apos;t load</h1>
           <p style={{ margin: "0 0 16px", lineHeight: 1.5, opacity: 0.8 }}>
             Something went wrong before the app could start. Try again; if it keeps happening, send us the reference below.
           </p>

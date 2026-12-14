@@ -31,6 +31,8 @@ export function ConsentForm({
   const [pending, setPending] = useState<"allow" | "deny" | null>(null);
   const [error, setError] = useState("");
   const appName = client.name ?? "An AI assistant";
+  // What is shared is the organization chosen for this connection.
+  const brand = organizationName;
   const requested = requestedScope.split(/\s+/).filter(Boolean);
   const offered = MCP_SCOPES.filter((scope) => requested.includes(scope));
   const [granted, setGranted] = useState<Set<ApiScope>>(() => new Set(offered));
@@ -45,7 +47,7 @@ export function ConsentForm({
   async function answer(accept: boolean) {
     setPending(accept ? "allow" : "deny");
     setError("");
-    // Identity scopes (openid, offline_access, …) pass through; AgentSDR's are as ticked.
+    // Identity scopes (openid, offline_access, …) pass through; the app's own are as ticked.
     const scope = requested.filter((value) => !(MCP_SCOPES as readonly string[]).includes(value) || granted.has(value as ApiScope)).join(" ");
     const { data, error: err } = await authClient.oauth2.consent(accept ? { accept, scope } : { accept });
     const next = data as { redirect?: boolean; url?: unknown } | null;
@@ -58,7 +60,7 @@ export function ConsentForm({
   }
 
   return (
-    <AuthShell title={`${appName} wants to connect to AgentSDR`}>
+    <AuthShell title={`${appName} wants to connect to ${brand}`}>
       <div className="flex flex-col gap-5">
         {client.logo && (
           // eslint-disable-next-line @next/next/no-img-element -- a third party's logo, arbitrary host
@@ -83,7 +85,7 @@ export function ConsentForm({
         <div>
           <p className="text-label-sm text-text-strong-950">It will be able to:</p>
           {offered.length === 0 ? (
-            <p className="mt-2 text-paragraph-sm text-text-sub-600">Only see who you are — it did not ask for access to AgentSDR data.</p>
+            <p className="mt-2 text-paragraph-sm text-text-sub-600">Only see who you are — it did not ask for access to {brand} data.</p>
           ) : (
             <ul className="mt-2 flex flex-col gap-2">
               {offered.map((scope) => {

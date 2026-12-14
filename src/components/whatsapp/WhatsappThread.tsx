@@ -33,7 +33,7 @@ function dayLabel(iso: string): string {
 
 const ORIGIN_LABEL = {
   lead: "",
-  agentsdr: "Sent from AgentSDR",
+  agentsdr: "Sent from here",
   phone: "Sent from phone",
 } as const;
 

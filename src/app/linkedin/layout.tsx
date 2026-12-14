@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { sectionTitle } from "@/lib/branding/active.server";
 import { RequiresModule } from "@/components/modules/RequiresModule";
 import { RequiresPlatform } from "@/components/settings/RequiresPlatform";
 
@@ -6,13 +7,9 @@ import { RequiresPlatform } from "@/components/settings/RequiresPlatform";
  * LinkedIn pages share their own padded, scrolling content surface. The global
  * app shell supplies the persistent navigation sidebar.
  */
-export const metadata: Metadata = {
-  title: {
-    default: "LinkedIn · AgentSDR",
-    template: "%s · LinkedIn · AgentSDR",
-  },
-  description: "LinkedIn outreach automation",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: await sectionTitle("LinkedIn"), description: "LinkedIn outreach automation" };
+}
 
 // Reads the database (is Unipile connected?), so the segment renders per request.
 export const dynamic = "force-dynamic";

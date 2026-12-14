@@ -6,34 +6,30 @@ import { useCallback, useEffect, useState } from "react";
 import {
   RiAddLine,
   RiArrowDownSLine,
-  RiBookOpenLine,
-  RiBugLine,
   RiCheckLine,
   RiCloseLine,
   RiExternalLinkLine,
-  RiLightbulbLine,
   RiLogoutBoxRLine,
   RiMore2Line,
   RiQuestionLine,
   RiSearchLine,
   RiSettings3Line,
-  RiShieldCheckLine,
   RiSideBarLine,
-  RiChat3Line,
 } from "@remixicon/react";
 
-import { AppIcon, Logo } from "@/components/brand/Logo";
+import { AppIcon, Logo, useHomeLabel } from "@/components/brand/Logo";
+import { useBranding } from "@/components/brand/BrandingProvider";
 import { authClient, useActiveOrganization, useListOrganizations, useSession } from "@/lib/auth/client";
 import * as Dropdown from "@/components/alignui/dropdown";
 import * as Tooltip from "@/components/alignui/tooltip";
 import { SETTINGS_HOME } from "@/components/settings/settingsNav";
 import { CommandPalette } from "@/components/nav/CommandPalette";
 import { ThemeToggleButton } from "@/components/theme/ThemeSwitch";
-import { activeHref, activeHrefFrom, isOpenedFromPage, NAV_FOOTER, visibleEntries, visibleSections, type NavBadges, type NavEntry, type NavGroup, type NavLink } from "@/components/nav/navConfig";
+import { activeHref, activeHrefFrom, HELP_ICONS, isOpenedFromPage, NAV_FOOTER, visibleEntries, visibleSections, type NavBadges, type NavEntry, type NavGroup, type NavLink } from "@/components/nav/navConfig";
 import { requestOpenView, useFunnelViewList } from "@/components/crm/funnelViewEvents";
 import { VIEW_ICONS } from "@/components/crm/viewIcons";
 import { viewIconKey } from "@/lib/crm/boardViews";
-import { APP_VERSION, bugReportUrl, SUPPORT_LINKS } from "@/lib/support";
+import { helpLinks } from "@/lib/support";
 import { useDemoMode } from "@/components/demo/DemoProvider";
 import { useModules } from "@/components/modules/useModules";
 import { cn } from "@/utils/cn";
@@ -137,16 +133,15 @@ function LinkRow({ link, active, badges, collapsed, compact }: { link: NavLink; 
   );
 }
 
-const HELP_LINKS = [
-  { label: "Documentation", href: SUPPORT_LINKS.docs, icon: RiBookOpenLine },
-  { label: "Report a bug", href: bugReportUrl(APP_VERSION), icon: RiBugLine },
-  { label: "Request a feature", href: SUPPORT_LINKS.featureRequest, icon: RiLightbulbLine },
-  { label: "Ask the community", href: SUPPORT_LINKS.community, icon: RiChat3Line },
-  { label: "Report a security issue", href: SUPPORT_LINKS.security, icon: RiShieldCheckLine },
-];
-
-/** Help: a menu of external links (docs, bug, feature, community, security), each in a new tab. */
+/**
+ * Help: a menu of external links, each in a new tab — the docs site when one
+ * is configured, the organization's website and support email when it has
+ * set them (helpLinks). With none of those there is no Help menu.
+ */
 function HelpRow({ collapsed, compact }: { collapsed: boolean; compact?: boolean }) {
+  const branding = useBranding();
+  const links = helpLinks(branding);
+  if (!links.length) return null;
   return (
     <Dropdown.Root>
       {collapsed ? (
@@ -167,10 +162,10 @@ function HelpRow({ collapsed, compact }: { collapsed: boolean; compact?: boolean
       )}
       <Dropdown.Content side={collapsed ? "right" : "top"} align={collapsed ? "end" : "start"} sideOffset={collapsed ? 10 : undefined} className="w-56">
         <p className="px-2 pb-1 pt-1.5 text-paragraph-xs text-text-soft-400">Help</p>
-        {HELP_LINKS.map((l) => (
+        {links.map((l) => (
           <Dropdown.Item key={l.href} asChild>
             <a href={l.href} target="_blank" rel="noopener noreferrer">
-              <Dropdown.ItemIcon as={l.icon} />
+              <Dropdown.ItemIcon as={HELP_ICONS[l.kind]} />
               <span className="flex-1">{l.label}</span>
               <RiExternalLinkLine className="size-3.5 shrink-0 text-text-soft-400" aria-hidden="true" />
             </a>
@@ -263,6 +258,7 @@ function GroupRow({ group, current, open, onToggle, badges, collapsed, compact, 
 
 export default function Sidebar({ mobile = false, onClose }: { mobile?: boolean; onClose?: () => void } = {}) {
   const pathname = usePathname();
+  const homeLabel = useHomeLabel();
   // The item lit on the last page that was not a record, so a record keeps the
   // section it was opened from (updated while rendering, React's pattern for
   // state that follows a prop).
@@ -378,7 +374,7 @@ export default function Sidebar({ mobile = false, onClose }: { mobile?: boolean;
         {/* Brand + collapse */}
         <div className={cn("flex h-14 shrink-0 items-center", collapsed ? "justify-center" : "justify-between pl-4 pr-2.5")}>
           {!collapsed && (
-            <Link href="/analytics" aria-label="AgentSDR home" className="group rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary-base">
+            <Link href="/analytics" aria-label={homeLabel} className="group rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary-base">
               <Logo className="text-text-strong-950" />
             </Link>
           )}
@@ -398,9 +394,9 @@ export default function Sidebar({ mobile = false, onClose }: { mobile?: boolean;
           </RailTip>
           )}
           </div>
-          {/* Collapsed, the brand stays as Shade's icon, linking home. */}
+          {/* Collapsed, the brand stays as its icon, linking home. */}
           {collapsed && (
-            <Link href="/analytics" aria-label="AgentSDR home" className="group rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary-base">
+            <Link href="/analytics" aria-label={homeLabel} className="group rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary-base">
               <AppIcon small className="size-7" />
             </Link>
           )}

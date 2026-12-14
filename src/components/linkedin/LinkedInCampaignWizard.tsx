@@ -211,7 +211,7 @@ export function LinkedInCampaignWizard({ accounts }: { accounts: Account[] }) {
                         >
                           <span className="text-label-sm text-text-strong-950">{value === "REGULAR" ? "Regular" : "Personal"}</span>
                           <span className="mt-1 block text-paragraph-xs text-text-sub-600">
-                            {value === "REGULAR" ? "Visible in Messages and shared with AgentSDR." : "Kept out of the shared Messages workspace."}
+                            {value === "REGULAR" ? "Visible in Messages and shared with the team." : "Kept out of the shared Messages workspace."}
                           </span>
                         </button>
                       ))}

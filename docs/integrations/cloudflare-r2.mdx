@@ -1,27 +1,27 @@
 ---
 title: "Cloudflare R2"
-description: "Create a Cloudflare R2 bucket and API token, connect it to AgentSDR, and store WhatsApp call recordings and contact photos privately."
+description: "Create a Cloudflare R2 bucket and API token, connect it to the platform, and store WhatsApp call recordings and contact photos privately."
 icon: "cloud"
 ---
 
-Cloudflare R2 is the file storage AgentSDR uses for WhatsApp call recordings and contact photos. You need it before you place recorded calls. Without it those two features are off.
+Cloudflare R2 is the file storage the platform uses for WhatsApp call recordings and contact photos. You need it before you place recorded calls. Without it those two features are off.
 
 <Info>
 **What you need**
 
 - A Cloudflare account with an R2 subscription. Cloudflare bills R2 usage to you directly, with a free allowance each month. Check [R2 pricing](https://developers.cloudflare.com/r2/pricing/) for current terms.
-- The **owner** or **admin** role in AgentSDR.
+- The **owner** or **admin** role in the platform.
 - About 10 minutes.
 </Info>
 
 ## Overview
 
-AgentSDR stores two kinds of files in your bucket:
+The platform stores two kinds of files in your bucket:
 
 - **Call recordings**, under `calls/YYYY/MM/` (one file per call, Opus audio in a `.webm` or `.ogg` container).
 - **Contact photos**, under `photos/people/`.
 
-Nothing in the bucket is public. The recorder extension uploads each recording with a **presigned URL** that AgentSDR creates for that one file, and it expires after 15 minutes. Playback in the app uses a presigned link that expires after 5 minutes. Contact photos are shown through a link valid for 1 hour. The Cloudflare key you save never leaves the server.
+Nothing in the bucket is public. The recorder extension uploads each recording with a **presigned URL** that the platform creates for that one file, and it expires after 15 minutes. Playback in the app uses a presigned link that expires after 5 minutes. Contact photos are shown through a link valid for 1 hour. The Cloudflare key you save never leaves the server.
 
 ```mermaid
 flowchart LR
@@ -38,14 +38,14 @@ flowchart LR
     {/* SCREENSHOT: R2 create bucket form | dash.cloudflare.com, Storage & databases, R2 object storage | the bucket name field */}
   </Step>
   <Step title="Copy your Account ID">
-    AgentSDR builds the storage address `https://ACCOUNT_ID.r2.cloudflarestorage.com` from it. In the dashboard, press `Cmd/Ctrl + K`, type **Copy account ID** and select the result. Other places are listed in [Cloudflare's guide](https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/).
+    The platform builds the storage address `https://ACCOUNT_ID.r2.cloudflarestorage.com` from it. In the dashboard, press `Cmd/Ctrl + K`, type **Copy account ID** and select the result. Other places are listed in [Cloudflare's guide](https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/).
   </Step>
   <Step title="Create an R2 API token">
     On the R2 object storage page, click **Manage** next to **API Tokens** (under Account Details). Click **Create Account API token** (or **Create User API token**). Under Permissions choose **Object Read & Write**, and scope the token to the bucket you created. Create it. Cloudflare shows an **Access Key ID** and a **Secret Access Key**. Copy both now: the secret is shown only once. Details are in [Cloudflare's token guide](https://developers.cloudflare.com/r2/api/tokens/).
     {/* SCREENSHOT: Create API token form with Object Read & Write and a bucket selected | dash.cloudflare.com, R2 API tokens | the permission and the bucket scope */}
     {/* SCREENSHOT: Token created page | dash.cloudflare.com | Access Key ID and Secret Access Key */}
   </Step>
-  <Step title="Open the Integrations page in AgentSDR">
+  <Step title="Open the Integrations page in the platform">
     Go to **Settings → WhatsApp → Integrations**. On the **Cloudflare R2** card, click **Connect**.
 
     <Frame caption="Four fields, then Connect and test.">
@@ -61,7 +61,7 @@ flowchart LR
     | **Secret access key** | Shown once, next to the access key ID. |
   </Step>
   <Step title="Click Connect & test">
-    AgentSDR sends one `HeadBucket` request to your bucket with these credentials. If it succeeds, the card shows **Connected**.
+    The platform sends one `HeadBucket` request to your bucket with these credentials. If it succeeds, the card shows **Connected**.
   </Step>
 </Steps>
 
@@ -87,7 +87,7 @@ To test end to end, place a short recorded WhatsApp call as described in [Callin
     R2 answered 401 or 403. The Access Key ID or Secret Access Key is wrong, or the token is not scoped to this bucket, or it lacks **Object Read & Write**. Create a new token and paste both values again.
   </Accordion>
   <Accordion title="Could not reach R2 with this account ID">
-    Any other failure. Check the **Account ID** for typos and that your server can reach the internet. If the bucket was created with a jurisdiction (EU, FedRAMP), its endpoint differs from the standard one AgentSDR uses, so use a bucket without a jurisdiction.
+    Any other failure. Check the **Account ID** for typos and that your server can reach the internet. If the bucket was created with a jurisdiction (EU, FedRAMP), its endpoint differs from the standard one uses, so use a bucket without a jurisdiction.
   </Accordion>
   <Accordion title="Cloudflare R2 is not connected — connect it in Settings → WhatsApp → Integrations">
     A feature needing R2 (recording, playback, photos) answered 409 because this organization has not connected it. Connect it as above.

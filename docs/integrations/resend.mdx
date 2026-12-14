@@ -1,23 +1,23 @@
 ---
 title: "Resend"
-description: "Send AgentSDR's own account emails (verification, password reset, invitations) through Resend on a domain you verify."
+description: "Send the platform's own account emails (verification, password reset, invitations) through Resend on a domain you verify."
 icon: "send"
 ---
 
-AgentSDR sends a few emails of its own: the confirmation link when someone signs up, password resets, and invitations to an organization. They go out through Resend. This is one setting for the whole instance, in your environment, and it is separate from the mailboxes your campaigns send from ([Google Workspace](/integrations/google-workspace)).
+The platform sends a few emails of its own: the confirmation link when someone signs up, password resets, and invitations to an organization. They go out through Resend. This is one setting for the whole instance, in your environment, and it is separate from the mailboxes your campaigns send from ([Google Workspace](/integrations/google-workspace)).
 
 <Info>
 **What you need**
 
 - A [Resend](https://resend.com) account (free to create).
 - A domain you control and access to its DNS settings.
-- Access to your environment variables and a way to restart AgentSDR.
+- Access to your environment variables and a way to restart the platform.
 - About 15 minutes, plus DNS propagation.
 </Info>
 
 ## Overview
 
-AgentSDR calls Resend's `POST /emails` API with your key. Sign-up requires a verified email address, so without working email nobody but you (reading the server log) can finish creating an account.
+The platform calls Resend's `POST /emails` API with your key. Sign-up requires a verified email address, so without working email nobody but you (reading the server log) can finish creating an account.
 
 <Steps>
   <Step title="Add your domain in Resend">
@@ -39,10 +39,10 @@ AgentSDR calls Resend's `POST /emails` API with your key. Sign-up requires a ver
   <Step title="Set the environment variables and restart">
     ```bash
     RESEND_API_KEY=re_xxxxxxxxxxxx
-    AUTH_EMAIL_FROM="AgentSDR <auth@mail.yourcompany.com>"
+    AUTH_EMAIL_FROM="Workspace <auth@mail.yourcompany.com>"
     ```
 
-    `AUTH_EMAIL_FROM` must be an address on the domain you verified. Restart AgentSDR. See [Configuration](/configuration) for where each environment is set.
+    `AUTH_EMAIL_FROM` must be an address on the domain you verified. Restart the platform. See [Configuration](/configuration) for where each environment is set.
   </Step>
 </Steps>
 
@@ -60,7 +60,7 @@ Sign up with a new address in a private window. The confirmation email should ar
 
 <AccordionGroup>
   <Accordion title="AUTH_EMAIL_FROM is not set">
-    Set `AUTH_EMAIL_FROM` to something like `AgentSDR <auth@yourdomain.com>` and restart.
+    Set `AUTH_EMAIL_FROM` to something like `Workspace <auth@yourdomain.com>` and restart.
   </Accordion>
   <Accordion title="Resend refused the email (403): domain is not verified">
     The sender address uses a domain that is not verified in Resend, or a different one from the one you verified. Check the Domains page and `AUTH_EMAIL_FROM`.

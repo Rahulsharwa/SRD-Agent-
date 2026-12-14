@@ -114,7 +114,7 @@ export function DialerTab({ campaign, onChanged }: { campaign: AiCampaignDetail;
       <Frame>
         <FrameHeader
           title="Dialer"
-          description="Press Start and the next lead is called from your campaign's number. When they pick up, you talk. It keeps going on any page of AgentSDR while this browser tab is open."
+          description="Press Start and the next lead is called from your campaign's number. When they pick up, you talk. It keeps going on any page of the app while this browser tab is open."
           actions={
             running ? (
               <Button.Root variant="neutral" mode="stroke" size="small" onClick={pauseDialer} disabled={live} title={live ? "Finish the call first" : undefined}>

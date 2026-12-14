@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
   return new NextResponse(new Uint8Array(zip), {
     headers: {
       "Content-Type": "application/zip",
-      "Content-Disposition": `attachment; filename="agentsdr-call-recorder-${LATEST_RECORDER_VERSION}.zip"`,
+      "Content-Disposition": `attachment; filename="call-recorder-${LATEST_RECORDER_VERSION}.zip"`,
       "Content-Length": String(zip.length),
       "Cache-Control": "no-store",
     },

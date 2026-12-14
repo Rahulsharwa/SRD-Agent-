@@ -1,10 +1,10 @@
 ---
 title: "Integrations"
-description: "How AgentSDR connects to outside services, where to connect each one, and the technical webhook reference."
+description: "How the platform connects to outside services, where to connect each one, and the technical webhook reference."
 icon: "plug"
 ---
 
-AgentSDR talks to outside services in two ways:
+The platform talks to outside services in two ways:
 
 - **Per organization**, connected inside the app and stored encrypted in the
   database. This covers Unipile, Google Workspace, Cloudflare R2,
@@ -56,7 +56,7 @@ bearer token, read from an environment variable whose name the user chooses; see
 [configuration.md](configuration.md#user-named-variables-tables-http-column).
 
 AI assistants (Claude, Claude Code, any MCP client) are not an integration you
-connect: they connect to AgentSDR, per person, at `/api/mcp`. See
+connect: they connect to the platform, per person, at `/api/mcp`. See
 [AI assistants (MCP)](mcp.mdx).
 
 Google sign-in is unrelated to the Google Workspace integration, which is the
@@ -69,7 +69,7 @@ never touch it: saving the Unipile integration registers everything.
 
 ### Registered automatically
 
-When the Unipile integration is saved, AgentSDR registers the webhooks it needs
+When the Unipile integration is saved, the platform registers the webhooks it needs
 in your Unipile workspace through Unipile's API (`POST /api/v1/webhooks`):
 
 | Unipile source and events | URL |
@@ -119,7 +119,7 @@ paths separately; a new registration deletes them so no message arrives twice.
 
 ### Hosted auth notify URL (`?org=`)
 
-When a user connects a LinkedIn account through the hosted wizard, AgentSDR gives
+When a user connects a LinkedIn account through the hosted wizard, the platform gives
 Unipile a `notify_url`:
 
 ```
@@ -127,7 +127,7 @@ Unipile a `notify_url`:
 ```
 
 Unipile calls it when the wizard finishes (`CREATION_SUCCESS` or `RECONNECTED`),
-and AgentSDR then syncs the LinkedIn and WhatsApp accounts, each in its own
+and the platform then syncs the LinkedIn and WhatsApp accounts, each in its own
 try/catch. The `org` parameter tells the public endpoint whose secret to check
 before it reads anything. URLs created before `org` existed carry only `secret`;
 the organization is then the one whose stored secret matches. The payload is

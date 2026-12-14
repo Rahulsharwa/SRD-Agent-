@@ -252,7 +252,7 @@ export function WhatsappMessagesClient({ initialChatId = null }: { initialChatId
         facts={[
           ...(selectedAccount ? [{ label: "Number", value: accountLabel(selectedAccount), title: selectedAccount.phone ?? undefined }] : []),
           ...(selected.lastMessageAt ? [{ label: "Last message", value: rowTime(new Date(selected.lastMessageAt)), title: fullTime(new Date(selected.lastMessageAt)) }] : []),
-          ...(!person ? [{ label: "In AgentSDR", value: "Not yet — add the number to People" }] : []),
+          ...(!person ? [{ label: "In People", value: "Not yet — add the number to People" }] : []),
         ]}
       />
     </DetailsPanel>
@@ -392,7 +392,7 @@ export function WhatsappMessagesClient({ initialChatId = null }: { initialChatId
                   meta={
                     !chat.person || account ? (
                       <>
-                        {!chat.person && <RowBadge dot={false}>Not in AgentSDR</RowBadge>}
+                        {!chat.person && <RowBadge dot={false}>Not in People</RowBadge>}
                         {account && <RowMeta icon={RiSmartphoneLine}>{accountLabel(account)}</RowMeta>}
                       </>
                     ) : undefined
@@ -434,7 +434,7 @@ export function WhatsappMessagesClient({ initialChatId = null }: { initialChatId
                     <RowBadge dot={false}>Not in CRM</RowBadge>
                   )
                 ) : (
-                  <RowBadge dot={false}>Not in AgentSDR</RowBadge>
+                  <RowBadge dot={false}>Not in People</RowBadge>
                 )
               }
               channel="whatsapp"

@@ -1,17 +1,17 @@
 ---
 title: "Dokploy on a VPS"
-description: "Deploy AgentSDR on your own server with Dokploy: Dockerfile build, environment, domain with HTTPS, Postgres, scheduled jobs and deploy on push."
+description: "Deploy the platform on your own server with Dokploy: Dockerfile build, environment, domain with HTTPS, Postgres, scheduled jobs and deploy on push."
 icon: "server-cog"
 ---
 
-[Dokploy](https://dokploy.com) is a self-hosted platform that builds and runs Docker apps on your own VPS, with domains and HTTPS handled for you. The AgentSDR maintainers deploy this way. Use it when you want deploy-on-push instead of managing Compose by hand.
+[Dokploy](https://dokploy.com) is a self-hosted platform that builds and runs Docker apps on your own VPS, with domains and HTTPS handled for you. The maintainers deploy this way. Use it when you want deploy-on-push instead of managing Compose by hand.
 
 <Info>
 **What you need**
 
 - A VPS with Dokploy installed ([Dokploy installation docs](https://docs.dokploy.com/docs/core/installation)) and access to its dashboard.
 - A domain whose DNS you control, pointing at the server's IP address.
-- The AgentSDR repository on GitHub (the public one, or your fork).
+- The repository on GitHub (the public one, or your fork).
 - About 30 minutes.
 </Info>
 
@@ -52,7 +52,7 @@ Run exactly one replica of the app. The outreach sender loop has no distributed 
   <Step title="Create the application from GitHub">
     In the same project, create a service of type **Application**. In its **General** tab choose your Git provider (GitHub, after connecting Dokploy to your GitHub account; a plain **Git** URL also works for a public repository), select the repository, and set the branch to `main` (or the branch you deploy). Save.
 
-    {/* SCREENSHOT: the Provider section of an application's General tab with the AgentSDR repository and branch selected | Dokploy dashboard, Application, General | the repository, branch and Save button */}
+    {/* SCREENSHOT: the Provider section of an application's General tab with the repository and branch selected | Dokploy dashboard, Application, General | the repository, branch and Save button */}
   </Step>
   <Step title="Set the build type to Dockerfile">
     Still in **General**, under **Build Type** choose **Dockerfile** and set:
@@ -76,7 +76,7 @@ Run exactly one replica of the app. The outreach sender loop has no distributed 
     INTEGRATION_CREDENTIALS_KEY=PASTE
     UNSUBSCRIBE_SECRET=PASTE
     RESEND_API_KEY=PASTE
-    AUTH_EMAIL_FROM="AgentSDR <auth@yourdomain.com>"
+    AUTH_EMAIL_FROM="Workspace <auth@yourdomain.com>"
     ```
 
     `DATABASE_SSL=disable` is for Dokploy's own Postgres, which does not use TLS inside the network. For a hosted external database leave `DATABASE_SSL` out so TLS stays on. `BETTER_AUTH_URL` must be the final public https origin with no trailing slash. Store a copy of `INTEGRATION_CREDENTIALS_KEY` outside Dokploy. `CRON_SECRET` and `OUTREACH_TICK_SECRET` are optional: add them only if you call the job endpoints from outside.

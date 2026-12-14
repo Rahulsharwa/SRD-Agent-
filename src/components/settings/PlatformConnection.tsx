@@ -222,10 +222,10 @@ function LangfusePrompts({ upload }: { upload: LangfusePromptUpload | null }) {
       </div>
       <p className="text-paragraph-xs text-text-sub-600">
         {upload?.status === "uploaded"
-          ? `On ${formatVerified(upload.at)} AgentSDR uploaded ${prompts(upload.created)} to this project, labelled production${upload.existing ? `; ${prompts(upload.existing)} were already there and were left as they are` : ""}. Edit them in Langfuse: AgentSDR uses the production version.`
+          ? `On ${formatVerified(upload.at)} the app uploaded ${prompts(upload.created)} to this project, labelled production${upload.existing ? `; ${prompts(upload.existing)} were already there and were left as they are` : ""}. Edit them in Langfuse: the app uses the production version.`
           : upload?.status === "failed"
             ? `${upload.message ?? "Langfuse did not take the prompts."} Edit and save the connection to try again.`
-            : "AgentSDR uploads its prompts when the connection is saved. Edit and save it to upload them."}
+            : "The app uploads its prompts when the connection is saved. Edit and save it to upload them."}
       </p>
     </section>
   );
@@ -305,10 +305,10 @@ function UnipileWebhooks({ registration }: { registration: UnipileWebhookRegistr
           </div>
           <p className="mt-1 text-paragraph-xs text-text-sub-600">
             {current?.status === "registered"
-              ? `AgentSDR registered them in your Unipile workspace on ${formatVerified(current.at)}, so replies, accepted invitations and WhatsApp messages arrive here.`
+              ? `The app registered them in your Unipile workspace on ${formatVerified(current.at)}, so replies, accepted invitations and WhatsApp messages arrive here.`
               : current?.message
                 ? current.message
-                : "AgentSDR registers them in your Unipile workspace, so replies, accepted invitations and WhatsApp messages arrive here."}
+                : "The app registers them in your Unipile workspace, so replies, accepted invitations and WhatsApp messages arrive here."}
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">

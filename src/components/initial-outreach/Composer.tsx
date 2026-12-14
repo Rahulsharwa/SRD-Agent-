@@ -80,8 +80,8 @@ export function Composer({ id, canSend }: { id: number; canSend: boolean }) {
         const confirmed = await dialogs.confirm({
           title: research ? "Approve the current lead research?" : `Send to ${state.recipient}?`,
           description: research ? "Confirm you reviewed the lead’s research and sources." : name === "automatic"
-            ? "AgentSDR will generate and send one initial email using the active campaign’s automatic mode."
-            : "AgentSDR will send the approved version and append the unsubscribe link.",
+            ? "This will generate and send one initial email using the active campaign’s automatic mode."
+            : "This will send the approved version and append the unsubscribe link.",
           confirmLabel: research ? "Approve research" : "Send email", variant: research ? "primary" : "error",
         });
         if (!confirmed) return;

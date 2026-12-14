@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { DOCS_PAGES, docsPageUrl, SUPPORT_LINKS } from "./support";
+import { DOCS_PAGES, docsPageUrl, helpLinks } from "./support";
 
 const DOCS = join(import.meta.dir, "../../docs");
 
@@ -33,6 +33,26 @@ describe("DOCS_PAGES", () => {
   }
 
   test("docsPageUrl joins the docs site and the page", () => {
-    expect(docsPageUrl("email/connect#add-a-mailbox")).toBe(`${SUPPORT_LINKS.docs}/email/connect#add-a-mailbox`);
+    expect(docsPageUrl("email/connect#add-a-mailbox", "https://docs.example.test")).toBe("https://docs.example.test/email/connect#add-a-mailbox");
+  });
+
+  test("docsPageUrl is undefined without a docs site, so the link is not shown", () => {
+    expect(docsPageUrl("email/connect#add-a-mailbox", undefined)).toBeUndefined();
+  });
+});
+
+describe("helpLinks", () => {
+  test("lists only what is configured: docs site, then the organization's website and support email", () => {
+    expect(helpLinks({ websiteUrl: null, supportEmail: null }, undefined)).toEqual([]);
+    expect(helpLinks({ websiteUrl: "https://acme.example/", supportEmail: "help@acme.example" }, "https://docs.example.test")).toEqual([
+      { kind: "docs", label: "Documentation", href: "https://docs.example.test" },
+      { kind: "website", label: "Website", href: "https://acme.example/" },
+      { kind: "support", label: "Contact support", href: "mailto:help@acme.example" },
+    ]);
+  });
+
+  test("names no vendor", () => {
+    const hrefs = helpLinks({ websiteUrl: null, supportEmail: null }, undefined).map((l) => l.href).join(" ");
+    expect(hrefs).not.toMatch(/agentsdr|kandid|github\.com/i);
   });
 });
