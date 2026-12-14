@@ -1,11 +1,17 @@
 import { z } from "zod";
 import { strategistOutput } from "@/lib/discovery/recommendation-schema";
-import { AGENT_MODEL_ROLES } from "@/lib/agent-models/config";
+import { AGENT_MODEL_ROLES, type AgentModelRole } from "@/lib/agent-models/config";
+import { promptTokenErrors } from "./variables";
 
 export const agentIdSchema = z.enum(["research", "outreach", "followUp", "reply", "discovery"]);
 export type AgentId = z.infer<typeof agentIdSchema>;
 
 export const agentIds = agentIdSchema.options;
+
+/** The Settings → AI models role whose routes an agent runs on. */
+export function modelRoleFor(agent: AgentId): AgentModelRole {
+  return agent;
+}
 
 const emailDraft = z.object({
   subject: z.string().min(1).max(200),
@@ -76,18 +82,86 @@ export const agents = {
 export const requiredPromptSections = [
   "Role & Objective", "Context", "Available Tools & When to Use Them", "Rules & Guardrails", "Output Format", "Examples",
 ] as const;
+
+/** The V2.0 package's ten numbered sections (`# 1. Role & Objective` …). */
+export const v2PromptSections = [
+  "Role & Objective", "Context", "Available Tools", "Business Knowledge", "Sales Technique Framework",
+  "Operational Workflow", "Campaign-Specific Behaviour", "Quality Verification", "Guardrails & Escalation", "Output Format",
+] as const;
+
+/**
+ * A prompt's framework is read from its headings: numbered `# 1. …` headings
+ * are V2.0, anything else is the original six-section layout. Protected
+ * sections are shown read-only and stripped before a run — the runner
+ * connects no tools and enforces the output schema itself.
+ */
+export const promptFrameworks = {
+  legacy6: {
+    label: "Six sections", sections: requiredPromptSections, numbered: false, maxSystemChars: 12_000,
+    protectedSections: ["Available Tools & When to Use Them", "Output Format", "Examples"],
+  },
+  "v2-10": {
+    label: "V2.0 ten sections", sections: v2PromptSections, numbered: true, maxSystemChars: 40_000,
+    protectedSections: ["Available Tools", "Output Format"],
+  },
+} as const;
+export type PromptFramework = keyof typeof promptFrameworks;
+export const MAX_SYSTEM_PROMPT_CHARS = 40_000;
+export const MAX_USER_PROMPT_CHARS = 12_000;
+
+const headingLines = (systemPrompt: string) => systemPrompt.split("\n").map((line) => line.trim()).filter((line) => line.startsWith("# "));
+
+export function detectPromptFramework(systemPrompt: string): PromptFramework {
+  return headingLines(systemPrompt).some((line) => /^# \d+\.\s/.test(line)) ? "v2-10" : "legacy6";
+}
+
+export function sectionHeading(framework: PromptFramework, index: number) {
+  const name = promptFrameworks[framework].sections[index];
+  return promptFrameworks[framework].numbered ? `# ${index + 1}. ${name}` : `# ${name}`;
+}
+
+/** A heading's section name without its number. */
+const sectionName = (heading: string) => heading.replace(/^#\s+(\d+\.\s+)?/, "").trim();
+
+export function promptFrameworkIssues(systemPrompt: string, framework = detectPromptFramework(systemPrompt)) {
+  const definition = promptFrameworks[framework];
+  const issues: string[] = [];
+  if (systemPrompt.length > definition.maxSystemChars) {
+    issues.push(`A ${definition.label.toLowerCase()} system prompt can be at most ${definition.maxSystemChars.toLocaleString("en-US")} characters.`);
+  }
+  const lines = systemPrompt.split("\n").map((line) => line.trim());
+  const positions = definition.sections.map((_, index) => lines.indexOf(sectionHeading(framework, index)));
+  if (positions.some((line, index) => line < 0 || (index > 0 && line <= positions[index - 1]))) {
+    issues.push(framework === "v2-10"
+      ? "Keep all ten numbered V2.0 sections in order (# 1. Role & Objective … # 10. Output Format)."
+      : "Keep all six system prompt sections in order.");
+  }
+  return issues;
+}
+
+/** The editable instructions a run sends: protected sections removed. */
+export function stripProtectedSections(systemPrompt: string, framework = detectPromptFramework(systemPrompt)) {
+  const protectedNames = new Set<string>(promptFrameworks[framework].protectedSections);
+  return systemPrompt.split(/(?=^# )/m).filter((section) => {
+    const heading = section.split("\n", 1)[0].trim();
+    return !(heading.startsWith("# ") && protectedNames.has(sectionName(heading)));
+  }).join("");
+}
+
 export const submissionTool = (agent: AgentId) => `submit_${agent === "followUp" ? "follow_up" : agent}_preview`;
 
 export const promptDraft = z.strictObject({
-  systemPrompt: z.string().trim().min(1).max(12_000),
-  userPrompt: z.string().trim().min(1).max(12_000),
+  systemPrompt: z.string().trim().min(1).max(MAX_SYSTEM_PROMPT_CHARS),
+  userPrompt: z.string().trim().min(1).max(MAX_USER_PROMPT_CHARS),
   summary: z.string().trim().min(1).max(600),
-}).superRefine(({ systemPrompt }, ctx) => {
-  const lines = systemPrompt.split("\n").map((line) => line.trim());
-  const headings = requiredPromptSections.map((section) => lines.indexOf(`# ${section}`));
-  if (headings.some((line, index) => line < 0 || (index > 0 && line <= headings[index - 1]))) {
-    ctx.addIssue({ code: "custom", message: "Keep all six system prompt sections in order." });
-  }
+}).superRefine(({ systemPrompt, userPrompt }, ctx) => {
+  const framework = detectPromptFramework(systemPrompt);
+  const v2 = framework === "v2-10";
+  for (const message of [
+    ...promptFrameworkIssues(systemPrompt, framework),
+    ...promptTokenErrors(systemPrompt, { field: "system", v2 }),
+    ...promptTokenErrors(userPrompt, { field: "user", v2 }),
+  ]) ctx.addIssue({ code: "custom", message });
 });
 
 export type PromptDraft = z.infer<typeof promptDraft>;

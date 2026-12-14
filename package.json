@@ -76,6 +76,7 @@
     "@xyflow/react": "^12.10.2",
     "ag-grid-community": "^36.1.0",
     "ag-grid-react": "^36.1.0",
+    "ajv": "6.15.0",
     "axios": "^1.19.0",
     "better-auth": "1.7.22",
     "class-variance-authority": "^0.7.1",

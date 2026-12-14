@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { RiArrowRightLine, RiGitBranchLine } from "@remixicon/react";
 import { Field } from "@/components/settings/SettingsKit";
 import { buttonClass, inputClass, primaryClass } from "@/components/v2/controls";
-import { agentIds, agents, promptDraft, starterPrompt, type AgentId, type PromptDraft } from "@/lib/agent-prompts/config";
+import { agentIds, agents, MAX_SYSTEM_PROMPT_CHARS, promptDraft, starterPrompt, type AgentId, type PromptDraft } from "@/lib/agent-prompts/config";
 import type { PromptProposal } from "@/lib/agent-prompts/preview";
 import type { PromptRevision, PromptWorkspace } from "@/lib/agent-prompts/store";
 import { useDialogs } from "@/components/DialogProvider";
@@ -165,7 +165,7 @@ export function AgentPromptEditor({ agent, initial, agentModel, configuratorMode
             </span>
           </div>
           <Field label="System prompt" htmlFor="agent-system-prompt" description="Keep all six sections. Runtime variables include {{organization_name}} and {{current_datetime}}.">
-            <textarea id="agent-system-prompt" className={textArea} rows={13} spellCheck={false} maxLength={12000}
+            <textarea id="agent-system-prompt" className={textArea} rows={13} spellCheck={false} maxLength={MAX_SYSTEM_PROMPT_CHARS}
               value={draft.systemPrompt} onChange={(event) => setDraft({ ...draft, systemPrompt: event.target.value })} />
             <span className="text-paragraph-xs text-text-sub-600">{draft.systemPrompt.length.toLocaleString()} characters</span>
           </Field>

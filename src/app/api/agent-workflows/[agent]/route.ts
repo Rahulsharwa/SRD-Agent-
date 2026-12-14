@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { authContextErrorResponse, requirePermission, withOrgContext } from "@/lib/auth/context";
 import { agentIdSchema, promptDraft } from "@/lib/agent-prompts/config";
+import { promptRouteBudgets } from "@/lib/agent-prompts/budget.server";
 import { PromptPreviewError, runPromptPreview } from "@/lib/agent-prompts/preview";
 import {
   approvePromptVersion, createPromptDraft, PromptConflict, PromptNotFound, promptVersion,
@@ -68,6 +69,17 @@ export async function POST(request: Request, { params }: RouteContext) {
           ? { ...common, kind: "proposal", instructions: data.instructions }
           : { ...common, kind: "preview", sample: data.sample });
         return Response.json({ result, workspace: await promptWorkspace(id) });
+      }
+      if (data.action === "publish") {
+        const revision = await promptVersion(id, data.version);
+        if (!revision) throw new PromptNotFound("No such prompt version.");
+        const overflow = (await promptRouteBudgets(id, revision)).filter((route) => !route.fits);
+        if (overflow.length) {
+          return Response.json({
+            error: `This version (~${overflow[0].promptTokens.toLocaleString("en-US")} tokens with a typical record) does not fit the ${overflow.map((route) => `${route.route} model ${route.model}`).join(", ")}. Choose a model with a larger context in Settings → AI models, or shorten the prompt.`,
+            code: "prompt_budget_exceeded",
+          }, { status: 422 });
+        }
       }
       const revision = data.action === "save" ? await createPromptDraft(id, data.baseVersion, data.draft, ctx.userId)
         : data.action === "restore" ? await restorePromptDraft(id, data.baseVersion, data.version, ctx.userId)
