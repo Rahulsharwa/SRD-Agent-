@@ -293,3 +293,46 @@ There is one migration script, `scripts/add-draft-agent-output.ts`. It adds the 
     - tenancy.
   - Regression on fresh databases: `referral-campaign-thread`, `crm-auto-follow-ups` (31), `meeting-scheduling`, `v2-campaign-send` (29), `failure-scenarios` (11), `campaign-drafts` and `suppression-scopes` all pass.
   - `tsc` passes. Lint shows 0 errors and the 90-warning baseline. `npm test`: 2072 pass. The build succeeds.
+
+## 15. Phase 7 result: documentation and the live-path test (15 Dec 2026)
+
+- **User guide.** `docs/email/campaign-types.mdx` (in the Email group of `docs/docs.json`). It covers:
+  - choosing a type, filling in the context and the timing;
+  - what happens for each lead;
+  - Email intelligence and the preview-only state;
+  - how the HTML relates to the text;
+  - what the Reply agent does with opt-outs, questions and meetings, plus its fallback;
+  - editing the agents in Agent Workflows.
+- **Engineer notes.** A CLAUDE.md section, "V2 email campaigns". It covers:
+  - the version predicate, types and timing;
+  - step-0 isolation and the validation and eligibility rules;
+  - the HTML rule, the prompt frameworks and protected sections;
+  - the variable namespaces;
+  - Agent 04's scope, guards, calendar gating, fallback and claim.
+- **Live-path test.** `scripts/e2e/v2-campaign-live.ts` refuses a non-local database. It stubs only the outside services:
+  - an OpenRouter-compatible model answering with synthetic outputs (new names, not the package fixtures);
+  - a fake Emailit API.
+
+  Any other network call throws. It makes one Emailit mailbox and a Corporate, an Event (20 days out) and an Occasion (today) campaign, each approved and active with consent evidence. The checks, per type (24 in all):
+  - research runs once, then a **live** first touch from that campaign type;
+  - one Emailit send;
+  - the text part is Body_Text;
+  - the HTML part is `renderV2EmailHtml(Body_Text)` (nested `role="presentation"` tables, no `<p>`) plus the footer;
+  - `outreach_emails.body_html` is exactly the HTML sent;
+  - the draft keeps the technique audit with Body_HTML replaced by its hash.
+
+  Then a reply on the Corporate lead's Emailit route goes through the real CRM ingest, classification and draft job:
+  - the campaign pauses;
+  - Agent 04 drafts live (not the fallback);
+  - a person's `sendDraft` sends it once through Emailit, to the person, with the nested-table HTML rendered from the approved text, on the thread with one `Re:`.
+
+  Result: all 24 checks pass.
+- **Tenancy.** `scripts/e2e/tenancy-isolation.ts` ran against a local server on a disposable database. Organization A held the live test's V2 campaigns, six drafts with `agent_output`, and an Agent 04 CRM draft with `response.v2`; B was a fresh sign-up. Result: **no isolation failures** (157 reads, 48 writes, 94 pages, 5 public API calls as B; positive control 16/85). The 13 review items are:
+  - 4 reads that returned 200 with nothing of A in them;
+  - 6 writes that left A's rows unchanged (the existing silent no-op answers; none of those routes changed on this branch);
+  - 3 errors from this disposable database's setup: no `CALL_WORKER_SECRET`, and Social Media missing a column (`row_filter`).
+- **Gates.**
+  - `tsc` passes.
+  - Lint: 0 errors, 90 warnings (the baseline).
+  - `npm test`: 2072 pass, 0 fail.
+  - The production build succeeds (the 2 baseline "Can't resolve" warnings).

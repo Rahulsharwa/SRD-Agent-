@@ -60,6 +60,7 @@
             "pages": [
               "email/connect",
               "email/campaigns",
+              "email/campaign-types",
               "email/inbox"
             ]
           },

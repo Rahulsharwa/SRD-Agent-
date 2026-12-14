@@ -404,6 +404,40 @@ instead of sending a booking link, no repeating a follow-up's ask) are not
 tied to any stage; stage-specific behaviour belongs in the sequence step's
 instructions or the organization's draft instructions.
 
+## V2 email campaigns: campaign types and four fixed agents
+
+An AI email campaign is **V2** only when `outreach_campaigns.intelligence.context.architecture
+= "v2"`. That is set at creation and copied into every revision snapshot, never
+inferred. `isV2Campaign()` (`src/lib/outreach/v2/version.ts`) decides every
+branch; a campaign without it takes the old path unchanged. The design and the
+audit are in `docs/email/v2-compatibility.md`, the user guide in
+`docs/email/campaign-types.mdx`. The approved package
+(`AgentSDR_V2_Complete_Prompt_Package/`, untracked) is never committed. Its files
+are copied verbatim into `src/lib/agent-prompts/v2/` with a checksum manifest.
+
+- **Types and timing** (`outreach/v2/context.ts`, `timing.ts`; pure, DST-safe):
+  - Corporate, Event and Occasion, exactly 5 steps (a first email + FU1–4), each due 09:00 in the campaign time zone.
+  - Event: −21/−14/−7/−2 days from the start, +2 after the end. Occasion: offsets the operator sets.
+  - An overdue step sends once inside its window. A closed window is a `schedule_missed` hold, never a catch-up burst.
+  - A context edit is a new revision and retires drafts that cite the old dates.
+  - A person cannot be in two V2 campaigns of different types at once.
+- **Agents.** Research → `outreach_email_drafts` **step 0** (`agent_output`, `scripts/add-draft-agent-output.ts`), which unlocks drafting but never sending. First touch (step 1) and Follow-up (steps 2–5) write `subject`/`body` (Body_Text), with the whole validated output in `agent_output`. Step 0 must never reach a queue, an approval list, a count or the send path: every reader filters `step >= 1`, and `outreach_emails` has a CHECK.
+- **Validation** (`outreach/v2/validate.ts`, ajv Draft-07 + semantics; `actions.ts` `executionEligibility`):
+  - Excerpts must be exact substrings of the subject or text.
+  - Techniques come from the 33-entry register (`techniques.ts`).
+  - Identity and campaign must equal the trusted record (`record.ts`; ids never come from the model).
+  - Only `eligible` output is queued or sent. Preview output is always blocked.
+  - Missing send prerequisites make `preview_only` drafts.
+- **HTML.** Body_Text is canonical everywhere. The model's Body_HTML is never stored (replaced by its hash). Emailit sends `renderV2EmailHtml(Body_Text)` (`outreach/v2/html.ts`, the package's nested tables) plus the unsubscribe footer, kept in `outreach_emails.body_html` as the audit copy. Gmail is unchanged.
+- **Prompts.** The two prompt frameworks are `legacy6` (12k characters) and `v2-10` (40k; numbered sections). The V2 sections 3 (Available Tools) and 10 (Output Format) are protected: shown read-only and stripped at run time, because the runner enforces tools and schema itself. User prompts may contain only `{{ $now.toISO() }}` and `{{ JSON.stringify($json) }}`. Agent variables (`agent-prompts/variables.ts`: `organization.name`, `campaign.*`, `event.*`, …) are a separate namespace from send-time merge tokens (`{{SIGNATURE}}`, `{{booking_link}}`, CSV fields). Preview and live build the same request (`buildAgentRequest`). Publishing needs passing type fixtures and a token budget that fits every route model (`budget.ts`). Seeds create drafts and never publish.
+- **Agent 04, the Reply agent.**
+  - **Scope.** It runs only for an email reply step on a thread that belongs to exactly one V2 enrollment (`outreach/v2/reply.server.ts` `v2ReplyScope`). Everything else keeps the CRM writer.
+  - **Guards first** (`v2ReplyGuard`): Do Not Contact, a suppressed address, a stopped enrollment, an opt-out (`crm/optOut.ts`). They run before the agent and before the fallback.
+  - **Calendar.** Operations go only through the meeting gateway, only when booking mode is `automatic`, and only when the request matches the open proposal exactly. "Booked" is stated only after `scheduling/v2Verify.ts` confirms a provider-settled proposal (request id, time within 60 s, time zone, attendee, event id). Anything else goes to Action required.
+  - **Fallback.** It is the CRM writer, always held for a person (`forceReview`) and marked `response.v2.fallback`.
+  - **One run per inbound** (`response.v2Claim`).
+- **Proof.** Unit tests sit beside each module. The disposable-database e2e scripts are `scripts/e2e/v2-campaign-context.ts`, `v2-campaign-send.ts`, `v2-reply-agent.ts` and `v2-campaign-live.ts` (all three types through Emailit plus Agent 04), and `v2-prompt-editor.ts`.
+
 ## Drizzle is the only ORM
 
 The LinkedIn subsystem was migrated from Prisma to Drizzle. Prisma is gone —
