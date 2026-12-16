@@ -39,9 +39,10 @@ const { buildMailboxQueues } = await import("@/lib/outreach/buildQueue");
 const { runSchedulerTick } = await import("@/lib/outreach/scheduler");
 const { generatePersonalized, personalizationContext } = await import("@/lib/outreach/intelligence/personalization");
 const { approveSequence, listSequenceLeads, sequencePreviewPayload } = await import("@/lib/outreach/intelligence/sequencePreview");
+const { reviewCampaign } = await import("@/lib/outreach/intelligence/review");
 const { defaultContext } = await import("@/lib/outreach/v2/context");
 const { emailDigest } = await import("@/lib/imported-leads/activity");
-const { mailboxes, outreachEmailDrafts, outreachEmails, outreachLeads } = await import("@/lib/outreach/schema");
+const { mailboxes, outreachEmailDrafts, outreachEmails, outreachLeads, outreachMailboxQueue } = await import("@/lib/outreach/schema");
 const { companies, people } = await import("@/lib/leads/schema");
 const { leadResearch } = await import("@/lib/research/schema");
 
@@ -110,7 +111,7 @@ await runInOrganization(orgId, async () => {
       emailDigest: emailDigest(email), emailStatus: "Verified", researchedAt: new Date(), expiresAt: new Date(Date.now() + 30 * 86_400_000) });
     return row!;
   };
-  const [lina, omar, pia] = [await person("Lina"), await person("Omar"), await person("Pia")];
+  const [lina, omar, pia, rui] = [await person("Lina"), await person("Omar"), await person("Pia"), await person("Rui")];
   thin.add(omar.email!);
   claims.add(pia.email!);
 
@@ -119,7 +120,7 @@ await runInOrganization(orgId, async () => {
     context: { ...defaultContext("corporate", "UTC"), primaryOffering: "Depot training", objective: "Introduce the programme" } });
   const saved = await saveCampaignIntelligence(campaign.id, 0, { mode: "manual", brief, steps: campaign.intelligence!.steps });
   await approveCampaignIntelligence(campaign.id, saved.revision, userId);
-  await addPeopleToEmailCampaign(campaign.id, [lina.id, omar.id, pia.id]);
+  await addPeopleToEmailCampaign(campaign.id, [lina.id, omar.id, pia.id, rui.id]);
   for (const lead of await db.select().from(outreachLeads).where(eq(outreachLeads.campaignId, campaign.id))) {
     await updateEmailitConsent(campaign.id, lead.id, "Fixture opted in", userId);
   }
@@ -193,9 +194,33 @@ await runInOrganization(orgId, async () => {
   const afterApproval = await listSequenceLeads(campaign.id, { status: "all", q: "", page: 1 });
   check("the lead is approved, five green marks", status(lina.id, afterApproval.rows)?.status === "approved"
     && Boolean(status(lina.id, afterApproval.rows)?.marks.every((mark) => mark === "approved")));
+
+  // --- Start sending: the launch checks name this campaign's own agents; first emails queue in approval order. ---
+  const gate = await reviewCampaign(campaign.id);
+  check("the launch checks pass with Research and the Sequence writer published (no Outreach prompt needed)",
+    !gate.blockers.some((blocker) => /agent prompts/i.test(blocker)), gate.blockers);
+  const ruiLead = await leadOf(rui.id);
+  await write(ruiLead.id, 1);
+  await approveSequence(campaign.id, ruiLead.id, userId);
+  // Lina joined first, but her first email is approved after Rui's.
+  await db.update(outreachEmailDrafts).set({ approvedAt: new Date(Date.now() + 60_000) })
+    .where(and(eq(outreachEmailDrafts.leadId, linaLead.id), eq(outreachEmailDrafts.step, 1)));
   await setCampaignStatus(campaign.id, "paused");
-  await db.update(outreachLeads).set({ sequenceStatus: "sequence_completed" }).where(and(eq(outreachLeads.campaignId, campaign.id), sql`${outreachLeads.id} <> ${linaLead.id}`));
+  await db.update(outreachLeads).set({ sequenceStatus: "sequence_completed" }).where(and(eq(outreachLeads.campaignId, campaign.id),
+    sql`${outreachLeads.id} not in (${linaLead.id}, ${ruiLead.id})`));
   await setCampaignStatus(campaign.id, "active", (await getCampaign(campaign.id))!);
+  await buildMailboxQueues({ organizationIds: [orgId] });
+  const queue = await db.select().from(outreachMailboxQueue).where(eq(outreachMailboxQueue.mailboxId, gmail!.id)).orderBy(outreachMailboxQueue.position);
+  check("first emails queue in the order they were approved, not the order leads joined", queue.map((row) => row.leadId).join() === `${ruiLead.id},${linaLead.id}`,
+    queue.map((row) => row.leadId === ruiLead.id ? "rui" : row.leadId === linaLead.id ? "lina" : row.leadId));
+  // Two workers at once: one mailbox sends one email.
+  await db.update(mailboxes).set({ nextEmailTime: null }).where(eq(mailboxes.id, gmail!.id));
+  const before = sent.length;
+  await Promise.all([runSchedulerTick({ send }), runSchedulerTick({ send })]);
+  const [paced] = await db.select().from(mailboxes).where(eq(mailboxes.id, gmail!.id));
+  check("two send workers at once send one email from the mailbox", sent.length === before + 1 && sent.at(-1)!.to === rui.email, sent.slice(before).map((email) => email.to));
+  check("and the mailbox waits before its next one", Boolean(paced?.nextEmailTime && paced.nextEmailTime.getTime() > Date.now() + 5_000));
+  await db.update(outreachLeads).set({ sequenceStatus: "sequence_completed" }).where(eq(outreachLeads.id, ruiLead.id));
   const tick = async () => {
     await db.update(mailboxes).set({ nextEmailTime: null }).where(eq(mailboxes.id, gmail!.id));
     await buildMailboxQueues({ organizationIds: [orgId] });

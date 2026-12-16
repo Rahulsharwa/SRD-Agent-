@@ -112,6 +112,18 @@ export const CHANNEL_RULES = {
       warning: "Sending more often than every 10 minutes from one mailbox looks automated to spam filters.",
     },
     {
+      // Read by the campaign send tick (scheduler.ts): it takes the mailbox's turn atomically,
+      // so two workers never send from one mailbox at once, whatever the gap above says.
+      key: "minSendGapSeconds",
+      kind: "number",
+      label: "Shortest time between two emails from one mailbox",
+      help: "A hard floor, across every campaign: a mailbox sends one email at a time and never two closer together than this. The gap above still sets the usual pace.",
+      unit: "seconds",
+      default: 5,
+      min: 1,
+      max: 3600,
+    },
+    {
       key: "sendingHours",
       kind: "hours",
       label: "Sending hours for new mailboxes",

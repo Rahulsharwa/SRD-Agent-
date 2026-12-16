@@ -186,9 +186,14 @@ async function buildOrganizationQueues(): Promise<BuildQueueResult> {
     const room = spareCapacityFor(campaignMailboxIds(campaign), slots);
     if (room === 0) continue;
     // A pending lead with a mailbox already set is pinned to it (a referral);
-    // assignNewLeads keeps it there.
+    // assignNewLeads keeps it there. A campaign whose emails a person approves
+    // sends its first emails in the order they were approved; others in the order leads joined.
+    const order = campaign.intelligence?.mode === "manual"
+      ? sql<Date>`coalesce((select max(d.approved_at) from outreach_email_drafts d where d.lead_id = ${outreachLeads.id}
+          and d.step = 1 and d.status = 'approved'), ${outreachLeads.createdAt})`.mapWith(outreachLeads.createdAt)
+      : outreachLeads.createdAt;
     const pending = await db
-      .select({ id: outreachLeads.id, campaignId: outreachLeads.campaignId, mailboxId: outreachLeads.mailboxId, pinStrict: sql<boolean>`${outreachLeads.replyThread} is not null`, createdAt: outreachLeads.createdAt })
+      .select({ id: outreachLeads.id, campaignId: outreachLeads.campaignId, mailboxId: outreachLeads.mailboxId, pinStrict: sql<boolean>`${outreachLeads.replyThread} is not null`, createdAt: order })
       .from(outreachLeads)
       .where(
         and(
@@ -207,7 +212,7 @@ async function buildOrganizationQueues(): Promise<BuildQueueResult> {
           isV2Campaign(campaign) ? or(isNull(outreachLeads.nextSendAt), lte(outreachLeads.nextSendAt, lookahead)) : undefined,
         ),
       )
-      .orderBy(asc(outreachLeads.createdAt))
+      .orderBy(asc(order), asc(outreachLeads.id))
       .limit(room);
     newLeads.push(...pending);
   }

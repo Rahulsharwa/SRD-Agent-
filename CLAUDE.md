@@ -428,6 +428,8 @@ are copied verbatim into `src/lib/agent-prompts/v2/` with a checksum manifest.
   - Thin research is its hold: nothing is written. A rewrite changes one email and keeps the other four (`mergeRewrite`).
   - Its drafts' fingerprint leaves out the sent history, so they stay current after earlier steps send.
   - `stepForSequence` / `sequenceForStep` are the only 0–4 ↔ 1–5 conversion. Proof: `scripts/e2e/v2-sequence-writer.ts`.
+  - Its Preview is by lead (`intelligence/sequencePreview.ts`): one approval covers all five. "Approve and start sending" replaces Launch: it runs `reviewCampaign` (which checks the writers this campaign uses) and starts the campaign. First emails queue in approval order (`buildQueue.ts`).
+- **One send at a time per mailbox.** The send tick takes the mailbox's turn with a compare-and-set on `next_email_time` (Sending rule `minSendGapSeconds`, default 5 s), as `autoFollowUps.ts` does, and hands it back if nothing went out.
 - **Validation** (`outreach/v2/validate.ts`, ajv Draft-07 + semantics; `actions.ts` `executionEligibility`):
   - Excerpts must be exact substrings of the subject or text.
   - Techniques come from the 33-entry register (`techniques.ts`).

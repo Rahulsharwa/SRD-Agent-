@@ -31,11 +31,13 @@ const MARK_CLASS: Record<StepMark, string> = {
  * right, and one approval for all five in the bar below. Clicking a lead with
  * nothing written writes it; "Write all leads" runs on the server.
  */
-export function SequencePreviewStep({ campaignId, strategy, canEdit, aiReady, dirty, onGo, nav, initial, onStartSending }: {
+export function SequencePreviewStep({ campaignId, strategy, canEdit, aiReady, dirty, onGo, nav, initial, sending, onStartSending }: {
   campaignId: string; strategy: Strategy; canEdit: boolean; aiReady: boolean; dirty: boolean; onGo: (step: BuilderStepId) => void;
   nav: { back?: () => void; next?: () => void }; initial?: InitialPreview;
   /** Every lead is approved: start sending (the launch checks still apply). */
-  onStartSending: () => void;
+  /** The campaign is sending: a newly approved lead joins the queue. */
+  sending: boolean;
+  onStartSending: () => Promise<void>;
 }) {
   const [status, setStatus] = useState<"all" | SequenceStatus>("all");
   const [q, setQ] = useState("");
@@ -43,6 +45,7 @@ export function SequencePreviewStep({ campaignId, strategy, canEdit, aiReady, di
   const [activeId, setActiveId] = useState<string | null>(null);
   const [lead, setLead] = useState<LeadSequenceState>({ written: false, approved: false, busy: false });
   const [approving, setApproving] = useState(false);
+  const [starting, setStarting] = useState(false);
   const search = useDebounced(q);
   const approved = Boolean(strategy.approvedAt);
   const { data, loading, refreshing, error, reload } = useResource<SequenceList>(approved
@@ -73,7 +76,7 @@ export function SequencePreviewStep({ campaignId, strategy, canEdit, aiReady, di
     try {
       const result = await api<{ applied: number; total: number }>(`/api/outreach/campaigns/${campaignId}/intelligence`, { body: { action: "approveSequence", leadId: currentId } });
       if (result.applied < result.total) toast.info(`${result.applied} of ${result.total} approved`, { description: "An email changed since it was written. Check it and approve again." });
-      else toast.success("Approved", { description: "All of this lead's emails are approved." });
+      else toast.success("Approved", { description: sending ? "This lead joins the send queue." : "Nothing sends until you start sending." });
       const next = rows.slice(index + 1).find((row) => row.status !== "approved") ?? rows.find((row) => row.status !== "approved" && row.leadId !== currentId);
       if (next) setActiveId(next.leadId);
       reload();
@@ -160,9 +163,12 @@ export function SequencePreviewStep({ campaignId, strategy, canEdit, aiReady, di
           {data && index >= 0 && <span className="text-paragraph-xs tabular-nums text-text-sub-600">Lead {(page - 1) * (data.pageSize) + index + 1} of {data.total.toLocaleString("en-US")}</span>}
         </div>
         <div className="flex items-center gap-2">
-          <Button.Root size="small" variant="neutral" mode="ghost" onClick={nav.next}>Review &amp; launch</Button.Root>
-          {allApproved ? (
-            <Button.Root size="small" disabled={!canEdit} onClick={onStartSending}><Button.Icon as={RiCheckDoubleLine} /> Approve and start sending</Button.Root>
+          <Button.Root size="small" variant="neutral" mode="ghost" onClick={nav.next}>Review</Button.Root>
+          {allApproved && sending ? (
+            <span className="text-paragraph-xs text-text-sub-600">Every lead is approved and sending.</span>
+          ) : allApproved ? (
+            <Button.Root size="small" disabled={!canEdit || starting} onClick={() => { setStarting(true); void onStartSending().finally(() => setStarting(false)); }}>
+              <Button.Icon as={RiCheckDoubleLine} />{starting ? "Checking…" : "Approve and start sending"}</Button.Root>
           ) : currentApproved ? (
             <Button.Root size="small" disabled={index < 0 || index >= rows.length - 1} onClick={() => setActiveId(rows[index + 1]?.leadId ?? null)}>Next lead <Button.Icon as={RiArrowRightLine} /></Button.Root>
           ) : (

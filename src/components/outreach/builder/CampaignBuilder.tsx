@@ -8,7 +8,9 @@ import { PageHeader } from "@/components/page/PageHeader";
 import { AiUnavailable } from "@/components/ai/Ai";
 import { cn } from "@/utils/cn";
 import type { AiStep, Brief } from "@/lib/outreach/intelligence/types";
-import { api, ApiError, BRIEF_FIELDS, BUILDER_STEPS, emptyBrief, strategyGaps, type BuilderStepId, type InitialPreview, type Strategy } from "./api";
+import { api, ApiError, BRIEF_FIELDS, BUILDER_STEPS, emptyBrief, strategyGaps, type BuilderStepId, type InitialPreview, type Review, type Strategy } from "./api";
+import { useDialogs } from "@/components/DialogProvider";
+import { toast } from "@/components/system/toast";
 import { SetupStep, type BuilderCampaign, type SenderOption } from "./SetupStep";
 import { AudienceStep } from "./AudienceStep";
 import { BriefStep } from "./BriefStep";
@@ -111,6 +113,32 @@ export function CampaignBuilder({ campaign: initialCampaign, initialStrategy, in
   }, [step]);
   const nav = { back: index > 0 ? () => go(BUILDER_STEPS[index - 1]!.id) : undefined, next: index < BUILDER_STEPS.length - 1 ? () => go(BUILDER_STEPS[index + 1]!.id) : undefined };
 
+  // "Approve and start sending" (V2, every lead approved): the launch checks, then the campaign starts.
+  // A blocker opens Review, where each one has a button naming its fix.
+  const dialogs = useDialogs();
+  const startSending = useCallback(async () => {
+    try {
+      const review = await api<Review>(`/api/outreach/campaigns/${campaign.id}/intelligence?review=1`);
+      if (review.blockers.length || working !== savedKey) {
+        toast.info("Fix these before sending starts", { description: working !== savedKey ? "You have unapproved strategy changes." : review.blockers[0] });
+        go("review");
+        return;
+      }
+      const ok = await dialogs.confirm({
+        title: `Start sending ${campaign.name}?`,
+        description: `${review.ready.toLocaleString("en-US")} approved leads join the send queue. Each mailbox sends one email at a time within its hours and daily limit; follow-ups go out on their planned days. A reply, unsubscribe or bounce stops that lead.`,
+        confirmLabel: "Start sending",
+      });
+      if (!ok) return;
+      await api(`/api/outreach/campaigns/${campaign.id}`, { method: "PATCH", body: { status: "active" } });
+      setCampaign({ ...campaign, status: "active" });
+      toast.success("Sending has started", { description: "Leads you approve from now on join the queue." });
+      router.refresh();
+    } catch (cause) {
+      toast.error("Sending did not start", { description: cause instanceof ApiError ? cause.message : "Check your connection and try again." });
+    }
+  }, [campaign, dialogs, go, router, savedKey, working]);
+
   let content: ReactNode;
   if (step === "setup") content = <SetupStep campaign={campaign} mode={mode} onMode={setMode} senders={senders} canEdit={!locked} onSaved={setCampaign} onNext={nav.next!} />;
   else if (step === "audience") content = <AudienceStep campaignId={campaign.id} canEdit={canEdit && campaign.status !== "completed"} leadCount={leadCount} onLeadCount={setLeadCount} nav={nav} />;
@@ -121,7 +149,7 @@ export function CampaignBuilder({ campaign: initialCampaign, initialStrategy, in
     dirty={working !== savedKey} gaps={gaps} aiReady={aiReady} followUpReady={readiness.followUpPrompt} onSaveNow={() => persist(false)} onApproved={applyStrategy} nav={nav} />;
   // V2 campaigns are previewed by lead, all five emails together.
   else if (step === "preview" && strategy.context) content = <SequencePreviewStep campaignId={campaign.id} strategy={strategy} canEdit={canEdit} aiReady={aiReady}
-    dirty={working !== savedKey} onGo={go} nav={nav} initial={initialPreview} onStartSending={() => go("review")} />;
+    dirty={working !== savedKey} onGo={go} nav={nav} initial={initialPreview} sending={campaign.status === "active"} onStartSending={startSending} />;
   else if (step === "preview") content = <PreviewStep campaignId={campaign.id} strategy={strategy} canEdit={canEdit} aiReady={aiReady}
     dirty={working !== savedKey} onGo={go} nav={nav} initial={initialPreview} />;
   else content = <ReviewStep campaign={campaign} strategy={strategy} canEdit={canEdit} dirty={working !== savedKey} onGo={go}

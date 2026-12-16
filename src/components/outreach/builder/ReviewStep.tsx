@@ -15,15 +15,24 @@ import type { BuilderCampaign } from "./SetupStep";
 import { api, ApiError, HOLD_LABEL, type HoldReason, type Review, type Strategy } from "./api";
 
 type Fix = { step: BuilderStepId } | { href: string };
-/** Where each server blocker is fixed. Blockers are the launch gate's own words (review.ts), matched by topic. */
+/**
+ * Where each server blocker is fixed, with a button that names the fix.
+ * Blockers are the launch gate's own words (review.ts), matched by topic.
+ */
 function fixFor(blocker: string): { group: string; fix: Fix | null; label: string } {
   const text = blocker.toLowerCase();
-  if (text.includes("strategy")) return { group: "Strategy", fix: { step: "sequence" }, label: "Open sequence" };
-  if (text.includes("agent prompts") || text.includes("organization intelligence")) return { group: "AI setup", fix: { href: "/agent-workflows" }, label: "Agent workflows" };
-  if (text.includes("model")) return { group: "AI setup", fix: { href: "/settings/agent-models" }, label: "AI models" };
-  if (text.includes("budget")) return { group: "AI setup", fix: { href: "/settings/api-usage" }, label: "Usage limits" };
-  if (text.includes("recipients")) return { group: "Recipients", fix: { step: "preview" }, label: "Review emails" };
-  if (text.includes("sender") || text.includes("google workspace") || text.includes("emailit") || text.includes("mailbox")) return { group: "Sending", fix: { step: "setup" }, label: "Choose senders" };
+  if (text.includes("strategy")) return { group: "Strategy", fix: { step: "sequence" }, label: "Approve the strategy" };
+  if (text.includes("agent prompts")) return { group: "AI setup", fix: { href: "/agent-workflows" }, label: "Publish agent prompts" };
+  if (text.includes("organization intelligence")) return { group: "AI setup", fix: { href: "/settings/organization-intelligence" }, label: "Approve Organization Intelligence" };
+  if (text.includes("model")) return { group: "AI setup", fix: { href: "/settings/agent-models" }, label: "Choose AI models" };
+  if (text.includes("budget")) return { group: "AI setup", fix: { href: "/settings/api-usage" }, label: "Raise the usage limit" };
+  if (text.includes("approved")) return { group: "Recipients", fix: { step: "preview" }, label: "Approve emails" };
+  if (text.includes("permission")) return { group: "Recipients", fix: { step: "audience" }, label: "Record permission" };
+  if (text.includes("recipients")) return { group: "Recipients", fix: { step: "audience" }, label: "Open the audience" };
+  if (text.includes("google workspace")) return { group: "Sending", fix: { href: "/settings/email-connection" }, label: "Connect Google Workspace" };
+  if (text.includes("emailit")) return { group: "Sending", fix: { href: "/settings/email-providers" }, label: "Verify Emailit" };
+  if (text.includes("sender") || text.includes("mailbox")) return { group: "Sending", fix: { step: "setup" }, label: "Choose a sender" };
+  // Set where the app is deployed, not on any page here.
   if (text.includes("https")) return { group: "Sending", fix: null, label: "" };
   return { group: "Other", fix: null, label: "" };
 }
@@ -41,14 +50,16 @@ export function ReviewStep({ campaign, strategy, canEdit, dirty, onGo, onLaunche
   const { data: review, loading, refreshing, error, reload } = useResource<Review>(`/api/outreach/campaigns/${campaign.id}/intelligence?review=1&s=${campaign.status}`);
   const [working, setWorking] = useState(false);
   const active = campaign.status === "active";
+  // V2 campaigns start from "Approve and start sending" (Preview); Review says the same.
+  const startLabel = strategy.context ? "Start sending" : "Launch campaign";
 
   async function setStatus(status: "active" | "paused") {
     if (status === "active") {
       const ok = await dialogs.confirm({
-        title: campaign.status === "paused" ? `Resume ${campaign.name}?` : `Launch ${campaign.name}?`,
+        title: campaign.status === "paused" ? `Resume ${campaign.name}?` : `${startLabel} — ${campaign.name}?`,
         description: `${review?.ready.toLocaleString("en-US") ?? "The ready"} recipients enter the send queue. ${strategy.mode === "manual"
           ? "Only approved emails are sent." : "Each email is written just before it sends; anything uncertain waits for review."} Replies, unsubscribes and bounces stop a lead's sequence.`,
-        confirmLabel: campaign.status === "paused" ? "Resume" : "Launch campaign",
+        confirmLabel: campaign.status === "paused" ? "Resume" : startLabel,
       });
       if (!ok) return;
     }
@@ -80,7 +91,7 @@ export function ReviewStep({ campaign, strategy, canEdit, dirty, onGo, onLaunche
       <section className="rounded-2xl bg-bg-white-0 p-5 ring-1 ring-inset ring-stroke-soft-200">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-title-h6 text-text-strong-950">{active ? "Campaign is live" : blocked ? "Not ready to launch" : "Ready to launch"}</h2>
+            <h2 className="text-title-h6 text-text-strong-950">{active ? "Campaign is sending" : blocked ? `Fix these before you ${strategy.context ? "start sending" : "launch"}` : `Ready to ${strategy.context ? "start sending" : "launch"}`}</h2>
             <p className="mt-0.5 text-paragraph-sm text-text-sub-600">Strategy v{review.revision} · {review.mode === "manual" ? "every email approved by a person" : "written and sent automatically"}</p>
           </div>
           <Button.Root size="xsmall" variant="neutral" mode="ghost" onClick={reload} disabled={refreshing}><Button.Icon as={RiRefreshLine} /> Re-check</Button.Root>
@@ -154,7 +165,7 @@ export function ReviewStep({ campaign, strategy, canEdit, dirty, onGo, onLaunche
         {canEdit && (active
           ? <Button.Root variant="neutral" mode="stroke" disabled={working} onClick={() => void setStatus("paused")}><Button.Icon as={RiPauseCircleLine} />{working ? "Pausing…" : "Pause campaign"}</Button.Root>
           : campaign.status !== "completed" && <Button.Root disabled={working || blocked} onClick={() => void setStatus("active")}>
-            <Button.Icon as={campaign.status === "paused" ? RiPlayCircleLine : RiRocketLine} />{working ? "Starting…" : campaign.status === "paused" ? "Resume campaign" : "Launch campaign"}</Button.Root>)}
+            <Button.Icon as={campaign.status === "paused" ? RiPlayCircleLine : RiRocketLine} />{working ? "Starting…" : campaign.status === "paused" ? "Resume campaign" : startLabel}</Button.Root>)}
       </div>
     </div>
   );

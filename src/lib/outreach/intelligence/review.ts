@@ -21,12 +21,28 @@ import { EmailitError } from "../emailit/api";
 import { agentModelChoices, agentModelSettings } from "@/lib/agent-models/store";
 import { getByokSettings } from "@/lib/ai/byok";
 import { currentPublishedPrompt } from "@/lib/agent-prompts/store";
+import type { AgentId } from "@/lib/agent-prompts/config";
+import { isV2Campaign } from "../v2/version";
 import { approvedOrganizationProfile } from "@/lib/organization-intelligence/store";
 import { selectionKey } from "@/lib/ai/openrouter-types";
 import { personalizationContext } from "./personalization";
 import { IntelligenceError } from "./errors";
 
 const EVIDENCE_EXACT = 60;
+
+/**
+ * The agents that write this campaign's emails, published: V2 needs Research
+ * plus the Sequence writer (a person approves) or First touch and Follow-up
+ * (automatic); a legacy campaign needs Outreach and, past one step, Follow-up.
+ */
+async function publishedWriters(campaign: NonNullable<Awaited<ReturnType<typeof getCampaign>>>) {
+  const intelligence = campaign.intelligence!;
+  const agents: AgentId[] = isV2Campaign(campaign)
+    ? ["v2Research", ...(intelligence.mode === "manual" ? ["v2Sequence" as const] : ["v2FirstTouch" as const, "v2FollowUp" as const])]
+    : ["outreach", ...(intelligence.steps.length > 1 ? ["followUp" as const] : [])];
+  const published = await Promise.all(agents.map((agent) => currentPublishedPrompt(agent)));
+  return published.every(Boolean);
+}
 const EVIDENCE_SAMPLE = 40;
 
 export async function reviewCampaign(id: string) {
@@ -35,10 +51,10 @@ export async function reviewCampaign(id: string) {
   const { intelligence } = campaign;
   const blockers: string[] = [];
   if (!intelligence.approvedAt) blockers.push("Approve the current strategy and sequence.");
-  if (!hasPublicHttpsOrigin(publicAppUrl())) blockers.push("Configure a public HTTPS origin for unsubscribe links.");
+  if (!hasPublicHttpsOrigin(publicAppUrl())) blockers.push("Set the app's public HTTPS address (BETTER_AUTH_URL) for unsubscribe links.");
   const [mailboxes, workspace, profile, outreach, followUp, rows, [usage]] = await Promise.all([
     listMailboxes(), campaign.emailitMailboxId ? false : isPlatformConnected("google"),
-    approvedOrganizationProfile(), currentPublishedPrompt("outreach"), intelligence.steps.length > 1 ? currentPublishedPrompt("followUp") : true,
+    approvedOrganizationProfile(), publishedWriters(campaign), true,
     db.select({ id: outreachLeads.id, permission: outreachLeads.emailitConsent, step: outreachLeads.currentStep,
       email: people.email, dnc: crmPersonContactPolicies.doNotContact,
       suppressed: sql<boolean>`exists (select 1 from ${suppressionList} where ${inOrg(suppressionList)}
@@ -51,14 +67,19 @@ export async function reviewCampaign(id: string) {
       cost: sql<number>`coalesce(sum(coalesce(${apiUsageEvents.actualCost}, ${apiUsageEvents.estimatedCost})), 0)::double precision` })
       .from(apiUsageEvents).where(and(inOrg(apiUsageEvents), eq(apiUsageEvents.campaignId, id), eq(apiUsageEvents.provider, "openrouter"))),
   ]);
-  if (!profile || !outreach || !followUp) blockers.push("Publish the required agent prompts and approve Organization Intelligence.");
+  if (!outreach || !followUp) blockers.push("Publish the agent prompts that write this campaign's emails.");
+  if (!profile) blockers.push("Approve Organization Intelligence.");
   const selected = mailboxes.filter((mailbox) => mailbox.status === "connected" && (campaign.emailitMailboxId
     ? mailbox.id === campaign.emailitMailboxId : mailbox.provider === "gmail" && (!campaign.mailboxIds || campaign.mailboxIds.includes(mailbox.id))));
   if (!selected.some((mailbox) => mailbox.dailySendLimit > 0)) blockers.push("Select a connected sender with a positive daily limit.");
   if (!campaign.emailitMailboxId && !workspace) blockers.push("Connect Google Workspace.");
   if (campaign.emailitMailboxId) {
     try { await assertEmailitCampaignReady(campaign); }
-    catch (error) { if (error instanceof EmailitError) blockers.push(error.message); else throw error; }
+    catch (error) {
+      if (!(error instanceof EmailitError)) throw error;
+      // The HTTPS address is already reported above, in the same words for every sender.
+      if (!/https/i.test(error.message)) blockers.push(error.message);
+    }
   }
   const exclusions = { invalid: 0, suppressed: 0, permission: 0, evidence: 0, approval: 0 };
   // Address, suppression and permission are checked for every lead; the
@@ -112,7 +133,8 @@ export async function reviewCampaign(id: string) {
     ready = candidates.length - exclusions.evidence;
     review = sample.length ? Math.round((unverified / sample.length) * candidates.length) : 0;
   }
-  if (!ready) blockers.push("No recipients are ready. Record permission and resolve eligibility or draft approval.");
+  if (!ready) blockers.push(exclusions.approval ? "No lead's emails are approved yet." : exclusions.permission
+    ? "No lead has recorded permission to be emailed." : "No recipients are ready: every lead is excluded below.");
   // Pricing only feeds the estimate: an unreachable model list (outage, revoked key) leaves it unknown instead of failing the review.
   const [modelSettings, shared, models] = await Promise.all([agentModelSettings("outreach"), getByokSettings(), agentModelChoices().catch(() => [])]);
   const preferred = modelSettings.primary ?? shared.defaultModel;

@@ -22,7 +22,7 @@ import { permittedEmailitRecipient, sequenceApproval } from "./emailit/campaign"
  * it until the next daily build. Meant to be invoked repeatedly by an
  * external cron via /api/outreach/tick.
  */
-import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { initialEmails } from "@/lib/initial-outreach/schema";
 import { initialCampaignClaimStatuses, lockInitialCampaignRecipient } from "./initialCampaignClaim";
@@ -130,7 +130,7 @@ async function tickOrganization(result: TickResult, now: Date, send: SendFunctio
     (await db.select().from(outreachCampaigns).where(inOrg(outreachCampaigns))).map((c) => [c.id, c]),
   );
   // Tenant fairness: at most this many sends for one organization per tick.
-  const { sendsPerTick, followUpMinGapHours } = await channelRules("email");
+  const { sendsPerTick, followUpMinGapHours, minSendGapSeconds } = await channelRules("email");
   const sentBefore = result.sent;
 
   for (const { mailboxId } of queuedMailboxIds) {
@@ -158,7 +158,32 @@ async function tickOrganization(result: TickResult, now: Date, send: SendFunctio
       result.skippedThrottle += 1;
       continue;
     }
+    // Take the mailbox's turn atomically (the same claim the CRM follow-up sender
+    // makes): one send at a time per mailbox, across campaigns and instances, and
+    // never two closer than the minimum gap. A turn that sends nothing is handed back.
+    const turnUntil = new Date(now.getTime() + minSendGapSeconds * 1000);
+    const [turn] = await db.update(mailboxes)
+      .set({ nextEmailTime: turnUntil })
+      .where(and(inOrg(mailboxes), eq(mailboxes.id, mailbox.id),
+        or(isNull(mailboxes.nextEmailTime), lte(mailboxes.nextEmailTime, now))))
+      .returning({ id: mailboxes.id });
+    if (!turn) {
+      result.skippedThrottle += 1;
+      continue;
+    }
 
+    try {
+      await sendFromQueue(mailbox);
+    } finally {
+      // Nothing went out (the send path sets its own gap when it does): hand the turn back.
+      await db.update(mailboxes).set({ nextEmailTime: mailbox.nextEmailTime })
+        .where(and(inOrg(mailboxes), eq(mailboxes.id, mailbox.id), eq(mailboxes.nextEmailTime, turnUntil)));
+    }
+  }
+
+  /** One queued lead for this mailbox, sent if it is still due and eligible. */
+  async function sendFromQueue(mailbox: typeof mailboxes.$inferSelect) {
+    const mailboxId = mailbox.id;
     // Claim and remove one row atomically. SELECT-then-DELETE allowed two
     // scheduler instances to read and send the same recipient.
     const claimed = await db.execute<typeof outreachMailboxQueue.$inferSelect>(sql`
@@ -178,7 +203,7 @@ async function tickOrganization(result: TickResult, now: Date, send: SendFunctio
                 created_at as "createdAt"
     `);
     const queued = claimed[0];
-    if (!queued) continue;
+    if (!queued) return;
 
     const [row] = await db
       .select({ lead: outreachLeads, person: people, company: companies })
@@ -187,20 +212,20 @@ async function tickOrganization(result: TickResult, now: Date, send: SendFunctio
       .leftJoin(companies, eq(people.companyId, companies.id))
       .where(and(leadsInOrg(), inOrg(people), eq(outreachLeads.id, queued.leadId)))
       .limit(1);
-    if (!row?.person.email) continue;
+    if (!row?.person.email) return;
     const lead = { ...row.lead, email: row.person.email, variables: personVariables(row.person, row.company) };
-    if (!["pending", "initial_sent", "in_follow_up"].includes(lead.sequenceStatus)) continue;
+    if (!["pending", "initial_sent", "in_follow_up"].includes(lead.sequenceStatus)) return;
     // Queued while due, but its next step is not due any more: a send that
     // finished while a rebuild read the lead, or a sequence put back for
     // later. It waits for its own time instead of going out a step early.
     const campaign = campaignById.get(lead.campaignId);
-    if (!campaign || campaign.status !== "active") continue;
+    if (!campaign || campaign.status !== "active") return;
     if (lead.nextSendAt && lead.nextSendAt > now) {
-      if (lead.sequenceStatus !== "pending" && !isV2Campaign(campaign)) continue;
+      if (lead.sequenceStatus !== "pending" && !isV2Campaign(campaign)) return;
       if (isV2Campaign(campaign)) {
         // Queued ahead of its planned time (buildQueue's look-ahead): back to the end of this mailbox's queue.
         await requeueLater(mailboxId, lead.id);
-        continue;
+        return;
       }
     }
 
@@ -212,7 +237,7 @@ async function tickOrganization(result: TickResult, now: Date, send: SendFunctio
         await db.update(outreachLeads).set({ nextSendAt: earliest, updatedAt: now })
           .where(and(leadsInOrg(), eq(outreachLeads.id, lead.id), eq(outreachLeads.currentStep, lead.currentStep)));
         if (isV2Campaign(campaign)) await requeueLater(mailboxId, lead.id);
-        continue;
+        return;
       }
     }
 
