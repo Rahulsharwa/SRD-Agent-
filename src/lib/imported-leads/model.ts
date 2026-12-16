@@ -3,7 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { agentModelChoices, agentModelSettings } from "@/lib/agent-models/store";
-import { modelRoleFor, type AgentId } from "@/lib/agent-prompts/config";
+import { agentRequestTimeoutMs, modelRoleFor, type AgentId } from "@/lib/agent-prompts/config";
 import { estimateTokens, PromptBudgetExceeded, routeBudget } from "@/lib/agent-prompts/budget";
 import { zodContract, type OutputContract } from "@/lib/agent-prompts/contract";
 import { buildAgentRequest } from "@/lib/agent-prompts/request";
@@ -70,11 +70,11 @@ export async function prepareLeadAgent(agent: AgentId, organizationName: string,
           }
           modelId = selection.modelId;
           info.model = modelId;
-          const runtime = await getOpenRouterRuntime(selection, 30_000).catch(() => null);
+          const runtime = await getOpenRouterRuntime(selection, agentRequestTimeoutMs(agent)).catch(() => null);
           if (!runtime) continue;
           try {
             const result = await withApiUsage({ catalogPricing: model.pricing }, () => completeStructuredWithOpenRouter({
-              requestedModel: selection, timeoutMs: 30_000, maxAttempts: 3, maxRetryOutputTokens: 16_384,
+              requestedModel: selection, timeoutMs: agentRequestTimeoutMs(agent), maxAttempts: 3, maxRetryOutputTokens: 16_384,
               maxOutputTokens: config.maxOutputTokens,
               temperature: model.supportedParameters?.includes("temperature") ? config.temperature ?? undefined : undefined,
               reasoningEffort: model.supportedParameters?.includes("reasoning") && config.reasoning !== "default" ? config.reasoning : undefined,

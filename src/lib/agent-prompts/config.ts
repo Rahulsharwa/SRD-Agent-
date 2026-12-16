@@ -10,6 +10,15 @@ export type AgentId = z.infer<typeof agentIdSchema>;
 
 export const agentIds = agentIdSchema.options;
 
+/**
+ * How long one model request of an agent may take. Research and the V2 agents return long
+ * structured documents. Measured on 16 Dec 2026: research runs that succeeded took ~29 s, and the
+ * failures ended at 28–34 s, so a flat 30 s limit failed about half of them. Short agents keep 30 s.
+ */
+export function agentRequestTimeoutMs(agent: AgentId): number {
+  return agent === "research" || isV2Agent(agent) ? 120_000 : 30_000;
+}
+
 /** The Settings → AI models role whose routes an agent runs on. */
 export function modelRoleFor(agent: AgentId): AgentModelRole {
   return isV2Agent(agent) ? v2Agents[agent].modelRole : agent;

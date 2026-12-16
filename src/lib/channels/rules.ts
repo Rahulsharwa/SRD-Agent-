@@ -119,6 +119,20 @@ export const CHANNEL_RULES = {
       default: { timezone: "Asia/Kolkata", days: [1, 2, 3, 4, 5], start: "09:00", end: "18:00" },
     },
     {
+      // Read by leadProgress.ts (when a lead's next step is planned) and the send tick
+      // (scheduler.ts, before a follow-up goes out): a floor under every campaign's own waits.
+      key: "followUpMinGapHours",
+      kind: "number",
+      label: "Minimum time between campaign emails to one person",
+      help: "A campaign follow-up never goes out sooner than this after the previous email to the same person, whatever the sequence's wait says. Campaigns with a longer wait keep it.",
+      unit: "hours",
+      default: 24,
+      min: 1,
+      max: 720,
+      safe: { below: 24 },
+      warning: "Follow-ups less than a day apart read as automated and annoy the people receiving them.",
+    },
+    {
       // Read by the CRM's automatic follow-up sender (src/lib/crm/autoFollowUps.ts).
       key: "crmFollowUpGapMinutes",
       kind: "number",

@@ -45,9 +45,11 @@ Overrides exist for three limits, listed in the tables below. Where a table says
 | Emails per day, per mailbox | 30 | 1 | 200 | Warns above 50 |
 | Gap between emails from one mailbox | 18 to 24 minutes | 1 | 240 | Warns below 10 minutes |
 | Sending hours for new mailboxes | Monday to Friday, 09:00 to 18:00, Asia/Kolkata | n/a | n/a | n/a |
+| Minimum time between campaign emails to one person | 24 hours | 1 | 720 | Warns below 24 hours |
 
 - **Emails per day** is the starting limit for a newly connected mailbox. Warm mailboxes can send more; new ones should start low. Above about 50 a day from one Google Workspace mailbox, deliverability usually drops and Google may throttle it.
 - **Gap between emails** is how long a mailbox waits after each send. Sending more often than every 10 minutes from one mailbox looks automated to spam filters. Unlike the other two, this rule is read at send time.
+- **Minimum time between campaign emails to one person** applies to every campaign, whatever its sequence says. A follow-up never goes out sooner than this after the previous email to the same person, even when a step's wait is 0 days. A longer wait in the sequence still applies. It is checked when the next step is planned and again just before sending.
 - **Sending hours** are copied to a mailbox when it is connected. You can change a mailbox's own hours on the **Mailboxes** tab, in the **Sending hours** column.
 - **Override:** each mailbox has its own daily limit, shown on the **Mailboxes** tab.
 

@@ -222,6 +222,9 @@ async function main(orgId: string) {
 
   await check("the follow-ups stay on the thread with Priya in Cc, replying to our previous email, even a step with its own subject", async () => {
     for (const step of [2, 3]) {
+      // Time passes: the lead is due and its earlier emails are older than the minimum gap
+      // between emails to one person (Sending rule followUpMinGapHours), shifted together so their order holds.
+      await db.update(outreachEmails).set({ sentAt: sql`${outreachEmails.sentAt} - interval '3 days'` }).where(eq(outreachEmails.leadId, rahulLeadId));
       await db.update(outreachLeads).set({ nextSendAt: new Date(Date.now() - 1_000) }).where(eq(outreachLeads.id, rahulLeadId));
       await buildMailboxQueues({ organizationIds: [orgId] });
       const before = sent.filter((email) => email.to === RAHUL).length;

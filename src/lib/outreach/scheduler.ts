@@ -43,7 +43,7 @@ import { isEmailDoNotContact, isPersonDoNotContact } from "@/lib/crm/policies";
 import { mailboxHasAutoFollowUpWaiting } from "@/lib/crm/autoFollowUps";
 import { inOrg, currentOrganizationId, runInOrganization } from "@/lib/tenancy/scope";
 import { leadsInOrg } from "./orgScope";
-import { advanceLeadAfterSend, failLead } from "./leadProgress";
+import { advanceLeadAfterSend, earliestFollowUpAt, failLead } from "./leadProgress";
 import { classifySendError, EmailSendError, MAILBOX_FAILURE_BACKOFF_MS, MAX_SEND_ATTEMPTS } from "./sendErrors";
 import { providerAccountId, UNSETTLED_EMAIL_STATUSES } from "./sendAttempts";
 import { beginSendAttempt, finishSendAttempt, SendFencedError } from "./sendAttempts.server";
@@ -130,7 +130,7 @@ async function tickOrganization(result: TickResult, now: Date, send: SendFunctio
     (await db.select().from(outreachCampaigns).where(inOrg(outreachCampaigns))).map((c) => [c.id, c]),
   );
   // Tenant fairness: at most this many sends for one organization per tick.
-  const { sendsPerTick } = await channelRules("email");
+  const { sendsPerTick, followUpMinGapHours } = await channelRules("email");
   const sentBefore = result.sent;
 
   for (const { mailboxId } of queuedMailboxIds) {
@@ -204,8 +204,27 @@ async function tickOrganization(result: TickResult, now: Date, send: SendFunctio
       }
     }
 
+    // The minimum gap between campaign emails to one person (a Sending rule), checked again here
+    // against what was actually sent, so a lead planned before the rule (or with a 0-day wait) waits.
+    if (lead.currentStep >= 1) {
+      const earliest = await followUpNotBefore(lead.id, followUpMinGapHours);
+      if (earliest && earliest > now) {
+        await db.update(outreachLeads).set({ nextSendAt: earliest, updatedAt: now })
+          .where(and(leadsInOrg(), eq(outreachLeads.id, lead.id), eq(outreachLeads.currentStep, lead.currentStep)));
+        if (isV2Campaign(campaign)) await requeueLater(mailboxId, lead.id);
+        continue;
+      }
+    }
+
     await sendNextStep(lead, campaign, mailbox, now, result, send);
   }
+}
+
+/** When this lead's next campaign email may go out: its last sent one plus the minimum gap. */
+async function followUpNotBefore(leadId: string, minGapHours: number): Promise<Date | null> {
+  const [last] = await db.select({ at: sql<Date | null>`max(${outreachEmails.sentAt})` }).from(outreachEmails)
+    .where(and(eq(outreachEmails.leadId, leadId), eq(outreachEmails.status, "sent")));
+  return last?.at ? earliestFollowUpAt(new Date(last.at), minGapHours) : null;
 }
 
 /** Puts a lead back at the end of a mailbox's queue (only ever one row per lead and mailbox). */

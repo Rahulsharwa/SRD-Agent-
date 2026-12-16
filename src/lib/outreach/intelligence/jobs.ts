@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { currentOrganizationId, inOrg, runInOrganization } from "@/lib/tenancy/scope";
 import { researchPerson } from "@/lib/research/run";
 import { outreachCampaigns, outreachGenerationJobItems as items, outreachGenerationJobs as jobs, outreachLeads, type GenerationItemStatus } from "../schema";
+import { ImportedLeadError } from "@/lib/imported-leads/errors";
 import { IntelligenceError } from "./errors";
 import { ensureV2Research, generatePersonalized, personalizationContext, V2HeldError } from "./personalization";
 import { MAX_AUTOMATIC_ATTEMPTS, nextAttemptAt } from "./policy";
@@ -239,7 +240,7 @@ async function worker(job: typeof jobs.$inferSelect, signal: AbortSignal) {
       await settle(job.id, item.leadId, item.step, outcome.status, outcome.error);
     } catch (error) {
       if (signal.aborted) { await settle(job.id, item.leadId, item.step, "skipped", "Cancelled."); continue; }
-      const message = error instanceof Error && error.message ? error.message : "The model could not write a valid email.";
+      const message = itemErrorMessage(error, job.kind);
       // Another writer holds this lead's claim: check again shortly without counting it as a failure.
       if (error instanceof IntelligenceError && error.status === 409) {
         await db.update(items).set({ status: "pending", attempts: sql`${items.attempts} - 1`, nextAttemptAt: new Date(Date.now() + 15_000), updatedAt: new Date() })
@@ -254,6 +255,14 @@ async function worker(job: typeof jobs.$inferSelect, signal: AbortSignal) {
       release();
     }
   }
+}
+
+/** What a person may read about a failed item: our own messages as written, anything else (a database or
+ * network error, whose text can hold a query) as a plain sentence, with the detail kept in the server log. */
+export function itemErrorMessage(error: unknown, kind: string) {
+  if (error instanceof IntelligenceError || error instanceof ImportedLeadError || error instanceof V2HeldError) return error.message;
+  console.error(`[generation-jobs] ${kind} item failed:`, error instanceof Error ? error.message : error);
+  return kind === "research" ? "Research could not finish. It will be tried again." : "The email could not be written. It will be tried again.";
 }
 
 async function generateItem(job: typeof jobs.$inferSelect, leadId: string, step: number, signal: AbortSignal): Promise<{ status: GenerationItemStatus; error: string | null }> {

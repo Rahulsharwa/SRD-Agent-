@@ -10,6 +10,7 @@ import { leadsInOrg } from "./orgScope";
 import { inOrg } from "@/lib/tenancy/scope";
 import { v2Context } from "./v2/version";
 import { stageTiming } from "./v2/timing";
+import { channelRules } from "@/lib/channels/rules.server";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -30,8 +31,10 @@ export async function advanceLeadAfterSend(
 ) {
   const nextStep = sequence[lead.currentStep + 1];
   const waitDays = Number(nextStep?.waitDays);
-  const nextSendAt = nextStep ? await v2NextSendAt(lead, sentAt)
+  const planned = nextStep ? await v2NextSendAt(lead, sentAt)
     ?? new Date(sentAt.getTime() + (Number.isFinite(waitDays) ? Math.max(0, waitDays) : 0) * DAY_MS) : null;
+  // The organization's minimum gap is a floor under every campaign's own wait (a 0-day wait included).
+  const nextSendAt = planned ? laterOf(planned, earliestFollowUpAt(sentAt, (await channelRules("email")).followUpMinGapHours)) : null;
   const status: OutreachLeadStatus = nextStep ? (lead.currentStep === 0 ? "initial_sent" : "in_follow_up") : "sequence_completed";
   const sending = sql`${outreachLeads.sequenceStatus} in ('pending', 'initial_sent', 'in_follow_up')`;
 
@@ -46,6 +49,13 @@ export async function advanceLeadAfterSend(
     })
     .where(and(leadsInOrg(), eq(outreachLeads.id, lead.id), eq(outreachLeads.currentStep, lead.currentStep)));
 }
+
+/** The earliest a follow-up may go out after an email sent at `sentAt`. */
+export function earliestFollowUpAt(sentAt: Date, minGapHours: number): Date {
+  return new Date(sentAt.getTime() + Math.max(0, minGapHours) * 3_600_000);
+}
+
+const laterOf = (a: Date, b: Date) => (a > b ? a : b);
 
 /**
  * A V2 enrollment's next stage time from its campaign's schedule (timing.ts),
