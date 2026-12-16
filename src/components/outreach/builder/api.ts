@@ -36,6 +36,36 @@ export type LeadPreview = {
   lead: { id: string; name: string | null; email: string | null; title: string | null; company: string | null };
 };
 
+/** V2 Preview, by lead (route GET ?sequences= / ?sequence=). */
+export type SequenceStatus = "not_written" | "writing" | "needs_review" | "approved" | "problem";
+export type StepMark = "missing" | "generating" | "ready" | "approved" | "needs_review" | "failed" | "held" | "sent";
+export type SequenceRow = { leadId: string; name: string | null; email: string | null; company: string | null; title: string | null;
+  holdReason: HoldReason | null; currentStep: number; marks: StepMark[]; status: SequenceStatus };
+export type SequenceList = { rows: SequenceRow[]; total: number; page: number; pageSize: number; steps: number;
+  counts: Partial<Record<SequenceStatus, number>>; mode: Strategy["mode"]; approved: boolean; allApproved: boolean };
+export type SequenceEmail = {
+  step: number; angle: string; plannedAt: string | null; sent: boolean; html: string | null;
+  draft: { id: string; subject: string; body: string; status: string; editedBy: string | null; generatedAt: string; model: string | null;
+    agentPromptVersion: number | null; warnings: string[] } | null;
+  why: { approach: string | null; whyThisEmail: string | null; newValue: string | null; techniques: { id: string; name: string; excerpt: string | null }[] } | null;
+  generating: boolean; failures: number; lastError: string | null; held: string | null;
+};
+export type LeadSequence = {
+  lead: { id: string; name: string | null; email: string | null; title: string | null; company: string | null; holdReason: HoldReason | null; currentStep: number };
+  facts: { id: string; text: string; sources: { label: string; url: string | null }[] }[];
+  researchVerified: boolean; eligible: boolean; ready: boolean; mode: Strategy["mode"]; approvedStrategy: boolean; preview: boolean;
+  researchHeld: string | null; emails: SequenceEmail[];
+};
+export const SEQUENCE_STATUS_LABEL: Record<SequenceStatus, string> = {
+  not_written: "Not written", writing: "Writing", needs_review: "Needs review", approved: "Approved", problem: "Problem",
+};
+export const SEQUENCE_STATUS_COLOR: Record<SequenceStatus, "gray" | "purple" | "orange" | "green" | "red"> = {
+  not_written: "gray", writing: "purple", needs_review: "orange", approved: "green", problem: "red",
+};
+export const MARK_LABEL: Record<StepMark, string> = {
+  missing: "not written", generating: "writing", ready: "needs review", needs_review: "needs review", held: "held", approved: "approved", failed: "problem", sent: "sent",
+};
+
 export type Suggestion = { brief: Brief; steps: AiStep[]; basis: {
   sampleLeadIds: string[]; model: string | null; agentPromptVersion: number | null; profileVersion: number | null; taskPromptVersion: number | null;
   audienceSummary: { total: number; linkedToResearch: number; titles: { value: string; count: number }[]; companies: { value: string; count: number }[] };

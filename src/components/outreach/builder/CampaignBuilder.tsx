@@ -14,6 +14,7 @@ import { AudienceStep } from "./AudienceStep";
 import { BriefStep } from "./BriefStep";
 import { SequenceStep } from "./SequenceStep";
 import { PreviewStep } from "./PreviewStep";
+import { SequencePreviewStep } from "./SequencePreviewStep";
 import { ReviewStep } from "./ReviewStep";
 
 export type { BuilderStepId };
@@ -118,6 +119,9 @@ export function CampaignBuilder({ campaign: initialCampaign, initialStrategy, in
     v2={strategy.context ? { context: strategy.context, campaignName: campaign.name, offerings, revision: strategy.revision, dirty: working !== savedKey, onStrategy: applyStrategy } : undefined} />;
   else if (step === "sequence") content = <SequenceStep campaignId={campaign.id} brief={brief} steps={steps} onSteps={setSteps} strategy={strategy} locked={locked}
     dirty={working !== savedKey} gaps={gaps} aiReady={aiReady} followUpReady={readiness.followUpPrompt} onSaveNow={() => persist(false)} onApproved={applyStrategy} nav={nav} />;
+  // V2 campaigns are previewed by lead, all five emails together.
+  else if (step === "preview" && strategy.context) content = <SequencePreviewStep campaignId={campaign.id} strategy={strategy} canEdit={canEdit} aiReady={aiReady}
+    dirty={working !== savedKey} onGo={go} nav={nav} initial={initialPreview} onStartSending={() => go("review")} />;
   else if (step === "preview") content = <PreviewStep campaignId={campaign.id} strategy={strategy} canEdit={canEdit} aiReady={aiReady}
     dirty={working !== savedKey} onGo={go} nav={nav} initial={initialPreview} />;
   else content = <ReviewStep campaign={campaign} strategy={strategy} canEdit={canEdit} dirty={working !== savedKey} onGo={go}

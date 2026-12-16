@@ -7,6 +7,7 @@ import { IntelligenceError } from "@/lib/outreach/intelligence/errors";
 import { campaignBrief, campaignSequence, campaignStep, draftText } from "@/lib/outreach/intelligence/types";
 import { approveCampaignIntelligence, refineStep, saveCampaignIntelligence, suggestCampaign } from "@/lib/outreach/intelligence/strategy";
 import { draftListQuery, listDrafts } from "@/lib/outreach/intelligence/drafts";
+import { approveSequence, listSequenceLeads, sequenceListQuery, sequencePreviewPayload } from "@/lib/outreach/intelligence/sequencePreview";
 import { approvePersonalized, generatePersonalized, personalizationContext, savePersonalized } from "@/lib/outreach/intelligence/personalization";
 import { reviewCampaign } from "@/lib/outreach/intelligence/review";
 import { leadPreviewPayload } from "@/lib/outreach/intelligence/preview";
@@ -27,6 +28,8 @@ const actionSchema = z.discriminatedUnion("action", [
     instruction: z.string().trim().max(1000).optional() }),
   z.object({ action: z.literal("edit"), ...leadFields, id: z.uuid(), content: draftText }),
   z.object({ action: z.literal("approveDraft"), ...leadFields, id: z.uuid() }),
+  // A V2 lead's emails approved together (Preview, one lead at a time).
+  z.object({ action: z.literal("approveSequence"), leadId: z.uuid() }),
 ]);
 function failure(error: unknown) {
   const known = error instanceof IntelligenceError || error instanceof ImportedLeadError;
@@ -41,6 +44,9 @@ export async function GET(request: Request, { params }: Params) {
       const id = z.uuid().parse((await params).id);
       const query = new URL(request.url).searchParams;
       if (query.has("review")) return Response.json(await reviewCampaign(id));
+      if (query.has("sequences")) return Response.json(await listSequenceLeads(id, sequenceListQuery.parse(Object.fromEntries(query))));
+      const sequence = query.get("sequence");
+      if (sequence) return Response.json(await sequencePreviewPayload(id, z.uuid().parse(sequence)));
       if (query.has("drafts")) return Response.json(await listDrafts(id, draftListQuery.parse(Object.fromEntries(query))));
       const lead = query.get("lead");
       if (lead) {
@@ -71,6 +77,11 @@ export async function POST(request: Request, { params }: Params) {
       if (input.action === "approve") return Response.json({ intelligence: await approveCampaignIntelligence(id, input.revision, org.userId) });
       if (input.action === "refineStep") {
         return Response.json({ step: await refineStep(id, { brief: input.brief, steps: input.steps, index: input.index, request: input.request }, org.organizationName, request.signal) });
+      }
+      if (input.action === "approveSequence") {
+        const result = await approveSequence(id, input.leadId, org.userId);
+        if ((await getCampaign(id))?.status === "active") await requestSameDayQueueRefresh([id]);
+        return Response.json(result);
       }
       const context = await personalizationContext(id, input.leadId, input.step);
       if (context.lead.currentStep >= input.step) throw new IntelligenceError("This step has already been sent.");

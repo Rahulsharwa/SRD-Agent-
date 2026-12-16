@@ -37,7 +37,8 @@ const { addPeopleToEmailCampaign } = await import("@/lib/leads/campaignAssignmen
 const { updateEmailitConsent } = await import("@/lib/outreach/emailit/campaign");
 const { buildMailboxQueues } = await import("@/lib/outreach/buildQueue");
 const { runSchedulerTick } = await import("@/lib/outreach/scheduler");
-const { approvePersonalized, generatePersonalized, personalizationContext } = await import("@/lib/outreach/intelligence/personalization");
+const { generatePersonalized, personalizationContext } = await import("@/lib/outreach/intelligence/personalization");
+const { approveSequence, listSequenceLeads, sequencePreviewPayload } = await import("@/lib/outreach/intelligence/sequencePreview");
 const { defaultContext } = await import("@/lib/outreach/v2/context");
 const { emailDigest } = await import("@/lib/imported-leads/activity");
 const { mailboxes, outreachEmailDrafts, outreachEmails, outreachLeads } = await import("@/lib/outreach/schema");
@@ -171,11 +172,27 @@ await runInOrganization(orgId, async () => {
     && after.find((row) => row.step === 3)!.id !== written.find((row) => row.step === 3)!.id && Boolean(after.find((row) => row.step === 3)!.body?.includes("Rewritten as asked")),
   after.map((row) => [row.step, row.id === written.find((before) => before.step === row.step)?.id]));
 
-  // --- Approve all five, start sending: the pre-written follow-up goes out on the thread. ---
-  for (const step of [1, 2, 3, 4, 5]) {
-    const stepContext = await personalizationContext(campaign.id, linaLead.id, step);
-    await approvePersonalized(stepContext, stepContext.draft!.id, userId);
-  }
+  // --- Preview by lead: five marks and one status per lead; the lead's page; one approval for all five. ---
+  const listed = await listSequenceLeads(campaign.id, { status: "all", q: "", page: 1 });
+  const status = (personId: string, rows = listed.rows) => rows.find((row) => row.email === [lina, omar, pia].find((item) => item.id === personId)?.email);
+  check("the list shows five marks per lead", status(lina.id)?.marks.join() === "ready,ready,ready,ready,ready", status(lina.id)?.marks);
+  check("a written lead needs review, a held lead needs review with nothing written, a refused one is a problem",
+    status(lina.id)?.status === "needs_review" && status(omar.id)?.status === "needs_review" && status(omar.id)?.marks[0] === "held"
+    && status(pia.id)?.status === "problem", listed.rows.map((row) => [row.email, row.status, row.marks[0]]));
+  const filtered = await listSequenceLeads(campaign.id, { status: "problem", q: "", page: 1 });
+  check("the status filter and counts agree", filtered.rows.length === 1 && listed.counts.problem === 1 && listed.counts.needs_review === 2 && !listed.allApproved, listed.counts);
+  const page = await sequencePreviewPayload(campaign.id, linaLead.id);
+  const planned = page.emails.map((email) => email.plannedAt);
+  const gaps = planned.slice(1).map((at, index) => Math.round((Date.parse(at!) - Date.parse(planned[index]!)) / 86_400_000));
+  check("the lead's page has five emails with planned dates on the Corporate schedule (days 0/3/7/12/18)", page.emails.length === 5
+    && planned.every(Boolean) && gaps.join() === "3,4,5,6" && new Date(planned[0]!).getUTCHours() === 9, { planned, gaps });
+  check("each email explains itself", page.emails.every((email) => (email.why?.techniques.length ?? 0) > 0 && email.angle.length > 0));
+  await rejects("approving a lead with nothing written is refused", () => approveSequence(campaign.id, omarLead.id, userId), /Write emails 1, 2, 3, 4, 5 before approving/);
+  const approval = await approveSequence(campaign.id, linaLead.id, userId);
+  check("one approval covers all five", approval.applied === 5 && approval.total === 5, approval);
+  const afterApproval = await listSequenceLeads(campaign.id, { status: "all", q: "", page: 1 });
+  check("the lead is approved, five green marks", status(lina.id, afterApproval.rows)?.status === "approved"
+    && Boolean(status(lina.id, afterApproval.rows)?.marks.every((mark) => mark === "approved")));
   await setCampaignStatus(campaign.id, "paused");
   await db.update(outreachLeads).set({ sequenceStatus: "sequence_completed" }).where(and(eq(outreachLeads.campaignId, campaign.id), sql`${outreachLeads.id} <> ${linaLead.id}`));
   await setCampaignStatus(campaign.id, "active", (await getCampaign(campaign.id))!);

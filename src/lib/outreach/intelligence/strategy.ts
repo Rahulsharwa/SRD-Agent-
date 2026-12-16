@@ -189,7 +189,7 @@ export async function approveCampaignIntelligence(id: string, revision: number, 
     const v2 = v2Context(row);
     const [outreachPrompt, followUpPrompt, profile, ...v2Prompts] = await Promise.all([
       currentPublishedPrompt("outreach"), currentPublishedPrompt("followUp"), approvedOrganizationProfile(),
-      ...(v2 ? (["v2Research", "v2FirstTouch", "v2FollowUp", "v2Reply"] as const).map((agent) => currentPublishedPrompt(agent)) : [])]);
+      ...(v2 ? (["v2Research", "v2FirstTouch", "v2FollowUp", "v2Reply", "v2Sequence"] as const).map((agent) => currentPublishedPrompt(agent)) : [])]);
     const [audience] = await tx.select({ total: sql<number>`count(*)::int` }).from(outreachLeads).where(eq(outreachLeads.campaignId, id));
     // The approved revision, kept forever (append-only); enrollments then move or stay by their state.
     await tx.insert(outreachCampaignRevisions).values({
@@ -198,7 +198,8 @@ export async function approveCampaignIntelligence(id: string, revision: number, 
         ...(v2 ? { context: v2 } : {}) },
       audience: { enrolled: audience?.total ?? 0 },
       promptVersions: { outreach: outreachPrompt?.version ?? null, followUp: followUpPrompt?.version ?? null, organizationProfile: profile?.version ?? null,
-        ...(v2 ? { v2Research: v2Prompts[0]?.version ?? null, v2FirstTouch: v2Prompts[1]?.version ?? null, v2FollowUp: v2Prompts[2]?.version ?? null, v2Reply: v2Prompts[3]?.version ?? null } : {}) },
+        ...(v2 ? { v2Research: v2Prompts[0]?.version ?? null, v2FirstTouch: v2Prompts[1]?.version ?? null, v2FollowUp: v2Prompts[2]?.version ?? null, v2Reply: v2Prompts[3]?.version ?? null,
+          v2Sequence: v2Prompts[4]?.version ?? null } : {}) },
       approvedBy: actor, approvedAt, source: "approval",
     }).onConflictDoNothing();
     const switched = await applyRevisionToEnrollments(tx, id, revision);

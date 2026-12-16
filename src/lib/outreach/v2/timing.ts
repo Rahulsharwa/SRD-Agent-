@@ -103,3 +103,20 @@ export function stageTiming(input: {
   if (windowEnd && (now >= windowEnd || dueAt >= windowEnd)) return { status: "missed", reason: "schedule_missed", windowEnd };
   return dueAt <= now ? { status: "due", dueAt } : { status: "wait", dueAt };
 }
+
+/**
+ * The planned day of each of the five emails, for showing (never a send
+ * countdown): a sent email's actual time; otherwise its stage day at 09:00 in
+ * the campaign time zone. Before anything is sent, a Corporate sequence is
+ * planned from the next 09:00 — its first email goes out once approved.
+ */
+export function plannedSequenceDates(context: CampaignContext, sentAt: (Date | null)[], now: Date): (Date | null)[] {
+  const at = (day: string | null) => (day ? zonedTimeToUtc(day, SEND_HOUR, context.timezone) : null);
+  const nextNine = () => {
+    const today = localDate(now, context.timezone);
+    const candidate = zonedTimeToUtc(today, SEND_HOUR, context.timezone);
+    return candidate > now ? candidate : zonedTimeToUtc(addDays(today, 1), SEND_HOUR, context.timezone);
+  };
+  const first = sentAt[0] ?? (context.schedule.kind === "corporate" ? nextNine() : at(plannedStageDay(context, 0, null)));
+  return [0, 1, 2, 3, 4].map((stage) => sentAt[stage] ?? (stage === 0 ? first : at(plannedStageDay(context, stage, first))));
+}

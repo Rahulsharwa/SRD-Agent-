@@ -72,12 +72,14 @@ export function JobProgress({ job, onCancel, onDismiss }: { job: GenerationJob; 
   const { done, review, failed, skipped, pending } = job.counts;
   const label = job.kind === "research" ? "Researching" : "Writing";
   const percent = job.total ? Math.round((job.finished / job.total) * 100) : 100;
-  const summary = [`${done} written`, review && `${review} for review`, failed && `${failed} failed`, skipped && `${skipped} skipped`].filter(Boolean).join(" · ");
+  const summary = [done > 0 && `${done} ${job.kind === "research" ? "researched" : "written"}`, review && `${review} for review`, failed && `${failed} failed`, skipped && `${skipped} skipped`].filter(Boolean).join(" · ");
   return (
     <div className="space-y-1.5 rounded-xl bg-ai-lighter p-3 ring-1 ring-inset ring-ai-light" role="status" aria-live="polite">
       <div className="flex items-center justify-between gap-2 text-paragraph-xs text-text-strong-950">
         <span className="tabular-nums">
-          {active ? `${label} ${job.finished.toLocaleString("en-US")} of ${job.total.toLocaleString("en-US")}` : job.status === "cancelled" ? "Stopped" : "Finished"}
+          {active ? `${label} ${job.finished.toLocaleString("en-US")} of ${job.total.toLocaleString("en-US")}` : job.status === "cancelled" ? "Stopped"
+            // "Finished" only when something was done: a run that wrote nothing says so.
+            : done === 0 ? (job.kind === "research" ? "Nothing was researched" : "Nothing was written") : "Finished"}
           {job.status === "cancelling" ? " · stopping…" : ""}
           {summary ? ` · ${summary}` : ""}
           {active && job.retryAt && pending ? ` · retrying from ${new Date(job.retryAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}

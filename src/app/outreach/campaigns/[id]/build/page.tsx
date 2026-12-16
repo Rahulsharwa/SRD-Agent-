@@ -31,7 +31,10 @@ export default async function CampaignBuildPage({ params, searchParams }: {
     if (!campaign.intelligence && !convertible) redirect(`/outreach/campaigns/${id}`);
     const [leads, mailboxes, byok, model, outreach, followUp, profile] = await Promise.all([
       getCampaignLeadsPage(id, { page: 1, pageSize: 1 }), listMailboxes(), getByokSettings(), agentModelSettings("outreach"),
-      currentPublishedPrompt("outreach"), currentPublishedPrompt("followUp"), approvedOrganizationProfile(),
+      // A V2 campaign is written by its own agents: Agent 05 when a person approves, Agents 02/03 when it sends on its own (plus research).
+      currentPublishedPrompt(!campaign.intelligence?.context ? "outreach" : campaign.intelligence.mode === "manual" ? "v2Sequence" : "v2FirstTouch"),
+      currentPublishedPrompt(campaign.intelligence?.context ? (campaign.intelligence.mode === "manual" ? "v2Research" : "v2FollowUp") : "followUp"),
+      approvedOrganizationProfile(),
     ]);
     return {
       campaign: { id: campaign.id, name: campaign.name, status: campaign.status, priority: campaign.priority,

@@ -6,7 +6,7 @@ import { currentOrganizationId, inOrg, runInOrganization } from "@/lib/tenancy/s
 import { researchPerson } from "@/lib/research/run";
 import { outreachCampaigns, outreachGenerationJobItems as items, outreachGenerationJobs as jobs, outreachLeads, type GenerationItemStatus } from "../schema";
 import { ImportedLeadError } from "@/lib/imported-leads/errors";
-import { IntelligenceError } from "./errors";
+import { IntelligenceError, shownError } from "./errors";
 import { ensureV2Research, generatePersonalized, personalizationContext, V2HeldError } from "./personalization";
 import { MAX_AUTOMATIC_ATTEMPTS, nextAttemptAt } from "./policy";
 
@@ -87,7 +87,8 @@ export async function jobView(job: typeof jobs.$inferSelect) {
   return {
     id: job.id, campaignId: job.campaignId, kind: job.kind, status: job.status, steps: job.steps, concurrency: job.concurrency, total: job.total,
     counts: tally, finished: tally.done + tally.review + tally.failed + tally.skipped,
-    retryAt: retry?.at ? new Date(retry.at).toISOString() : null, lastError: job.lastError, errors,
+    retryAt: retry?.at ? new Date(retry.at).toISOString() : null, lastError: shownError(job.lastError),
+    errors: errors.map((item) => ({ ...item, error: shownError(item.error) })),
     createdAt: job.createdAt.toISOString(), startedAt: job.startedAt?.toISOString() ?? null, finishedAt: job.finishedAt?.toISOString() ?? null,
   };
 }

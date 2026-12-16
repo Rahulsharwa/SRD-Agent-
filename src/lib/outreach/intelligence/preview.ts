@@ -3,6 +3,7 @@ import "server-only";
 
 import { renderEmailHtml } from "@/lib/initial-outreach/content";
 import { personalizationContext } from "./personalization";
+import { shownError } from "./errors";
 
 /** One lead's preview for one step: what the builder shows (route GET ?lead=, and the server-rendered first preview, ADR-006 §9). */
 export async function leadPreviewPayload(campaignId: string, leadId: string, step: number) {
@@ -14,7 +15,7 @@ export async function leadPreviewPayload(campaignId: string, leadId: string, ste
     researchStatus: context.v2.research?.status ?? null, declined: context.v2.declined?.lastError ?? null };
   return { draft, html, v2, ready: context.ready,
     eligible: context.eligible, evidence: context.evidence, sent: context.lead.currentStep >= step, history: context.versions,
-    stale: context.stale, generating: context.generating, failures: context.failures, lastError: context.lastError,
+    stale: context.stale, generating: context.generating, failures: context.failures, lastError: shownError(context.lastError),
     holdReason: context.lead.holdReason, mode: context.strategy.mode, approvedStrategy: Boolean(context.strategy.approvedAt),
     lead: { id: context.lead.id, name: context.person.fullName, email: context.person.email, title: context.person.title, company: context.company?.name ?? null } };
 }
