@@ -35,4 +35,8 @@ export const OUTREACH_PROMPTS = {
     description: "The task line beside a V2 campaign agent's own system prompt (Research, First-touch or Follow-up): run on the record in the user message and return only the agent's output object.",
     template: "Act as the {{agent}} for this campaign. The user message holds the complete trusted record. Follow your system prompt, use only facts, evidence ids and assets in that record, and return exactly one output object in the agent's schema. Identifiers, campaign fields, the recipient and thread headers are copied from the record, never invented. In preview mode nothing is sent.",
   },
+  "outreach/v2-sequence-task": {
+    description: "The task line beside the V2 Sequence writer's (Agent 05) system prompt: write one recipient's five emails in one pass, or rewrite one of them with the others kept, and return only the agent's output object.",
+    template: "Act as the V2 Sequence writer for this campaign. The user message holds the complete trusted record. Follow your system prompt, use only the research, evidence, approved claims and assets in that record, and return exactly one output object in the agent's schema. Identifiers and campaign fields are copied from the record, never invented. In preview mode nothing is sent.{{#rewrite}} Rewrite only email {{rewriteStep}} of 5 (Sequence {{rewriteSequence}}): {{instruction}} Return the other emails exactly as given in rewrite.current_emails.{{/rewrite}}",
+  },
 } satisfies Record<string, PromptDefinition>;

@@ -21,7 +21,8 @@ export type V2Record = {
     workspace_id: string | null; campaign_id: string | null; enrollment_id: string | null; person_id: string | null;
     client_name: string; designation: string | null; company_name: string;
   };
-  context: { now: string; mode: "live" | "preview"; fixture: boolean; timezone?: string };
+  /** planned: a follow-up checked as written ahead by Agent 05, before the emails before it are sent. */
+  context: { now: string; mode: "live" | "preview"; fixture: boolean; timezone?: string; planned?: boolean };
   person: { first_name: string | null; email: string | null; email_verified: boolean; role_verified: boolean };
   account?: { domain: string | null; website: string | null; tier: number | null };
   campaign: {

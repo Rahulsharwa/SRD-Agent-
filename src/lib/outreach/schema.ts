@@ -324,7 +324,7 @@ export const outreachEmailDrafts = pgTable("outreach_email_drafts", {
   subject: text("subject"),
   body: text("body"),
   evidence: jsonb("evidence").notNull().default([]).$type<string[]>(),
-  agent: text("agent").$type<"outreach" | "followUp" | "v2Research" | "v2FirstTouch" | "v2FollowUp">(),
+  agent: text("agent").$type<"outreach" | "followUp" | "v2Research" | "v2Sequence" | "v2FirstTouch" | "v2FollowUp">(),
   agentPromptVersion: integer("agent_prompt_version"),
   taskPromptVersion: integer("task_prompt_version"),
   profileVersion: integer("profile_version"),

@@ -34,7 +34,7 @@ export type PersonalizedDraft = z.infer<typeof draftText> & {
 /** A personalized email as stored (outreach_email_drafts), with its provenance. */
 export type DraftRecord = PersonalizedDraft & {
   status: "generating" | "ready" | "approved" | "needs_review" | "failed" | "superseded" | "sent" | "preview_only";
-  strategyRevision: number; agent: "outreach" | "followUp" | "v2Research" | "v2FirstTouch" | "v2FollowUp" | null; model: string | null;
+  strategyRevision: number; agent: "outreach" | "followUp" | "v2Research" | "v2Sequence" | "v2FirstTouch" | "v2FollowUp" | null; model: string | null;
   agentPromptVersion: number | null; taskPromptVersion: number | null; profileVersion: number | null;
   executionId: string | null; editedBy: string | null;
   /** The validated V2 output (sales intelligence, technique audit); null for legacy drafts. */

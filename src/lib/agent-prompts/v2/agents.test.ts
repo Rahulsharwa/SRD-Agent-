@@ -15,7 +15,7 @@ describe("the V2.0 prompt package", () => {
   });
 
   test("V2 agents are their own slots on their legacy counterparts' models", () => {
-    expect(V2_AGENT_IDS.map(modelRoleFor)).toEqual(["research", "outreach", "followUp", "reply"]);
+    expect(V2_AGENT_IDS.map(modelRoleFor)).toEqual(["research", "outreach", "outreach", "followUp", "reply"]);
     for (const agent of V2_AGENT_IDS) {
       expect(frameworkFor(agent)).toBe("v2-10");
       expect(promptDraft.safeParse(starterPrompt(agent)).success).toBe(true);

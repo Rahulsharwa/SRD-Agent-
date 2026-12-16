@@ -22,7 +22,9 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("approve"), revision: z.number().int().positive() }),
   z.object({ action: z.literal("refineStep"), index: z.number().int().min(0).max(7), request: z.string().trim().min(1).max(1500),
     brief: campaignBrief, steps: z.array(campaignStep).min(1).max(8) }),
-  z.object({ action: z.literal("generate"), ...leadFields, part: z.enum(["all", "subject", "body"]), regenerate: z.boolean().optional() }),
+  z.object({ action: z.literal("generate"), ...leadFields, part: z.enum(["all", "subject", "body"]), regenerate: z.boolean().optional(),
+    // Rewrite with an instruction (V2 sequence writer): the other emails stay as they are.
+    instruction: z.string().trim().max(1000).optional() }),
   z.object({ action: z.literal("edit"), ...leadFields, id: z.uuid(), content: draftText }),
   z.object({ action: z.literal("approveDraft"), ...leadFields, id: z.uuid() }),
 ]);
@@ -73,7 +75,7 @@ export async function POST(request: Request, { params }: Params) {
       const context = await personalizationContext(id, input.leadId, input.step);
       if (context.lead.currentStep >= input.step) throw new IntelligenceError("This step has already been sent.");
       if (input.action === "generate") {
-        const draft = await generatePersonalized(context, input.part, org.organizationName, request.signal, input.regenerate);
+        const draft = await generatePersonalized(context, input.part, org.organizationName, request.signal, input.regenerate, input.instruction || null);
         return Response.json({ draft, html: renderEmailHtml(draft.body) });
       }
       if (input.action === "approveDraft") {

@@ -422,6 +422,12 @@ are copied verbatim into `src/lib/agent-prompts/v2/` with a checksum manifest.
   - A context edit is a new revision and retires drafts that cite the old dates.
   - A person cannot be in two V2 campaigns of different types at once.
 - **Agents.** Research → `outreach_email_drafts` **step 0** (`agent_output`, `scripts/add-draft-agent-output.ts`), which unlocks drafting but never sending. First touch (step 1) and Follow-up (steps 2–5) write `subject`/`body` (Body_Text), with the whole validated output in `agent_output`. Step 0 must never reach a queue, an approval list, a count or the send path: every reader filters `step >= 1`, and `outreach_emails` has a CHECK.
+- **Agent 05, the Sequence writer** (`v2Sequence`; `agent-prompts/v2/agent-05/`, `outreach/v2/sequence.ts`). It writes the five emails of a *manual-approval* V2 campaign in one run; automatic campaigns keep Agents 02/03 (`context.writer`). Its prompt is composed from the Agent 02/03 package sections, and it has its own slot and version history.
+  - Code splits its output into Agent 02/03-shaped outputs, stored as steps 1–5. Follow-ups are checked as `context.planned`: no thread headers until sent.
+  - Code rules: five emails, fixed angles, one ask each, no placeholders, figures only from approved material, no "you missed/ignored my email".
+  - Thin research is its hold: nothing is written. A rewrite changes one email and keeps the other four (`mergeRewrite`).
+  - Its drafts' fingerprint leaves out the sent history, so they stay current after earlier steps send.
+  - `stepForSequence` / `sequenceForStep` are the only 0–4 ↔ 1–5 conversion. Proof: `scripts/e2e/v2-sequence-writer.ts`.
 - **Validation** (`outreach/v2/validate.ts`, ajv Draft-07 + semantics; `actions.ts` `executionEligibility`):
   - Excerpts must be exact substrings of the subject or text.
   - Techniques come from the 33-entry register (`techniques.ts`).

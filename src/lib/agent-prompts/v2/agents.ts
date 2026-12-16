@@ -17,8 +17,17 @@ import firstTouchInput from "./agent-02/example-input.json";
 import followUpInput from "./agent-03/example-input.json";
 import replyInput from "./agent-04/example-input.json";
 import { V2_PROMPTS } from "./package.generated";
+import { sequenceOutputSchema } from "./agent-05/schema";
+import { SEQUENCE_SYSTEM_PROMPT, SEQUENCE_USER_PROMPT } from "./agent-05/prompt";
 
-export const V2_AGENT_IDS = ["v2Research", "v2FirstTouch", "v2FollowUp", "v2Reply"] as const;
+/** Agent 05 declining thin research: the shape of a non-draft result. */
+const sequenceHoldExample = {
+  schema_version: "2.0", agent: 5, identity: firstTouchExample.identity, campaign: firstTouchExample.campaign,
+  action: "human_review", reason_code: "research_too_thin_for_five_emails", review_required: true, emails: [],
+  next_action: { action: "human_review", sequence_complete: false, due_at: null, reason: "The research has one verified fact; five distinct emails need more." },
+};
+
+export const V2_AGENT_IDS = ["v2Research", "v2Sequence", "v2FirstTouch", "v2FollowUp", "v2Reply"] as const;
 export type V2AgentId = (typeof V2_AGENT_IDS)[number];
 
 export const v2Agents = {
@@ -26,6 +35,11 @@ export const v2Agents = {
     packageAgent: "01", number: 1, modelRole: "research", label: "V2 Research",
     objective: "Research one recipient for the selected campaign and plan the first touch plus four follow-ups.",
     schema: research, exampleInput: researchInput, exampleOutput: researchExample,
+  },
+  v2Sequence: {
+    packageAgent: "05", number: 5, modelRole: "outreach", label: "V2 Sequence writer",
+    objective: "Write one recipient's first touch and four follow-ups in one pass, each with its own angle and technique audit, for a person to approve together.",
+    schema: sequenceOutputSchema, exampleInput: firstTouchInput, exampleOutput: sequenceHoldExample,
   },
   v2FirstTouch: {
     packageAgent: "02", number: 2, modelRole: "outreach", label: "V2 First touch",
@@ -55,7 +69,8 @@ export const PACKAGE_TENANT = /protech\s*savvy/i;
  * example is removed. This is the only change ever made to the package text.
  */
 export function v2PackagePrompt(agent: V2AgentId, organizationName: string) {
-  const prompt = V2_PROMPTS[v2Agents[agent].packageAgent];
+  const prompt = agent === "v2Sequence" ? { systemPrompt: SEQUENCE_SYSTEM_PROMPT, userPrompt: SEQUENCE_USER_PROMPT }
+    : V2_PROMPTS[v2Agents[agent].packageAgent as keyof typeof V2_PROMPTS];
   if (PACKAGE_TENANT.test(organizationName)) return { systemPrompt: prompt.systemPrompt, userPrompt: prompt.userPrompt };
   const neutral = (text: string) => text
     .replace(/Example context for a ProTechSavvy workspace is [^.]*\([^)]*\)[^.]*\. This example is not a global offer catalogue\. Do not mention ProTechSavvy in another tenant\. /, "")

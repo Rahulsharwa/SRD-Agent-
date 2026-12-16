@@ -13,8 +13,8 @@ const fixture = <T>(path: string) => JSON.parse(readFileSync(`src/lib/agent-prom
 const RESEARCH = fixture<V2Output>("agent-01/example-output.json");
 const FIRST = fixture<V2Output>("agent-02/example-output.json");
 
-type Agent = "v2Research" | "v2FirstTouch" | "v2FollowUp" | "v2Reply";
-const NUMBER = { v2Research: 1, v2FirstTouch: 2, v2FollowUp: 3, v2Reply: 4 } as const;
+type Agent = "v2Research" | "v2Sequence" | "v2FirstTouch" | "v2FollowUp" | "v2Reply";
+const NUMBER = { v2Research: 1, v2FirstTouch: 2, v2FollowUp: 3, v2Reply: 4, v2Sequence: 5 } as const;
 
 function header(agent: Agent, record: V2Record) {
   return {
@@ -90,6 +90,54 @@ export function followUpOutput(record: V2Record): V2Output {
       { technique_id: "24", technique: "Multi-touch sequencing", reason: "Stage of the sequence.", location: "state", email_excerpt: null, evidence_ids: [] },
     ]),
     next_action: { action: "queue_for_validation", sequence_complete: stage === 4, due_at: null, reason: "Synthetic follow-up." } } as unknown as V2Output;
+}
+
+const SEQUENCE_POINTS = [
+  ["Pick one task the team should do better within a month.", "Measure it before and after with a simple checklist."],
+  ["Score each task 0, 1 or 2 by how independently it is done.", "Review the scores with the manager after two weeks."],
+  ["Walk through one worked example of a single task end to end.", "Compare the checklist before and after that walkthrough."],
+  ["If timing is tight, start with a single team rather than all of them.", "Keep the first trial to one month so it stays easy to stop."],
+  ["The checklist idea works on its own, with or without us.", "If priorities change later, one line is enough to pick this up again."],
+] as const;
+
+/**
+ * Agent 05: the whole sequence for the record — five emails, one per angle,
+ * each with its own bullets and question. `thin` returns the held result.
+ * With `record.rewrite`, email `rewrite.sequence` is rewritten (its opener says so).
+ */
+export function sequenceOutput(record: V2Record & { rewrite?: { sequence: number; instruction: string | null } }, options: { thin?: boolean; engagementClaim?: boolean } = {}): V2Output {
+  const head = { ...header("v2Sequence", record) };
+  if (options.thin) {
+    return { ...head, action: "human_review", reason_code: "RESEARCH_TOO_THIN", review_required: true, emails: [],
+      next_action: { action: "human_review", sequence_complete: false, due_at: null, reason: "Synthetic: one fact is not enough for five emails." } } as unknown as V2Output;
+  }
+  const initial = firstTouchOutput(record).history_draft!;
+  const first = record.person.first_name ?? "there";
+  const angles = ["opportunity", "practical_idea", "proof", "objection", "respectful_close"] as const;
+  const openers = ["", "One practical idea you can use whether or not we talk.", "Here is how that idea looks on a real task.",
+    "A common worry is time, so here is a smaller way to start.", "This is my last note on this, so I will keep it short."];
+  const asks = ["", "Would that fit how your team reviews training?", "Would an example like this help your managers?",
+    "Would a one-team trial be easier to agree?", ""];
+  const emails = angles.map((angle, sequence) => {
+    if (sequence === 0) {
+      return { Sequence: 0, angle, Subject: initial.Subject, Body_Text: initial.Body_Text, sales_intelligence: firstTouchOutput(record).sales_intelligence };
+    }
+    const rewritten = record.rewrite?.sequence === sequence;
+    const opener = options.engagementClaim && sequence === 1 ? "Following up on my last email, in case you missed it." : rewritten ? `Rewritten as asked: ${openers[sequence]}` : openers[sequence]!;
+    const body = [
+      `Dear ${first},`, opener,
+      SEQUENCE_POINTS[sequence]!.map((point) => `- ${point}`).join("\n"),
+      asks[sequence] || "Thank you for reading, and all the best with the year ahead.",
+      "All the best,", record.company_knowledge.approved_signature ?? "", record.company_knowledge.required_footer ?? "",
+    ].filter(Boolean).join("\n\n");
+    return { Sequence: sequence, angle, Subject: `Re: ${initial.Subject}`, Body_Text: body,
+      sales_intelligence: { ...intelligence([
+        { technique_id: "25", technique: "Value-added follow-ups", reason: "New value.", location: "Bullets", email_excerpt: SEQUENCE_POINTS[sequence]![0], evidence_ids: [] },
+        { technique_id: "24", technique: "Multi-touch sequencing", reason: "Stage of the sequence.", location: "state", email_excerpt: null, evidence_ids: [] },
+      ]), new_value: `Synthetic angle ${angle}.` } };
+  });
+  return { ...head, action: "draft_sequence", reason_code: "SYNTHETIC_SEQUENCE", review_required: false, emails,
+    next_action: { action: "await_approval", sequence_complete: false, due_at: null, reason: "Synthetic sequence for approval." } } as unknown as V2Output;
 }
 
 /** The record the runner put in the request (the V2 user prompt's JSON.stringify($json)). */

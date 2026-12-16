@@ -21,6 +21,8 @@ const occasion: V2Fixture = { key: "occasion", label: "Occasion (Christmas)", re
 
 export const V2_FIXTURES: Record<V2AgentId, V2Fixture[]> = {
   v2Research: [...corporate(researchInput), event, occasion],
+  // Agent 05 writes from the same record as the first touch (stage 0, research attached).
+  v2Sequence: [...corporate(firstTouchInput), event, occasion],
   v2FirstTouch: [...corporate(firstTouchInput), event, occasion],
   v2FollowUp: corporate(followUpInput),
   v2Reply: [...corporate(replyInput), { key: "opt-out", label: "Opt-out reply", record: optOut as Record<string, unknown> },

@@ -9,10 +9,11 @@ import { ROUTING_TECHNIQUES, TECHNIQUE_BY_ID, techniqueNameMatches } from "@/lib
 import { actionIssues } from "./actions";
 import { v2Bullets, v2HtmlMatchesText, v2Paragraphs } from "./html";
 import type { V2Output, V2Record } from "./types";
+import { validateV2Sequence, type V2SequenceOutput } from "./sequence";
 
 export type V2Validation = { ok: boolean; errors: string[]; warnings: string[] };
 
-const AGENT_NUMBER: Record<V2AgentId, number> = { v2Research: 1, v2FirstTouch: 2, v2FollowUp: 3, v2Reply: 4 };
+const AGENT_NUMBER: Record<V2AgentId, number> = { v2Research: 1, v2FirstTouch: 2, v2FollowUp: 3, v2Reply: 4, v2Sequence: 5 };
 const EMAIL_TYPE = { v2FirstTouch: "Initial Outreach", v2FollowUp: "Follow-Up", v2Reply: "Reply" } as const;
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
 const stripRe = (subject: string) => subject.replace(/^(\s*re:\s*)+/i, "").trim();
@@ -41,6 +42,8 @@ function citableIds(record: V2Record) {
 }
 
 export function validateV2Output(agent: V2AgentId, output: V2Output, record: V2Record): V2Validation {
+  // Agent 05 is checked as the five per-email outputs it is split into (sequence.ts).
+  if (agent === "v2Sequence") return validateV2Sequence(output as unknown as V2SequenceOutput, record);
   const errors: string[] = [];
   const warnings: string[] = [];
   const live = record.context.mode === "live";
@@ -78,7 +81,7 @@ export function validateV2Output(agent: V2AgentId, output: V2Output, record: V2R
   }
 
   const draft = output.history_draft;
-  if (draft) checkDraft(agent as Exclude<V2AgentId, "v2Research">, draft, record, errors, warnings);
+  if (draft) checkDraft(agent as "v2FirstTouch" | "v2FollowUp" | "v2Reply", draft, record, errors, warnings);
   if (output.sales_intelligence) checkTechniques(output, record, errors);
   else errors.push("A V2 writer must return sales_intelligence.");
   if (agent === "v2Reply") checkReply(output, record, errors);
@@ -134,7 +137,10 @@ function checkDraft(agent: "v2FirstTouch" | "v2FollowUp" | "v2Reply", draft: Non
 
   if (agent !== "v2FirstTouch") {
     const thread = record.inbound?.thread_id ?? record.history.find((item) => item.thread_id)?.thread_id ?? null;
-    if (live && (!draft.Thread_ID || !draft.In_Reply_To)) errors.push("A live continuation needs the real thread headers.");
+    // A pre-written follow-up (Agent 05) gets its thread when it is sent; it carries none until then.
+    if (record.context.planned) {
+      if (draft.Thread_ID || draft.In_Reply_To || draft.References.length) errors.push("A pre-written follow-up has no thread headers; they are set when it is sent.");
+    } else if (live && (!draft.Thread_ID || !draft.In_Reply_To)) errors.push("A live continuation needs the real thread headers.");
     if (draft.Thread_ID && thread && draft.Thread_ID !== thread) errors.push("Thread_ID is not the conversation's thread.");
     const known = new Set<string>(record.history.map((item) => item.message_id).concat(record.inbound?.message_id ?? null).filter((id): id is string => Boolean(id)));
     if (draft.In_Reply_To && !known.has(draft.In_Reply_To)) errors.push("In_Reply_To is not a message of this conversation.");

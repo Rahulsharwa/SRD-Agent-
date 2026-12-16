@@ -13,7 +13,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { firstTouchOutput, followUpOutput, holdOutput, openRouterStub, researchOutput } from "./v2/synthetic";
+import { firstTouchOutput, followUpOutput, holdOutput, openRouterStub, researchOutput, sequenceOutput } from "./v2/synthetic";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
 if (!["127.0.0.1", "localhost", "::1"].includes(url.hostname)) throw new Error("Refusing to run against a non-local DATABASE_URL.");
@@ -61,6 +61,7 @@ const calls: { agent: string; email: string | null; mode: string }[] = [];
 const holdFor = new Set<string>();
 globalThis.fetch = openRouterStub((agent, record) => {
   if (agent === "v2Research") return researchOutput(record);
+  if (agent === "v2Sequence") return sequenceOutput(record, { thin: holdFor.has(record.person.email ?? "") });
   if (holdFor.has(record.person.email ?? "")) return holdOutput(agent, record);
   return agent === "v2FirstTouch" ? firstTouchOutput(record) : followUpOutput(record);
 }, (agent, record) => calls.push({ agent, email: record.person.email, mode: record.context.mode }));
@@ -94,7 +95,7 @@ await runInOrganization(orgId, async () => {
   await db.insert(gridProviderCredentials).values({ providerId: connection!.id, encryptedPayload: encryptIntegrationCredentials({ apiKey: "fixture-key" }) });
   await saveByokSettings({ connectionId: connection!.id, providers: ["openrouter"], modelsByProvider: { openrouter: ["fixture/model"] },
     defaultModel: { provider: "openrouter", modelId: "fixture/model" }, transcriptionModel: null, byokOnlyConfirmed: false });
-  for (const agent of ["v2Research", "v2FirstTouch", "v2FollowUp"] as const) {
+  for (const agent of ["v2Research", "v2Sequence", "v2FirstTouch", "v2FollowUp"] as const) {
     await createPromptDraft(agent, 0, promptDraft.parse({ ...v2PackagePrompt(agent, "Northwind Learning"), summary: "V2 e2e" }), userId);
     await approvePromptVersion(agent, 1, userId);
     await publishPromptVersion(agent, 1, userId);
@@ -250,7 +251,8 @@ await runInOrganization(orgId, async () => {
   const { generatePersonalized } = await import("@/lib/outreach/intelligence/personalization");
   const context = await personalizationContext(manual.id, rheaLead.id, 1);
   const written = await generatePersonalized(context, "all", "Northwind Learning", AbortSignal.timeout(20_000));
-  check("manual mode writes a ready draft that waits for approval", written.status === "ready" && Boolean(written.agentOutput), written.status);
+  check("manual mode writes a ready draft that waits for approval (Agent 05)", written.status === "ready" && Boolean(written.agentOutput)
+    && calls.at(-1)?.agent === "v2Sequence", { status: written.status, agent: calls.at(-1)?.agent });
   const fresh = await personalizationContext(manual.id, rheaLead.id, 1);
   await rejects("an edit that drops the footer is refused", () => savePersonalized(fresh, { subject: written.subject, body: written.body.replace("Reply stop to end follow-ups.", "") }, [], true, userId), /exactly once/);
   const edited = await savePersonalized(fresh, { subject: written.subject, body: written.body.replace("Would a short conversation about this be useful?", "Is this worth ten minutes?") }, [], true, userId);

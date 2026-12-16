@@ -33,6 +33,12 @@ export const V2_ACTION_RULES: Record<V2AgentId, Record<string, ActionRule>> = {
     route_reply: blocked(["pause_and_route_reply"]),
     human_review: blocked(["human_review"], true),
   },
+  v2Sequence: {
+    draft_sequence: { next: ["await_approval", "queue_for_validation"], draft: true, forcesReview: false },
+    hold: blocked(["hold", "human_review", "no_action"]),
+    stop: blocked(["stop", "suppress_person", "block_address", "close", "no_action"]),
+    human_review: blocked(["human_review"], true),
+  },
   v2FirstTouch: {
     draft_initial: { next: ["await_approval", "queue_for_validation"], draft: true, forcesReview: false },
     hold: blocked(["hold", "human_review", "no_action"]),

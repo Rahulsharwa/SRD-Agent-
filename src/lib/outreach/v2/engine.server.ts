@@ -21,6 +21,7 @@ import { MAX_AUTOMATIC_ATTEMPTS, nextAttemptAt } from "../intelligence/policy";
 import { IntelligenceError } from "../intelligence/errors";
 import { storableV2Output } from "./persist";
 import { validateV2Output } from "./validate";
+import { mergeRewrite, stepForSequence, validateV2Sequence, type V2SequenceEmail, type V2SequenceOutput } from "./sequence";
 import type { V2Output, V2Record } from "./types";
 import type { SentEmail } from "./record";
 
@@ -94,6 +95,46 @@ export async function runV2Agent(agent: V2AgentId, record: V2Record, organizatio
   const meta = info as Parameters<Parameters<typeof run>[0]>[1] | null;
   return { output, warnings, info: { model: meta?.model ?? null, agentPromptVersion: meta?.agentPromptVersion ?? null, profileVersion: meta?.profileVersion ?? null,
     executionId: meta?.executionId ?? null, taskPromptVersion: task.version ?? null } };
+}
+
+export type SequenceRewrite = { sequence: number; instruction: string | null; current: (V2SequenceEmail | null)[] };
+
+/**
+ * One Agent 05 run: the whole sequence, or — with `rewrite` — one email with
+ * the other four given as context and kept exactly as they were. The schema,
+ * the sequence rules and every email's Agent 02/03 checks run inside the
+ * runner, so an invalid sequence is retried, then refused.
+ */
+export async function runV2Sequence(record: V2Record, organization: string, personId: string, signal: AbortSignal, rewrite?: SequenceRewrite) {
+  const [run, task] = await Promise.all([prepareLeadAgent("v2Sequence", organization, personId, signal), getPrompt("outreach/v2-sequence-task", rewrite
+    ? { rewrite: true, rewriteStep: stepForSequence(rewrite.sequence), rewriteSequence: rewrite.sequence, instruction: rewrite.instruction?.trim() || "make it clearer and more specific to this person." }
+    : { rewrite: false })]);
+  let warnings: string[] = [];
+  let merged: V2SequenceOutput | null = null;
+  let info: Parameters<Parameters<typeof run>[0]>[1] | null = null;
+  const input = rewrite ? { ...record, rewrite: { sequence: rewrite.sequence, instruction: rewrite.instruction,
+    current_emails: rewrite.current.filter((email): email is V2SequenceEmail => email !== null)
+      .map(({ Sequence, angle, Subject, Body_Text }) => ({ Sequence, angle, Subject, Body_Text })) } } : record;
+  await withApiUsage({ campaignId: record.identity.campaign_id ?? undefined }, () => run((infer, meta) => {
+    info = meta;
+    return infer({
+      contract: agentOutputContract("v2Sequence"),
+      tool: "submit_v2Sequence",
+      instructions: task.text,
+      input,
+      validate: (value) => {
+        const output = value as V2SequenceOutput;
+        const candidate = rewrite && output.action === "draft_sequence" ? mergeRewrite(output, rewrite.sequence, rewrite.current) : output;
+        const result = validateV2Sequence(candidate, record, rewrite ? { only: rewrite.sequence } : {});
+        if (!result.ok) throw new Error(`Fix these and return the whole object again: ${result.errors.join(" ")}`);
+        warnings = result.warnings;
+        merged = candidate;
+      },
+    });
+  }));
+  const meta = info as Parameters<Parameters<typeof run>[0]>[1] | null;
+  return { output: merged! as V2SequenceOutput, warnings, info: { model: meta?.model ?? null, agentPromptVersion: meta?.agentPromptVersion ?? null,
+    profileVersion: meta?.profileVersion ?? null, executionId: meta?.executionId ?? null, taskPromptVersion: task.version ?? null } };
 }
 
 /**
