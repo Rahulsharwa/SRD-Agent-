@@ -62,8 +62,9 @@ export function ExecutionPanel({ campaignId, monitor, fixtures, live, canEdit }:
       const response = await fetch(target, action ? {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
       } : undefined);
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Could not load the run.");
+      // A crash before the route's own handler answers with an empty body: report it, not a JSON parse error.
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result) throw new Error(result?.error ?? "Could not load the run. Reload the page and try again.");
       setView(result);
       setSelectedProfiles([]);
       if (action === "start") startKey.current = null;

@@ -56,8 +56,8 @@ export function Recommendations({ campaignId, revision, method, canEdit, dirty }
     fetch(path, { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "suggest", revision, requestId, candidateNames: [] }) })
       .then(async (response) => {
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error);
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result) throw new Error(result?.error);
         setSet(result);
       }).catch(() => setError("Could not generate suggestions. Retry from the strategist panel."));
   }, [autoSuggest, canEdit, campaignId, method, path, revision, router]);
@@ -71,8 +71,8 @@ export function Recommendations({ campaignId, revision, method, canEdit, dirty }
           candidateNames: candidates.split(/\r?\n/).map((name) => name.trim()).filter(Boolean).slice(0, 50) }
           : { action, revision, requestId: set?.id, indexes: [...selected].sort((a, b) => a - b) }),
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Could not update recommendations.");
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result) throw new Error(result?.error ?? "Could not update recommendations.");
       if (action === "suggest") { setSet(result); setSelected([]); pendingKey.current = null; }
       else router.refresh();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not update recommendations."); }

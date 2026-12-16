@@ -74,8 +74,8 @@ export function DiscoveryEditor({ initial, campaignId, revision, status, canEdit
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(campaignId ? { action, revision, ...(saved ? { config: saved } : {}) } : saved),
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Campaign update failed.");
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result) throw new Error(result?.error ?? "Campaign update failed.");
       if (!campaignId) router.push(`/lead-discovery/campaigns/${result.id}${suggest ? "?suggest=keywords" : ""}`);
       router.refresh();
     } catch (cause) {
