@@ -1,4 +1,5 @@
 import type { ExecutionMonitor } from "@/lib/discovery/execution/monitor";
+import { keywordTarget } from "@/lib/discovery/execution/keyword-target";
 
 /** Plain-language view of a discovery run, shared by the run panel and the campaign list. Client-safe. */
 export type BadgeColor = "gray" | "blue" | "orange" | "red" | "green";
@@ -35,7 +36,8 @@ export const batchStatus = (status: string) => batchView[status] ?? { label: sta
 const stopReasons: Record<string, string> = {
   actor_exhausted: "no more results",
   empty_page_retry: "searching an empty page again",
-  page_limit: "page limit reached",
+  page_limit: "searched 3× the pages; most results were people already found",
+  target_reached: "target reached",
   profile_limit: "profile limit reached",
   exhaustion_unconfirmed: "results ended on duplicates",
   ambiguous: "needs identity review",
@@ -43,6 +45,9 @@ const stopReasons: Record<string, string> = {
   cost_above_reservation: "cost above estimate",
   outcome_unknown: "waiting on provider",
 };
+/** New profiles a keyword is after (pages × 10, or the lower per-keyword cap); null for non-keyword batches. */
+export const batchTarget = (batch: { max_pages: number | null; profile_cap: number | null }) =>
+  batch.max_pages ? keywordTarget(batch.max_pages, batch.profile_cap) : null;
 export const stopReason = (disposition: string | null) => disposition ? stopReasons[disposition] ?? disposition.replaceAll("_", " ") : null;
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 });

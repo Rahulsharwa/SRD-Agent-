@@ -94,7 +94,8 @@ try {
   assert.equal((await route.POST(request(member.cookie, "POST"), params)).status, 403);
   assert.equal((await route.POST(request(owner.cookie, "POST", "http://cross-origin.example.test"), params)).status, 403);
   process.env.DISCOVERY_FIXTURES = "false";
-  assert.equal((await route.POST(request(owner.cookie, "POST"), params)).status, 403);
+  // Fixtures off and no Apify connected: "Connect Apify" (409) since live runs arrived in 9606b88.
+  assert.equal((await route.POST(request(owner.cookie, "POST"), params)).status, 409);
   process.env.DISCOVERY_FIXTURES = "true";
   assert.equal((await route.POST(request(other.cookie, "POST"), params)).status, 404);
   assert.equal((await route.POST(request(owner.cookie, "POST"), params)).status, 200);
@@ -396,13 +397,13 @@ try {
   assert.equal(report.budget.settled, "625000");
 
   for (const [config, reason] of [
-    [keywordConfig(200, 11, 1), "page_limit"], [keywordConfig(200, 1), "profile_limit"], [keywordConfig(30), "budget_limit"],
+    [keywordConfig(200, 11, 1), "target_reached"], [{ ...keywordConfig(200), maxProfilesPerKeyword: 1 } as DiscoveryConfig, "profile_limit"], [keywordConfig(30), "budget_limit"],
   ] as const) {
     const limited = await startKeyword(config);
     for (let tick = 0; tick < 12; tick++) await runScheduledDiscoveryFixtures();
     const view = await monitor(limited.campaign_id);
     assert.equal(view.selected?.status, "completed");
-    assert.ok(view.batches.some((batch) => batch.disposition === reason), reason);
+    assert.ok(view.batches.some((batch) => batch.disposition === reason), reason + " " + JSON.stringify(view.batches.map((b) => [b.pages, b.saved, b.disposition])));
   }
   for (const [size, cap] of [[2, 0], [10, 20]] as const) {
     const base = keywordConfig(500);
@@ -447,6 +448,40 @@ try {
     assert.equal((await monitor(run.campaign_id, run.id)).keywordProfiles.length, expected * 2);
   }
   console.log("PASS full-page processing in groups of 2 and 10, unlimited exhaustion, independent 20-profile caps, invalid and duplicate accounting");
+
+  // N pages = N × 10 NEW people: repeats are made up with further pages, up to 3× the pages.
+  for (const [label, pages, fresh, expectedPages, expectedSaved, reason] of [
+    ["target", 2, 8, 3, 20, "target_reached"], ["ceiling", 1, 0, 3, 0, "page_limit"],
+  ] as const) {
+    const base = keywordConfig(500);
+    assert.equal(base.method, "keyword");
+    const run = await startKeyword({ ...base, method: "keyword", maxProfilesPerKeyword: 0, keywords: [base.keywords[0]],
+      serp: { resultsPerPage: 10, maxPagesPerKeyword: pages } });
+    const calls: number[] = [];
+    const mocked: SerpTransport = async (input, init) => {
+      const path = new URL(input).pathname;
+      if (init.method === "POST") {
+        calls.push(JSON.parse(String(init.body)).page);
+        return Response.json({ data: { id: "Target" + calls.length, status: "RUNNING" } });
+      }
+      const id = path.split("/").find(part => /^Target\d+$/.test(part))!;
+      const page = calls[Number(id.slice(6)) - 1];
+      if (path.includes("/actor-runs/")) return Response.json({ data: { id, status: "SUCCEEDED", defaultDatasetId: id, usageTotalUsd: 0.0005 } });
+      // "target": 8 people never seen before and 2 repeats a page. "ceiling": a different page each time,
+      // but only people the "target" run already saved (its first 20: 8 a page, then 4 to reach its target).
+      const seen = (index: number) => `https://www.linkedin.com/in/target-target-${Math.floor(index % 20 / 8) + 1}-${index % 20 % 8}`;
+      const results = Array.from({ length: 10 }, (_, n) => ({ url: n < fresh
+        ? `https://www.linkedin.com/in/target-${label}-${page}-${n}` : seen(label === "ceiling" ? (page - 1) * 7 + n : n) }));
+      return Response.json([{ page_number: page, next_page: page + 1, results }]);
+    };
+    for (let tick = 0; tick < 12; tick++) await advance(run.campaign_id, run.id, keywordFixtureAdapter(mocked));
+    const view = await monitor(run.campaign_id, run.id);
+    assert.equal(view.selected?.status, "completed", label);
+    assert.deepEqual(calls, Array.from({ length: expectedPages }, (_, index) => index + 1), label);
+    assert.equal(view.batches[0].saved, expectedSaved, label);
+    assert.deepEqual([view.batches[0].max_pages, view.batches[0].disposition], [pages, reason], label);
+  }
+  console.log("PASS N pages = N × 10 new people: repeats searched past, stopped at the target or 3× the pages");
   const afterKeyword = await sideEffects();
   const applicationWrites = (rows: typeof afterSeed) => rows.map((row) => Object.entries(row).filter(([key]) => key !== "external_usage"));
   assert.deepEqual(applicationWrites(afterKeyword), applicationWrites(afterSeed));

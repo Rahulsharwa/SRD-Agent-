@@ -10,6 +10,7 @@ import { configuration, configurationIssues, type DiscoveryConfig } from "@/lib/
 import type { DiscoveryApprovalStatus } from "@/lib/discovery/schema";
 import { Field, FieldGroup } from "./Field";
 import { KeywordRows, keywordRows, keywordSpecs, type KeywordRow } from "./KeywordRows";
+import { keywordTarget } from "@/lib/discovery/execution/keyword-target";
 
 type Work = "save" | "review" | "approve";
 const lines = (text: string) => text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
@@ -133,13 +134,13 @@ export function DiscoveryEditor({ initial, campaignId, revision, status, canEdit
         <FieldGroup title="Limits">
           <div className="grid gap-3 sm:grid-cols-3">
             {keyword ? <>
-              <Field label="Pages per keyword" hint="About 10 profiles a page.">
+              <Field label="Pages per keyword" hint={`${keywordTarget(serp.maxPagesPerKeyword || 0, config.maxProfilesPerKeyword)} new people per keyword${config.maxProfilesPerKeyword && config.maxProfilesPerKeyword < (serp.maxPagesPerKeyword || 0) * 10 ? " (capped below)" : ": 10 a page"}. Repeats are skipped and made up with further pages.`}>
                 <input className={inputClass} type="number" min={1} max={10000} required value={serp.maxPagesPerKeyword || ""}
                   onChange={(event) => setSerp({ maxPagesPerKeyword: event.target.valueAsNumber })} />
               </Field>
-              <Field label="Profiles per keyword" hint="0 means no limit.">
+              <Field label="Profiles per keyword" hint="Optional lower cap. 0 = pages × 10.">
                 <input className={inputClass} type="number" required min={0} max={5000}
-                  value={Number.isFinite(config.maxProfilesPerKeyword ?? config.maxProfiles) ? (config.maxProfilesPerKeyword ?? config.maxProfiles) : ""}
+                  value={Number.isFinite(config.maxProfilesPerKeyword ?? 0) ? (config.maxProfilesPerKeyword ?? 0) : ""}
                   onChange={(event) => setConfig({ ...config, maxProfilesPerKeyword: event.target.valueAsNumber })} />
               </Field>
             </> : <Field label="Maximum profiles">
