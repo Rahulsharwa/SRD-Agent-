@@ -74,7 +74,7 @@ export function NewCampaignForm({ emailit, defaultSender, canManageConnections, 
           </p>
         ) : (
           <>
-            <CampaignContextFields value={context} onChange={setContext} offerings={offerings} idPrefix="new-campaign" />
+            <CampaignContextFields value={context} onChange={setContext} offerings={offerings} idPrefix="new-campaign" campaignName={name} />
             <ContextSummary context={context} name={name.trim()} now={now} />
             <p className="text-paragraph-xs text-text-sub-600">
               Five emails: a researched first touch and four follow-ups.{" "}

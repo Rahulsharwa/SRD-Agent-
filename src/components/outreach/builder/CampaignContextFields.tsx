@@ -1,11 +1,14 @@
 "use client";
 
-import { RiBuilding2Line, RiCalendarEventLine, RiGift2Line } from "@remixicon/react";
+import { useState } from "react";
+import { RiBuilding2Line, RiCalendarEventLine, RiGift2Line, RiSparkling2Line } from "@remixicon/react";
+import * as Button from "@/components/alignui/button";
 import * as Checkbox from "@/components/alignui/checkbox";
 import * as Input from "@/components/alignui/input";
 import * as Select from "@/components/alignui/select";
 import * as Textarea from "@/components/alignui/textarea";
 import { cn } from "@/utils/cn";
+import { api, ApiError } from "./api";
 import {
   CAMPAIGN_TYPE_LABEL, DEFAULT_SCHEDULES, V2_STAGES, campaignContext, contextFacts, contextSummary,
   type CampaignContext, type CampaignTypeKey,
@@ -86,9 +89,9 @@ function setStageDay(context: CampaignContext, stage: number, value: number): Ca
  * The V2 campaign context (type, event or occasion, offering, objective,
  * schedule). Controlled; validation is `campaignContext`, shown by the parent.
  */
-export function CampaignContextFields({ value, onChange, offerings, disabled, typeLocked, idPrefix = "ctx" }: {
+export function CampaignContextFields({ value, onChange, offerings, disabled, typeLocked, idPrefix = "ctx", campaignName }: {
   value: CampaignContext; onChange: (value: CampaignContext) => void; offerings: string[];
-  disabled?: boolean; typeLocked?: boolean; idPrefix?: string;
+  disabled?: boolean; typeLocked?: boolean; idPrefix?: string; campaignName?: string;
 }) {
   const set = (patch: Partial<CampaignContext>) => onChange({ ...value, ...patch });
   const id = (name: string) => `${idPrefix}-${name}`;
@@ -175,6 +178,7 @@ export function CampaignContextFields({ value, onChange, offerings, disabled, ty
       <Field id={id("objective")} label="Objective" hint="What a good outcome looks like for the person reading the email.">
         <Textarea.Root id={id("objective")} rows={3} maxLength={1800} disabled={disabled} value={value.objective} onChange={(event) => set({ objective: event.target.value })} />
       </Field>
+      {!disabled && <div className="-mt-3"><ObjectiveSuggestions context={value} campaignName={campaignName} onPick={(objective) => set({ objective })} /></div>}
       <Field id={id("instructions")} label="Additional instructions (optional)">
         <Textarea.Root id={id("instructions")} rows={2} maxLength={3000} disabled={disabled} value={value.additionalInstructions}
           onChange={(event) => set({ additionalInstructions: event.target.value })} />
@@ -202,6 +206,64 @@ export function CampaignContextFields({ value, onChange, offerings, disabled, ty
           A stage whose moment has passed is held for review, never sent late.
         </p>
       </fieldset>
+    </div>
+  );
+}
+
+/**
+ * "Suggest with AI" under Objective: three objectives from the type, offering, event or occasion,
+ * date and the approved company profile. Picking one replaces the text; whatever was typed before
+ * can be put back with Undo, so a suggestion never silently overwrites a person's words.
+ */
+function ObjectiveSuggestions({ context, campaignName, onPick }: { context: CampaignContext; campaignName?: string; onPick: (objective: string) => void }) {
+  const [state, setState] = useState<{ kind: "idle" } | { kind: "loading" } | { kind: "options"; options: string[] } | { kind: "error"; message: string }>({ kind: "idle" });
+  const [previous, setPrevious] = useState<string | null>(null);
+
+  async function suggest() {
+    setState({ kind: "loading" });
+    try {
+      const { objectives } = await api<{ objectives: string[] }>("/api/outreach/objective-suggestions", { body: {
+        name: campaignName?.trim() || undefined, campaignType: context.campaignType, primaryOffering: context.primaryOffering,
+        eventName: context.eventName, eventStart: context.eventStart, eventEnd: context.eventEnd, eventLocation: context.eventLocation,
+        participationConfirmed: context.participation.confirmed, occasionName: context.occasionName, occasionDate: context.occasionDate,
+        timezone: context.timezone, objective: context.objective.trim() || undefined,
+      } });
+      setState({ kind: "options", options: objectives });
+    } catch (error) {
+      setState({ kind: "error", message: error instanceof ApiError ? error.message : "Could not reach the server. Try again." });
+    }
+  }
+
+  function pick(objective: string) {
+    setPrevious(context.objective.trim() ? context.objective : null);
+    onPick(objective);
+    setState({ kind: "idle" });
+  }
+
+  return (
+    <div className="mt-2 space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button.Root type="button" size="xxsmall" variant="neutral" mode="stroke" disabled={state.kind === "loading"} onClick={() => void suggest()}>
+          <Button.Icon as={RiSparkling2Line} />{state.kind === "loading" ? "Suggesting…" : state.kind === "options" ? "Suggest again" : "Suggest with AI"}
+        </Button.Root>
+        {previous !== null && (
+          <Button.Root type="button" size="xxsmall" variant="neutral" mode="ghost" onClick={() => { onPick(previous); setPrevious(null); }}>Undo</Button.Root>
+        )}
+      </div>
+      {state.kind === "error" && <p role="alert" className="text-paragraph-xs text-state-error-base">{state.message}</p>}
+      {state.kind === "options" && (
+        <ul aria-label="Suggested objectives" className="space-y-1.5">
+          {state.options.map((option) => (
+            <li key={option}>
+              <button type="button" onClick={() => pick(option)}
+                className="w-full rounded-lg bg-bg-white-0 px-3 py-2 text-left text-paragraph-sm text-text-strong-950 ring-1 ring-inset ring-stroke-soft-200 transition hover:bg-bg-weak-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-base">
+                {option}
+              </button>
+            </li>
+          ))}
+          <li className="text-paragraph-xs text-text-sub-600">Pick one to use it. You can edit it afterwards.</li>
+        </ul>
+      )}
     </div>
   );
 }

@@ -27,6 +27,10 @@ export const OUTREACH_PROMPTS = {
     description: "Writes one lead's personalized subject and/or body for one AI campaign step, citing the lead facts it used by evidence ID.",
     template: "Write only the requested content. Make at least one concrete connection to a supplied lead fact and list its exact evidence ID. A missing fact is unknown, not a reason to guess. Avoid repeating past messages, fake familiarity, claims about the recipient’s needs, or unverified claims about the sender. Use plain text without links and leave out signatures and unsubscribe text. Keep the unchanged field intact when given.",
   },
+  "outreach/objective-suggest": {
+    description: "Suggests three short campaign objectives from the campaign type, offering, event or occasion, date and the approved organization profile.",
+    template: "Suggest exactly three different objectives for this email campaign. An objective is one or two plain sentences saying what a good outcome looks like for the person reading the emails, for example agreeing to a short call, visiting the stand or replying with a question. Base them on the campaign type, the primary offering, the event or occasion and its date in the input, and on the approved organization profile; claim nothing the profile does not support. Make the three genuinely different in what they ask of the reader. If the input has an existing objective, keep its intent and offer clearer versions of it. Write for a business audience, without hype or exclamation marks.",
+  },
   "outreach/v2-task": {
     description: "The task line beside a V2 campaign agent's own system prompt (Research, First-touch or Follow-up): run on the record in the user message and return only the agent's output object.",
     template: "Act as the {{agent}} for this campaign. The user message holds the complete trusted record. Follow your system prompt, use only facts, evidence ids and assets in that record, and return exactly one output object in the agent's schema. Identifiers, campaign fields, the recipient and thread headers are copied from the record, never invented. In preview mode nothing is sent.",
