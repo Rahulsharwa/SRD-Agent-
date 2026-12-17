@@ -7,9 +7,9 @@ import { baserowConnection, crmTable, withCrmWrite } from "@/lib/imported-leads/
 import { contactFields, normalizedEmail, reportFields, type Lead } from "@/lib/imported-leads/config";
 import { leadEligibility } from "@/lib/imported-leads/activity";
 import { ImportedLeadError } from "@/lib/imported-leads/errors";
-import { prepareLeadAgent } from "@/lib/imported-leads/model";
+import { writeImportedLeadSequence } from "@/lib/imported-leads/operations";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
-import { emailContent, htmlInstructions, validateEmailHtml, type EmailContent, type ProviderChoice } from "./content";
+import { renderEmailHtml, validateEmailHtml, type EmailContent, type ProviderChoice } from "./content";
 import { resolveSender, senderOptions } from "./providers";
 import { initialEmails as emails, initialResearchApprovals as approvals } from "./schema";
 import { getInitialCampaign, initialSendingSettings } from "./settings";
@@ -81,20 +81,25 @@ export async function assertApprovedResearch(context: ComposerContext) {
   }
 }
 
+/**
+ * The first email, written by the Sequence writer (Agent 05) like every other
+ * email: it writes all five, the first becomes this draft and the other four
+ * come back as suggestions for the follow-ups (shown, never sent from here).
+ */
 export async function generateInitialEmail(context: ComposerContext, organizationName: string, signal: AbortSignal) {
   await assertApprovedResearch(context);
   const eligibility = await leadEligibility(context.lead, context.connection);
   if (eligibility.suppressed) throw new ImportedLeadError("This contact has opted out or is suppressed.");
-  const execute = await prepareLeadAgent("outreach", organizationName, context.key, signal);
-  const fields = Object.fromEntries([...contactFields, ...reportFields].filter((field) => field !== "Email")
-    .map((field) => [field, (context.lead.fields[field] ?? "").slice(0, field === "Research Sources" ? 10_000 : 1600)]));
-  const output = await execute((infer) => infer({
-    schema: emailContent, tool: "submit_initial_outreach_email", input: fields,
-    instructions: `Write the first email for human review using approved research and communication preferences. Evaluate grounding, relevance, and clarity. Fill every field. ${htmlInstructions}`,
-    validate: validateEmailHtml,
-  }));
-  return { ...output, Body_HTML: validateEmailHtml(output) };
+  const [first, ...rest] = await writeImportedLeadSequence(context.connection, context.lead, organizationName, signal);
+  const content: EmailContent = {
+    subject: first.subject, Body_Text: first.bodyText, Body_HTML: renderEmailHtml(first.bodyText),
+    personalization_summary: first.whyThisPerson.slice(0, 1500), recommended_sales_angle: (first.approach || first.angle).slice(0, 1500),
+  };
+  return { content: { ...content, Body_HTML: validateEmailHtml(content) },
+    followUps: rest.map(({ step, angle, subject, bodyText }) => ({ step, angle, subject, bodyText })) };
 }
+
+export type FollowUpSuggestion = Awaited<ReturnType<typeof generateInitialEmail>>["followUps"][number];
 
 export async function saveInitialDraft(context: ComposerContext, input: {
   baseVersion: number; content: EmailContent; choice: ProviderChoice; campaignId: string | null;

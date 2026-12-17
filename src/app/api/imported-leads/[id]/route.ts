@@ -38,11 +38,9 @@ export async function POST(request: Request, ctx: Context) {
       if (data.action === "edit") return Response.json(await correctContact(connection, lead, data.fields));
       if (data.action === "verify") return Response.json(await verifyContact(connection, lead));
       if (data.action === "research") return Response.json(await researchLead(connection, lead, org.organizationName, request.signal));
-      if (data.action === "email") return Response.json({
-        content: await generateInitialEmail({ connection, lead, key: `${connection.tableRef}:${lead.id}`, digest: researchDigest(lead) },
-          org.organizationName, request.signal),
-      });
-      return Response.json(await previewMessage(connection, lead, org.organizationName, request.signal, true));
+      if (data.action === "email") return Response.json(await generateInitialEmail({ connection, lead, key: `${connection.tableRef}:${lead.id}`, digest: researchDigest(lead) },
+        org.organizationName, request.signal));
+      return Response.json(await previewMessage(connection, lead, org.organizationName, request.signal));
     });
   } catch (error) { return leadErrorResponse(error); }
 }

@@ -11,7 +11,8 @@ import type { leadDetails } from "@/lib/imported-leads/operations";
 import { crmApi, crmRequest, deleteImportedLeads, leadAction } from "./client";
 
 type Details = Awaited<ReturnType<typeof leadDetails>>;
-type Preview = { initial: { subject: string; bodyText: string }; followUps: { subject: string; bodyText: string }[] };
+type PreviewEmail = { subject: string; bodyText: string; angle?: string };
+type Preview = { initial: PreviewEmail; followUps: PreviewEmail[] };
 type Action = "edit" | "verify" | "research" | "sequence";
 function WorkflowHeading({ title, subtitle, Icon }: {
   title: string; subtitle: string; Icon: typeof RiMailLine;
@@ -222,7 +223,7 @@ export function LeadDetails({ id, canEdit, canResearch }: { id: number; canEdit:
       </section>
       <section className={panel}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <WorkflowHeading Icon={RiListOrdered} title="Sequence preview" subtitle="Review an initial email and two follow-ups before using them in outreach." />
+          <WorkflowHeading Icon={RiListOrdered} title="Sequence preview" subtitle="The five emails the Sequence writer writes for this person (Corporate, starting today). A preview only: nothing is sent." />
           <button type="button" className={buttonClass} disabled={working || !hasResearch || eligibility.suppressed} onClick={() => void act("sequence")}>
             {busy === "sequence" ? "Generating sequence…" : preview ? "Regenerate sequence" : "Generate Full Sequence Preview"}
           </button>
@@ -230,10 +231,10 @@ export function LeadDetails({ id, canEdit, canResearch }: { id: number; canEdit:
         {actionResult === "sequence" && feedback()}
         {message ? <div className="grid overflow-hidden rounded-xl border border-stroke-soft-200 md:grid-cols-[13rem_minmax(0,1fr)]">
           <div aria-label="Sequence messages" className="flex flex-wrap gap-1 bg-bg-weak-50 p-2 md:flex-col">
-            {messages.map(({ subject }, index) => <button type="button" key={index} aria-pressed={messageIndex === index}
+            {messages.map(({ subject, angle }, index) => <button type="button" key={index} aria-pressed={messageIndex === index}
               className={`min-w-0 rounded-lg px-3 py-2 text-left text-label-sm ${messageIndex === index ? "bg-bg-white-0 text-primary-base shadow-regular-xs" : "text-text-sub-600 hover:bg-bg-white-0"}`}
               onClick={() => setMessageIndex(index)}>
-              {index ? `Follow-up ${index}` : "Initial email"}<span className="block truncate text-paragraph-xs text-text-sub-600">{subject}</span>
+              {index ? `Follow-up ${index}` : "First email"}{angle ? ` · ${angle}` : ""}<span className="block truncate text-paragraph-xs text-text-sub-600">{subject}</span>
             </button>)}
           </div>
           <article className="min-w-0 p-4 sm:p-6">

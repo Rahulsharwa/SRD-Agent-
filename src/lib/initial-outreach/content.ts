@@ -6,7 +6,8 @@ export const emailContent = z.strictObject({
   Body_HTML: z.string().trim().min(1).max(28000),
   personalization_summary: z.string().max(1500),
   recommended_sales_angle: z.string().max(1500),
-  quality_score: z.number().int().min(0).max(100),
+  /** Older drafts carry a model self-score; the Sequence writer gives none. */
+  quality_score: z.number().int().min(0).max(100).optional(),
 });
 export type EmailContent = z.infer<typeof emailContent>;
 
@@ -74,6 +75,5 @@ export function validateEmailHtml(content: EmailContent) {
   return rebuilt;
 }
 
-export const htmlInstructions = `Return raw HTML matching this structure exactly. Use one row per plaintext paragraph, and <br> within a paragraph. Escape text as HTML. No links, Markdown or extra tags. ${renderEmailHtml("Paragraph text")}`;
 
 export const outreachHistoryField = "Initial Outreach History";

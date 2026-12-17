@@ -336,6 +336,23 @@ await runInOrganization(orgId, async () => {
     && toRafi()[1]!.subject === `Re: ${rafiDrafts[0]!.subject}` && toRafi()[1]!.text.includes("One practical idea"), toRafi().map((email) => email.subject));
   check("no Agent 02/03 request was ever made", !calls.some((call) => call.agent === "v2FirstTouch" || call.agent === "v2FollowUp"));
 
+  // --- One contact outside any campaign (Imported Leads preview, Initial Outreach composer): the same writer, in preview. ---
+  const { writeContactSequence } = await import("@/lib/outreach/v2/contactSequence.server");
+  const contactInput = { key: `baserow:fixture:${run}`, organizationName: "Harbor Skills",
+    person: { fullName: "Ivy Contact", title: "Head of Learning", email: null }, company: { name: "Contoso Freight", domain: "contoso.test" },
+    facts: [{ id: "research-1", text: "Research Summary: Leads training for new depot staff at a logistics company." }],
+    factsVerified: true, signal: new AbortController().signal };
+  const callsBefore = calls.length;
+  const contactEmails = await writeContactSequence(contactInput);
+  check("a contact gets five emails, in order, from one Sequence writer run", contactEmails.length === 5
+    && contactEmails.map((email) => email.step).join() === "1,2,3,4,5" && calls.length === callsBefore + 1 && calls.at(-1)?.agent === "v2Sequence",
+    contactEmails.map((email) => `${email.step}:${email.angle}`));
+  check("the contact's follow-ups name an angle and the first email says why this person", contactEmails.every((email) => email.angle)
+    && contactEmails[0]!.subject.length > 0, contactEmails[0]);
+  thin.add("");
+  await rejects("thin research about a contact writes nothing and says what to do", () => writeContactSequence(contactInput), /did not write this sequence.*Add more research/);
+  thin.delete("");
+
   foreignLead = linaLead.id;
   foreignCampaign = campaign.id;
 });
