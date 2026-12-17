@@ -21,7 +21,7 @@ import { EmailitError } from "../emailit/api";
 import { agentModelChoices, agentModelSettings } from "@/lib/agent-models/store";
 import { getByokSettings } from "@/lib/ai/byok";
 import { currentPublishedPrompt } from "@/lib/agent-prompts/store";
-import type { AgentId } from "@/lib/agent-prompts/config";
+import { campaignAgents } from "./readiness";
 import { isV2Campaign } from "../v2/version";
 import { approvedOrganizationProfile } from "@/lib/organization-intelligence/store";
 import { selectionKey } from "@/lib/ai/openrouter-types";
@@ -30,16 +30,9 @@ import { IntelligenceError } from "./errors";
 
 const EVIDENCE_EXACT = 60;
 
-/**
- * The agents that write this campaign's emails, published: V2 needs Research
- * plus the Sequence writer (a person approves) or First touch and Follow-up
- * (automatic); a legacy campaign needs Outreach and, past one step, Follow-up.
- */
+/** The agents that write this campaign's emails, published (readiness.ts: the email plan and Sequence writer for V2). */
 async function publishedWriters(campaign: NonNullable<Awaited<ReturnType<typeof getCampaign>>>) {
-  const intelligence = campaign.intelligence!;
-  const agents: AgentId[] = isV2Campaign(campaign)
-    ? ["v2Research", ...(intelligence.mode === "manual" ? ["v2Sequence" as const] : ["v2FirstTouch" as const, "v2FollowUp" as const])]
-    : ["outreach", ...(intelligence.steps.length > 1 ? ["followUp" as const] : [])];
+  const agents = campaignAgents({ v2: isV2Campaign(campaign), steps: campaign.intelligence!.steps.length });
   const published = await Promise.all(agents.map((agent) => currentPublishedPrompt(agent)));
   return published.every(Boolean);
 }
@@ -141,11 +134,13 @@ export async function reviewCampaign(id: string) {
   const pricing = preferred ? models.find((model) => selectionKey({ provider: model.provider, modelId: model.id }) === selectionKey(preferred))?.pricing : null;
   const inputRate = Number(pricing?.prompt ?? NaN);
   const outputRate = Number(pricing?.completion ?? NaN);
-  if (!preferred && intelligence.mode === "automatic") blockers.push("Select an Initial Outreach model in Settings → AI models.");
+  if (!preferred && intelligence.mode === "automatic") blockers.push(isV2Campaign(campaign) ? "Select a model for the Sequence writer in Settings → AI models."
+    : "Select an Initial Outreach model in Settings → AI models.");
   if (intelligence.mode === "automatic") {
     try {
       await enforceInferenceBudget("openrouter", "outreach");
-      if (intelligence.steps.length > 1) await enforceInferenceBudget("openrouter", "followUp");
+      // A V2 campaign's follow-ups are written with the first email, on the Sequence writer's (outreach) budget.
+      if (intelligence.steps.length > 1 && !isV2Campaign(campaign)) await enforceInferenceBudget("openrouter", "followUp");
     } catch (error) {
       if (!(error instanceof ApiBudgetExceeded)) throw error;
       blockers.push("The workspace AI budget blocks automatic generation.");

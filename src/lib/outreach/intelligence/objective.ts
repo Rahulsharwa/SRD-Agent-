@@ -24,12 +24,12 @@ export type ObjectiveSuggestionRequest = z.infer<typeof objectiveSuggestionReque
 const suggestions = z.strictObject({ objectives: z.array(z.string().trim().min(10).max(300)).length(3) });
 
 /**
- * Three objectives for a campaign, written by the Outreach agent (its published prompt, model
+ * Three objectives for a new campaign, written by the Sequence writer (its published prompt, model
  * routes and the approved organization profile) with the `outreach/objective-suggest` task.
  * Suggestions only: the form puts one in the field when the person picks it.
  */
 export async function suggestObjectives(input: ObjectiveSuggestionRequest, organization: string, signal: AbortSignal) {
-  const [task, run] = await Promise.all([getPromptTemplate("outreach/objective-suggest"), prepareLeadAgent("outreach", organization, "campaign:objective", signal)]);
+  const [task, run] = await Promise.all([getPromptTemplate("outreach/objective-suggest"), prepareLeadAgent("v2Sequence", organization, "campaign:objective", signal)]);
   const type = input.campaignType;
   const result = await run((infer) => infer({
     schema: suggestions, tool: "submit_campaign_objectives", instructions: task.text,

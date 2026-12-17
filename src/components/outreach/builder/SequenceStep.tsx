@@ -8,7 +8,8 @@ import * as Badge from "@/components/alignui/badge";
 import * as Button from "@/components/alignui/button";
 import * as Input from "@/components/alignui/input";
 import * as Textarea from "@/components/alignui/textarea";
-import { AiAction, AiPanel, AiUnavailable } from "@/components/ai/Ai";
+import { AiAction, AiPanel } from "@/components/ai/Ai";
+import { BuilderAiUnavailable } from "./aiGapContext";
 import { EmptyState } from "@/components/page/EmptyState";
 import { toast } from "@/components/system/toast";
 import { useDialogs } from "@/components/DialogProvider";
@@ -144,7 +145,7 @@ export function SequenceStep({ campaignId, brief, steps, onSteps, strategy, lock
                   </Input.Root>
                   <AiAction type="submit" working={refining} disabled={!request.trim()}>Refine this step</AiAction>
                 </form>
-              ) : !aiReady ? <AiUnavailable /> : null}
+              ) : !aiReady ? <BuilderAiUnavailable /> : null}
             </AiPanel>
             <div className={cn("grid gap-4 md:grid-cols-2", refining && "animate-pulse")}>
               {STEP_FIELDS.map((field) => (

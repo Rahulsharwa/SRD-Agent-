@@ -2,7 +2,9 @@ import { reviewCampaign } from "@/lib/outreach/intelligence/review";
 import { IntelligenceError } from "@/lib/outreach/intelligence/errors";
 import { assertEmailitCampaignReady } from "@/lib/outreach/emailit/campaign";
 import { EmailitError } from "@/lib/outreach/emailit/api";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
+import { kickGenerationJob, startGenerationJob } from "@/lib/outreach/intelligence/jobs";
+import { isV2Campaign } from "@/lib/outreach/v2/version";
 import {
   getCampaign,
   updateCampaignName,
@@ -112,6 +114,18 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       // starts its leads today instead of at the next morning's queue build.
       const started = body.status === "active" && campaign.status !== "active";
       if (started || (priority !== undefined && priority !== campaign.priority)) await requestSameDayQueueRefresh([id]);
+      // An automatic V2 campaign writes every lead's five emails now, in the background (the Sequence writer,
+      // research first where it is missing); each email then sends on its date. A lead the writer holds
+      // (thin research) waits for a person; the others carry on.
+      if (started && isV2Campaign(campaign) && campaign.intelligence?.mode === "automatic") {
+        try {
+          const job = await startGenerationJob(id, { kind: "generate", steps: [1], createdBy: org.userId, organizationName: org.organizationName });
+          if (job.status === "queued") after(() => { void kickGenerationJob(org.organizationId, job.id); });
+        } catch (error) {
+          // A writing job already running covers it; the scheduler writes anything still missing when it is due.
+          if (!(error instanceof IntelligenceError)) throw error;
+        }
+      }
 
       const updated = await getCampaign(id);
       return NextResponse.json({ campaign: updated });

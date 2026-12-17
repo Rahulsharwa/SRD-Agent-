@@ -23,7 +23,8 @@ const { gridProviderCredentials, gridProviders } = await import("@/lib/grid/sche
 const { encryptIntegrationCredentials } = await import("@/lib/integrations/credentials");
 const { saveByokSettings } = await import("@/lib/ai/byok");
 const { approvePromptVersion, createPromptDraft, publishPromptVersion } = await import("@/lib/agent-prompts/store");
-const { promptDraft, starterPrompt } = await import("@/lib/agent-prompts/config");
+const { promptDraft } = await import("@/lib/agent-prompts/config");
+const { v2PackagePrompt } = await import("@/lib/agent-prompts/v2/agents");
 const { approveOrganizationProfile } = await import("@/lib/organization-intelligence/store");
 const { blankProfile } = await import("@/lib/organization-intelligence/profile");
 const { suggestObjectives } = await import("@/lib/outreach/intelligence/objective");
@@ -69,9 +70,10 @@ await runInOrganization(orgId, async () => {
   await db.insert(gridProviderCredentials).values({ providerId: connection!.id, encryptedPayload: encryptIntegrationCredentials({ apiKey: "fixture-key" }) });
   await saveByokSettings({ connectionId: connection!.id, providers: ["openrouter"], modelsByProvider: { openrouter: ["fixture/model"] },
     defaultModel: { provider: "openrouter", modelId: "fixture/model" }, transcriptionModel: null, byokOnlyConfirmed: false });
-  await createPromptDraft("outreach", 0, promptDraft.parse(starterPrompt("outreach")), userId);
-  await approvePromptVersion("outreach", 1, userId);
-  await publishPromptVersion("outreach", 1, userId);
+  // New campaigns are V2: objectives are suggested with the Sequence writer's prompt and model.
+  await createPromptDraft("v2Sequence", 0, promptDraft.parse({ ...v2PackagePrompt("v2Sequence", company), summary: "objective e2e" }), userId);
+  await approvePromptVersion("v2Sequence", 1, userId);
+  await publishPromptVersion("v2Sequence", 1, userId);
 
   const signal = new AbortController().signal;
   const event = await suggestObjectives({ name: "Plant Expo outreach", campaignType: "event", primaryOffering: "Line-lead training",

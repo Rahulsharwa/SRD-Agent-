@@ -3,7 +3,7 @@ import "server-only";
 import { and, asc, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentOrganizationId, inOrg, runInOrganization } from "@/lib/tenancy/scope";
-import { researchPerson } from "@/lib/research/run";
+import { ensurePersonResearch } from "@/lib/research/run";
 import { outreachCampaigns, outreachGenerationJobItems as items, outreachGenerationJobs as jobs, outreachLeads, type GenerationItemStatus } from "../schema";
 import { ImportedLeadError } from "@/lib/imported-leads/errors";
 import { IntelligenceError, shownError } from "./errors";
@@ -290,7 +290,8 @@ async function researchItem(job: typeof jobs.$inferSelect, leadId: string, signa
     .innerJoin(outreachCampaigns, and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, outreachLeads.campaignId)))
     .where(and(eq(outreachLeads.id, leadId), eq(outreachLeads.campaignId, job.campaignId)));
   if (!lead?.personId) return { status: "skipped", error: "Lead unavailable." };
-  const research = await researchPerson(lead.personId, job.organizationName, signal);
+  // Research once: a person already researched (by discovery, an import or another campaign) is not researched again.
+  const research = await ensurePersonResearch(lead.personId, job.organizationName, signal);
   const context = await personalizationContext(job.campaignId, leadId, 1).catch(() => null);
   if (context?.v2) {
     // V2: Agent 01 turns the person's research into this enrollment's plan (the step-0 row).

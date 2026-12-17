@@ -53,13 +53,12 @@ export async function POST(req: NextRequest) {
       }
       const mode = z.enum(["manual", "automatic"]).safeParse(body.mode ?? "manual");
       if (!mode.success) return NextResponse.json({ error: "Choose manual or automatic approval." }, { status: 400 });
-      // A context makes this a V2 campaign (Corporate, Event or Occasion), for good; without one it is a legacy campaign.
-      let context;
-      if (body.context !== undefined) {
-        const parsed = campaignContext.safeParse(body.context);
-        if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Check the campaign context." }, { status: 400 });
-        context = parsed.data;
-      }
+      // Every new AI campaign is V2 (Corporate, Event or Occasion), for good: the Sequence writer writes its
+      // emails. Campaigns created before keep their own path; no new legacy campaign is made.
+      if (body.context === undefined) return NextResponse.json({ error: "Choose a campaign type: Corporate, Event or Occasion." }, { status: 400 });
+      const parsed = campaignContext.safeParse(body.context);
+      if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Check the campaign context." }, { status: 400 });
+      const context = parsed.data;
       const campaign = await createCampaign({ name: body.name, priority, emailitMailboxId, ai: { mode: mode.data }, context });
       return NextResponse.json({ campaign }, { status: 201 });
     });

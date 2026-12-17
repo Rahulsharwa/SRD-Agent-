@@ -40,6 +40,30 @@ export function agentDefinition(agent: AgentId) {
   return { label, objective, inputLabel, reviewLabel, exampleInput };
 }
 
+/**
+ * What Agent Workflows lists: one agent per job, in this order. The Sequence
+ * writer writes every new AI campaign's emails, so Initial Outreach,
+ * Follow-up, V2 First touch and V2 Follow-up are not listed: their versions
+ * stay and keep writing the campaigns created before it, and open by link.
+ */
+export const listedAgents = [
+  { id: "v2Sequence", name: "Sequence writer", job: "Writes every campaign email" },
+  { id: "research", name: "Lead research report", job: "Researches a person, once" },
+  { id: "v2Research", name: "Campaign email plan", job: "Plans a campaign's five emails" },
+  { id: "reply", name: "CRM replies (all channels)", job: "Drafts CRM replies" },
+  { id: "v2Reply", name: "Campaign reply & booking", job: "Answers replies to campaigns" },
+  { id: "discovery", name: "Discovery Strategist", job: "Suggests discovery keywords" },
+] as const satisfies readonly { id: AgentId; name: string; job: string }[];
+
+/** Agents that only write campaigns created before the Sequence writer. */
+export const RETIRED_AGENT_IDS = ["outreach", "followUp", "v2FirstTouch", "v2FollowUp"] as const satisfies readonly AgentId[];
+export const isRetiredAgent = (agent: AgentId) => (RETIRED_AGENT_IDS as readonly AgentId[]).includes(agent);
+
+/** The name a person sees for an agent: its listed name, or its old name for a retired one. */
+export function agentDisplayName(agent: AgentId): string {
+  return listedAgents.find((item) => item.id === agent)?.name ?? `${agentDefinition(agent).label} (older campaigns)`;
+}
+
 const emailDraft = z.object({
   subject: z.string().min(1).max(200),
   bodyText: z.string().min(1).max(5000),

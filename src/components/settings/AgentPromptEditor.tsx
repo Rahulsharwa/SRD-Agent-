@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { RiArrowRightLine, RiGitBranchLine } from "@remixicon/react";
 import { Field } from "@/components/settings/SettingsKit";
 import { buttonClass, inputClass, primaryClass } from "@/components/v2/controls";
-import { agentDefinition, agentIds, MAX_SYSTEM_PROMPT_CHARS, promptDraft, starterPrompt, type AgentId, type PromptDraft } from "@/lib/agent-prompts/config";
+import { agentDefinition, agentDisplayName, isRetiredAgent, listedAgents, MAX_SYSTEM_PROMPT_CHARS, promptDraft, starterPrompt, type AgentId, type PromptDraft } from "@/lib/agent-prompts/config";
 import type { PromptProposal } from "@/lib/agent-prompts/preview";
 import type { PromptRevision, PromptWorkspace } from "@/lib/agent-prompts/store";
 import { useDialogs } from "@/components/DialogProvider";
@@ -162,8 +162,8 @@ export function AgentPromptEditor({ agent, initial, agentModel, configuratorMode
 
   return (
     <div className="mx-auto max-w-[1320px] space-y-4">
-      <nav aria-label="Agent workflows" className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        {agentIds.map((id) => (
+      <nav aria-label="Agent workflows" className="grid grid-cols-2 gap-2 lg:grid-cols-3">
+        {listedAgents.map(({ id, job }) => (
           <Link key={id} href={`/agent-workflows?agent=${id}`} aria-current={id === agent ? "page" : undefined}
             className={`rounded-lg border px-3 py-2.5 text-label-sm ${id === agent ? "border-primary-base bg-primary-alpha-10 text-primary-base" : "border-stroke-soft-200 hover:bg-bg-weak-50"}`}
             onClick={(event) => {
@@ -175,14 +175,21 @@ export function AgentPromptEditor({ agent, initial, agentModel, configuratorMode
                   .then((ok) => { if (ok) router.push(`/agent-workflows?agent=${id}`); });
               }
             }}>
-            {agentDefinition(id).label}
+            <span className="block">{agentDisplayName(id)}</span>
+            <span className={`block text-paragraph-xs ${id === agent ? "text-primary-base" : "text-text-sub-600"}`}>{job}</span>
           </Link>
         ))}
       </nav>
+      {isRetiredAgent(agent) && (
+        <p className="rounded-lg bg-warning-lighter px-3 py-2 text-paragraph-sm text-warning-dark">
+          The Sequence writer now writes every new AI campaign. This agent only writes campaigns created before it; its versions stay so those keep working.{" "}
+          <Link href="/agent-workflows?agent=v2Sequence" className="text-label-sm underline">Open the Sequence writer</Link>
+        </p>
+      )}
       <section className={panel} aria-labelledby="agent-flow-heading">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h2 id="agent-flow-heading" className="flex items-center gap-2 text-label-md"><RiGitBranchLine aria-hidden />{definition.label} preview flow</h2>
+            <h2 id="agent-flow-heading" className="flex items-center gap-2 text-label-md"><RiGitBranchLine aria-hidden />{agentDisplayName(agent)} preview flow</h2>
             <p className="mt-1 text-paragraph-sm text-text-sub-600">{definition.objective}</p>
           </div>
           <span className="rounded-full bg-bg-weak-50 px-2.5 py-1 text-label-xs">{v2 ? "V2.0 ten sections · " : ""}Sandbox · review only</span>

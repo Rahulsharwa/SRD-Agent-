@@ -6,6 +6,8 @@ import { RiCheckLine, RiCloudLine, RiErrorWarningLine, RiLoader4Line, RiLockLine
 import * as Badge from "@/components/alignui/badge";
 import { PageHeader } from "@/components/page/PageHeader";
 import { AiUnavailable } from "@/components/ai/Ai";
+import { AiGapContext } from "./aiGapContext";
+import { aiGap, type BuilderReadiness } from "@/lib/outreach/intelligence/readiness";
 import { cn } from "@/utils/cn";
 import type { AiStep, Brief } from "@/lib/outreach/intelligence/types";
 import { api, ApiError, BRIEF_FIELDS, BUILDER_STEPS, emptyBrief, strategyGaps, type BuilderStepId, type InitialPreview, type Review, type Strategy } from "./api";
@@ -21,7 +23,7 @@ import { ReviewStep } from "./ReviewStep";
 
 export type { BuilderStepId };
 
-export type Readiness = { aiConnected: boolean; outreachPrompt: boolean; followUpPrompt: boolean; profileApproved: boolean };
+export type Readiness = BuilderReadiness;
 type SaveState = { kind: "saved" | "saving" | "dirty" | "incomplete" | "error" | "locked"; message?: string };
 
 /**
@@ -105,7 +107,9 @@ export function CampaignBuilder({ campaign: initialCampaign, initialStrategy, in
     setup: Boolean(campaign.name.trim()), audience: leadCount > 0, brief: BRIEF_FIELDS.every((field) => brief[field.key].trim()),
     sequence: steps.length > 0 && !gaps.length && working === savedKey, preview: Boolean(strategy.approvedAt), review: campaign.status === "active",
   };
-  const aiReady = readiness.aiConnected && readiness.outreachPrompt && readiness.profileApproved;
+  // What stops this campaign's AI, named with its fix (never "connect a provider" when one is connected).
+  const gap = aiGap(readiness);
+  const aiReady = gap === null;
   const index = BUILDER_STEPS.findIndex((item) => item.id === step);
   // On narrow screens the step rail scrolls sideways: keep the current step in view.
   useEffect(() => {
@@ -146,7 +150,7 @@ export function CampaignBuilder({ campaign: initialCampaign, initialStrategy, in
     leadCount={leadCount} locked={locked} aiReady={aiReady} nav={nav}
     v2={strategy.context ? { context: strategy.context, campaignName: campaign.name, offerings, revision: strategy.revision, dirty: working !== savedKey, onStrategy: applyStrategy } : undefined} />;
   else if (step === "sequence") content = <SequenceStep campaignId={campaign.id} brief={brief} steps={steps} onSteps={setSteps} strategy={strategy} locked={locked}
-    dirty={working !== savedKey} gaps={gaps} aiReady={aiReady} followUpReady={readiness.followUpPrompt} onSaveNow={() => persist(false)} onApproved={applyStrategy} nav={nav} />;
+    dirty={working !== savedKey} gaps={gaps} aiReady={aiReady} followUpReady={!readiness.missingAgents.some((agent) => agent.id === "followUp")} onSaveNow={() => persist(false)} onApproved={applyStrategy} nav={nav} />;
   // V2 campaigns are previewed by lead, all five emails together.
   else if (step === "preview" && strategy.context) content = <SequencePreviewStep campaignId={campaign.id} strategy={strategy} canEdit={canEdit} aiReady={aiReady}
     dirty={working !== savedKey} onGo={go} nav={nav} initial={initialPreview} sending={campaign.status === "active"} onStartSending={startSending} />;
@@ -154,13 +158,15 @@ export function CampaignBuilder({ campaign: initialCampaign, initialStrategy, in
     dirty={working !== savedKey} onGo={go} nav={nav} initial={initialPreview} />;
   else content = <ReviewStep campaign={campaign} strategy={strategy} canEdit={canEdit} dirty={working !== savedKey} onGo={go}
     onLaunched={(status: string) => { setCampaign({ ...campaign, status }); router.refresh(); }} />;
+  // Every step's AI notice names the same gap (BuilderAiUnavailable).
+  content = <AiGapContext.Provider value={{ gap, canManage: canEdit }}>{content}</AiGapContext.Provider>;
 
   return (
     <div>
       <PageHeader back={{ href: `/outreach/campaigns/${campaign.id}`, label: "Campaign" }} title={campaign.name || "New AI campaign"}
         description="Every lead gets its own researched subject and email. Nothing is sent from a template."
         actions={<SaveIndicator state={save} revision={strategy.revision} approved={Boolean(strategy.approvedAt)} onRetry={() => void persist(true)} />} />
-      {!readiness.aiConnected && <AiUnavailable className="mt-4" canManage={canEdit} />}
+      {gap && <AiUnavailable className="mt-4" canManage={canEdit} gap={gap} />}
       <div className="mt-6 grid grid-cols-1 items-start gap-4 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
         <nav aria-label="Campaign builder steps" className="lg:sticky lg:top-4">
           <ol className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">

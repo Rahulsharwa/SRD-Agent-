@@ -308,7 +308,6 @@ export default function CampaignDetailClient({
             <SequenceTab
               campaignId={campaign.id}
               initialSequence={campaign.sequence}
-              emailitDrafting={Boolean(campaign.emailitMailboxId) && canManageInitialOutreach}
               onSaved={() => router.refresh()}
             />
           </div>

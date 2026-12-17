@@ -16,7 +16,7 @@ export type PipelineStep = { agent: string; label: string; published: number | n
 /** Research → First touch → Follow-up → Reply, read-only: which version of each is live. */
 export function V2Pipeline({ steps, current }: { steps: PipelineStep[]; current: string }) {
   return (
-    <ol className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4" aria-label="V2 email agents">
+    <ol className="grid gap-2 sm:grid-cols-3" aria-label="Campaign email agents">
       {steps.map((step, index) => (
         <li key={step.agent} className="flex items-center gap-1.5">
           <Link href={`/agent-workflows?agent=${step.agent}`} aria-current={step.agent === current ? "step" : undefined}

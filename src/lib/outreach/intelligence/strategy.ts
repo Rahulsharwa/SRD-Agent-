@@ -24,6 +24,9 @@ import { normalizeV2Steps, scheduleWaitDays, v2DefaultSteps } from "../v2/steps"
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
+/** The agent whose prompt and model a campaign's brief and steps are suggested with: the one that writes its emails. */
+const campaignWriter = (campaign: Parameters<typeof v2Context>[0]) => v2Context(campaign) ? "v2Sequence" as const : "outreach" as const;
+
 export async function suggestCampaign(id: string, custom: string, organization: string, signal: AbortSignal, brief?: CampaignIntelligence["brief"]) {
   const campaign = await getCampaign(id);
   if (!campaign) throw new IntelligenceError("Campaign unavailable.", 404);
@@ -34,7 +37,7 @@ export async function suggestCampaign(id: string, custom: string, organization: 
   const [samples, audienceSummary, task, run] = await Promise.all([
     Promise.all(spread(audience, 6).map((item) => leadEvidence(item.person, item.company))),
     summarizeAudience(id), getPromptTemplate("outreach/campaign-strategy"),
-    prepareLeadAgent("outreach", organization, `campaign:${id}`, signal),
+    prepareLeadAgent(campaignWriter(campaign), organization, `campaign:${id}`, signal),
   ]);
   let used: { model: string; agentPromptVersion: number; profileVersion: number } | null = null;
   const raw = await withApiUsage({ campaignId: id }, () => run((infer, info) => {
@@ -85,7 +88,7 @@ export async function refineStep(id: string, input: { brief: CampaignIntelligenc
   if (!campaign) throw new IntelligenceError("Campaign unavailable.", 404);
   const target = input.steps[input.index];
   if (!target) throw new IntelligenceError("Choose a step to refine.");
-  const [task, run] = await Promise.all([getPromptTemplate("outreach/step-refine"), prepareLeadAgent("outreach", organization, `campaign:${id}`, signal)]);
+  const [task, run] = await Promise.all([getPromptTemplate("outreach/step-refine"), prepareLeadAgent(campaignWriter(campaign), organization, `campaign:${id}`, signal)]);
   const step = await withApiUsage({ campaignId: id }, () => run((infer) => infer({
     schema: campaignStep, tool: "submit_campaign_step", instructions: task.text,
     input: { brief: input.brief, position: input.index + 1, of: input.steps.length, step: target, request: input.request,

@@ -1,0 +1,43 @@
+import type { AgentId } from "@/lib/agent-prompts/config";
+
+/**
+ * The agents whose published prompts write a campaign's emails. A V2
+ * campaign (every new one) needs the Campaign email plan and the Sequence
+ * writer, automatic or approved by a person. A campaign created before V2
+ * keeps Initial Outreach and, past one step, Follow-up.
+ */
+export function campaignAgents(campaign: { v2: boolean; steps: number }): AgentId[] {
+  return campaign.v2 ? ["v2Research", "v2Sequence"] : ["outreach", ...(campaign.steps > 1 ? ["followUp" as const] : [])];
+}
+
+/** What the builder knows about the AI a campaign needs, checked on the server. */
+export type BuilderReadiness = {
+  /** OpenRouter (BYOK) is connected. */
+  providerConnected: boolean;
+  /** The writer's model role (Settings → AI models) or the organization default has a model. */
+  modelChosen: boolean;
+  /** Agents this campaign uses that have no published prompt, by the name Agent Workflows shows. */
+  missingAgents: { id: AgentId; name: string }[];
+  profileApproved: boolean;
+};
+
+export type AiGap = { message: string; href: string; action: string };
+
+/**
+ * The first thing that stops this campaign's AI, named, with where to fix it,
+ * or null when nothing does. Checked in the order a person would fix them.
+ */
+export function aiGap(readiness: BuilderReadiness): AiGap | null {
+  if (!readiness.providerConnected) return { message: "AI needs a connected provider.", href: "/settings/ai", action: "Connect" };
+  if (!readiness.modelChosen) return { message: "Choose a model for the Sequence writer in AI models.", href: "/settings/agent-models", action: "Choose a model" };
+  const missing = readiness.missingAgents[0];
+  if (missing) {
+    const others = readiness.missingAgents.length - 1;
+    return {
+      message: `Publish the ${missing.name} in Agent Workflows: this campaign's emails need it${others ? ` (and ${others} more agent${others === 1 ? "" : "s"})` : ""}.`,
+      href: `/agent-workflows?agent=${missing.id}`, action: `Publish ${missing.name}`,
+    };
+  }
+  if (!readiness.profileApproved) return { message: "Approve your company profile: every email draws on it.", href: "/settings/organization-intelligence", action: "Approve profile" };
+  return null;
+}

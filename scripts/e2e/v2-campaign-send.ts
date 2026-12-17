@@ -13,7 +13,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { firstTouchOutput, followUpOutput, holdOutput, openRouterStub, researchOutput, sequenceOutput } from "./v2/synthetic";
+import { openRouterStub, researchOutput, sequenceOutput } from "./v2/synthetic";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
 if (!["127.0.0.1", "localhost", "::1"].includes(url.hostname)) throw new Error("Refusing to run against a non-local DATABASE_URL.");
@@ -56,14 +56,14 @@ async function rejects(name: string, run: () => Promise<unknown>, pattern: RegEx
   }
 }
 
-// --- The model: synthetic outputs; one person's first touch is held by the agent. ---
+// --- The model: synthetic outputs; the Sequence writer holds one person's emails (thin research). ---
 const calls: { agent: string; email: string | null; mode: string }[] = [];
 const holdFor = new Set<string>();
 globalThis.fetch = openRouterStub((agent, record) => {
   if (agent === "v2Research") return researchOutput(record);
   if (agent === "v2Sequence") return sequenceOutput(record, { thin: holdFor.has(record.person.email ?? "") });
-  if (holdFor.has(record.person.email ?? "")) return holdOutput(agent, record);
-  return agent === "v2FirstTouch" ? firstTouchOutput(record) : followUpOutput(record);
+  // First touch and Follow-up no longer write: the Sequence writer writes every V2 email.
+  throw new Error(`unexpected agent ${agent}`);
 }, (agent, record) => calls.push({ agent, email: record.person.email, mode: record.context.mode }));
 
 const run = randomUUID().slice(0, 8);
@@ -95,7 +95,7 @@ await runInOrganization(orgId, async () => {
   await db.insert(gridProviderCredentials).values({ providerId: connection!.id, encryptedPayload: encryptIntegrationCredentials({ apiKey: "fixture-key" }) });
   await saveByokSettings({ connectionId: connection!.id, providers: ["openrouter"], modelsByProvider: { openrouter: ["fixture/model"] },
     defaultModel: { provider: "openrouter", modelId: "fixture/model" }, transcriptionModel: null, byokOnlyConfirmed: false });
-  for (const agent of ["v2Research", "v2Sequence", "v2FirstTouch", "v2FollowUp"] as const) {
+  for (const agent of ["v2Research", "v2Sequence"] as const) {
     await createPromptDraft(agent, 0, promptDraft.parse({ ...v2PackagePrompt(agent, "Northwind Learning"), summary: "V2 e2e" }), userId);
     await approvePromptVersion(agent, 1, userId);
     await publishPromptVersion(agent, 1, userId);
@@ -152,7 +152,7 @@ await runInOrganization(orgId, async () => {
   const meeraSends = sent.filter((email) => email.to === meera.email);
   const firstDrafts = await db.select().from(outreachEmailDrafts).where(and(eq(outreachEmailDrafts.leadId, meeraLead.id), eq(outreachEmailDrafts.step, 1)));
   check("research made during drafting does not waste a draft", firstDrafts.length === 1, firstDrafts.map((row) => [row.status, row.lastError]));
-  check("the first touch went out once, live", meeraSends.length === 1 && calls.some((call) => call.email === meera.email && call.agent === "v2FirstTouch" && call.mode === "live"));
+  check("the first touch went out once, live", meeraSends.length === 1 && calls.some((call) => call.email === meera.email && call.agent === "v2Sequence" && call.mode === "live"));
   const [first] = await db.select().from(outreachEmails).where(eq(outreachEmails.leadId, meeraLead.id));
   check("Gmail stores the canonical text, no HTML copy", Boolean(first?.body?.includes("Dear Meera")) && first?.bodyHtml === null, first?.bodyHtml?.slice(0, 40));
   check("the text carries the footer once and the platform's unsubscribe link", (first?.body?.split("Reply stop to end follow-ups.").length ?? 0) - 1 === 1 && /Unsubscribe: /.test(first?.body ?? ""));
@@ -171,7 +171,7 @@ await runInOrganization(orgId, async () => {
   const kavyaLead = await leadOf(corporate.id, kavya.id);
   const [held] = await db.select().from(outreachEmailDrafts).where(and(eq(outreachEmailDrafts.leadId, kavyaLead.id), eq(outreachEmailDrafts.step, 1)));
   check("an agent hold is kept as its decision and the lead waits for a person", kavyaLead.holdReason === "needs_review" && held?.status === "failed"
-    && (held.agentOutput as { action?: string })?.action === "hold" && !sent.some((email) => email.to === kavya.email), { hold: kavyaLead.holdReason, draft: held?.status });
+    && (held.agentOutput as { action?: string })?.action === "human_review" && !sent.some((email) => email.to === kavya.email), { hold: kavyaLead.holdReason, draft: held?.status });
   const callsBefore = calls.length;
   await tick();
   check("a held decision is not retried by the scheduler", calls.filter((call) => call.email === kavya.email).length === calls.slice(0, callsBefore).filter((call) => call.email === kavya.email).length);

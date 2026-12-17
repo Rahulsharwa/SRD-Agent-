@@ -31,11 +31,10 @@ export function NewCampaignForm({ emailit, defaultSender, canManageConnections, 
   const [priority, setPriority] = useState<CampaignPriority>(DEFAULT_CAMPAIGN_PRIORITY);
   const [sender, setSender] = useState(defaultSender || POOL);
   const [mode, setMode] = useState<Strategy["mode"]>("manual");
-  // Corporate, Event or Occasion (V2, the default) — or the classic AI campaign, kept as it was.
-  const [classic, setClassic] = useState(false);
+  // Every new AI campaign is Corporate, Event or Occasion (V2): the Sequence writer writes its five emails.
   const [context, setContext] = useState<CampaignContext>(() => ({ ...defaultContext("corporate", timezone), primaryOffering: offerings.length === 1 ? offerings[0]! : "" }));
   const [now] = useState(() => new Date());
-  const invalid = classic ? null : contextError(context);
+  const invalid = contextError(context);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,7 +44,7 @@ export function NewCampaignForm({ emailit, defaultSender, canManageConnections, 
     setSaving(true); setError(null);
     try {
       const { campaign } = await api<{ campaign: { id: string } }>("/api/outreach/campaigns", {
-        body: { name: name.trim(), priority, mode, ...(sender !== POOL ? { emailitMailboxId: sender } : {}), ...(classic ? {} : { context }) } });
+        body: { name: name.trim(), priority, mode, ...(sender !== POOL ? { emailitMailboxId: sender } : {}), context } });
       router.push(`/outreach/campaigns/${campaign.id}/build?step=audience`);
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Could not create the campaign.");
@@ -67,21 +66,9 @@ export function NewCampaignForm({ emailit, defaultSender, canManageConnections, 
           </div>
           <CampaignPrioritySelect value={priority} onChange={setPriority} />
         </div>
-        {classic ? (
-          <p className="rounded-xl bg-bg-weak-50 px-3 py-2 text-paragraph-sm text-text-sub-600">
-            A classic AI campaign: a sequence of up to eight steps that you design in the builder.{" "}
-            <button type="button" className="text-primary-base underline underline-offset-2" onClick={() => setClassic(false)}>Choose a campaign type instead</button>
-          </p>
-        ) : (
-          <>
-            <CampaignContextFields value={context} onChange={setContext} offerings={offerings} idPrefix="new-campaign" campaignName={name} />
-            <ContextSummary context={context} name={name.trim()} now={now} />
-            <p className="text-paragraph-xs text-text-sub-600">
-              Five emails: a researched first touch and four follow-ups.{" "}
-              <button type="button" className="text-primary-base underline underline-offset-2" onClick={() => setClassic(true)}>Use a classic AI campaign instead</button>
-            </p>
-          </>
-        )}
+        <CampaignContextFields value={context} onChange={setContext} offerings={offerings} idPrefix="new-campaign" campaignName={name} />
+        <ContextSummary context={context} name={name.trim()} now={now} />
+        <p className="text-paragraph-xs text-text-sub-600">Five emails: a researched first touch and four follow-ups, written together by the Sequence writer.</p>
         <div>
           <label htmlFor="new-campaign-sender" className="mb-1.5 block text-label-sm text-text-strong-950">Send from</label>
           <Select.Root value={sender} onValueChange={setSender}>

@@ -29,11 +29,12 @@ import { ImportedLeadError } from "@/lib/imported-leads/errors";
 import { emailQualityIssues } from "@/lib/email/quality";
 import { getPromptTemplate } from "@/lib/observability/langfuse";
 import { effectiveVerification, mirrorImportedResearch, researchEvidence } from "@/lib/research/store";
+import { ensurePersonResearch } from "@/lib/research/run";
 import { v2Context } from "../v2/version";
 import type { CampaignContext } from "../v2/context";
 import { stageTiming } from "../v2/timing";
 import { buildV2Record, type RecordProfile, type SentEmail } from "../v2/record";
-import { campaignSenderVerified, hasUnsettledSend, researchDraftFor, runV2Agent, runV2Research, runV2Sequence, sentHistory, usableResearch } from "../v2/engine.server";
+import { campaignSenderVerified, hasUnsettledSend, researchDraftFor, runV2Research, runV2Sequence, sentHistory, usableResearch } from "../v2/engine.server";
 import { SEQUENCE_ANGLES, sequenceForStep, splitSequence, type V2SequenceEmail } from "../v2/sequence";
 import { storableV2Output } from "../v2/persist";
 import { checkEditedV2Text } from "../v2/validate";
@@ -114,9 +115,10 @@ export async function personalizationContext(campaignId: string, enrollmentId: s
   if (!row || !strategy || !strategy.steps[step - 1]) throw new IntelligenceError("Personalized campaign step unavailable.", 404);
   const v2 = v2Context(row.campaign);
   const agent = v2 ? (step === 1 ? "v2FirstTouch" as const : "v2FollowUp" as const) : step === 1 ? "outreach" as const : "followUp" as const;
-  // Who writes it: a V2 campaign a person approves is written by Agent 05, all five emails at once;
-  // one that writes and sends automatically keeps Agents 02/03, one email when it is due.
-  const writer = v2 && strategy.mode === "manual" ? "v2Sequence" as const : agent;
+  // Who writes it: every V2 campaign is written by Agent 05, the Sequence writer, all five emails in one run
+  // (automatic or approved by a person). `agent` stays the per-step shape (02 first touch, 03 follow-up)
+  // its output is split into and validated as. Legacy campaigns keep Outreach and Follow-up.
+  const writer = v2 ? "v2Sequence" as const : agent;
   const [evidence, prompt, profile, model, history, interactions, suppressed, doNotContact, rows] = await Promise.all([
     leadEvidence(row.person, row.company), currentPublishedPrompt(writer), approvedOrganizationProfile(), agentModelSettings(modelRoleFor(writer)),
     db.select({ step: outreachEmails.stepNumber, subject: outreachEmails.subject, body: outreachEmails.body })
@@ -335,7 +337,7 @@ export async function ensureV2Research(context: Context, organization: string, s
   return research;
 }
 
-/** Agents 02/03: the whole email from the record and Agent 01's research, validated, stored with its audit. */
+/** A V2 email: written by the Sequence writer from the record and Agent 01's plan, validated, stored with its audit. */
 async function generateV2(context: Context, part: "all" | "subject" | "body", organization: string, signal: AbortSignal, force: boolean, instruction: string | null = null) {
   const v2 = context.v2!;
   if (part !== "all") throw new IntelligenceError("A V2 email is written whole, so its technique audit matches the text. Regenerate the email.");
@@ -343,6 +345,15 @@ async function generateV2(context: Context, part: "all" | "subject" | "body", or
   if (!force && v2.previewDraft) return v2.previewDraft;
   if (!context.eligible || !context.ready) throw new IntelligenceError("Check the recipient, the published V2 agent prompts and the approved organization profile.");
   if (!force && v2.declined) throw new V2HeldError(`The agent held this email (${v2.declined.lastError ?? "agent decision"}).`);
+  // Research once: the campaign's email plan (Agent 01) builds on the person's research report. A person
+  // with none (not discovered, imported or researched for another campaign) is researched first, and the
+  // report is kept on the person for every other campaign and page.
+  if (!context.evidence.digest && !context.evidence.researchDigest) {
+    await ensurePersonResearch(context.person.id, organization, signal);
+    const fresh = await personalizationContext(context.campaign.id, context.lead.id, context.step);
+    if (!fresh.evidence.researchDigest) throw new V2HeldError("Lead research found nothing usable about this person. Check the person's research report.");
+    return generateV2(fresh, part, organization, signal, force, instruction);
+  }
   const research = await ensureV2Research(context, organization, signal);
   // The draft is keyed by the research it is written from: research made just now means a new key.
   if (!v2.research_ready) {
@@ -350,36 +361,11 @@ async function generateV2(context: Context, part: "all" | "subject" | "body", or
     if (!fresh.v2?.research_ready) throw new IntelligenceError("The research changed while it was written. Try again.", 409);
     return generateV2(fresh, part, organization, signal, force, instruction);
   }
-  if (context.writer === "v2Sequence") return generateV2Sequence(context, research, organization, signal, force, instruction);
-  const claimId = await claimGeneration(context);
-  try {
-    const agent = context.agent as "v2FirstTouch" | "v2FollowUp";
-    const record = v2RecordFor(context, context.step - 1, research, organization);
-    const { output, warnings, info } = await runV2Agent(agent, record, organization, context.person.id, signal);
-    const stored = { ...storableV2Output(output), warnings };
-    const provenance = { model: info.model, agentPromptVersion: info.agentPromptVersion, profileVersion: info.profileVersion,
-      executionId: info.executionId, taskPromptVersion: info.taskPromptVersion };
-    const draft = output.history_draft;
-    if (!draft) {
-      // Hold, stop, human review or a reply to route: kept as the agent's decision, not retried.
-      await db.update(outreachEmailDrafts).set({ status: "failed", agentOutput: stored as never, lastError: `${output.action}: ${output.reason_code}`.slice(0, 500),
-        nextAttemptAt: null, ...provenance, updatedAt: new Date() })
-        .where(and(inOrg(outreachEmailDrafts), eq(outreachEmailDrafts.id, claimId), eq(outreachEmailDrafts.status, "generating")));
-      throw new V2HeldError(`The agent held this email (${output.action}: ${output.reason_code}).`);
-    }
-    const content = draftText.parse({ subject: draft.Subject, body: draft.Body_Text });
-    return await storeDraft(context, content, [...new Set(output.sales_intelligence?.evidence_ids ?? [])], force, {
-      claimId, provenance, agentOutput: stored, status: v2DraftStatus(agent, output, v2.mode, context.strategy.mode),
-    });
-  } catch (error) {
-    if (!(error instanceof V2HeldError)) await releaseClaim(context, claimId, error, signal.aborted);
-    throw error;
-  }
+  return generateV2Sequence(context, research, organization, signal, force, instruction);
 }
 
-
 /**
- * Agent 05 for a V2 campaign a person approves. With nothing sent it writes
+ * Agent 05, the writer of every V2 campaign. With nothing sent it writes
  * the lead's five emails in one run and stores them as steps 1–5; a rewrite
  * (or a step missing mid-sequence) writes that one email with the other four
  * as context and keeps them as they are. Thin research is the agent's hold:
@@ -414,7 +400,10 @@ async function generateV2Sequence(context: Context, research: unknown, organizat
       const draft = await storeDraft(step, { subject: email.output.history_draft!.Subject, body: email.output.history_draft!.Body_Text },
         [...new Set(email.output.sales_intelligence?.evidence_ids ?? [])], !whole, {
           claimId: email.step === target.step ? claimId : undefined, provenance, agentOutput: stored,
-          status: v2DraftStatus(email.agent, email.output, v2.mode, context.strategy.mode) });
+          // Whether an email waits for a person is the campaign's approval mode, never the model's say:
+          // the writer's next_action only proposes it (its prompt always says await_approval).
+          status: v2DraftStatus(email.agent, { ...email.output, next_action: { ...email.output.next_action,
+            action: context.strategy.mode === "automatic" ? "queue_for_validation" : "await_approval" } }, v2.mode, context.strategy.mode) });
       if (email.step === context.step) result = draft;
     }
     if (!result) throw new IntelligenceError("The sequence was written without this email. Try again.");

@@ -9,8 +9,11 @@
  * steps 1–5; thin research writes nothing and waits for a person; a rewrite
  * changes one email and keeps the other four; a follow-up claiming the lead
  * ignored an email is refused; approved pre-written follow-ups stay current
- * after the first touch is sent and go out on its thread; an automatic
- * campaign keeps Agents 02/03; another organization sees none of it.
+ * after the first touch is sent and go out on its thread. An automatic
+ * campaign is written by Agent 05 too: starting it writes every lead's five
+ * emails, a thin-research lead waits for a person while the others send on
+ * their own, and a person with no research is researched once, first. No
+ * Agent 02/03 request is ever made. Another organization sees none of it.
  */
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
@@ -27,7 +30,7 @@ const { gridProviderCredentials, gridProviders } = await import("@/lib/grid/sche
 const { encryptIntegrationCredentials } = await import("@/lib/integrations/credentials");
 const { saveByokSettings } = await import("@/lib/ai/byok");
 const { approvePromptVersion, createPromptDraft, publishPromptVersion } = await import("@/lib/agent-prompts/store");
-const { promptDraft } = await import("@/lib/agent-prompts/config");
+const { promptDraft, starterPrompt } = await import("@/lib/agent-prompts/config");
 const { v2PackagePrompt } = await import("@/lib/agent-prompts/v2/agents");
 const { approveOrganizationProfile } = await import("@/lib/organization-intelligence/store");
 const { blankProfile } = await import("@/lib/organization-intelligence/profile");
@@ -38,6 +41,7 @@ const { updateEmailitConsent } = await import("@/lib/outreach/emailit/campaign")
 const { buildMailboxQueues } = await import("@/lib/outreach/buildQueue");
 const { runSchedulerTick } = await import("@/lib/outreach/scheduler");
 const { generatePersonalized, personalizationContext } = await import("@/lib/outreach/intelligence/personalization");
+const { processJob, startGenerationJob } = await import("@/lib/outreach/intelligence/jobs");
 const { approveSequence, listSequenceLeads, sequencePreviewPayload } = await import("@/lib/outreach/intelligence/sequencePreview");
 const { reviewCampaign } = await import("@/lib/outreach/intelligence/review");
 const { defaultContext } = await import("@/lib/outreach/v2/context");
@@ -64,7 +68,18 @@ const claims = new Set<string>();
 globalThis.fetch = openRouterStub((agent, record) => {
   if (agent === "v2Research") return researchOutput(record);
   return sequenceOutput(record, { thin: thin.has(record.person.email ?? ""), engagementClaim: claims.has(record.person.email ?? "") });
-}, (agent, record) => calls.push({ agent, email: record.person.email, rewrite: "rewrite" in record }));
+}, (agent, record) => calls.push({ agent, email: record.person.email, rewrite: "rewrite" in record }), (tool, payload) => {
+  if (tool !== "submit_lead_research") return undefined;
+  // The shared Lead research agent: a short grounded report on the first-party record.
+  // The research request carries the person's name, not their address.
+  researchCalls.push(JSON.stringify(payload).includes("Uma Tester") ? `uma-${run}@fabrikam.test` : "someone else");
+  const none = { value: "Unknown", evidence: [], reason: "No signal in the sources." };
+  return { summary: "Runs operations for a logistics company.", companyResearch: "A logistics company.", contactResearch: "Head of Operations.",
+    salesIntelligence: "Operations training may fit.", icpFit: none, temperature: none, intent: none, buyingSignalQuote: "", confidence: "Medium",
+    recommendedService: "Depot training", salesApproach: "Practical", emailAngle: "New depot staff", gaps: [], citedSources: [1],
+    facts: [{ text: "Leads operations at a logistics company.", sources: [1] }] };
+});
+const researchCalls: string[] = [];
 
 const run = randomUUID().slice(0, 8);
 const sent: { to: string; subject: string; text: string; inReplyTo?: string; threadId?: string }[] = [];
@@ -94,11 +109,15 @@ await runInOrganization(orgId, async () => {
   await db.insert(gridProviderCredentials).values({ providerId: connection!.id, encryptedPayload: encryptIntegrationCredentials({ apiKey: "fixture-key" }) });
   await saveByokSettings({ connectionId: connection!.id, providers: ["openrouter"], modelsByProvider: { openrouter: ["fixture/model"] },
     defaultModel: { provider: "openrouter", modelId: "fixture/model" }, transcriptionModel: null, byokOnlyConfirmed: false });
-  for (const agent of ["v2Research", "v2Sequence", "v2FirstTouch", "v2FollowUp"] as const) {
+  // Only what every new campaign uses: the email plan, the Sequence writer, and Lead research for a person with none.
+  for (const agent of ["v2Research", "v2Sequence"] as const) {
     await createPromptDraft(agent, 0, promptDraft.parse({ ...v2PackagePrompt(agent, "Harbor Skills"), summary: "Agent 05 e2e" }), userId);
     await approvePromptVersion(agent, 1, userId);
     await publishPromptVersion(agent, 1, userId);
   }
+  await createPromptDraft("research", 0, promptDraft.parse({ ...starterPrompt("research"), summary: "Lead research e2e" }), userId);
+  await approvePromptVersion("research", 1, userId);
+  await publishPromptVersion("research", 1, userId);
   const [gmail] = await db.insert(mailboxes).values({ organizationId: orgId, status: "connected", emailAddress: `sender-${orgId.slice(0, 8)}@harbor.test`, workingHours: allDays }).returning();
 
   const person = async (first: string) => {
@@ -245,16 +264,77 @@ await runInOrganization(orgId, async () => {
   followUp && { subject: followUp.subject, inReplyTo: followUp.inReplyTo });
   check("no Agent 02/03 request was ever made for the manual campaign", !calls.some((call) => call.agent === "v2FirstTouch" || call.agent === "v2FollowUp"));
 
-  // --- An automatic V2 campaign keeps Agents 02/03. ---
+  // --- An automatic V2 campaign: Agent 05 writes everything when it starts; nothing waits for approval. ---
   const automatic = await createCampaign({ name: "Automatic corporate", ai: { mode: "automatic" },
     context: { ...defaultContext("corporate", "UTC"), primaryOffering: "Depot training", objective: "Introduce" } });
   const savedAuto = await saveCampaignIntelligence(automatic.id, 0, { mode: "automatic", brief, steps: automatic.intelligence!.steps });
   await approveCampaignIntelligence(automatic.id, savedAuto.revision, userId);
-  const extra = await person("Rafi");
-  await addPeopleToEmailCampaign(automatic.id, [extra.id]);
-  const [autoLead] = await db.select().from(outreachLeads).where(eq(outreachLeads.campaignId, automatic.id));
-  check("an automatic campaign is written by Agents 02/03", (await personalizationContext(automatic.id, autoLead!.id, 1)).writer === "v2FirstTouch"
-    && (await personalizationContext(automatic.id, autoLead!.id, 2)).writer === "v2FollowUp");
+  const [rafi, tess] = [await person("Rafi"), await person("Tess")];
+  thin.add(tess.email!);
+  // Uma has never been researched: no report on the person.
+  const umaEmail = `uma-${run}@fabrikam.test`;
+  const [umaCompany] = await db.insert(companies).values({ organizationId: orgId, name: "Uma Freight", domain: `uma-${run}.test`, source: "manual" }).returning();
+  const [uma] = await db.insert(people).values({ organizationId: orgId, source: "fixture", email: umaEmail, firstName: "Uma", lastName: "Tester",
+    fullName: "Uma Tester", title: "Operations Director", companyId: umaCompany!.id }).returning();
+  await addPeopleToEmailCampaign(automatic.id, [rafi.id, tess.id, uma!.id]);
+  for (const lead of await db.select().from(outreachLeads).where(eq(outreachLeads.campaignId, automatic.id))) {
+    await updateEmailitConsent(automatic.id, lead.id, "Fixture opted in", userId);
+  }
+  await updateCampaignMailboxes(automatic.id, [gmail!.id]);
+  const autoLead = async (personId: string) =>
+    (await db.select().from(outreachLeads).where(and(eq(outreachLeads.campaignId, automatic.id), eq(outreachLeads.personId, personId))))[0]!;
+  const [rafiLead, tessLead, umaLead] = [await autoLead(rafi.id), await autoLead(tess.id), await autoLead(uma!.id)];
+  const autoContext = await personalizationContext(automatic.id, rafiLead.id, 2);
+  check("an automatic campaign is written by Agent 05 too (no First touch / Follow-up prompt published)",
+    autoContext.writer === "v2Sequence" && autoContext.ready, { writer: autoContext.writer, ready: autoContext.ready });
+  const autoGate = await reviewCampaign(automatic.id);
+  check("its launch checks need only the email plan and the Sequence writer", !autoGate.blockers.some((blocker) => /agent prompts|model/i.test(blocker)), autoGate.blockers);
+
+  // "Start sending" writes every lead's five emails in the background (the route starts this job).
+  const job = await startGenerationJob(automatic.id, { kind: "generate", steps: [1], createdBy: userId, organizationName: "Harbor Skills" });
+  await processJob(job.id);
+  const rafiDrafts = await drafts(rafiLead.id);
+  check("a researched lead gets all five emails from one Agent 05 run", rafiDrafts.map((row) => row.step).join() === "1,2,3,4,5"
+    && calls.filter((call) => call.agent === "v2Sequence" && call.email === rafi.email).length === 1, rafiDrafts.map((row) => [row.step, row.status]));
+  check("in automatic mode they are ready to send without a person", rafiDrafts.every((row) => row.status === "ready" && row.agent === "v2Sequence"),
+    rafiDrafts.map((row) => row.status));
+  const [tessItem] = await db.execute<{ status: string; error: string | null }>(sql`select status, last_error as error from outreach_generation_job_items where job_id = ${job.id} and lead_id = ${tessLead.id}`);
+  check("thin research: nothing is written and the lead waits for a person", (await drafts(tessLead.id)).length === 0 && tessItem?.status === "review", tessItem);
+  check("a person with no research is researched first, once, and kept on the person",
+    researchCalls.filter((email) => email === umaEmail).length === 1
+    && (await db.select().from(leadResearch).where(eq(leadResearch.personId, uma!.id))).length === 1, researchCalls);
+  check("the researched person is then planned and written (a preview until their address is verified)",
+    calls.some((call) => call.agent === "v2Research" && call.email === umaEmail) && calls.some((call) => call.agent === "v2Sequence" && call.email === umaEmail));
+  check("nobody with a research report was researched again", !researchCalls.some((email) => email !== umaEmail), researchCalls);
+  const researchJob = await startGenerationJob(automatic.id, { kind: "research", createdBy: userId, organizationName: "Harbor Skills" });
+  await processJob(researchJob.id);
+  check("a research run over the campaign researches nobody twice", researchCalls.length === 1, researchCalls);
+
+  // Sending: Rafi's first email goes out unapproved; Tess is held; the pre-written follow-up follows on its date.
+  await setCampaignStatus(campaign.id, "paused");
+  await setCampaignStatus(automatic.id, "active", (await getCampaign(automatic.id))!);
+  await db.update(outreachLeads).set({ sequenceStatus: "sequence_completed" }).where(eq(outreachLeads.id, umaLead.id));
+  const autoTick = async () => {
+    await db.update(mailboxes).set({ nextEmailTime: null }).where(eq(mailboxes.id, gmail!.id));
+    await buildMailboxQueues({ organizationIds: [orgId] });
+    for (let i = 0; i < 6; i += 1) {
+      await db.update(mailboxes).set({ nextEmailTime: null }).where(eq(mailboxes.id, gmail!.id));
+      await runSchedulerTick({ send });
+    }
+  };
+  await autoTick();
+  const toRafi = () => sent.filter((email) => email.to === rafi.email);
+  check("the automatic first email went out without approval, as written", toRafi().length === 1 && toRafi()[0]!.subject === rafiDrafts[0]!.subject,
+    toRafi().map((email) => email.subject));
+  const [tessState] = await db.select().from(outreachLeads).where(eq(outreachLeads.id, tessLead.id));
+  check("the held lead is not sent anything and is marked for review", !sent.some((email) => email.to === tess.email) && tessState?.holdReason === "needs_review",
+    { hold: tessState?.holdReason });
+  await db.update(outreachEmails).set({ sentAt: new Date(Date.now() - 4 * 86_400_000) }).where(eq(outreachEmails.leadId, rafiLead.id));
+  await db.update(outreachLeads).set({ nextSendAt: new Date(Date.now() - 60_000) }).where(eq(outreachLeads.id, rafiLead.id));
+  await autoTick();
+  check("its pre-written follow-up went out on its date, on the first email's thread", toRafi().length === 2
+    && toRafi()[1]!.subject === `Re: ${rafiDrafts[0]!.subject}` && toRafi()[1]!.text.includes("One practical idea"), toRafi().map((email) => email.subject));
+  check("no Agent 02/03 request was ever made", !calls.some((call) => call.agent === "v2FirstTouch" || call.agent === "v2FollowUp"));
 
   foreignLead = linaLead.id;
   foreignCampaign = campaign.id;

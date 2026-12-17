@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { RiArrowLeftLine, RiArrowRightLine } from "@remixicon/react";
 import * as Button from "@/components/alignui/button";
 import * as Textarea from "@/components/alignui/textarea";
-import { AiAction, AiBadge, AiPanel, AiUnavailable } from "@/components/ai/Ai";
+import { AiAction, AiBadge, AiPanel } from "@/components/ai/Ai";
+import { BuilderAiUnavailable } from "./aiGapContext";
 import { InlineError } from "@/components/system/InlineError";
 import { toast } from "@/components/system/toast";
 import { useDialogs } from "@/components/DialogProvider";
@@ -155,7 +156,7 @@ export function BriefStep({ campaignId, brief, onBrief, onSteps, hasSteps, leadC
               </div>
             ) : <p className="text-paragraph-xs text-text-sub-600">{working ? "Reading your audience…" : "Edit freely. Regenerate keeps your own instructions."}</p>}
           </AiPanel>
-        ) : <AiUnavailable />}
+        ) : <BuilderAiUnavailable />}
       </aside>
 
       <div className="flex justify-between xl:col-span-2">

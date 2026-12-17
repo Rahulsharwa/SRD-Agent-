@@ -161,7 +161,9 @@ export function recordFromRequest(payload: { messages: { content: unknown }[] })
 export type Responder = (agent: Agent, record: V2Record) => V2Output;
 
 /** An OpenRouter-compatible fetch: models list, then one tool call per request. Any other host fails the test. */
-export function openRouterStub(respond: Responder, onCall?: (agent: Agent, record: V2Record) => void) {
+export function openRouterStub(respond: Responder, onCall?: (agent: Agent, record: V2Record) => void,
+  /** Answers a tool that is not a V2 agent (e.g. submit_lead_research); undefined leaves it to `respond`. */
+  other?: (tool: string, payload: unknown) => unknown) {
   const before = globalThis.fetch;
   return Object.assign(async (resource: RequestInfo | URL, init?: RequestInit) => {
     const address = new URL(resource instanceof Request ? resource.url : resource);
@@ -170,6 +172,12 @@ export function openRouterStub(respond: Responder, onCall?: (agent: Agent, recor
       supported_parameters: ["tools"], architecture: { output_modalities: ["text"] }, pricing: { prompt: "0.000001", completion: "0.000002" } }] });
     const payload = JSON.parse(String(init?.body));
     const tool: string = payload.tools[0].function.name;
+    const plain = other?.(tool, payload);
+    if (plain !== undefined) {
+      return Response.json({ id: "fixture", model: "fixture/model", usage: { cost: 0.001, total_tokens: 60, prompt_tokens: 40, completion_tokens: 20 }, choices: [{
+        finish_reason: "tool_calls", message: { tool_calls: [{ type: "function", function: { name: tool, arguments: JSON.stringify(plain) } }] },
+      }] });
+    }
     const agent = tool.replace(/^submit_/, "") as Agent;
     const record = recordFromRequest(payload);
     onCall?.(agent, record);

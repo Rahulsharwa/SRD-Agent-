@@ -14,6 +14,10 @@
  */
 import assert from "node:assert/strict";
 import postgres from "postgres";
+import { defaultContext } from "../../src/lib/outreach/v2/context";
+
+/** Every new AI campaign is V2: it is created with a campaign type. */
+const context = { ...defaultContext("corporate", "UTC"), primaryOffering: "Advisory", objective: "Book a first meeting" };
 
 if (!/@(localhost|127\.0\.0\.1)[:/]/.test(process.env.DATABASE_URL ?? "")) {
   console.error("Refusing to run: DATABASE_URL must point at a local, disposable database.");
@@ -92,13 +96,13 @@ const b = await signUpWithOrganization("b");
 console.log("Email");
 let emailId = "";
 await check("email: create with a priority; without one it is Medium; a bad one is a 400", async () => {
-  const urgent = await api(a.cookie, "POST", "/api/outreach/campaigns", { name: "API urgent", priority: "urgent" });
+  const urgent = await api(a.cookie, "POST", "/api/outreach/campaigns", { name: "API urgent", priority: "urgent", context });
   assert.equal(urgent.status, 201, urgent.text);
   assert.equal((urgent.json.campaign as { priority: string }).priority, "urgent");
   emailId = (urgent.json.campaign as { id: string }).id;
-  const plain = await api(a.cookie, "POST", "/api/outreach/campaigns", { name: "API plain" });
+  const plain = await api(a.cookie, "POST", "/api/outreach/campaigns", { name: "API plain", context });
   assert.equal((plain.json.campaign as { priority: string }).priority, "medium");
-  const bad = await api(a.cookie, "POST", "/api/outreach/campaigns", { name: "API bad", priority: "critical" });
+  const bad = await api(a.cookie, "POST", "/api/outreach/campaigns", { name: "API bad", priority: "critical", context });
   assert.equal(bad.status, 400);
   assert.match(String(bad.json.error), /urgent, high, medium, low/);
   const [{ n }] = await sql<{ n: number }[]>`select count(*)::int n from outreach_campaigns where name = 'API bad'`;

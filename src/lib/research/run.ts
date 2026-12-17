@@ -90,3 +90,14 @@ export async function researchPerson(personId: string, organization: string, sig
     throw error;
   }
 }
+
+/**
+ * A person's research, run only when there is none to use: research is done
+ * once per person and shared by every campaign, Lead Discovery, Imported
+ * Leads and Baserow. A failed, rejected or expired report is researched again.
+ */
+export async function ensurePersonResearch(personId: string, organization: string, signal: AbortSignal) {
+  const row = await personResearch(personId);
+  if (row && row.status !== "failed" && row.verification !== "rejected" && freshness(row.researchedAt) !== "expired") return summarize(row);
+  return researchPerson(personId, organization, signal);
+}

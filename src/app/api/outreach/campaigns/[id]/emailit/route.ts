@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { authContextErrorResponse, requirePermission, withOrgContext } from "@/lib/auth/context";
 import { ImportedLeadError } from "@/lib/imported-leads/errors";
-import { prepareLeadAgent } from "@/lib/imported-leads/model";
 import { getCampaign } from "@/lib/outreach/campaigns";
 import { EmailitError } from "@/lib/outreach/emailit/api";
 import { approveEmailitSequence, sequenceApproval, updateEmailitConsent } from "@/lib/outreach/emailit/campaign";
@@ -21,31 +20,6 @@ function failure(error: unknown) {
   }, { status: expected ? error.status : 500 });
 }
 
-const openerInput = z.object({ brief: z.string().trim().min(1).max(1500) });
-const openerDraft = z.object({ subject: z.string().trim().min(1).max(200), body: z.string().trim().min(1).max(6000) });
-
-export async function POST(request: Request, context: Context) {
-  try {
-    return await withOrgContext(request, async (org) => {
-      requirePermission(org, { integrations: ["manage"] });
-      const campaign = await getCampaign((await context.params).id);
-      if (!campaign?.emailitMailboxId) throw new EmailitError(404, "Select Emailit for this campaign first.");
-      const input = openerInput.safeParse(await request.json().catch(() => null));
-      if (!input.success) throw new EmailitError(400, "Enter a campaign brief of up to 1,500 characters.");
-      const execute = await prepareLeadAgent("outreach", org.organizationName, campaign.id, request.signal);
-      const draft = await execute((infer) => infer({
-        schema: openerDraft,
-        tool: "campaign_opener",
-        instructions: "Write a plain-text initial campaign email for recipients already expecting this communication. Use the campaign brief and approved organization information. Omit greetings that require a personal name, unsupported claims, signatures, and unsubscribe text. Never use template syntax, HTML, or fabricated recipient details. This is a draft for human review.",
-        input: { campaign: campaign.name, brief: input.data.brief },
-        validate: ({ subject, body }) => {
-          if (/[\r\n]/.test(subject) || /{{|}}|<[^>]*>/.test(subject + body)) throw new Error("Invalid campaign draft format");
-        },
-      }));
-      return Response.json({ draft });
-    });
-  } catch (error) { return failure(error); }
-}
 export async function GET(request: Request, context: Context) {
   try {
     return await withOrgContext(request, async (org) => {
