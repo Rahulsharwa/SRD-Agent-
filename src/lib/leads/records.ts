@@ -364,6 +364,8 @@ type PersonListInput = {
   crmSubcategoryId?: string;
   crmAiChange?: boolean;
   discoveryCriteria?: SearchCriteria;
+  /** Only people found by this AI Keyword Discovery campaign. */
+  discoveryCampaignId?: string;
   /** Only members of this lead list. */
   listId?: string;
 };
@@ -417,6 +419,8 @@ export async function listPeoplePage(input: PersonListInput = {}) {
     input.hasEmail === true ? sql`${people.email} is not null` : undefined,
     input.hasLinkedin === true ? sql`${people.linkedinUrl} is not null` : undefined,
     input.hasPhone === true ? sql`${people.phone} is not null` : undefined,
+    input.discoveryCampaignId ? sql`exists (select 1 from discovery_leads dl where dl.organization_id = ${people.organizationId}
+      and dl.campaign_id = ${input.discoveryCampaignId}::uuid and dl.person_id = ${people.id})` : undefined,
     input.listId ? exists(db.select({ id: leadListMemberships.id }).from(leadListMemberships)
       .where(and(eq(leadListMemberships.organizationId, people.organizationId), eq(leadListMemberships.listId, input.listId), eq(leadListMemberships.personId, people.id)))) : undefined,
     input.campaignChannel === "email" ? exists(db.select({ id: outreachLeads.id }).from(outreachLeads).where(eq(outreachLeads.personId, people.id))) : undefined,

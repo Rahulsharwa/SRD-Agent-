@@ -366,7 +366,7 @@ export async function resumePipelines() {
 
 // ── Controls ─────────────────────────────────────────────────────────────────
 export async function setPipelinePaused(campaignId: string, paused: boolean) {
-  await db.update(discoveryCampaigns).set({ pipelinePaused: paused, pipelineNote: null, updatedAt: new Date() })
+  await db.update(discoveryCampaigns).set({ pipelinePaused: paused, pipelineNote: paused ? "Paused by a person. Resume to continue." : null, updatedAt: new Date() })
     .where(and(inOrg(discoveryCampaigns), eq(discoveryCampaigns.id, campaignId)));
   if (!paused) kickPipeline(campaignId);
 }

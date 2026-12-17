@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { RiArrowLeftLine, RiArrowRightLine, RiTeamLine, RiUserAddLine } from "@remixicon/react";
 import * as Badge from "@/components/alignui/badge";
@@ -20,9 +21,10 @@ import { emptySelection, pageState, selectAllMatching, selectedCount, toPayload,
 import { api, ApiError, HOLD_LABEL, type DraftList, type DraftRow } from "./api";
 
 type Candidate = { id: string; name?: string | null; email?: string | null; company?: string | null; title?: string | null };
-type CandidatePage = { rows: Candidate[]; total: number; pageSize: number; tableRef?: string; saved: { id: string; name: string }[] };
-type Filters = { source: "people" | "baserow"; q: string; title: string; company: string; industry: string; country: string; crmCategory: string; discovery: string; unassigned: boolean };
-const START: Filters = { source: "people", q: "", title: "", company: "", industry: "", country: "", crmCategory: "", discovery: "", unassigned: false };
+type Discovered = { campaigns: { id: string; name: string; paused: boolean; note: string | null; ready: number; waiting: number }[]; waiting: number };
+type CandidatePage = { rows: Candidate[]; total: number; pageSize: number; tableRef?: string; saved: { id: string; name: string }[]; discovered?: Discovered | null };
+type Filters = { source: "people" | "baserow"; q: string; title: string; company: string; industry: string; country: string; crmCategory: string; discovery: string; discoveryCampaign: string; unassigned: boolean };
+const START: Filters = { source: "people", q: "", title: "", company: "", industry: "", country: "", crmCategory: "", discovery: "", discoveryCampaign: "", unassigned: false };
 
 function TextFilter({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return (
@@ -65,6 +67,33 @@ export function AudienceStep({ campaignId, canEdit, leadCount, onLeadCount, nav 
   );
 }
 
+/**
+ * Discovered people join this list only once their email is found and
+ * verified; say how many are still waiting and why (a paused pipeline's
+ * note, e.g. SignalHire credits), with a link to resume each campaign.
+ */
+function WaitingNote({ discovered, only }: { discovered: Discovered; only: string }) {
+  const campaigns = discovered.campaigns.filter((item) => item.waiting > 0 && (!only || item.id === only));
+  const waiting = campaigns.reduce((sum, item) => sum + item.waiting, 0);
+  if (!waiting) return null;
+  const paused = campaigns.filter((item) => item.paused);
+  const reasons = [...new Set(paused.map((item) => item.note).filter(Boolean))];
+  return (
+    <div role="status" className="rounded-xl bg-warning-lighter px-3 py-2 text-paragraph-xs text-text-strong-950 ring-1 ring-inset ring-warning-light">
+      <p>
+        <span className="text-label-xs">{waiting.toLocaleString("en-US")} discovered {waiting === 1 ? "person is" : "people are"} waiting for an email</span>
+        {paused.length > 0 ? `: ${reasons.join(" ") || "their discovery campaign is paused. Resume it to continue."}` : " (being enriched and verified now)."}
+      </p>
+      {paused.length > 0 && (
+        <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+          {paused.map((item) => <Link key={item.id} href={`/lead-discovery/campaigns/${item.id}`} className="text-label-xs text-primary-base underline-offset-2 hover:underline">
+            Resume {item.name} ({item.waiting.toLocaleString("en-US")})</Link>)}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function AddPeople({ campaignId, onAdded }: { campaignId: string; onAdded: (added: number) => void }) {
   const [filters, setFilters] = useState<Filters>(START);
   const [page, setPage] = useState(1);
@@ -74,7 +103,7 @@ function AddPeople({ campaignId, onAdded }: { campaignId: string; onAdded: (adde
   const query = useMemo(() => {
     const params = new URLSearchParams({ source: debounced.source, q: debounced.q.trim(), page: String(page) });
     if (debounced.source === "people") {
-      for (const key of ["title", "company", "industry", "country", "crmCategory", "discovery"] as const) if (debounced[key].trim()) params.set(key, debounced[key].trim());
+      for (const key of ["title", "company", "industry", "country", "crmCategory", "discovery", "discoveryCampaign"] as const) if (debounced[key].trim()) params.set(key, debounced[key].trim());
       if (debounced.unassigned) params.set("unassigned", "true");
     }
     return params.toString();
@@ -83,20 +112,22 @@ function AddPeople({ campaignId, onAdded }: { campaignId: string; onAdded: (adde
   const [saved, setSaved] = useState<{ id: string; name: string }[]>([]);
   // Saved searches survive responses that omit them (adjusting state while rendering, not in an effect).
   if (data?.saved.length && data.saved !== saved) setSaved(data.saved);
+  const [discovered, setDiscovered] = useState<Discovered | null>(null);
+  if (data?.discovered && data.discovered !== discovered) setDiscovered(data.discovered);
 
   function update(change: Partial<Filters>) { setFilters((current) => ({ ...current, ...change })); setPage(1); setSelection(emptySelection); }
   const rows = (data?.rows ?? []).filter((row) => row.email);
   const total = data?.total ?? 0;
   const count = selectedCount(selection, total);
   const max = filters.source === "baserow" ? 200 : 5000;
-  const active = filters.source === "people" ? (["title", "company", "industry", "country", "crmCategory", "discovery"] as const).filter((key) => filters[key]).length + Number(filters.unassigned) : 0;
+  const active = filters.source === "people" ? (["title", "company", "industry", "country", "crmCategory", "discovery", "discoveryCampaign"] as const).filter((key) => filters[key]).length + Number(filters.unassigned) : 0;
 
   async function add() {
     setBusy(true);
     try {
       const filter = { q: debounced.q.trim(), source: debounced.source, tableRef: debounced.source === "baserow" ? data?.tableRef : undefined,
         ...(debounced.source === "people" ? Object.fromEntries(Object.entries({ title: debounced.title, company: debounced.company, industry: debounced.industry,
-          country: debounced.country, crmCategory: debounced.crmCategory, discovery: debounced.discovery }).filter(([, value]) => value.trim())) : {}),
+          country: debounced.country, crmCategory: debounced.crmCategory, discovery: debounced.discovery, discoveryCampaign: debounced.discoveryCampaign }).filter(([, value]) => value.trim())) : {}),
         ...(debounced.source === "people" && debounced.unassigned ? { unassigned: "true" } : {}) };
       const result = await api<{ added: number; requested: number; skippedDuplicate: number; skippedMissingIdentity: number; skippedSuppressed: number; skippedOtherCampaignType?: number; syncPending?: number }>(
         `/api/outreach/campaigns/${campaignId}/people`, { body: { filter, selection: toPayload(selection) } });
@@ -150,11 +181,19 @@ function AddPeople({ campaignId, onAdded }: { campaignId: string; onAdded: (adde
               <Select.Content><Select.Item value="">No saved search</Select.Item>{saved.map((item) => <Select.Item key={item.id} value={item.id}>{item.name}</Select.Item>)}</Select.Content>
             </Select.Root>
           )}
+          {discovered && discovered.campaigns.length > 0 && (
+            <Select.Root size="small" value={filters.discoveryCampaign} onValueChange={(discoveryCampaign) => update({ discoveryCampaign })}>
+              <Select.Trigger aria-label="Discovery campaign" className="w-48"><Select.Value placeholder="Discovery campaign" /></Select.Trigger>
+              <Select.Content><Select.Item value="">Any discovery campaign</Select.Item>
+                {discovered.campaigns.map((item) => <Select.Item key={item.id} value={item.id}>{item.name} ({item.ready.toLocaleString("en-US")})</Select.Item>)}</Select.Content>
+            </Select.Root>
+          )}
           <label className="inline-flex h-8 items-center gap-2 rounded-lg px-2 text-label-sm text-text-sub-600 hover:bg-bg-weak-50">
             <Checkbox.Root checked={filters.unassigned} onCheckedChange={(checked) => update({ unassigned: checked === true })} /> Not in a campaign
           </label>
         </>}
       </FilterBar>
+      {filters.source === "people" && discovered && <WaitingNote discovered={discovered} only={filters.discoveryCampaign} />}
       <p className="text-paragraph-xs text-text-sub-600" aria-live="polite">{loading ? "Loading…" : `${total.toLocaleString("en-US")} matching`}{total > max ? ` · narrow to ${max.toLocaleString("en-US")} or fewer to add them all` : ""}</p>
       {error ? <InlineError onRetry={reload}>{error}</InlineError> : (
         <DataTable label="People to add" columns={columns} rows={rows} rowId={(row) => row.id} selection={selection} onSelectionChange={setSelection}

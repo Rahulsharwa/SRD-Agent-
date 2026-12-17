@@ -4,14 +4,14 @@ import { outreachLeads } from "../schema";
 import { inArray } from "drizzle-orm";
 import "server-only";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { listPeoplePage, upsertPerson, withLeadTransaction } from "@/lib/leads/records";
 import { addPeopleToEmailCampaign } from "@/lib/leads/campaignAssignments";
 import { baserowConnection, toLead } from "@/lib/imported-leads/baserow";
 import { normalizedEmail } from "@/lib/imported-leads/config";
-import { inOrg } from "@/lib/tenancy/scope";
+import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 import { leadDiscoverySearches } from "@/lib/v2/schema";
 import { EMPTY_SEARCH, type SearchCriteria } from "@/lib/v2/discovery";
 import { getCampaign } from "../campaigns";
@@ -21,6 +21,8 @@ export const audienceFilter = z.object({
   source: z.enum(["people", "baserow"]).default("people"),
   crmCategory: z.enum(["customer", "interested", "not_interested", "other"]).optional(),
   discovery: z.uuid().optional(),
+  /** People an AI Keyword Discovery campaign found (they appear once their email is verified). */
+  discoveryCampaign: z.uuid().optional(),
   tableRef: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   // People filters (listPeoplePage's criteria), each a contains-match.
   title: z.string().trim().max(120).optional(),
@@ -60,12 +62,32 @@ export async function audiencePage(filter: Filter, page: number) {
       if (value && !criteria[key]) criteria[key] = value;
     }
   }
-  const result = await listPeoplePage({ q: filter.q, discoveryCriteria: criteria, hasEmail: true, crmCategory: filter.crmCategory,
+  const result = await listPeoplePage({ q: filter.q, discoveryCriteria: criteria, discoveryCampaignId: filter.discoveryCampaign, hasEmail: true, crmCategory: filter.crmCategory,
     campaignChannel: filter.unassigned === "true" ? "unassigned" : undefined,
     limit: PAGE, offset: (page - 1) * PAGE, sort: "created", direction: "asc" });
   return { total: result.total, pageSize: PAGE, rows: result.rows.map(({ person, company }) => ({
     id: person.id, name: person.fullName, email: person.email, company: company?.name, title: person.title,
   })) };
+}
+
+/**
+ * The AI Keyword Discovery campaigns that found people, for the Audience
+ * filter, and how many of their people are still waiting for an email
+ * (enrich and verify not done): a person joins the list only with a verified
+ * address. A paused pipeline carries its reason (e.g. SignalHire credits).
+ */
+export async function discoveryAudience() {
+  const rows = await db.execute<{ id: string; name: string; paused: boolean; note: string | null; ready: number; waiting: number }>(sql`
+    select c.id, c.name, c.pipeline_paused as paused, c.pipeline_note as note,
+      count(*) filter (where p.email is not null)::int as ready,
+      count(*) filter (where l.stage in ('enrich', 'verify') and p.email is null)::int as waiting
+    from discovery_campaigns c
+    join discovery_leads l on l.organization_id = c.organization_id and l.campaign_id = c.id
+    join people p on p.organization_id = l.organization_id and p.id = l.person_id
+    where c.organization_id = ${currentOrganizationId()}::uuid
+    group by c.id order by max(l.created_at) desc limit 100`);
+  const campaigns = [...rows].map((row) => ({ ...row, ready: Number(row.ready), waiting: Number(row.waiting) }));
+  return { campaigns, waiting: campaigns.reduce((sum, row) => sum + row.waiting, 0) };
 }
 
 export async function addAudience(campaignId: string, filter: Filter, selection: { ids: string[] } | { all: true; except: string[] }) {
