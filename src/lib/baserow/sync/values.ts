@@ -148,3 +148,16 @@ export function outboundChanges(fields: readonly { name: string }[], local: Reco
   }
   return out;
 }
+
+/** A person's `source` as the Leads table's "Lead Source" option (blueprints/leadsCrm.ts). */
+export function leadSourceLabel(source: string | null | undefined): string {
+  const value = (source ?? "").toLowerCase();
+  if (value.includes("discovery")) return "Lead Discovery";
+  if (value.includes("referral")) return "Referral";
+  if (value.includes("baserow")) return "Baserow table";
+  if (value.includes("sheet")) return "Google Sheet";
+  if (value.includes("excel") || value.includes("xlsx")) return "Excel import";
+  if (value.includes("csv") || value === "file") return "CSV import";
+  if (value === "api" || value.startsWith("api")) return "API";
+  return "Manual";
+}

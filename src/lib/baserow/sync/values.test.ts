@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { canonicalLocal, canonicalRemote, inboundDecision, outboundChanges, sameValue, valuesHash } from "./values";
+import { canonicalLocal, canonicalRemote, inboundDecision, leadSourceLabel, outboundChanges, sameValue, valuesHash } from "./values";
 
 describe("canonical values", () => {
   test("text, email, number, boolean", () => {
@@ -52,5 +52,16 @@ describe("outboundChanges", () => {
   test("a new row or a repair writes every managed field", () => {
     expect(outboundChanges(fields, { A: "x", B: null }, null)).toEqual({ A: "x", B: null });
     expect(outboundChanges(fields, { A: "x" }, { A: "x" }, true)).toEqual({ A: "x" });
+  });
+});
+
+describe("leadSourceLabel", () => {
+  test("names each person source with a Lead Source option", () => {
+    expect(leadSourceLabel("lead_discovery")).toBe("Lead Discovery");
+    expect(leadSourceLabel("manual-people-import")).toBe("Manual");
+    expect(leadSourceLabel("file")).toBe("CSV import");
+    expect(leadSourceLabel("baserow")).toBe("Baserow table");
+    expect(leadSourceLabel("api")).toBe("API");
+    expect(leadSourceLabel(null)).toBe("Manual");
   });
 });

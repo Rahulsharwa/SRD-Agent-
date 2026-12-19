@@ -1,7 +1,8 @@
 /**
  * In-process loop for the Baserow sync (plan §3.2), started from
  * instrumentation.ts in production only — a dev server shares the database
- * and must not write to the customer's Baserow. Each tick drains Baserow's
+ * and must not write to the customer's Baserow — unless BASEROW_SYNC_LOCAL=true
+ * and DATABASE_URL is a local database. Each tick drains Baserow's
  * webhook events, then the outbox, then reconciles tables that are due. Only workspaces an admin switched on take
  * part; PAUSE_BASEROW_SYNC stops both. Overlapping ticks are skipped.
  */

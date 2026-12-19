@@ -18,7 +18,7 @@ import { ELIGIBILITY_LABEL } from "@/lib/suppression/rules";
 import { suppress, suppressInTransaction } from "@/lib/suppression/service";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 import type { BlueprintPurpose } from "../blueprints/types";
-import type { Canonical, CanonicalValues } from "./values";
+import { leadSourceLabel, type Canonical, type CanonicalValues } from "./values";
 
 /**
  * What each synced Baserow table holds, read from and written to PostgreSQL
@@ -69,7 +69,7 @@ const fullName = (first: string | null, last: string | null) => [first, last].fi
 const leads: Adapter = {
   key: "leads",
   purpose: "leads_crm",
-  fields: ["Full Name", "First Name", "Last Name", "Email", "Phone", "LinkedIn URL", "Job Title", "Company", "Lead Lists", "Do Not Contact", "Outreach Eligibility", "Lead Status"],
+  fields: ["Full Name", "First Name", "Last Name", "Email", "Phone", "LinkedIn URL", "Job Title", "Company", "Lead Lists", "Lead Source", "Do Not Contact", "Outreach Eligibility", "Lead Status"],
   watch: [],
   async load(ids) {
     const rows = ids.length ? await db.select({
@@ -91,6 +91,7 @@ const leads: Adapter = {
         "Job Title": person.title,
         "Company": person.companyId ? [person.companyId] : [],
         "Lead Lists": lists.get(person.id) ?? [],
+        "Lead Source": leadSourceLabel(person.source),
         "Do Not Contact": doNotContact,
         "Outreach Eligibility": ELIGIBILITY_LABEL[eligibility.get(person.id) ?? "eligible"],
         // Only "Do not contact" is ours to set; any other status is the customer's.

@@ -48,6 +48,13 @@ export async function register() {
     startInternalAiCallingScheduler();
     const { startBaserowSyncLoop } = await import("./lib/baserow/sync/internalScheduler");
     startBaserowSyncLoop();
+  } else if (process.env.BASEROW_SYNC_LOCAL === "true" && /@(127\.0\.0\.1|localhost)[:/]/.test(process.env.DATABASE_URL ?? "")) {
+    // Opt-in for a dev server on its own local database, whose Baserow
+    // workspaces nobody else writes to. Outbox rows are claimed with leases,
+    // so a second hot-reload loop cannot push one twice.
+    const { startBaserowSyncLoop } = await import("./lib/baserow/sync/internalScheduler");
+    startBaserowSyncLoop();
+    console.log("[baserow/sync] running on this local server (BASEROW_SYNC_LOCAL=true)");
   }
 
   // Scheduled jobs; INTERNAL_SCHEDULER=false leaves them to an external cron.
