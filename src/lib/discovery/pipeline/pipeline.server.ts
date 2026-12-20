@@ -3,6 +3,7 @@ import "server-only";
 import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { withApiUsage } from "@/lib/api-usage/track";
 import { organizations } from "@/lib/auth/schema";
+import { baserowWorkspaces } from "@/lib/baserow/schema";
 import { addDiscoveryProspectToCrm } from "@/lib/crm/records";
 import { db } from "@/lib/db";
 import { baserowConnection, crmTable, withCrmWrite } from "@/lib/imported-leads/baserow";
@@ -216,11 +217,18 @@ async function sync(lead: LeadRow): Promise<StepResult> {
       }
       return failed({ ...lead, crmRecordId }, "sync", message, "sync_failed");
     }
-  } else note = "Baserow is not connected: added to the CRM only.";
+  } else if (!await baserowSyncOn()) note = "Baserow is not connected: added to the CRM only.";
   // A failed research run's reason stays visible on the lead.
   const lastError = [lead.researchStatus === "failed" ? lead.lastError : null, note].filter(Boolean).join(" ") || null;
   await update(lead, { syncStatus: "done", baserowRowId, syncedAt: new Date(), stage: "done", leaseUntil: null, attempts: 0, lastError });
   return "advanced";
+}
+
+/** The Baserow sync carries every discovered lead to the Leads CRM workspace (Leads, Discovered Leads) when it is on. */
+async function baserowSyncOn(): Promise<boolean> {
+  const [row] = await db.select({ on: baserowWorkspaces.syncEnabled }).from(baserowWorkspaces)
+    .where(and(inOrg(baserowWorkspaces), eq(baserowWorkspaces.purpose, "leads_crm")));
+  return row?.on === true;
 }
 
 async function syncBaserow(lead: LeadRow) {

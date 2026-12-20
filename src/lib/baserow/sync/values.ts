@@ -161,3 +161,55 @@ export function leadSourceLabel(source: string | null | undefined): string {
   if (value === "api" || value.startsWith("api")) return "API";
   return "Manual";
 }
+
+/* ------------------------------------------------------------ Lead Discovery */
+
+/** "not_started" → "Not started": the option text of a status select. */
+export function statusLabel(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const words = value.replace(/_/g, " ").trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : null;
+}
+
+/** Contact status of a SignalHire result. */
+export function contactStatusLabel(value: string | null | undefined): string | null {
+  return ({ contacts_found: "Contacts found", email_only: "Email only", phone_only: "Phone only", no_contacts: "No contacts" } as Record<string, string>)[value ?? ""] ?? null;
+}
+
+/** An email verifier's answer as the Leads table's Email Status. */
+export function emailStatusLabel(status: string | null | undefined): string | null {
+  const value = (status ?? "").toLowerCase();
+  if (!value) return null;
+  if (value === "valid" || value === "role_based") return "Valid";
+  if (value === "invalid" || value === "disposable" || value === "spamtrap") return "Invalid";
+  if (value === "catch_all" || value === "catch-all" || value === "accept_all" || value === "risky") return "Risky";
+  return "Unknown";
+}
+
+/** One keyword of a discovery campaign: "Industry · Position · Country (· filters)". */
+export function keywordLabel(spec: { industry?: string; position?: string; countryCode?: string; filters?: Record<string, string | undefined> } | null | undefined): string | null {
+  if (!spec) return null;
+  const filters = Object.entries(spec.filters ?? {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`);
+  const parts = [spec.industry, spec.position, spec.countryCode, ...filters].map((p) => p?.trim()).filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
+
+/** Each email checked, one per line: "address: status (sub-status) at time". */
+export function emailChecksText(checks: readonly { email: string; status: string; subStatus?: string; checkedAt?: string }[] | null | undefined): string | null {
+  if (!checks?.length) return null;
+  return checks.map((c) => `${c.email}: ${c.status}${c.subStatus ? ` (${c.subStatus})` : ""}${c.checkedAt ? ` at ${c.checkedAt}` : ""}`).join("\n");
+}
+
+/** A work history, newest first as given, one role per line. */
+export function experienceText(entries: readonly { title?: string; company?: string; started?: string; ended?: string; current?: boolean }[] | null | undefined): string | null {
+  if (!entries?.length) return null;
+  return entries.map((e) => {
+    const when = [e.started, e.current ? "now" : e.ended].filter(Boolean).join(" – ");
+    return [[e.title, e.company].filter(Boolean).join(" at "), when && `(${when})`].filter(Boolean).join(" ");
+  }).filter(Boolean).join("\n") || null;
+}
+
+/** A research report's assessment as the Leads table's ICP Fit (Strong / Medium / Weak / Unknown). */
+export function icpFitLabel(value: string | null | undefined): string | null {
+  return ({ High: "Strong", Medium: "Medium", Low: "Weak", Unknown: "Unknown" } as Record<string, string>)[value ?? ""] ?? null;
+}

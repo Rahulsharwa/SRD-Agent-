@@ -157,8 +157,8 @@ Use the table and field names exactly as written (same capitals and spaces),
 exactly the field types and select options given, no extra fields, no extra
 options and no sample rows. The first field listed is the primary field.
 Create the tables in this order: "Companies", "Lead Lists", "Import History",
-"Leads", "CRM Pipeline", "Notes & Tasks", "Suppressions", so the links can be
-made.
+"Leads", "Discovery Campaigns", "Discovered Leads", "CRM Pipeline", "Notes &
+Tasks", "Suppressions", so the links can be made.
 
 Table "Companies":
 - Name: single line text
@@ -244,6 +244,79 @@ Table "Leads":
 - Current Campaign: single line text
 - Last Contacted At: date with time
 - Last Reply At: date with time
+- AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
+- Created At: created on (date and time)
+- Updated At: last modified (date and time)
+
+Table "Discovery Campaigns":
+(one row per Lead Discovery campaign; written by AgentSDR)
+- Campaign: single line text
+- Method: single select with options Keyword, Company, Profile
+- Description: long text
+- Keywords: long text
+- Max Profiles: number (no decimals)
+- Revision: number (no decimals)
+- Approval: single select with options Draft, Awaiting approval, Approved
+- Discovery Status: single select with options Not started, Queued, Running, Paused, Completed, Failed, Cancelled
+- Enrichment Status: single select with options Not started, Queued, Running, Paused, Completed, Failed, Cancelled
+- Research Status: single select with options Not started, Queued, Running, Paused, Completed, Failed, Cancelled
+- Sync Status: single select with options Not started, Queued, Running, Paused, Completed, Failed, Cancelled
+- Pipeline Paused: boolean
+- Pipeline Note: long text
+- Leads Found: number (no decimals)
+- Leads Finished: number (no decimals)
+- Leads Stopped: number (no decimals)
+- Started At: date with time
+- AgentSDR ID: single line text
+- AgentSDR Version: number (no decimals)
+- Created At: created on (date and time)
+- Updated At: last modified (date and time)
+
+Table "Discovered Leads":
+(one row per person a discovery campaign found; written by AgentSDR)
+- Name: single line text
+- Lead: link to table "Leads" (the person in Leads)
+- Discovery Campaign: link to table "Discovery Campaigns"
+- Keyword: single line text
+- Search Query: single line text
+- LinkedIn URL: URL
+- Stage: single select with options Enrich, Verify, Research, Sync, Done, Stopped
+- Stop Reason: single line text
+- Enrich Status: single select with options Pending, Running, Done, Skipped, Failed, Invalid
+- Verify Status: single select with options Pending, Running, Done, Skipped, Failed, Invalid
+- Research Status: single select with options Pending, Running, Done, Skipped, Failed, Invalid
+- Sync Status: single select with options Pending, Running, Done, Skipped, Failed, Invalid
+- Headline: single line text
+- Job Title: single line text
+- Location: single line text
+- Company: single line text
+- Company Website: URL
+- Company LinkedIn: URL
+- Company Industry: single line text
+- Company Size: single line text
+- Current Job Since: single line text
+- Email 1: email
+- Email 2: email
+- Mobile 1: phone number
+- Mobile 2: phone number
+- Contact Status: single select with options Contacts found, Email only, Phone only, No contacts
+- Outreach Email: email
+- Email Checks: long text
+- Professional Summary: long text
+- Key Expertise: long text
+- Experience History: long text
+- Education: long text
+- Research Hook: long text
+- Research Summary: long text
+- SignalHire Credits Left: number (no decimals)
+- CRM Record ID: single line text
+- Last Error: long text
+- Discovered At: date with time
+- Enriched At: date with time
+- Verified At: date with time
+- Researched At: date with time
+- Synced At: date with time
 - AgentSDR ID: single line text
 - AgentSDR Version: number (no decimals)
 - Created At: created on (date and time)

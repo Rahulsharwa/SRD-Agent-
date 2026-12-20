@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { canonicalLocal, canonicalRemote, inboundDecision, leadSourceLabel, outboundChanges, sameValue, valuesHash } from "./values";
+import {
+  canonicalLocal, canonicalRemote, contactStatusLabel, emailChecksText, emailStatusLabel, experienceText, icpFitLabel, inboundDecision, keywordLabel,
+  leadSourceLabel, outboundChanges, sameValue, statusLabel, valuesHash,
+} from "./values";
 
 describe("canonical values", () => {
   test("text, email, number, boolean", () => {
@@ -63,5 +66,42 @@ describe("leadSourceLabel", () => {
     expect(leadSourceLabel("baserow")).toBe("Baserow table");
     expect(leadSourceLabel("api")).toBe("API");
     expect(leadSourceLabel(null)).toBe("Manual");
+  });
+});
+
+describe("Lead Discovery labels", () => {
+  test("statusLabel turns a status key into its option text", () => {
+    expect(statusLabel("not_started")).toBe("Not started");
+    expect(statusLabel("done")).toBe("Done");
+    expect(statusLabel(null)).toBeNull();
+  });
+  test("contactStatusLabel and emailStatusLabel", () => {
+    expect(contactStatusLabel("email_only")).toBe("Email only");
+    expect(contactStatusLabel("other")).toBeNull();
+    expect(emailStatusLabel("valid")).toBe("Valid");
+    expect(emailStatusLabel("role_based")).toBe("Valid");
+    expect(emailStatusLabel("invalid")).toBe("Invalid");
+    expect(emailStatusLabel("catch_all")).toBe("Risky");
+    expect(emailStatusLabel("weird")).toBe("Unknown");
+    expect(emailStatusLabel("")).toBeNull();
+  });
+  test("keywordLabel joins industry, position, country and filters", () => {
+    expect(keywordLabel({ industry: "GCCs", position: "Head of L&D", countryCode: "IN" })).toBe("GCCs · Head of L&D · IN");
+    expect(keywordLabel({ industry: "SaaS", position: "CTO", countryCode: "US", filters: { seniority: "C-level", location: undefined } }))
+      .toBe("SaaS · CTO · US · seniority: C-level");
+    expect(keywordLabel(null)).toBeNull();
+  });
+  test("emailChecksText and experienceText write one line each", () => {
+    expect(emailChecksText([{ email: "a@x.com", status: "valid", subStatus: "", checkedAt: "2026-12-21" }, { email: "b@x.com", status: "invalid", subStatus: "mailbox_not_found" }]))
+      .toBe("a@x.com: valid at 2026-12-21\nb@x.com: invalid (mailbox_not_found)");
+    expect(emailChecksText([])).toBeNull();
+    expect(experienceText([{ title: "CTO", company: "Acme", started: "2020", current: true }, { title: "Lead", company: "Beta", started: "2017", ended: "2020" }]))
+      .toBe("CTO at Acme (2020 – now)\nLead at Beta (2017 – 2020)");
+    expect(experienceText(null)).toBeNull();
+  });
+  test("icpFitLabel maps the report's rating to the Leads options", () => {
+    expect(icpFitLabel("High")).toBe("Strong");
+    expect(icpFitLabel("Low")).toBe("Weak");
+    expect(icpFitLabel(undefined)).toBeNull();
   });
 });

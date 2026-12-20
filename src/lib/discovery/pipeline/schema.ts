@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { bigint, check, foreignKey, index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { organizations } from "@/lib/auth/schema";
 import { people } from "@/lib/leads/schema";
 import { discoveryCampaigns } from "../schema";
@@ -32,6 +32,8 @@ export const discoveryLeads = pgTable("discovery_leads", {
   syncedAt: timestamp("synced_at", { withTimezone: true }),
   lastError: text("last_error"),
   attempts: integer("attempts").notNull().default(0),
+  /** Bumped when what Baserow shows changes (not on leases or retries); the Discovered Leads row follows it. */
+  version: bigint("version", { mode: "number" }).notNull().default(1),
   nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
   leaseUntil: timestamp("lease_until", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

@@ -17,8 +17,16 @@ import { eligibilityFor } from "@/lib/suppression/eligibility.server";
 import { ELIGIBILITY_LABEL } from "@/lib/suppression/rules";
 import { suppress, suppressInTransaction } from "@/lib/suppression/service";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
+import { discoveryCampaigns, discoveryConfigVersions } from "@/lib/discovery/schema";
+import { discoveryLeads } from "@/lib/discovery/pipeline/schema";
+import { STOP_REASON_LABEL, type StopReason } from "@/lib/discovery/pipeline/types";
+import { discoveryExecutions } from "@/lib/discovery/execution/schema";
+import { leadResearch } from "@/lib/research/schema";
 import type { BlueprintPurpose } from "../blueprints/types";
-import { leadSourceLabel, type Canonical, type CanonicalValues } from "./values";
+import {
+  contactStatusLabel, emailChecksText, emailStatusLabel, experienceText, icpFitLabel, keywordLabel, leadSourceLabel, statusLabel,
+  type Canonical, type CanonicalValues,
+} from "./values";
 
 /**
  * What each synced Baserow table holds, read from and written to PostgreSQL
@@ -61,6 +69,47 @@ export type Adapter = {
 };
 
 const BASEROW_ACTOR = { type: "integration" as const, ref: "baserow" };
+
+/** Leads' fields that come from research and email verification (AgentSDR's; never taken from Baserow). */
+const LEAD_RESEARCH_FIELDS = ["Email Status", "Research Status", "Research Summary", "ICP Fit", "ICP Reason", "Lead Temperature", "Buying Intent",
+  "Intent Evidence", "Suggested Email Angle", "Research Sources", "Researched At"] as const;
+
+/**
+ * The research report and the email verdict of each person, as Leads values.
+ * A person with neither gets no values (undefined: not managed for that row),
+ * so a lead imported with these columns filled keeps them.
+ */
+async function researchValues(personIds: string[]): Promise<Map<string, Record<string, unknown>>> {
+  const out = new Map<string, Record<string, unknown>>();
+  if (!personIds.length) return out;
+  const reports = await db.select().from(leadResearch)
+    .where(and(inOrg(leadResearch), inArray(leadResearch.personId, personIds), sql`${leadResearch.subjectKey} = 'person:' || ${leadResearch.personId}::text`));
+  for (const r of reports) {
+    const report = r.report;
+    out.set(r.personId!, {
+      "Research Status": statusLabel(r.status),
+      "Research Summary": report?.summary ?? null,
+      "ICP Fit": icpFitLabel(report?.icpFit?.value),
+      "ICP Reason": report?.icpFit?.reason ?? null,
+      "Lead Temperature": report?.temperature?.value ?? null,
+      "Buying Intent": report?.intent?.value ?? null,
+      "Intent Evidence": report?.buyingSignalQuote || report?.intent?.reason || null,
+      "Suggested Email Angle": report?.emailAngle ?? null,
+      "Research Sources": r.sources.length ? r.sources.map((src) => `[${src.id}] ${src.label}${src.url ? ` ${src.url}` : ""}`).join("\n") : null,
+      "Researched At": r.researchedAt,
+      ...(r.emailStatus ? { "Email Status": emailStatusLabel(r.emailStatus) } : {}),
+    });
+  }
+  // The latest discovery verdict on the address outreach will use wins over research's.
+  const verdicts = await db.select({ personId: discoveryLeads.personId, verifyStatus: discoveryLeads.verifyStatus, email: discoveryLeads.outreachEmail, checks: discoveryLeads.emailChecks })
+    .from(discoveryLeads).where(and(inOrg(discoveryLeads), inArray(discoveryLeads.personId, personIds))).orderBy(discoveryLeads.updatedAt);
+  for (const v of verdicts) {
+    const check = v.checks.findLast((c) => c.email === v.email) ?? v.checks.at(-1);
+    const label = v.verifyStatus === "invalid" ? "Invalid" : check ? emailStatusLabel(check.status) : v.verifyStatus === "pending" ? "Unverified" : null;
+    if (label) out.set(v.personId, { ...out.get(v.personId), "Email Status": label });
+  }
+  return out;
+}
 const linkedinUrl = (slug: string | null) => (slug ? `https://www.linkedin.com/in/${slug}` : null);
 const fullName = (first: string | null, last: string | null) => [first, last].filter(Boolean).join(" ") || null;
 
@@ -69,7 +118,8 @@ const fullName = (first: string | null, last: string | null) => [first, last].fi
 const leads: Adapter = {
   key: "leads",
   purpose: "leads_crm",
-  fields: ["Full Name", "First Name", "Last Name", "Email", "Phone", "LinkedIn URL", "Job Title", "Company", "Lead Lists", "Lead Source", "Do Not Contact", "Outreach Eligibility", "Lead Status"],
+  fields: ["Full Name", "First Name", "Last Name", "Email", "Phone", "LinkedIn URL", "Job Title", "Company", "Lead Lists", "Lead Source", "Do Not Contact", "Outreach Eligibility", "Lead Status",
+    ...LEAD_RESEARCH_FIELDS],
   watch: [],
   async load(ids) {
     const rows = ids.length ? await db.select({
@@ -78,6 +128,7 @@ const leads: Adapter = {
       .where(and(inOrg(people), inArray(people.id, ids))) : [];
     const eligibility = new Map((await eligibilityFor(rows.map((row) => row.person.id))).map((row) => [row.personId, row.eligibility]));
     const lists = await listIdsForPeople(rows.map((row) => row.person.id));
+    const research = await researchValues(rows.map((row) => row.person.id));
     return new Map(rows.map(({ person, doNotContact }) => [person.id, {
       version: person.version,
       updatedAt: person.updatedAt,
@@ -96,6 +147,7 @@ const leads: Adapter = {
         "Outreach Eligibility": ELIGIBILITY_LABEL[eligibility.get(person.id) ?? "eligible"],
         // Only "Do not contact" is ours to set; any other status is the customer's.
         "Lead Status": doNotContact ? "Do not contact" : undefined,
+        ...research.get(person.id),
       },
     }]));
   },
@@ -381,6 +433,114 @@ const suppressions: Adapter = {
   onLocalDelete: { patch: { "Status": "Cleared" } },
 };
 
+/* ------------------------------------------------------------ Lead Discovery */
+
+const METHOD_LABEL = { keyword: "Keyword", company: "Company", profile: "Profile" } as const;
+const APPROVAL_LABEL = { draft: "Draft", awaiting_approval: "Awaiting approval", approved: "Approved" } as const;
+/** A discovery run's status as a Discovery Status option (the campaign's own column is set only by older flows). */
+const RUN_STATUS_LABEL: Record<string, string> = {
+  queued: "Queued", running: "Running", reconciling: "Running", cancelling: "Running", paused: "Paused", completed: "Completed", failed: "Failed", cancelled: "Cancelled",
+};
+
+/** What a campaign searched for, one line per keyword, company or profile. */
+function searchText(config: typeof discoveryConfigVersions.$inferSelect["config"] | null): string | null {
+  if (!config) return null;
+  if (config.method === "keyword") return config.keywords.map((k) => keywordLabel(k)).filter(Boolean).join("\n") || null;
+  if (config.method === "company") {
+    const titles = [...config.titles, ...config.equivalents].filter(Boolean).join(", ");
+    return config.companies.map((c) => (typeof c === "string" ? c : JSON.stringify(c))).join("\n") + (titles ? `\nTitles: ${titles}` : "") || null;
+  }
+  return config.profileUrls.join("\n") || null;
+}
+
+const discoveryCampaignsAdapter: Adapter = {
+  key: "discovery_campaigns",
+  purpose: "leads_crm",
+  fields: ["Campaign", "Method", "Description", "Keywords", "Max Profiles", "Revision", "Approval", "Discovery Status", "Enrichment Status",
+    "Research Status", "Sync Status", "Pipeline Paused", "Pipeline Note", "Leads Found", "Leads Finished", "Leads Stopped", "Started At"],
+  async load(ids) {
+    if (!ids.length) return new Map();
+    const rows = await db.select({
+      campaign: discoveryCampaigns, config: discoveryConfigVersions.config,
+      found: sql<number>`(select count(*)::int from ${discoveryLeads} l where l.organization_id = ${discoveryCampaigns.organizationId} and l.campaign_id = ${discoveryCampaigns.id})`,
+      finished: sql<number>`(select count(*)::int from ${discoveryLeads} l where l.organization_id = ${discoveryCampaigns.organizationId} and l.campaign_id = ${discoveryCampaigns.id} and l.stage = 'done')`,
+      stopped: sql<number>`(select count(*)::int from ${discoveryLeads} l where l.organization_id = ${discoveryCampaigns.organizationId} and l.campaign_id = ${discoveryCampaigns.id} and l.stage = 'stopped')`,
+      startedAt: sql<Date | null>`(select min(e.created_at) from ${discoveryExecutions} e where e.organization_id = ${discoveryCampaigns.organizationId} and e.campaign_id = ${discoveryCampaigns.id})`,
+      lastRun: sql<string | null>`(select e.status from ${discoveryExecutions} e where e.organization_id = ${discoveryCampaigns.organizationId} and e.campaign_id = ${discoveryCampaigns.id} order by e.created_at desc limit 1)`,
+    }).from(discoveryCampaigns)
+      .leftJoin(discoveryConfigVersions, and(eq(discoveryConfigVersions.organizationId, discoveryCampaigns.organizationId),
+        eq(discoveryConfigVersions.campaignId, discoveryCampaigns.id), eq(discoveryConfigVersions.revision, discoveryCampaigns.revision)))
+      .where(and(inOrg(discoveryCampaigns), inArray(discoveryCampaigns.id, ids)));
+    return new Map(rows.map(({ campaign: c, config, found, finished, stopped, startedAt, lastRun }) => [c.id, {
+      version: c.version, updatedAt: c.updatedAt,
+      values: {
+        "Campaign": c.name, "Method": METHOD_LABEL[c.method] ?? null, "Description": config?.description || null, "Keywords": searchText(config),
+        "Max Profiles": config?.maxProfiles ?? null, "Revision": c.revision, "Approval": APPROVAL_LABEL[c.approvalStatus] ?? "Draft",
+        "Discovery Status": c.discoveryStatus === "not_started" && lastRun ? RUN_STATUS_LABEL[lastRun] ?? statusLabel(lastRun) : statusLabel(c.discoveryStatus), "Enrichment Status": statusLabel(c.enrichmentStatus),
+        "Research Status": statusLabel(c.researchStatus), "Sync Status": statusLabel(c.synchronizationStatus),
+        "Pipeline Paused": c.pipelinePaused, "Pipeline Note": c.pipelineNote, "Leads Found": found, "Leads Finished": finished, "Leads Stopped": stopped,
+        "Started At": startedAt ? new Date(startedAt) : null,
+      },
+    }]));
+  },
+  onRemoteDelete: "recreate",
+  onLocalDelete: "delete_row",
+};
+
+const discoveredLeadsAdapter: Adapter = {
+  key: "discovered_leads",
+  purpose: "leads_crm",
+  fields: ["Name", "Lead", "Discovery Campaign", "Keyword", "Search Query", "LinkedIn URL", "Stage", "Stop Reason", "Enrich Status", "Verify Status",
+    "Research Status", "Sync Status", "Headline", "Job Title", "Location", "Company", "Company Website", "Company LinkedIn", "Company Industry",
+    "Company Size", "Current Job Since", "Email 1", "Email 2", "Mobile 1", "Mobile 2", "Contact Status", "Outreach Email", "Email Checks",
+    "Professional Summary", "Key Expertise", "Experience History", "Education", "Research Hook", "Research Summary", "SignalHire Credits Left",
+    "CRM Record ID", "Last Error", "Discovered At", "Enriched At", "Verified At", "Researched At", "Synced At"],
+  async load(ids) {
+    if (!ids.length) return new Map();
+    const rows = await db.select({
+      lead: discoveryLeads, name: people.fullName, first: people.firstName, last: people.lastName,
+      summary: sql<string | null>`(select r.report->>'summary' from ${leadResearch} r where r.organization_id = ${discoveryLeads.organizationId}
+        and r.subject_key = 'person:' || ${discoveryLeads.personId}::text)`,
+      // Which keyword page found this person: the attribution of their identity, and the batch that page ran as.
+      found: sql<{ spec: Record<string, unknown> | null; query: string | null } | null>`(select jsonb_build_object('spec', b.candidate->'keyword'->'spec', 'query', b.reference)
+        from discovery_attributions a
+        join discovery_identities i on i.organization_id = a.organization_id and i.id = a.identity_id
+        join discovery_batches b on b.organization_id = a.organization_id and b.execution_id = a.execution_id
+          and (a.source_ref = b.source_ref or a.source_ref like b.source_ref || ':%')
+        where a.organization_id = ${discoveryLeads.organizationId} and i.person_id = ${discoveryLeads.personId}
+          and (${discoveryLeads.executionId} is null or a.execution_id = ${discoveryLeads.executionId})
+        order by a.discovered_at, length(b.source_ref) desc limit 1)`,
+    }).from(discoveryLeads).innerJoin(people, eq(people.id, discoveryLeads.personId))
+      .where(and(inOrg(discoveryLeads), inArray(discoveryLeads.id, ids)));
+    return new Map(rows.map(({ lead: l, name, first, last, summary, found }) => {
+      const e = l.enrichment;
+      return [l.id, {
+        version: l.version, updatedAt: l.updatedAt,
+        values: {
+          "Name": name ?? fullName(first, last) ?? e?.person_name ?? l.linkedinUrl,
+          "Lead": [l.personId], "Discovery Campaign": [l.campaignId],
+          "Keyword": keywordLabel(found?.spec as Parameters<typeof keywordLabel>[0]), "Search Query": found?.query ?? null,
+          "LinkedIn URL": l.linkedinUrl, "Stage": statusLabel(l.stage), "Stop Reason": l.stopReason ? STOP_REASON_LABEL[l.stopReason as StopReason] ?? statusLabel(l.stopReason) : null,
+          "Enrich Status": statusLabel(l.enrichStatus), "Verify Status": statusLabel(l.verifyStatus),
+          "Research Status": statusLabel(l.researchStatus), "Sync Status": statusLabel(l.syncStatus),
+          "Headline": e?.headline || null, "Job Title": e?.job_title || null, "Location": e?.location || null, "Company": e?.company_name || null,
+          "Company Website": e?.company_website || null, "Company LinkedIn": e?.company_linkedin || null, "Company Industry": e?.company_industry || null,
+          "Company Size": e?.company_size || null, "Current Job Since": e?.current_job_start_date || null,
+          "Email 1": e?.email_1 || null, "Email 2": e?.email_2 || null, "Mobile 1": e?.mobile_1 || null, "Mobile 2": e?.mobile_2 || null,
+          "Contact Status": contactStatusLabel(e?.contact_status), "Outreach Email": l.outreachEmail, "Email Checks": emailChecksText(l.emailChecks),
+          "Professional Summary": e?.professional_summary || null, "Key Expertise": e?.key_expertise || null,
+          "Experience History": experienceText(e?.experience_history_json), "Education": e?.education_history || null,
+          "Research Hook": e?.research_hook || null, "Research Summary": summary, "SignalHire Credits Left": l.creditsLeft,
+          "CRM Record ID": l.crmRecordId, "Last Error": l.lastError, "Discovered At": l.createdAt, "Enriched At": l.enrichedAt,
+          "Verified At": l.verifiedAt, "Researched At": l.researchedAt, "Synced At": l.syncedAt,
+        },
+      }];
+    }));
+  },
+  onRemoteDelete: "recreate",
+  onLocalDelete: "delete_row",
+};
+
 /* ------------------------------------------------------ Campaigns & Analytics */
 
 const CAMPAIGN_STATUS = { draft: "Draft", active: "Active", paused: "Paused", completed: "Completed" } as const;
@@ -535,7 +695,7 @@ const apiUsage: Adapter = {
 };
 
 export const ADAPTERS: Record<string, Adapter> = Object.fromEntries(
-  [leads, companiesAdapter, leadListsAdapter, importHistory, suppressions, campaigns, enrollments, emails, dailyAnalytics, apiUsage].map((adapter) => [`${adapter.purpose}:${adapter.key}`, adapter]),
+  [leads, companiesAdapter, leadListsAdapter, importHistory, suppressions, discoveryCampaignsAdapter, discoveredLeadsAdapter, campaigns, enrollments, emails, dailyAnalytics, apiUsage].map((adapter) => [`${adapter.purpose}:${adapter.key}`, adapter]),
 );
 
 export function adapterFor(purpose: string, key: string): Adapter | null {
@@ -551,6 +711,8 @@ export async function allEntityVersions(purpose: string, key: string): Promise<{
     case "leads_crm:lead_lists": return db.select({ id: leadLists.id, version: leadLists.version }).from(leadLists).where(eq(leadLists.organizationId, org));
     case "leads_crm:import_history": return db.select({ id: importRuns.id, version: importRuns.version }).from(importRuns).where(eq(importRuns.organizationId, org));
     case "leads_crm:suppressions": return db.select({ id: suppressionList.id, version: suppressionList.version }).from(suppressionList).where(eq(suppressionList.organizationId, org));
+    case "leads_crm:discovery_campaigns": return db.select({ id: discoveryCampaigns.id, version: discoveryCampaigns.version }).from(discoveryCampaigns).where(eq(discoveryCampaigns.organizationId, org));
+    case "leads_crm:discovered_leads": return db.select({ id: discoveryLeads.id, version: discoveryLeads.version }).from(discoveryLeads).where(eq(discoveryLeads.organizationId, org));
     case "campaigns:campaigns": return db.select({ id: outreachCampaigns.id, version: outreachCampaigns.version }).from(outreachCampaigns).where(eq(outreachCampaigns.organizationId, org));
     case "campaigns:enrollments": return db.select({ id: outreachLeads.id, version: outreachLeads.version }).from(outreachLeads)
       .innerJoin(outreachCampaigns, eq(outreachCampaigns.id, outreachLeads.campaignId)).where(eq(outreachCampaigns.organizationId, org));

@@ -155,6 +155,21 @@ cron secrets and tuning knobs. Two deliberate exceptions:
 the store once (verifying each; Langfuse's old `LANGFUSE_*` keys too); keep
 it as the record of that move.
 
+## Lead Discovery reaches Baserow through the sync, by trigger
+
+Everything Lead Discovery finds lands in Baserow's **AgentSDR Leads & CRM**
+workspace (blueprint `leads_crm` v2): **Discovery Campaigns** and
+**Discovered Leads** (push-only, linked to each other and to **Leads**),
+plus the research and email-status fields of **Leads**. Database triggers
+(`scripts/add-baserow-discovery-sync.ts`) queue each change in
+`baserow_sync_outbox` in the same transaction. The sync loop
+(`src/lib/baserow/sync/`) writes it within ~15 s. A new table or field is a
+blueprint entry, an adapter (`adapters.server.ts`, listed in `coverage.ts`)
+and, for a new source table, an enqueue trigger.
+
+The loop runs in production. Locally it runs only with `BASEROW_SYNC_LOCAL=true`
+and a local `DATABASE_URL`. Full map: `docs/baserow-cloud/lead-discovery-sync.md`.
+
 ## The public API: API keys, not sessions
 
 `/api/v1/*` is for other applications, not the UI (`docs/api.mdx`). It is

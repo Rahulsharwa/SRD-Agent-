@@ -136,7 +136,7 @@ async function main() {
     await A(() => admin.setBaserowSync("leads_crm", true, "e2e admin", opts));
     await drain();
     for (const p of [data.ana, data.bob, data.cy]) assert.ok(byAgentId(p.id), `${p.firstName} pushed`);
-    assert.equal((await workspace()).blueprintVersion, "1", "a passing check stamps the version");
+    assert.equal((await workspace()).blueprintVersion, original.version, "a passing check stamps the version");
     const leadsReg = await registry("leads");
 
     console.log("A required field deleted in Baserow");
@@ -249,20 +249,21 @@ async function main() {
     console.log("A new blueprint version");
     await check("a check alone does not stamp it; Fix upgrades, verifies and records it", async () => {
       const mutable = BLUEPRINTS.leads_crm as { version: string; changes?: { version: string; notes: string[] }[] };
-      mutable.version = "2";
-      mutable.changes = [{ version: "2", notes: ["Leads gains Time Zone."] }];
+      const next = String(Number(original.version) + 1);
+      mutable.version = next;
+      mutable.changes = [...(original.changes ?? []).map((c) => ({ version: c.version, notes: [...c.notes] })), { version: next, notes: ["Leads gains Time Zone."] }];
       (leadsBlueprint.fields as unknown[]).splice(leadsBlueprint.fields.length - 4, 0, { ...originalFields.find((f) => f.name === "Location")!, key: "time_zone", name: "Time Zone" });
       const view = await A(() => structure.checkWorkspaceStructure("leads_crm", opts));
-      assert.deepEqual(view.upgrade, { from: "1", to: "2", notes: ["Leads gains Time Zone."] });
-      assert.equal((await workspace()).blueprintVersion, "1", "not stamped by a check");
+      assert.deepEqual(view.upgrade, { from: original.version, to: next, notes: ["Leads gains Time Zone."] });
+      assert.equal((await workspace()).blueprintVersion, original.version, "not stamped by a check");
       await fix();
       const run = await lastFix();
       assert.equal(run.kind, "upgrade");
-      assert.equal(run.fromVersion, "1");
-      assert.equal(run.toVersion, "2");
+      assert.equal(run.fromVersion, original.version);
+      assert.equal(run.toVersion, next);
       assert.ok(run.verifiedAt);
       assert.ok(leadsField("Time Zone"));
-      assert.equal((await workspace()).blueprintVersion, "2");
+      assert.equal((await workspace()).blueprintVersion, next);
       const after = await A(() => structure.checkWorkspaceStructure("leads_crm", opts));
       assert.equal(after.upgrade, null);
     });
