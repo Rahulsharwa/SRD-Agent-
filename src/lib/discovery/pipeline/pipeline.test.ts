@@ -51,6 +51,43 @@ describe("structureCandidate", () => {
     expect(lead.experience_history_json.length).toBe(2);
   });
 
+  test("keeps the n8n fields: last role, career counts, history, qualification and the raw profile", () => {
+    const rows = signalHireResponse.parse([{ ...documented[0], candidate: {
+      ...documented[0].candidate, experienceYears: 11,
+      experience: [
+        { position: "Marketing Manager", company: "Globex", current: false, started: "2019-01-01T00:00:00+00:00", ended: "2023-02-28T00:00:00+00:00",
+          location: "Dubai", industry: "Retail", website: "globex.com", companyUrl: "https://www.linkedin.com/company/globex", summary: "Ran demand gen." },
+        { position: "Head of Growth", company: "Acme", current: true, started: "2023-03-01T00:00:00+00:00", location: "Dubai, UAE",
+          summary: "Owns pipeline.", staffCount: "140", companySize: "51-200", industry: "Software", website: "acme.com" },
+        { position: "Analyst", company: "Initech", current: false, started: "2016-06-01", ended: "2018-12-31" },
+      ],
+    } }]);
+    const lead = structureCandidate(rows[0], { creditsLeft: 1 });
+    expect(lead).toMatchObject({
+      experience_years: 11, job_title: "Head of Growth", current_job_start_date: "2023-03-01", current_job_location: "Dubai, UAE",
+      current_job_summary: "Owns pipeline.", company_staff_count: "140", current_experience: "Head of Growth | Acme",
+      last_job_title: "Marketing Manager", last_company_name: "Globex", last_company_website: "globex.com",
+      last_company_linkedin: "https://www.linkedin.com/company/globex", last_company_industry: "Retail", last_job_location: "Dubai",
+      last_job_start_date: "2019-01-01", last_job_end_date: "2023-02-28", last_job_summary: "Ran demand gen.",
+      summary: "Builds B2B growth teams.", short_summary: "Builds B2B growth teams.", all_skills: "Demand Generation, SaaS",
+      total_positions: 3, current_positions: 1, previous_positions: 2, qualification_status: "ready",
+      data_source: "SignalHire", source_status: "success",
+    });
+    expect(lead.experience_history_json.map((job) => job.company)).toEqual(["Acme", "Globex", "Initech"]);
+    expect(lead.experience_history?.split("\n\n")[0]).toBe("1. Head of Growth\nCompany: Acme\nPeriod: 2023-03-01 to Present\nLocation: Dubai, UAE\nSummary: Owns pipeline.");
+    expect((lead.raw as { fullName: string }).fullName).toBe("Jane Doe");
+  });
+
+  test("several current roles or no email need review", () => {
+    const twoJobs = signalHireResponse.parse([{ item: "https://linkedin.com/in/x", status: "success", candidate: { fullName: "X",
+      contacts: [{ type: "email", value: "x@a.com" }],
+      experience: [{ position: "CEO", company: "A", current: true }, { position: "Advisor", company: "B", current: true }] } }]);
+    expect(structureCandidate(twoJobs[0], { creditsLeft: null }).qualification_status).toBe("review");
+    const noEmail = signalHireResponse.parse([{ item: "https://linkedin.com/in/y", status: "success", candidate: { fullName: "Y",
+      experience: [{ position: "CEO", company: "A", current: true }] } }]);
+    expect(structureCandidate(noEmail[0], { creditsLeft: null }).qualification_status).toBe("missing_contact");
+  });
+
   test("an empty candidate has no contacts", () => {
     const [row] = signalHireResponse.parse([{ item: "https://linkedin.com/in/x", status: "success", candidate: { fullName: "X" } }]);
     const lead = structureCandidate(row, { creditsLeft: null });

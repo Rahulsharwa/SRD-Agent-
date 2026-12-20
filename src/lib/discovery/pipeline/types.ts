@@ -42,9 +42,47 @@ export type Enrichment = {
   contact_status: "contacts_found" | "email_only" | "phone_only" | "no_contacts";
   enriched_at: string;
   credits_left: number | null;
+
+  // Added 21 Dec 2026 (the n8n SignalHire structuring): optional, because
+  // leads enriched before then do not have them.
+  experience_years?: number | null;
+  company_staff_count?: string;
+  current_job_location?: string;
+  current_job_summary?: string;
+  current_experience?: string;
+  last_job_title?: string;
+  last_company_name?: string;
+  last_company_website?: string;
+  last_company_linkedin?: string;
+  last_company_industry?: string;
+  last_job_location?: string;
+  last_job_start_date?: string;
+  last_job_end_date?: string;
+  last_job_summary?: string;
+  /** The whole summary; professional_summary stays the (capped) text research reads. */
+  summary?: string;
+  /** The first 60 words of the summary, or the headline. */
+  short_summary?: string;
+  all_skills?: string;
+  total_positions?: number;
+  current_positions?: number;
+  previous_positions?: number;
+  /** Every role, newest first, one block each (title, company, period, location, summary). */
+  experience_history?: string;
+  /** Ready to contact: exactly one current role and an email. Review: no or several current roles. */
+  qualification_status?: QualificationStatus;
+  data_source?: "SignalHire";
+  source_status?: string;
+  /** SignalHire's candidate as it answered, so any field can be derived again without spending a credit. */
+  raw?: unknown;
 };
 
-export type ExperienceEntry = { title: string; company: string; started: string; ended: string; current: boolean };
+export type QualificationStatus = "ready" | "review" | "missing_contact";
+
+export type ExperienceEntry = {
+  title: string; company: string; started: string; ended: string; current: boolean;
+  industry?: string; location?: string; summary?: string; company_website?: string; company_linkedin?: string; company_size?: string;
+};
 
 /** One EmailVerify answer, kept as the provider gave it. */
 export type EmailCheck = { email: string; status: string; subStatus: string; checkedAt: string };

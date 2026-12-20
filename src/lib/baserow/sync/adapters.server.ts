@@ -487,14 +487,20 @@ const discoveryCampaignsAdapter: Adapter = {
   onLocalDelete: "delete_row",
 };
 
+const QUALIFICATION_LABEL: Record<string, string> = { ready: "Ready", review: "Review", missing_contact: "Missing contact" };
+
 const discoveredLeadsAdapter: Adapter = {
   key: "discovered_leads",
   purpose: "leads_crm",
-  fields: ["Name", "Lead", "Discovery Campaign", "Keyword", "Search Query", "LinkedIn URL", "Stage", "Stop Reason", "Enrich Status", "Verify Status",
-    "Research Status", "Sync Status", "Headline", "Job Title", "Location", "Company", "Company Website", "Company LinkedIn", "Company Industry",
-    "Company Size", "Current Job Since", "Email 1", "Email 2", "Mobile 1", "Mobile 2", "Contact Status", "Outreach Email", "Email Checks",
-    "Professional Summary", "Key Expertise", "Experience History", "Education", "Research Hook", "Research Summary", "SignalHire Credits Left",
-    "CRM Record ID", "Last Error", "Discovered At", "Enriched At", "Verified At", "Researched At", "Synced At"],
+  fields: ["Name", "Lead", "Discovery Campaign", "Qualification Status", "Stage", "Job Title", "Company", "Location", "Headline", "Outreach Email",
+    "Email 1", "Email 2", "Mobile 1", "Mobile 2", "Contact Status", "Total Emails", "Total Mobiles", "LinkedIn URL", "Experience Years",
+    "Short Summary", "Key Expertise", "All Skills", "Company Website", "Company LinkedIn", "Company Industry", "Company Size", "Company Staff Count",
+    "Current Job Since", "Current Job Location", "Current Job Summary", "Last Job Title", "Last Company", "Last Company Website",
+    "Last Company LinkedIn", "Last Company Industry", "Last Job Location", "Last Job Start", "Last Job End", "Last Job Summary",
+    "Total Positions", "Current Positions", "Previous Positions", "Experience History", "Education", "Professional Summary", "Research Hook",
+    "Research Summary", "Keyword", "Search Query", "Email Checks", "Enrich Status", "Verify Status", "Research Status", "Sync Status",
+    "Stop Reason", "Last Error", "SignalHire UID", "Data Source", "Source Status", "SignalHire Credits Left", "CRM Record ID",
+    "Discovered At", "Enriched At", "Verified At", "Researched At", "Synced At"],
   async load(ids) {
     if (!ids.length) return new Map();
     const rows = await db.select({
@@ -528,8 +534,20 @@ const discoveredLeadsAdapter: Adapter = {
           "Company Size": e?.company_size || null, "Current Job Since": e?.current_job_start_date || null,
           "Email 1": e?.email_1 || null, "Email 2": e?.email_2 || null, "Mobile 1": e?.mobile_1 || null, "Mobile 2": e?.mobile_2 || null,
           "Contact Status": contactStatusLabel(e?.contact_status), "Outreach Email": l.outreachEmail, "Email Checks": emailChecksText(l.emailChecks),
-          "Professional Summary": e?.professional_summary || null, "Key Expertise": e?.key_expertise || null,
-          "Experience History": experienceText(e?.experience_history_json), "Education": e?.education_history || null,
+          "Professional Summary": e?.summary || e?.professional_summary || null, "Key Expertise": e?.key_expertise || null,
+          "Experience History": e?.experience_history || experienceText(e?.experience_history_json), "Education": e?.education_history || null,
+          "Qualification Status": QUALIFICATION_LABEL[e?.qualification_status ?? ""] ?? null,
+          "Total Emails": e ? e.total_emails ?? [e.email_1, e.email_2].filter(Boolean).length : null,
+          "Total Mobiles": e ? e.total_mobiles ?? [e.mobile_1, e.mobile_2].filter(Boolean).length : null,
+          "Experience Years": e?.experience_years ?? null, "Short Summary": e?.short_summary || null, "All Skills": e?.all_skills || null,
+          "Company Staff Count": e?.company_staff_count != null && e.company_staff_count !== "" ? String(e.company_staff_count) : null,
+          "Current Job Location": e?.current_job_location || null, "Current Job Summary": e?.current_job_summary || null,
+          "Last Job Title": e?.last_job_title || null, "Last Company": e?.last_company_name || null,
+          "Last Company Website": e?.last_company_website || null, "Last Company LinkedIn": e?.last_company_linkedin || null,
+          "Last Company Industry": e?.last_company_industry || null, "Last Job Location": e?.last_job_location || null,
+          "Last Job Start": e?.last_job_start_date || null, "Last Job End": e?.last_job_end_date || null, "Last Job Summary": e?.last_job_summary || null,
+          "Total Positions": e?.total_positions ?? null, "Current Positions": e?.current_positions ?? null, "Previous Positions": e?.previous_positions ?? null,
+          "SignalHire UID": e?.source_uid || null, "Data Source": e ? e.data_source ?? "SignalHire" : null, "Source Status": e?.source_status || null,
           "Research Hook": e?.research_hook || null, "Research Summary": summary, "SignalHire Credits Left": l.creditsLeft,
           "CRM Record ID": l.crmRecordId, "Last Error": l.lastError, "Discovered At": l.createdAt, "Enriched At": l.enrichedAt,
           "Verified At": l.verifiedAt, "Researched At": l.researchedAt, "Synced At": l.syncedAt,

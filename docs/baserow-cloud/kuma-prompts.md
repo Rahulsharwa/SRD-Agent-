@@ -278,40 +278,64 @@ Table "Discovered Leads":
 - Name: single line text
 - Lead: link to table "Leads" (the person in Leads)
 - Discovery Campaign: link to table "Discovery Campaigns"
-- Keyword: single line text
-- Search Query: single line text
-- LinkedIn URL: URL
+- Qualification Status: single select with options Ready, Review, Missing contact (Ready: one current role and an email; Review: none or several current roles)
 - Stage: single select with options Enrich, Verify, Research, Sync, Done, Stopped
-- Stop Reason: single line text
-- Enrich Status: single select with options Pending, Running, Done, Skipped, Failed, Invalid
-- Verify Status: single select with options Pending, Running, Done, Skipped, Failed, Invalid
-- Research Status: single select with options Pending, Running, Done, Skipped, Failed, Invalid
-- Sync Status: single select with options Pending, Running, Done, Skipped, Failed, Invalid
-- Headline: single line text
 - Job Title: single line text
-- Location: single line text
 - Company: single line text
-- Company Website: URL
-- Company LinkedIn: URL
-- Company Industry: single line text
-- Company Size: single line text
-- Current Job Since: single line text
+- Location: single line text
+- Headline: single line text
+- Outreach Email: email
 - Email 1: email
 - Email 2: email
 - Mobile 1: phone number
 - Mobile 2: phone number
 - Contact Status: single select with options Contacts found, Email only, Phone only, No contacts
-- Outreach Email: email
-- Email Checks: long text
-- Professional Summary: long text
+- Total Emails: number (no decimals)
+- Total Mobiles: number (no decimals)
+- LinkedIn URL: URL
+- Experience Years: number with 1 decimals
+- Short Summary: long text
 - Key Expertise: long text
+- All Skills: long text
+- Company Website: URL
+- Company LinkedIn: URL
+- Company Industry: single line text
+- Company Size: single line text
+- Company Staff Count: single line text
+- Current Job Since: single line text
+- Current Job Location: single line text
+- Current Job Summary: long text
+- Last Job Title: single line text
+- Last Company: single line text
+- Last Company Website: URL
+- Last Company LinkedIn: URL
+- Last Company Industry: single line text
+- Last Job Location: single line text
+- Last Job Start: single line text
+- Last Job End: single line text
+- Last Job Summary: long text
+- Total Positions: number (no decimals)
+- Current Positions: number (no decimals)
+- Previous Positions: number (no decimals)
 - Experience History: long text
 - Education: long text
+- Professional Summary: long text
 - Research Hook: long text
 - Research Summary: long text
+- Keyword: single line text
+- Search Query: single line text
+- Email Checks: long text
+- Enrich Status: single select with options Pending, Running, Done, Skipped, Failed, Invalid
+- Verify Status: single select with options Pending, Running, Done, Skipped, Failed, Invalid
+- Research Status: single select with options Pending, Running, Done, Skipped, Failed, Invalid
+- Sync Status: single select with options Pending, Running, Done, Skipped, Failed, Invalid
+- Stop Reason: single line text
+- Last Error: long text
+- SignalHire UID: single line text
+- Data Source: single line text
+- Source Status: single line text
 - SignalHire Credits Left: number (no decimals)
 - CRM Record ID: single line text
-- Last Error: long text
 - Discovered At: date with time
 - Enriched At: date with time
 - Verified At: date with time

@@ -17,7 +17,7 @@ blueprints).
 ## 1. Where the data lives in Baserow
 
 All Lead Discovery data is in the **AgentSDR Leads & CRM** workspace, in the
-**Leads CRM** database (blueprint `leads_crm`, version 2,
+**Leads CRM** database (blueprint `leads_crm`, version 3,
 `src/lib/baserow/blueprints/leadsCrm.ts`).
 
 | Baserow table | One row per | Written by | Direction |
@@ -72,15 +72,36 @@ the next pass, about 30 seconds later.
 `email_checks`, the person's `lead_research`, and the keyword page that found
 them):
 
+The columns are ordered for reading, left to right: who the person is and
+whether to contact them, their contacts, the current role, the last role,
+career and background, how they were found, and the pipeline's bookkeeping
+last. The SignalHire columns follow the n8n SignalHire structuring function
+field for field.
+
 | Group | Fields |
 |---|---|
-| Identity | Name, LinkedIn URL, **Lead** (link), **Discovery Campaign** (link) |
-| How they were found | Keyword, Search Query (the exact search the page ran), Discovered At |
-| Pipeline | Stage (Enrich → Verify → Research → Sync → Done, or Stopped), Stop Reason, Enrich / Verify / Research / Sync Status, Last Error |
-| SignalHire profile | Headline, Job Title, Location, Company, Company Website, Company LinkedIn, Company Industry, Company Size, Current Job Since, Professional Summary, Key Expertise, Experience History (one role per line), Education, Research Hook, SignalHire Credits Left, Enriched At |
-| Contacts | Email 1, Email 2, Mobile 1, Mobile 2, Contact Status |
-| Verification | Outreach Email (the address outreach will use), Email Checks (every address checked, with the verifier's answer), Verified At |
-| Research and CRM | Research Summary, Researched At, CRM Record ID, Synced At |
+| Who, and whether to contact | Name, **Lead** (link), **Discovery Campaign** (link), Qualification Status, Stage, Job Title, Company, Location, Headline |
+| Contacts | Outreach Email (the address outreach will use), Email 1, Email 2, Mobile 1, Mobile 2, Contact Status, Total Emails, Total Mobiles, LinkedIn URL |
+| Profile | Experience Years, Short Summary (about 60 words), Key Expertise (top 5 skills), All Skills |
+| Current job | Company Website, Company LinkedIn, Company Industry, Company Size, Company Staff Count, Current Job Since, Current Job Location, Current Job Summary |
+| Last job | Last Job Title, Last Company, Last Company Website, Last Company LinkedIn, Last Company Industry, Last Job Location, Last Job Start, Last Job End, Last Job Summary |
+| Career | Total Positions, Current Positions, Previous Positions, Experience History (numbered roles with company, period, location and summary), Education, Professional Summary (the full summary) |
+| Research | Research Hook, Research Summary |
+| How they were found | Keyword, Search Query (the exact search the page ran) |
+| Pipeline | Email Checks (every address checked, with the verifier's answer), Enrich / Verify / Research / Sync Status, Stop Reason, Last Error |
+| Source | SignalHire UID, Data Source, Source Status, SignalHire Credits Left, CRM Record ID |
+| Times | Discovered At, Enriched At, Verified At, Researched At, Synced At |
+
+**Qualification Status**, the n8n function's `contact_status`:
+
+- **Ready**: exactly one current role, and at least one email.
+- **Review**: no current role, or more than one. Check which company is real.
+- **Missing contact**: one current role, but no email.
+
+SignalHire's full response is also stored in `discovery_leads.enrichment.raw`,
+so a later field can be filled again without spending credits. Leads enriched
+before 21 Dec 2026 do not have it. They have no last job, short summary,
+skills, position counts or qualification status until they are enriched again.
 
 **Leads**, for discovered people: the usual fields (name, email, phone,
 LinkedIn, job title, company, Lead Source = *Lead Discovery*, Do Not
@@ -184,7 +205,7 @@ bun run scripts/add-baserow-discovery-sync.ts      # discovery triggers and vers
 
 Then:
 
-1. In **Settings → Baserow**, connect Baserow, assign the Leads CRM workspace, and run **Fix automatically**. It creates any missing table or field from the blueprint (here: Discovery Campaigns and Discovered Leads) and upgrades the workspace to version 2.
+1. In **Settings → Baserow**, connect Baserow, assign the Leads CRM workspace, and run **Fix automatically**. It creates any missing table or field from the blueprint (here: Discovery Campaigns and Discovered Leads) and upgrades the workspace to version 3.
 2. Switch **sync on** for the workspace. The first push sends every existing row.
 3. For a local server, add `BASEROW_SYNC_LOCAL=true` to `.env.local` and restart `npx next dev`. The log says `[baserow/sync] running on this local server`.
 
