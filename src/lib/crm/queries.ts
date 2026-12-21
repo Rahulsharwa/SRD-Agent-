@@ -41,6 +41,11 @@ import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 import { callSessions } from "@/lib/calls/schema";
 import { TERMINAL_CALL_STATUSES } from "@/lib/calls/contract";
 import { isCallFollowUpRecord, lastCallOf, type LastCall } from "./lastCall";
+import { buildLeadProfile } from "./leadProfile";
+import { discoveryCampaigns } from "@/lib/discovery/schema";
+import { discoveryLeads } from "@/lib/discovery/pipeline/schema";
+import { leadResearch } from "@/lib/research/schema";
+import type { ResearchReport } from "@/lib/research/types";
 
 /**
  * LinkedIn outreach predates the CRM: the invitation note, the acceptance
@@ -615,7 +620,19 @@ export async function getCrmRecordWorkspace(recordId: string) {
   const referralsRead = db.select().from(crmReferrals)
     .where(and(inOrg(crmReferrals), eq(crmReferrals.crmRecordId, recordId)))
     .orderBy(desc(crmReferrals.createdAt), asc(crmReferrals.id));
-  const [headers, conversations, messages, classifications, events, runs, drafts, stepRuns, citations, attempts, linkedinHistory, linkedinAccounts, emailOutreach, inboxHistory, meetings, referralRows] = await Promise.all([
+  // Who the person is beyond the thread (leadProfile.ts): the newest SignalHire
+  // profile Lead Discovery found for them, and their research report.
+  const discoveryRead = db.select({
+    enrichment: discoveryLeads.enrichment, outreachEmail: discoveryLeads.outreachEmail, verifyStatus: discoveryLeads.verifyStatus,
+    campaign: discoveryCampaigns.name, createdAt: discoveryLeads.createdAt,
+  }).from(discoveryLeads)
+    .leftJoin(discoveryCampaigns, and(eq(discoveryCampaigns.id, discoveryLeads.campaignId), inOrg(discoveryCampaigns)))
+    .where(and(inOrg(discoveryLeads), inArray(discoveryLeads.personId, personIdOfRecord), sql`${discoveryLeads.enrichment} is not null`))
+    .orderBy(desc(discoveryLeads.createdAt)).limit(1);
+  const researchRead = db.select({ report: leadResearch.report, researchedAt: leadResearch.researchedAt }).from(leadResearch)
+    .where(and(inOrg(leadResearch), inArray(leadResearch.personId, personIdOfRecord), sql`${leadResearch.report} is not null`))
+    .orderBy(desc(leadResearch.researchedAt)).limit(1);
+  const [headers, conversations, messages, classifications, events, runs, drafts, stepRuns, citations, attempts, linkedinHistory, linkedinAccounts, emailOutreach, inboxHistory, meetings, referralRows, discoveryRows, researchRows] = await Promise.all([
     db.select({ record: crmRecords, person: people, company: companies, subcategory: crmSubcategories, policy: crmPersonContactPolicies })
       .from(crmRecords)
       .innerJoin(people, eq(people.id, crmRecords.personId))
@@ -701,6 +718,8 @@ export async function getCrmRecordWorkspace(recordId: string) {
       .orderBy(asc(inboxMessages.sentAt)),
     meetingsRead,
     referralsRead,
+    discoveryRead,
+    researchRead,
   ]);
   const header = headers[0];
   if (!header) throw new CrmNotFoundError("CRM record", recordId);
@@ -936,6 +955,11 @@ export async function getCrmRecordWorkspace(recordId: string) {
     referrals: await referralsWithEmailOptions(referralRows),
     /** For a call-only record (no reply on any channel): the call it follows up, else null. */
     lastCall,
+    /** The SignalHire profile and research verdict, shaped for the record's details panel; null when there is neither. */
+    profile: buildLeadProfile({
+      discovery: discoveryRows[0] ?? null,
+      research: researchRows[0] ? { report: researchRows[0].report as Partial<ResearchReport> | null, researchedAt: researchRows[0].researchedAt } : null,
+    }),
   };
 }
 

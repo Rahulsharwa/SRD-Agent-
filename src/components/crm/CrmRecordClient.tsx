@@ -55,6 +55,8 @@ import { RecordBody } from "./CrmSkeletons";
 import { asList, asObject, crmFetch, CrmFetchError, displayName, errorMessage, formatDate, relativeDate } from "./crm-utils";
 import { ClassificationPicker, DISCARD_LEAD_REASON, DISCARD_LEAD_SUCCESS, DiscardLeadDialog, formatMeetingRange, MeetingOutcomeButtons, FollowUpDialog, followUpSuccessMessage, RegenerateDraftDialog, humanize } from "./ActionRowTools";
 import { ReferralCard } from "./ReferralCard";
+import { LeadDetailsCard } from "./LeadDetailsCard";
+import type { LeadProfile } from "@/lib/crm/leadProfile";
 import type { Referral } from "@/lib/crm/referralTypes";
 import { ContactAvatar } from "./ContactAvatar";
 import { takeRecordWorkspace } from "./recordPrefetch";
@@ -236,9 +238,16 @@ export default function CrmRecordClient({ recordId, variant = "page" }: { record
   const lastMessage = ([...messages] as Data[]).filter((message) => message.direction === "inbound")
     .sort((a, b) => String(b.sentAt ?? b.createdAt).localeCompare(String(a.sentAt ?? a.createdAt)))[0];
 
+  // Whether the reply box shows at all (ReplyComposer renders nothing otherwise).
+  const canReply = conversations.length > 0 || callFollowUp || Boolean(draft.id);
+  const leadDetails = <LeadDetailsCard
+    profile={(data.profile as LeadProfile | null) ?? null}
+    basics={{ email: text(person.email) || null, phone, title: text(person.title) || null, company: text(person.company) || null }}
+  />;
+
   const referrals = asList<Referral>(data.referrals);
   const pendingReferral = referrals.some((referral) => referral.status === "pending");
-  const referralCard = <ReferralCard recordId={recordId} referrals={referrals} onChanged={(message) => { setNotice(message); announceRecordChanged(recordId); void load(); }} />;
+  const referralCard = referrals.length > 0 && <ReferralCard recordId={recordId} referrals={referrals} onChanged={(message) => { setNotice(message); announceRecordChanged(recordId); void load(); }} />;
 
   // Wide (xl): two columns, 60/40 (never under 22rem for the lead). The
   // conversation takes the whole left side, top to bottom, so the thread is
@@ -263,7 +272,7 @@ export default function CrmRecordClient({ recordId, variant = "page" }: { record
           exactly the column's height (never under 34rem), so the reply gets
           what is left and its own body scrolls with Approve & send pinned.
           Meetings and calls start below, a scroll away. */}
-      <div className="contents xl:flex xl:h-full xl:min-h-[34rem] xl:shrink-0 xl:flex-col xl:gap-5">
+      <div className={cn("contents xl:flex xl:shrink-0 xl:flex-col xl:gap-5", canReply && "xl:h-full xl:min-h-[34rem]")}>
       <div className="order-1 space-y-4 xl:shrink-0">
       <RecordHeader
         stacked
@@ -293,7 +302,7 @@ export default function CrmRecordClient({ recordId, variant = "page" }: { record
       />
       </div>
 
-        <div className="order-2 min-w-0 xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
+        {canReply && <div className="order-2 min-w-0 xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
           <ReplyComposer
             record={data}
             personEmail={text(person.email) || null}
@@ -311,9 +320,10 @@ export default function CrmRecordClient({ recordId, variant = "page" }: { record
               call={<CallButton personId={String(person.id ?? data.personId)} crmRecordId={String(data.id)} phone={phone} onCallStarted={() => setCallsRefreshKey((key) => key + 1)} numberMenu={false} />}
             /> : undefined}
           />
-        </div>
+        </div>}
         </div>
         <div className="order-4 space-y-5 empty:hidden">
+          {leadDetails}
           {!pendingReferral && referralCard}
           <MeetingsCard
             meetings={asList<Data>(data.meetings)}
@@ -804,19 +814,9 @@ function ReplyComposer({ record, personEmail, draft, conversations, citations, u
     }
   };
 
-  // Nothing to reply through and no draft to keep: one clear message and the
-  // way to fix it, rather than a form whose every control is dead.
-  if (!conversations.length && !callFollowUp && !draft.id) {
-    return (
-      <Frame className="h-full min-h-0 xl:flex-1">
-        <FramePanel className="space-y-3 p-4 sm:p-5">
-          {Boolean(record.dnc) && <InlineWarning tone="danger" title="Sending is blocked" detail="This person is marked as Do Not Contact. Clear that status before replying." />}
-          <InlineWarning tone="warning" title="No way to reply yet" detail={personEmail ? "Connect the email account or LinkedIn profile this conversation should go out from, then reply here." : "This person has no email address and no LinkedIn conversation. Add an email address to their record, or connect LinkedIn, then reply here."} />
-          <Link href="/settings/integration-overview" className="inline-flex text-label-sm text-primary-base underline-offset-2 hover:underline">Open connections</Link>
-        </FramePanel>
-      </Frame>
-    );
-  }
+  // Nothing to reply through and no draft to keep: the record shows no reply
+  // box at all (the page leaves its space to the lead's details).
+  if (!conversations.length && !callFollowUp && !draft.id) return null;
 
   return (
     // No "Reply" title of its own: the body's label already says "Draft

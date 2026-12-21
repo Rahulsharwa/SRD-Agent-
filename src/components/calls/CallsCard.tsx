@@ -5,7 +5,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { RiPhoneLine } from "@remixicon/react";
 import { ErrorState } from "@/components/analytics/kit/ErrorState";
 import { Frame, FrameHeader, FramePanel } from "@/components/analytics/kit/Frame";
-import { EmptyState } from "@/components/page/EmptyState";
 import { Skeleton } from "@/components/page/Skeletons";
 import { errorMessage, formatDate } from "@/components/crm/crm-utils";
 import { formatCallDuration } from "./formatElapsed";
@@ -66,11 +65,14 @@ export function CallsCard({ personId, refreshKey }: { personId: string; refreshK
 
   const mostRecentCallId = sorted[0]?.id ?? null;
 
+  // Nothing to show until a call exists: the Call button in the header places one.
+  if (!loading && !error && !sorted.length) return null;
+
   return (
     <div className="space-y-3">
       <LiveCallStrip callId={mostRecentCallId} serverStatus={sorted[0]?.status ?? null} agentOutcome={sorted[0]?.agentOutcome ?? null} onCancelled={() => void load()} />
       <Frame>
-        <FrameHeader title="Calls" description={sorted.length ? `${sorted.length} WhatsApp call${sorted.length === 1 ? "" : "s"}, newest first` : "WhatsApp calls placed from here"} />
+        <FrameHeader title="Calls" description={sorted.length ? `${sorted.length} WhatsApp call${sorted.length === 1 ? "" : "s"}, newest first` : undefined} />
         <FramePanel aria-busy={refreshing || undefined} className={cn("p-0 transition-opacity sm:p-0", refreshing && "opacity-60")}>
           {loading ? (
             <div aria-busy="true" aria-label="Loading calls" className="divide-y divide-stroke-soft-200">
@@ -84,12 +86,10 @@ export function CallsCard({ personId, refreshKey }: { personId: string; refreshK
             </div>
           ) : error ? (
             <div className="p-3"><ErrorState message={error} onRetry={() => void load()} /></div>
-          ) : sorted.length ? (
+          ) : (
             <div className="divide-y divide-stroke-soft-200">
               {sorted.map((call) => <CallRow key={call.id} call={call} />)}
             </div>
-          ) : (
-            <EmptyState compact icon={RiPhoneLine} title="No calls yet" description="Calls placed with the Call button show up here, with their recording." />
           )}
         </FramePanel>
       </Frame>
