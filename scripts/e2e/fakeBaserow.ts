@@ -225,7 +225,9 @@ export function fakeBaserow(login: { email: string; password: string; token?: st
       if (order) {
         const desc = order.startsWith("-");
         const key = order.replace(/^-/, "");
-        const value = (r: Row) => (key === "id" ? r.id : String(r[key] ?? ""));
+        // As Baserow: only fields can be sorted on; the row id is not one.
+        if (key === "id") return json({ error: "ERROR_ORDER_BY_FIELD_NOT_FOUND", detail: "The field id was not found in the table." }, 400);
+        const value = (r: Row) => String(r[key] ?? "");
         rows.sort((a, b) => (value(a) < value(b) ? -1 : value(a) > value(b) ? 1 : 0) * (desc ? -1 : 1));
       }
       const size = Number(url.searchParams.get("size") ?? 100);

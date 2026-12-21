@@ -135,7 +135,7 @@ async function fullPass(ctx: TableCtx, holder: string): Promise<Pass> {
   for (let page = 1; ; page++) {
     if (pass.checked >= MAX_FULL_ROWS) return pass;
     await renewLease(ctx.table.id, holder, LEASE_MS.full);
-    const batch = await ctx.client.rowsSorted(ctx.baserowTableId, "id", page, PAGE);
+    const batch = await ctx.client.rowsSorted(ctx.baserowTableId, null, page, PAGE);
     for (const row of batch.results) {
       seen.add(row.id);
       await take(ctx, row, pass);
