@@ -3,12 +3,12 @@ import type { AgentId } from "@/lib/agent-prompts/config";
 /**
  * The agents whose published prompts write a campaign's emails. A V2
  * campaign (every new one) needs the Campaign email plan, the Sequence
- * writer (its preview, and for now its follow-ups) and the First-touch writer
- * (the first email that is sent). A campaign created before V2 keeps Initial
- * Outreach and, past one step, Follow-up.
+ * writer (its preview samples), the First-touch writer (the first email that
+ * is sent) and the Follow-up writer (each follow-up, when due). A campaign
+ * created before V2 keeps Initial Outreach and, past one step, Follow-up.
  */
 export function campaignAgents(campaign: { v2: boolean; steps: number }): AgentId[] {
-  return campaign.v2 ? ["v2Research", "v2Sequence", "v2FirstTouch"] : ["outreach", ...(campaign.steps > 1 ? ["followUp" as const] : [])];
+  return campaign.v2 ? ["v2Research", "v2Sequence", "v2FirstTouch", "v2FollowUp"] : ["outreach", ...(campaign.steps > 1 ? ["followUp" as const] : [])];
 }
 
 /** What the builder knows about the AI a campaign needs, checked on the server. */

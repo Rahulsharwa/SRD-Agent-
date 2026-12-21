@@ -13,7 +13,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { firstTouchOrHold, openRouterStub, researchOutput, sequenceOutput } from "./v2/synthetic";
+import { firstTouchOrHold, followUpOutput, openRouterStub, researchOutput, sequenceOutput } from "./v2/synthetic";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
 if (!["127.0.0.1", "localhost", "::1"].includes(url.hostname)) throw new Error("Refusing to run against a non-local DATABASE_URL.");
@@ -62,7 +62,8 @@ const holdFor = new Set<string>();
 globalThis.fetch = openRouterStub((agent, record) => {
   if (agent === "v2Research") return researchOutput(record);
   if (agent === "v2FirstTouch") return firstTouchOrHold(record, holdFor.has(record.person.email ?? ""));
-  // The live first email is the First-touch writer's; follow-ups are the Sequence writer's until Phase 5 (Agent 03).
+  // Live: the first email is the First-touch writer's, each follow-up the Follow-up writer's; Agent 05 writes previews only.
+  if (agent === "v2FollowUp") return followUpOutput(record);
   if (agent === "v2Sequence") return sequenceOutput(record, { thin: holdFor.has(record.person.email ?? "") });
   throw new Error(`unexpected agent ${agent}`);
 }, (agent, record) => calls.push({ agent, email: record.person.email, mode: record.context.mode }));
@@ -96,7 +97,7 @@ await runInOrganization(orgId, async () => {
   await db.insert(gridProviderCredentials).values({ providerId: connection!.id, encryptedPayload: encryptIntegrationCredentials({ apiKey: "fixture-key" }) });
   await saveByokSettings({ connectionId: connection!.id, providers: ["openrouter"], modelsByProvider: { openrouter: ["fixture/model"] },
     defaultModel: { provider: "openrouter", modelId: "fixture/model" }, transcriptionModel: null, byokOnlyConfirmed: false });
-  for (const agent of ["v2Research", "v2Sequence", "v2FirstTouch"] as const) {
+  for (const agent of ["v2Research", "v2Sequence", "v2FirstTouch", "v2FollowUp"] as const) {
     await createPromptDraft(agent, 0, promptDraft.parse({ ...v2PackagePrompt(agent, "Northwind Learning"), summary: "V2 e2e" }), userId);
     await approvePromptVersion(agent, 1, userId);
     await publishPromptVersion(agent, 1, userId);
@@ -202,6 +203,34 @@ await runInOrganization(orgId, async () => {
 
   const fu2 = await personalizationContext(corporate.id, meeraLead.id, 3);
   check("FU2 is waiting, not held", fu2.v2?.timing.status === "wait", fu2.v2?.timing);
+  const meeraFollowUps = () => calls.filter((call) => call.email === meera.email && call.agent === "v2FollowUp");
+  check("FU1 was one Follow-up writer run, live, and Agent 05 was never asked", meeraFollowUps().length === 1 && meeraFollowUps()[0]!.mode === "live"
+    && !calls.some((call) => call.email === meera.email && call.agent === "v2Sequence"), calls.filter((call) => call.email === meera.email));
+  const [fu1Draft] = await db.select().from(outreachEmailDrafts).where(and(eq(outreachEmailDrafts.leadId, meeraLead.id), eq(outreachEmailDrafts.step, 2)));
+  const fu1Versions = (fu1Draft?.agentOutput as { writer?: string; versions?: { strategyRevision?: number; plan?: { id: string } | null } } | null);
+  check("the FU1 draft records its writer and what it was written from", fu1Draft?.agent === "v2FollowUp" && fu1Versions?.writer === "v2FollowUp"
+    && typeof fu1Versions?.versions?.strategyRevision === "number" && fu1Versions?.versions?.plan?.id === research?.id, fu1Versions?.versions);
+
+  // --- FU2–FU4: each written once when due, from the emails sent; FU4 ends the sequence (F01, F04). ---
+  for (const stage of [2, 3, 4]) {
+    const rows = await db.select().from(outreachEmails).where(eq(outreachEmails.leadId, meeraLead.id));
+    for (const row of rows) {
+      await db.update(outreachEmails).set({ sentAt: new Date(Date.now() - (60 - row.stepNumber * 10) * 86_400_000) }).where(eq(outreachEmails.id, row.id));
+    }
+    await db.update(outreachLeads).set({ nextSendAt: new Date(Date.now() - 60_000) }).where(eq(outreachLeads.id, meeraLead.id));
+    await tick();
+    check(`FU${stage} went out once, written by one Follow-up writer run`, sent.filter((email) => email.to === meera.email).length === stage + 1
+      && meeraFollowUps().length === stage, { sends: sent.filter((email) => email.to === meera.email).length, runs: meeraFollowUps().length });
+  }
+  const meeraAll = sent.filter((email) => email.to === meera.email);
+  check("every follow-up is on the first email's thread with one \"Re:\"", meeraAll.slice(1).every((email) => email.subject === `Re: ${meeraAll[0]!.subject}`
+    && email.threadId === firstThreadId), meeraAll.map((email) => email.subject));
+  check("FU4 is a final note with no question", /last note/i.test(meeraAll[4]?.text ?? "") && !(meeraAll[4]?.text ?? "").split("All the best,")[0]!.includes("?"), meeraAll[4]?.text.slice(0, 200));
+  const finished = await leadOf(corporate.id, meera.id);
+  check("FU4 sent completes the sequence; nothing more is due", finished.sequenceStatus === "sequence_completed" && finished.nextSendAt === null,
+    { status: finished.sequenceStatus, next: finished.nextSendAt });
+  await tick();
+  check("a later tick neither writes nor sends", sent.filter((email) => email.to === meera.email).length === 5 && meeraFollowUps().length === 4);
 
   // --- Event: past window is a review, never a catch-up; a missing date holds; an upcoming one waits. ---
   const event = (name: string, start: string | null) => ({ ...defaultContext("event", "UTC"), eventName: name, eventStart: start, eventEnd: start,

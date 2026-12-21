@@ -5,7 +5,7 @@ const ready: BuilderReadiness = { providerConnected: true, modelChosen: true, mi
 
 describe("campaignAgents", () => {
   test("a V2 campaign needs the email plan and the Sequence writer, whatever its approval mode", () => {
-    expect(campaignAgents({ v2: true, steps: 5 })).toEqual(["v2Research", "v2Sequence", "v2FirstTouch"]);
+    expect(campaignAgents({ v2: true, steps: 5 })).toEqual(["v2Research", "v2Sequence", "v2FirstTouch", "v2FollowUp"]);
   });
   test("an older campaign keeps Outreach, and Follow-up past one step", () => {
     expect(campaignAgents({ v2: false, steps: 1 })).toEqual(["outreach"]);

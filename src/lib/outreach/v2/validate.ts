@@ -10,7 +10,7 @@ import { actionIssues } from "./actions";
 import { v2Bullets, v2HtmlMatchesText } from "./html";
 import type { V2Output, V2Record } from "./types";
 import { validateV2Sequence, type V2SequenceOutput } from "./sequence";
-import { firstTouchFormatIssues } from "./format";
+import { firstTouchFormatIssues, followUpFormatIssues } from "./format";
 
 export type V2Validation = { ok: boolean; errors: string[]; warnings: string[] };
 
@@ -129,8 +129,11 @@ function checkDraft(agent: "v2FirstTouch" | "v2FollowUp" | "v2Reply", draft: Non
   if (agent === "v2FollowUp") {
     if (!/^Re: (?!re:)/i.test(draft.Subject)) errors.push("A follow-up subject has exactly one Re: prefix.");
     if (original && stripRe(draft.Subject) !== stripRe(original)) errors.push("A follow-up keeps the original subject.");
-    if (record.state.sequence !== 4 && !draft.Body_Text.includes("?")) errors.push("Follow-ups 1–3 end with one low-effort question.");
-    if (draft.Body_Text.includes("only take 60 seconds")) warnings.push("Follow-ups should not repeat the 60-second opening.");
+    // The follow-up format (format.ts): no first-touch boilerplate, one question (FU4: a final note), new bullets only.
+    const format = followUpFormatIssues({ subject: draft.Subject, body: draft.Body_Text }, { sequence: record.state.sequence ?? null, signature, footer,
+      sentBodies: sentBodiesBefore(record, record.state.sequence ?? null) });
+    errors.push(...format.errors);
+    warnings.push(...format.warnings);
   }
   if (agent === "v2Reply" && !/^Re:/i.test(draft.Subject)) errors.push("A reply keeps the thread's Re: subject.");
 
@@ -149,6 +152,12 @@ function checkDraft(agent: "v2FirstTouch" | "v2FollowUp" | "v2Reply", draft: Non
   if (BOOKING_CLAIM.test(draft.Body_Text) && !calendarVerified(record)) {
     errors.push("The draft states a booking the calendar has not confirmed.");
   }
+}
+
+/** The bodies of the emails sent before this follow-up (stages below it), from the record's accepted history. */
+export function sentBodiesBefore(record: Pick<V2Record, "history">, sequence: number | null) {
+  return record.history.filter((item) => item.direction === "outbound" && item.body_text && (sequence === null || (item.stage ?? 0) < sequence))
+    .map((item) => item.body_text!);
 }
 
 function checkTechniques(output: V2Output, record: V2Record, errors: string[]) {
@@ -214,6 +223,7 @@ export function checkEditedV2Text(
   text: { subject: string; body: string },
   knowledge: { required_footer: string | null; approved_signature: string | null },
   firstName: string | null = null,
+  followUp: { sequence: number | null; sentBodies: string[] } | null = null,
 ) {
   const errors: string[] = [];
   const footer = knowledge.required_footer;
@@ -226,6 +236,9 @@ export function checkEditedV2Text(
   if (agent === "v2FirstTouch" && /^\s*re:/i.test(text.subject)) errors.push("A first touch has no \"Re:\".");
   if (agent === "v2FirstTouch") {
     errors.push(...firstTouchFormatIssues(text, { signature: knowledge.approved_signature, footer: knowledge.required_footer, firstName }));
+  }
+  if (agent === "v2FollowUp" && followUp) {
+    errors.push(...followUpFormatIssues(text, { ...followUp, signature: knowledge.approved_signature, footer: knowledge.required_footer }).errors);
   }
   if (BOOKING_CLAIM.test(text.body)) errors.push("Do not state a booking the calendar has not confirmed.");
   const staleExcerpts = (output.sales_intelligence?.techniques_used ?? [])

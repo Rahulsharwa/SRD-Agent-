@@ -20,7 +20,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { firstTouchOrHold, openRouterStub, researchOutput, sequenceOutput } from "./v2/synthetic";
+import { firstTouchOrHold, followUpOutput, openRouterStub, researchOutput, sequenceOutput } from "./v2/synthetic";
 import { FIRST_TOUCH_CLOSURE, FIRST_TOUCH_OPENER } from "@/lib/outreach/v2/format";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
@@ -76,6 +76,7 @@ globalThis.fetch = openRouterStub((agent, record) => {
   if (agent === "v2FirstTouch") {
     return firstTouchOrHold(record, thin.has(record.person.email ?? ""));
   }
+  if (agent === "v2FollowUp") return followUpOutput(record);
   return sequenceOutput(record, { thin: thin.has(record.person.email ?? ""), engagementClaim: claims.has(record.person.email ?? "") });
 }, (agent, record) => calls.push({ agent, email: record.person.email, rewrite: "rewrite" in record }), (tool, payload) => {
   if (tool !== "submit_lead_research") return undefined;
@@ -122,7 +123,7 @@ await runInOrganization(orgId, async () => {
   await saveByokSettings({ connectionId: connection!.id, providers: ["openrouter"], modelsByProvider: { openrouter: ["fixture/model"] },
     defaultModel: { provider: "openrouter", modelId: "fixture/model" }, transcriptionModel: null, byokOnlyConfirmed: false });
   // Only what every new campaign uses: the email plan, the Sequence writer, the First-touch writer, and Lead research for a person with none.
-  for (const agent of ["v2Research", "v2Sequence", "v2FirstTouch"] as const) {
+  for (const agent of ["v2Research", "v2Sequence", "v2FirstTouch", "v2FollowUp"] as const) {
     await createPromptDraft(agent, 0, promptDraft.parse({ ...v2PackagePrompt(agent, "Harbor Skills"), summary: "Agent 05 e2e" }), userId);
     await approvePromptVersion(agent, 1, userId);
     await publishPromptVersion(agent, 1, userId);
@@ -325,7 +326,9 @@ await runInOrganization(orgId, async () => {
   check("the approved follow-up went out on the first email's thread", Boolean(followUp) && followUp!.text.includes("One practical idea")
     && followUp!.subject === `Re: ${written[0]!.subject}` && followUp!.inReplyTo === first?.messageId && followUp!.threadId === first?.threadId,
   followUp && { subject: followUp.subject, inReplyTo: followUp.inReplyTo });
-  check("no Follow-up agent (Agent 03) request yet: it returns in Phase 5", !calls.some((call) => call.agent === "v2FollowUp"));
+  check("the follow-up was one Follow-up writer (Agent 03) run, not Agent 05", step2?.agent === "v2FollowUp"
+    && calls.filter((call) => call.agent === "v2FollowUp" && call.email === lina.email).length === 1,
+  calls.filter((call) => call.email === lina.email));
 
   // --- An automatic V2 campaign: Agent 05 writes everything when it starts; nothing waits for approval. ---
   const automatic = await createCampaign({ name: "Automatic corporate", ai: { mode: "automatic" },
@@ -419,7 +422,8 @@ await runInOrganization(orgId, async () => {
   await autoTick();
   check("its follow-up was written and went out on its date, on the first email's thread", toRafi().length === 2
     && toRafi()[1]!.subject === `Re: ${rafiDrafts[0]!.subject}` && toRafi()[1]!.text.includes("One practical idea"), toRafi().map((email) => email.subject));
-  check("no Follow-up agent (Agent 03) request was made", !calls.some((call) => call.agent === "v2FollowUp"));
+  check("the automatic follow-up was one Follow-up writer run", calls.filter((call) => call.agent === "v2FollowUp" && call.email === rafi.email).length === 1,
+    calls.filter((call) => call.email === rafi.email));
 
   // --- One contact outside any campaign (Imported Leads preview, Initial Outreach composer): the same writer, in preview. ---
   const { writeContactFirstTouch, writeContactSequence } = await import("@/lib/outreach/v2/contactSequence.server");

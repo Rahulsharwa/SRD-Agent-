@@ -30,7 +30,7 @@ import { IntelligenceError } from "./errors";
 
 const EVIDENCE_EXACT = 60;
 
-/** The agents that write this campaign's emails, published (readiness.ts: the email plan, Sequence writer and First-touch writer for V2). */
+/** The agents that write this campaign's emails, published (readiness.ts: the email plan and the three writers for V2). */
 async function publishedWriters(campaign: NonNullable<Awaited<ReturnType<typeof getCampaign>>>) {
   const agents = campaignAgents({ v2: isV2Campaign(campaign), steps: campaign.intelligence!.steps.length });
   const published = await Promise.all(agents.map((agent) => currentPublishedPrompt(agent)));
@@ -141,8 +141,8 @@ export async function reviewCampaign(id: string) {
   if (intelligence.mode === "automatic") {
     try {
       await enforceInferenceBudget("openrouter", "outreach");
-      // A V2 campaign's emails (first touch, and for now its follow-ups) are written on the outreach budget.
-      if (intelligence.steps.length > 1 && !isV2Campaign(campaign)) await enforceInferenceBudget("openrouter", "followUp");
+      // Follow-ups (V2: the Follow-up writer, Agent 03) are written on the follow-up budget.
+      if (intelligence.steps.length > 1) await enforceInferenceBudget("openrouter", "followUp");
     } catch (error) {
       if (!(error instanceof ApiBudgetExceeded)) throw error;
       blockers.push("The workspace AI budget blocks automatic generation.");

@@ -85,6 +85,7 @@ export function firstTouchOrHold(record: V2Record, hold: boolean): V2Output {
   return hold ? { ...holdOutput("v2FirstTouch", record), action: "human_review", reason_code: "IDENTITY_CONFLICT" } as V2Output : firstTouchOutput(record);
 }
 
+/** Agent 03: the one follow-up that is due, from the sent history: each stage its own bullets and ask; FU4 a final note. */
 export function followUpOutput(record: V2Record): V2Output {
   const stage = record.state.sequence ?? 1;
   const sent = record.history.filter((item) => item.direction === "outbound").sort((a, b) => (a.stage ?? 0) - (b.stage ?? 0));
@@ -92,10 +93,10 @@ export function followUpOutput(record: V2Record): V2Output {
   const ids = sent.map((item) => item.message_id).filter((id): id is string => Boolean(id));
   const first = record.person.first_name ?? "there";
   const body = [
-    `Dear ${first},`,
-    `A short follow-up (${stage} of 4) with one practical idea.`,
-    "- Score each task 0, 1 or 2 by how independently it is done.\n- Review the scores with the manager after two weeks.",
-    stage < 4 ? "Would that fit how your team reviews training?" : "I will leave it here; thank you for reading.",
+    // Worded apart from Agent 05's sample of the same stage, so a copied sample would show.
+    `Dear ${first},`, `Building on my earlier note: ${FOLLOW_UP_OPENERS[stage]!}`,
+    SEQUENCE_POINTS[stage]!.map((point) => `- ${point}`).join("\n"),
+    FOLLOW_UP_ASKS[stage] || "No reply is needed; thank you for reading, and all the best with the year ahead.",
     "All the best,",
     record.company_knowledge.approved_signature ?? "",
     record.company_knowledge.required_footer ?? "",
@@ -105,11 +106,16 @@ export function followUpOutput(record: V2Record): V2Output {
       Body_Text: body, Body_HTML: renderV2EmailHtml(body), Thread_ID: sent.find((item) => item.thread_id)?.thread_id ?? null,
       In_Reply_To: ids.at(-1) ?? null, References: ids },
     sales_intelligence: intelligence([
-      { technique_id: "25", technique: "Value-added follow-ups", reason: "New value.", location: "Bullets", email_excerpt: "Score each task 0, 1 or 2", evidence_ids: [] },
+      { technique_id: "25", technique: "Value-added follow-ups", reason: "New value.", location: "Bullets", email_excerpt: SEQUENCE_POINTS[stage]![0], evidence_ids: [] },
       { technique_id: "24", technique: "Multi-touch sequencing", reason: "Stage of the sequence.", location: "state", email_excerpt: null, evidence_ids: [] },
     ]),
     next_action: { action: "queue_for_validation", sequence_complete: stage === 4, due_at: null, reason: "Synthetic follow-up." } } as unknown as V2Output;
 }
+
+const FOLLOW_UP_OPENERS = ["", "One practical idea you can use whether or not we talk.", "Here is how that idea looks on a real task.",
+  "A common worry is time, so here is a smaller way to start.", "This is my last note on this, so I will keep it short."];
+const FOLLOW_UP_ASKS = ["", "Would that fit how your team reviews training?", "Would an example like this help your managers?",
+  "Would a one-team trial be easier to agree?", ""];
 
 const SEQUENCE_POINTS = [
   ["Pick one task the team should do better within a month.", "Measure it before and after with a simple checklist."],

@@ -10,6 +10,22 @@ type SalesIntelligence = {
   subject_reason?: string | null; personalisation_reason?: string | null; cta_reason?: string | null;
   alternative_considered?: string | null; new_value?: string | null; techniques_used?: TechniqueUse[];
 };
+/** What the email was written from (`draftVersions`, personalization.ts). */
+type WrittenFrom = {
+  strategyRevision?: number | null; planUsed?: boolean;
+  plan?: { id: string; writtenAt: string | null; promptVersion: number | null } | null;
+  leadResearch?: { id: string | null; digest: string | null } | null;
+};
+
+function writtenFromLines(versions: WrittenFrom | undefined): string[] {
+  if (!versions) return [];
+  const plan = versions.plan;
+  return [
+    versions.strategyRevision != null ? `Campaign strategy v${versions.strategyRevision}` : null,
+    plan ? `Campaign email plan${plan.promptVersion != null ? ` (prompt v${plan.promptVersion})` : ""}${plan.writtenAt ? `, written ${new Date(plan.writtenAt).toLocaleString()}` : ""}${versions.planUsed ? "" : ", not used"}` : "No campaign email plan",
+    versions.leadResearch?.id ? `Lead research ${versions.leadResearch.id.slice(0, 8)}${versions.leadResearch.digest ? ` · ${versions.leadResearch.digest.slice(0, 8)}` : ""}` : "No lead research report",
+  ].filter((line): line is string => Boolean(line));
+}
 
 /** The text with each technique's exact excerpt marked, so a reviewer sees where it was applied. */
 function Highlighted({ text, excerpts }: { text: string; excerpts: string[] }) {
@@ -50,6 +66,7 @@ export function EmailIntelligence({ agentOutput, subject, body }: { agentOutput:
     ["Alternative considered", intelligence.alternative_considered], ["New value", intelligence.new_value],
   ].filter((entry): entry is [string, string] => Boolean(entry[1]));
   const excerpts = techniques.flatMap((use) => (use.email_excerpt ? [use.email_excerpt] : []));
+  const writtenFrom = writtenFromLines(agentOutput.versions as WrittenFrom | undefined);
   return (
     <section aria-label="Email intelligence" className="space-y-3 rounded-xl bg-bg-weak-50 p-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -87,6 +104,14 @@ export function EmailIntelligence({ agentOutput, subject, body }: { agentOutput:
                 <span className="block text-text-sub-600">{use.reason}</span>
               </li>
             ))}
+          </ul>
+        </div>
+      )}
+      {writtenFrom.length > 0 && (
+        <div>
+          <p className="text-label-xs text-text-sub-600">Written from</p>
+          <ul className="mt-1 space-y-0.5 text-paragraph-sm text-text-strong-950">
+            {writtenFrom.map((line) => <li key={line}>{line}</li>)}
           </ul>
         </div>
       )}

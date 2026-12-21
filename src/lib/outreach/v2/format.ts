@@ -92,3 +92,49 @@ export function firstTouchFormatIssues(text: { subject: string; body: string }, 
   if (knowledge.footer && count(text.body, knowledge.footer) !== 1) issues.push("The required footer appears exactly once, at the end.");
   return issues;
 }
+
+/** What a final follow-up (FU4) says so the reader knows the sequence ends. */
+export const FINAL_NOTE = /\b(final|last) (note|email|message|follow-up)\b/i;
+/** Follow-ups that are only a nudge, or that claim the reader missed something. */
+const NUDGE = /\b(just checking in|bumping this|in case you missed|haven't heard back|following up on my (last|previous) (email|note|message))\b/i;
+const bulletKey = (bullet: string) => plainPunctuation(bullet).toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim();
+
+/** The follow-up format (V3 spec §9), as instructions the writers are told. */
+export const FOLLOW_UP_RULES = [
+  "Open naturally with a new reason to write. Never repeat the first email's 60-second opener or its closing line.",
+  "Exactly 2–3 short bullets, each new: never a point already made in an email that was sent.",
+  "Follow-ups 1–3 end with exactly one easy-to-answer question. Follow-up 4 is an explicit final note (say it is your last note), gives two useful takeaways, makes clear no reply is needed, and asks at most one gentle optional question.",
+  "Stage purposes: 1 a practical framework or checklist; 2 approved proof, or a clearly labelled illustrative example when there is none; 3 a narrow, complementary option or criterion, phrased as a possibility, never an objection the reader did not raise; 4 the final note.",
+  "Keep the offer and the subject of the first email that was sent (record.history, stage 0): the subject is exactly \"Re: \" and that subject.",
+  "About 50–100 words before the sign-off. \"All the best,\" then the approved signature and the required footer.",
+  "Never say or imply they missed, ignored or did not answer anything, and never write \"just checking in\".",
+].map((rule) => `- ${rule}`).join("\n");
+
+/**
+ * What breaks the follow-up format. `sentBodies` are the emails already sent
+ * to this person (a bullet must not repeat one of theirs); `sequence` is the
+ * logical follow-up 1–4. Errors refuse the draft; warnings are kept with it.
+ */
+export function followUpFormatIssues(text: { subject: string; body: string }, context: {
+  sequence: number | null; signature: string | null; footer: string | null; sentBodies: string[];
+}) {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const body = plainPunctuation(text.body);
+  const core = [context.signature, context.footer].reduce<string>((value, part) => (part ? value.replace(plainPunctuation(part), "") : value), body);
+  if (body.includes(FIRST_TOUCH_OPENER) || /only take 60 seconds/i.test(body)) errors.push("A follow-up does not repeat the first email's 60-second opener.");
+  if (body.includes(FIRST_TOUCH_CLOSURE)) errors.push("A follow-up does not repeat the first email's closing line.");
+  if (NUDGE.test(body)) errors.push("Give a new reason to write: no \"just checking in\" and no claim they missed an email.");
+  const questions = core.split("?").length - 1;
+  if (context.sequence === 4) {
+    if (!FINAL_NOTE.test(body)) errors.push("Follow-up 4 says plainly that it is your final note.");
+    if (questions > 1) errors.push("Follow-up 4 asks at most one gentle question.");
+  } else if (questions !== 1) errors.push("Ask exactly one easy-to-answer question.");
+  const sent = new Set(context.sentBodies.flatMap((sentBody) => v2Bullets(sentBody)).map(bulletKey));
+  const repeated = v2Bullets(body).filter((bullet) => sent.has(bulletKey(bullet)));
+  if (repeated.length) errors.push(`These bullets were already sent; make each one new: ${repeated.map((bullet) => `"${bullet}"`).join(", ")}.`);
+  if (!body.includes(FIRST_TOUCH_SIGN_OFF)) warnings.push("Follow-ups close with \"All the best,\" before the signature.");
+  const words = visibleWords(core.replace(FIRST_TOUCH_SIGN_OFF, ""));
+  if (words < 50 || words > 100) warnings.push(`The follow-up is ${words} words; 50–100 is the target.`);
+  return { errors, warnings };
+}

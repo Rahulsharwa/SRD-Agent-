@@ -11,7 +11,7 @@
  * that is sent is rendered from it (`renderV2EmailHtml`).
  */
 import { V2_PROMPTS } from "../package.generated";
-import { FIRST_TOUCH_TEMPLATE } from "@/lib/outreach/v2/format";
+import { FIRST_TOUCH_TEMPLATE, FOLLOW_UP_RULES } from "@/lib/outreach/v2/format";
 import { sequenceOutputSchema } from "./schema";
 
 /** The package text of one numbered section, heading included. */
@@ -44,7 +44,9 @@ const SEQUENCE_RULES = `## Sequence rules (these take precedence over the per-em
 9. When the record carries rewrite, change only the email whose Sequence it names, following rewrite.instruction, and return the other emails exactly as given in rewrite.current_emails (write any that are missing there).
 10. Sequence 0 follows this format exactly, whatever the examples below show. Copy the fixed sentences word for word; bracketed parts are yours to write; nothing else goes between the parts. Keep it to about 60–120 words before the sign-off.
 
-${FIRST_TOUCH_TEMPLATE}`;
+${FIRST_TOUCH_TEMPLATE}
+11. Sequence 1–4 follow these rules, whatever the examples below show:
+${FOLLOW_UP_RULES}`;
 
 const OUTPUT = `# 10. Output Format
 Return the exact Agent 05 schema. draft_sequence requires exactly five emails, Sequence 0 to 4 in order, each with its angle, Subject, Body_Text and its own sales_intelligence (the Agent 02 audit for Sequence 0, the Agent 03 audit for Sequence 1–4; new_value is null for Sequence 0). Every technique excerpt is an exact contiguous substring of that email's Subject or Body_Text. hold, stop and human_review return emails=[] and explain why in reason_code and next_action.reason. next_action.action is await_approval for draft_sequence; sequence_complete is false and due_at is null.

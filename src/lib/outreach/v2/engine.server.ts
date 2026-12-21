@@ -19,7 +19,7 @@ import { mailboxes, outreachCampaigns, outreachEmailDrafts, outreachEmails } fro
 import { emailitConnections } from "../emailit/schema";
 import { MAX_AUTOMATIC_ATTEMPTS, nextAttemptAt } from "../intelligence/policy";
 import { IntelligenceError } from "../intelligence/errors";
-import { FIRST_TOUCH_TEMPLATE } from "./format";
+import { FIRST_TOUCH_TEMPLATE, FOLLOW_UP_RULES } from "./format";
 import { storableV2Output } from "./persist";
 import { validateV2Output } from "./validate";
 import { mergeRewrite, stepForSequence, validateV2Sequence, type V2SequenceEmail, type V2SequenceOutput } from "./sequence";
@@ -79,7 +79,8 @@ export async function runV2Agent(agent: V2AgentId, record: V2Record, organizatio
   options: { instruction?: string | null } = {}): Promise<V2RunResult> {
   const instruction = options.instruction?.trim() || "";
   const [run, task] = await Promise.all([prepareLeadAgent(agent, organization, personId, signal), getPrompt("outreach/v2-task", {
-    agent: v2Agents[agent].label, firstTouch: agent === "v2FirstTouch", firstTouchFormat: FIRST_TOUCH_TEMPLATE, instruction })]);
+    agent: v2Agents[agent].label, firstTouch: agent === "v2FirstTouch", firstTouchFormat: FIRST_TOUCH_TEMPLATE,
+    followUp: agent === "v2FollowUp", followUpSequence: record.state.sequence ?? "", followUpRules: FOLLOW_UP_RULES, instruction })]);
   let warnings: string[] = [];
   let info: Parameters<Parameters<typeof run>[0]>[1] | null = null;
   const output = await withApiUsage({ campaignId: record.identity.campaign_id ?? undefined }, () => run((infer, meta) => {

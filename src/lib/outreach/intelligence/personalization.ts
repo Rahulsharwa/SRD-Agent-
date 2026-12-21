@@ -37,8 +37,8 @@ import { buildV2Record, type RecordProfile, type SentEmail } from "../v2/record"
 import { campaignSenderVerified, hasUnsettledSend, researchDraftFor, runV2Agent, runV2Research, runV2Sequence, sentHistory, usableResearch } from "../v2/engine.server";
 import { SEQUENCE_ANGLES, sequenceForStep, splitSequence, type V2SequenceEmail } from "../v2/sequence";
 import { storableV2Output } from "../v2/persist";
-import { checkEditedV2Text } from "../v2/validate";
-import type { V2Output } from "../v2/types";
+import { checkEditedV2Text, sentBodiesBefore } from "../v2/validate";
+import type { V2Output, V2Record } from "../v2/types";
 
 type Person = typeof people.$inferSelect;
 type Company = typeof companies.$inferSelect;
@@ -123,10 +123,11 @@ export async function personalizationContext(campaignId: string, enrollmentId: s
   if (!row || !strategy || !strategy.steps[step - 1]) throw new IntelligenceError("Personalized campaign step unavailable.", 404);
   const v2 = v2Context(row.campaign);
   const agent = v2 ? (step === 1 ? "v2FirstTouch" as const : "v2FollowUp" as const) : step === 1 ? "outreach" as const : "followUp" as const;
-  // Who writes it. The email that may be sent first is the First-touch writer's (Agent 02), on its own.
-  // A preview, and for now a live follow-up, is Agent 05's, the Sequence writer: five emails in one run,
-  // split into the per-step shapes (`agent`) they are validated as. Legacy campaigns keep Outreach and Follow-up.
-  const writer = !v2 ? agent : purpose === "live" && step === 1 ? "v2FirstTouch" as const : "v2Sequence" as const;
+  // Who writes it. A live email is written on its own when it is due: the first by the First-touch writer
+  // (Agent 02), each follow-up by the Follow-up writer (Agent 03) from what was actually sent. A preview is
+  // Agent 05's, the Sequence writer: five samples in one run, split into the per-step shapes (`agent`) they
+  // are validated as. Legacy campaigns keep Outreach and Follow-up.
+  const writer = !v2 ? agent : purpose === "live" ? agent : "v2Sequence" as const;
   const [evidence, prompt, profile, model, history, interactions, suppressed, doNotContact, rows] = await Promise.all([
     leadEvidence(row.person, row.company), currentPublishedPrompt(writer), approvedOrganizationProfile(), agentModelSettings(modelRoleFor(writer)),
     db.select({ step: outreachEmails.stepNumber, subject: outreachEmails.subject, body: outreachEmails.body })
@@ -145,9 +146,10 @@ export async function personalizationContext(campaignId: string, enrollmentId: s
   if (purpose === "preview" && !v2) throw new IntelligenceError("Previews are written for V2 campaigns only.");
   const v2State = v2 ? await loadV2State({ campaign: row.campaign, context: v2, lead: row.lead, email: row.person.email, evidence, strategy, step, emailValid,
     profileVersion: profile?.version ?? null, purpose }) : null;
-  // Agent 05 writes the follow-ups before the first email is sent, so its drafts are not keyed by what was sent since;
-  // a first touch has nothing sent before it.
-  const written = v2 ? { writer } : { history, interactions };
+  // A live follow-up is written from what was sent, so it is keyed by it; Agent 05's samples are written before
+  // anything is sent, and a first touch has nothing sent before it.
+  const written = !v2 ? { history, interactions } : writer === "v2FollowUp"
+    ? { writer, sent: v2State!.sent.map((email) => [email.stepNumber, email.messageId ?? email.subject]) } : { writer };
   const key = draftFingerprint({ campaignId, enrollmentId, step, revision: strategy.revision,
     email: row.person.email, evidence, ...written, prompt: prompt?.version, organization: profile?.version, model,
     // A V2 draft is also tied to the context, the run mode and the research it was written from.
@@ -383,35 +385,49 @@ async function generateV2(context: Context, part: "all" | "subject" | "body", or
     if (!fresh.v2?.research_ready) throw new IntelligenceError("The research changed while it was written. Try again.", 409);
     return generateV2(fresh, part, organization, signal, force, instruction);
   }
-  if (context.writer === "v2FirstTouch") return generateV2FirstTouch(context, research, organization, signal, instruction);
+  if (context.writer === "v2FirstTouch" || context.writer === "v2FollowUp") return generateV2Email(context, context.writer, research, organization, signal, instruction);
   return generateV2Sequence(context, research, organization, signal, force, instruction);
 }
 
 /**
- * The live first email, written on its own by the First-touch writer (Agent 02)
- * from the record and the campaign email plan: never copied from a preview.
- * Its decision not to write (a hold, a stop, a review) is kept on the claimed
- * step as the agent's, and the lead waits for a person.
+ * What a live email was written from (G7), kept in its agent_output beside the
+ * prompt, profile and model provenance columns: the strategy revision, the
+ * campaign email plan (step-0 row) and the person's research report.
  */
-async function generateV2FirstTouch(context: Context, research: unknown, organization: string, signal: AbortSignal, instruction: string | null) {
+function draftVersions(context: Context, research: unknown) {
+  const plan = context.v2?.research;
+  return { strategyRevision: context.strategy.revision, plan: plan ? { id: plan.id, writtenAt: (plan.generatedAt ?? plan.updatedAt)?.toISOString() ?? null,
+    promptVersion: plan.agentPromptVersion ?? null } : null, planUsed: research !== null && research !== undefined,
+    leadResearch: { id: context.evidence.sourceRowId ?? null, digest: context.evidence.researchDigest ?? context.evidence.digest ?? null } };
+}
+
+/**
+ * A live email, written on its own when it is due: the first by the
+ * First-touch writer (Agent 02), a follow-up by the Follow-up writer (Agent
+ * 03) from the emails actually sent (record.history). Never copied from a
+ * preview. A decision not to write (a hold, a stop, a review) is kept on the
+ * claimed step as the agent's, and the lead waits for a person.
+ */
+async function generateV2Email(context: Context, agent: "v2FirstTouch" | "v2FollowUp", research: unknown, organization: string, signal: AbortSignal,
+  instruction: string | null) {
   const v2 = context.v2!;
   const claimId = await claimGeneration(context);
   try {
-    const record = v2RecordFor(context, 0, research, organization);
-    const { output, warnings, info } = await runV2Agent("v2FirstTouch", record, organization, context.person.id, signal, { instruction });
+    const record = v2RecordFor(context, context.step - 1, research, organization);
+    const { output, warnings, info } = await runV2Agent(agent, record, organization, context.person.id, signal, { instruction });
     const provenance = { model: info.model, agentPromptVersion: info.agentPromptVersion, profileVersion: info.profileVersion,
       executionId: info.executionId, taskPromptVersion: info.taskPromptVersion };
-    if (output.action !== "draft_initial" || !output.history_draft) {
+    if (output.action !== (agent === "v2FirstTouch" ? "draft_initial" : "draft_followup") || !output.history_draft) {
       await db.update(outreachEmailDrafts).set({ status: "failed", agentOutput: { ...output, warnings } as never, lastError: `${output.action}: ${output.reason_code}`.slice(0, 500),
         nextAttemptAt: null, ...provenance, updatedAt: new Date() })
         .where(and(inOrg(outreachEmailDrafts), eq(outreachEmailDrafts.id, claimId), eq(outreachEmailDrafts.status, "generating")));
-      throw new V2HeldError(`The first-touch writer held this lead (${output.action}: ${output.reason_code}).`);
+      throw new V2HeldError(`The ${agent === "v2FirstTouch" ? "first-touch" : "follow-up"} writer held this lead (${output.action}: ${output.reason_code}).`);
     }
     const content = { subject: output.history_draft.Subject, body: output.history_draft.Body_Text };
     return await storeDraft(context, content, [...new Set(output.sales_intelligence?.evidence_ids ?? [])], Boolean(context.draft), {
-      claimId, provenance, agentOutput: { ...storableV2Output(output), warnings, writer: "v2FirstTouch" },
+      claimId, provenance, agentOutput: { ...storableV2Output(output), warnings, writer: agent, versions: draftVersions(context, research) },
       // Whether the email waits for a person is the campaign's approval mode, never the model's say.
-      status: v2DraftStatus("v2FirstTouch", { ...output, next_action: { ...output.next_action,
+      status: v2DraftStatus(agent, { ...output, next_action: { ...output.next_action,
         action: context.strategy.mode === "automatic" ? "queue_for_validation" : "await_approval" } }, v2.mode, context.strategy.mode) });
   } catch (error) {
     if (!(error instanceof V2HeldError)) await releaseClaim(context, claimId, error, signal.aborted);
@@ -420,15 +436,15 @@ async function generateV2FirstTouch(context: Context, research: unknown, organiz
 }
 
 /**
- * Agent 05, the writer of every V2 campaign. With nothing sent it writes
- * the lead's five emails in one run and stores them as steps 1–5; a rewrite
- * (or a step missing mid-sequence) writes that one email with the other four
- * as context and keeps them as they are. A genuine blocker (never sparse research) is the agent's hold:
- * nothing is written and the lead waits for a person.
+ * Agent 05, the Sequence writer: a lead's five preview samples in one run,
+ * stored as `preview_only` steps 1–5; a rewrite writes one sample with the
+ * other four as context and keeps them as they are. A genuine blocker (never
+ * sparse research) is the agent's hold: nothing is written.
  */
 async function generateV2Sequence(context: Context, research: unknown, organization: string, signal: AbortSignal, force: boolean, instruction: string | null) {
-  const v2 = context.v2!;
-  const whole = context.lead.currentStep === 0 && !force;
+  // Agent 05 writes samples only: a live email is always written on its own, when it is due.
+  if (context.purpose !== "preview") throw new Error("The Sequence writer writes previews only.");
+  const whole = !force;
   const steps = await Promise.all([1, 2, 3, 4, 5].map((step) => step === context.step ? context : personalizationContext(context.campaign.id, context.lead.id, step, context.purpose)));
   if (whole && !force && steps[0]!.v2?.declined) throw new V2HeldError(`The sequence writer held this lead (${steps[0]!.v2.declined.lastError ?? "agent decision"}).`);
   const target = whole ? steps[0]! : context;
@@ -449,23 +465,13 @@ async function generateV2Sequence(context: Context, research: unknown, organizat
     let result: DraftRecord | null = null;
     for (const email of splitSequence(output, record)) {
       const step = steps[email.step - 1]!;
-      if ((!whole && email.step !== context.step) || email.step <= context.lead.currentStep) continue;
+      if (!whole && email.step !== context.step) continue;
       const stored = { ...storableV2Output(email.output), warnings: warnings.filter((warning) => warning.startsWith(`Email ${email.step}:`)),
         sequence: { writer: "v2Sequence", angle: email.angle } };
       const content = { subject: email.output.history_draft!.Subject, body: email.output.history_draft!.Body_Text };
       const evidence = [...new Set(email.output.sales_intelligence?.evidence_ids ?? [])];
       const claim = email.step === target.step ? claimId : undefined;
-      if (context.purpose === "preview") {
-        const draft = await storePreview(step, content, evidence, { claimId: claim, provenance, agentOutput: stored });
-        if (email.step === context.step) result = draft;
-        continue;
-      }
-      const draft = await storeDraft(step, content, evidence, !whole, {
-          claimId: claim, provenance, agentOutput: stored,
-          // Whether an email waits for a person is the campaign's approval mode, never the model's say:
-          // the writer's next_action only proposes it (its prompt always says await_approval).
-          status: v2DraftStatus(email.agent, { ...email.output, next_action: { ...email.output.next_action,
-            action: context.strategy.mode === "automatic" ? "queue_for_validation" : "await_approval" } }, v2.mode, context.strategy.mode) });
+      const draft = await storePreview(step, content, evidence, { claimId: claim, provenance, agentOutput: stored });
       if (email.step === context.step) result = draft;
     }
     if (!result) throw new IntelligenceError("The sequence was written without this email. Try again.");
@@ -526,7 +532,7 @@ async function saveV2Edit(context: Context, content: unknown, evidence: string[]
   const text = draftText.parse(content);
   const record = v2RecordFor(context, context.step - 1, null, currentOrganizationId());
   const output = current.agentOutput as V2Output & { warnings?: string[] };
-  const check = checkEditedV2Text(context.agent as "v2FirstTouch" | "v2FollowUp", output, text, record.company_knowledge, record.person.first_name);
+  const check = checkEditedV2Text(context.agent as "v2FirstTouch" | "v2FollowUp", output, text, record.company_knowledge, record.person.first_name, followUpContext(record));
   if (check.errors.length) throw new IntelligenceError(check.errors.join(" "));
   const agentOutput = { ...output, edited: { by: editedBy, at: new Date().toISOString(), staleExcerpts: check.staleExcerpts } };
   const provenance: Provenance = { model: current.model, agentPromptVersion: current.agentPromptVersion, profileVersion: current.profileVersion,
@@ -693,12 +699,19 @@ async function v2DraftForSend(context: Context): Promise<SendPreparation> {
   return v2SendCheck(context, draft) ? { draft, hold: null } : { draft: null, hold: "needs_review" };
 }
 
+/** A follow-up's place in the sequence and what was sent before it, for the format checks on an edit or a send. */
+function followUpContext(record: V2Record) {
+  const sequence = record.state.sequence ?? null;
+  return sequence !== null && sequence >= 1 ? { sequence, sentBodies: sentBodiesBefore(record, sequence) } : null;
+}
+
 /** The stored text re-checked against its audit and the record's signature and footer at send time. */
 function v2SendCheck(context: Context, draft: DraftRecord) {
   const output = draft.agentOutput as (V2Output & { warnings?: string[] }) | null | undefined;
   if (!output?.history_draft) return false;
   const record = v2RecordFor(context, context.step - 1, null, currentOrganizationId());
-  return checkEditedV2Text(context.agent as "v2FirstTouch" | "v2FollowUp", output, { subject: draft.subject, body: draft.body }, record.company_knowledge, record.person.first_name).errors.length === 0;
+  return checkEditedV2Text(context.agent as "v2FirstTouch" | "v2FollowUp", output, { subject: draft.subject, body: draft.body }, record.company_knowledge, record.person.first_name,
+    followUpContext(record)).errors.length === 0;
 }
 
 /** Used in the final provider gate to reject a draft that was replaced or unapproved after the send claim. */
