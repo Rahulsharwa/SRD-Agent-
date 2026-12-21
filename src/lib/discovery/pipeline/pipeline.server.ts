@@ -11,12 +11,14 @@ import { contactFields, linkedinUrl as profileUrl, normalizedEmail, website, typ
 import { ImportedLeadError } from "@/lib/imported-leads/errors";
 import { researchReportFields } from "@/lib/imported-leads/operations";
 import { verifyEmailStatus } from "@/lib/imported-leads/research-providers";
+import { upsertCompany } from "@/lib/leads/records";
 import { people } from "@/lib/leads/schema";
 import { researchPerson } from "@/lib/research/run";
 import { personResearch } from "@/lib/research/store";
 import { currentOrganizationId, inOrg, runInOrganization } from "@/lib/tenancy/scope";
 import { loadProviderConnection } from "@/lib/v2/provider-config";
 import { discoveryCampaigns } from "../schema";
+import { discoveredCompany } from "./company";
 import { nextEmailToCheck, selectOutreachEmail } from "./email";
 import { discoveryLeads } from "./schema";
 import { structureCandidate } from "./signalhire";
@@ -114,6 +116,7 @@ async function enrich(lead: LeadRow): Promise<StepResult> {
   }
   const enrichment = structureCandidate(row, { creditsLeft });
   const base = { enrichment, enrichStatus: "done" as const, enrichedAt: new Date(enrichment.enriched_at), creditsLeft, attempts: 0, lastError: null };
+  await linkCompany(lead.personId, enrichment);
   if (!enrichment.email_1) {
     await stop(lead, "no_email", { ...base, verifyStatus: "skipped" });
     return "advanced";
@@ -151,6 +154,21 @@ async function verify(lead: LeadRow): Promise<StepResult> {
   await claimEmail(lead.personId, choice.email);
   await update(lead, { verifyStatus: "done", outreachEmail: choice.email, verifiedAt, stage: "research", attempts: 0, lastError: null });
   return "advanced";
+}
+
+/**
+ * Gives the person the company SignalHire names, when they have none: a
+ * campaign only writes to a person whose company is known.
+ */
+export async function linkCompany(personId: string, enrichment: Parameters<typeof discoveredCompany>[0]) {
+  const company = discoveredCompany(enrichment);
+  if (!company) return;
+  await db.transaction(async (tx) => {
+    const row = await upsertCompany(tx, { ...company, source: "lead_discovery" });
+    if (!row) return;
+    await tx.update(people).set({ companyId: row.id, updatedAt: new Date() })
+      .where(and(inOrg(people), eq(people.id, personId), isNull(people.companyId)));
+  });
 }
 
 /** Gives the person their verified address when they have none and nobody else holds it. */

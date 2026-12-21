@@ -62,15 +62,20 @@ export async function runResearch<T>(input: {
         const classifications = [result.icpFit, result.temperature, result.intent];
         const referenced = [...result.citedSources, ...classifications.flatMap((item) => item.evidence), ...result.facts.flatMap((fact) => fact.sources)];
         if (referenced.some((id) => id > numbered.length)) throw new Error("Unknown evidence citation");
-        if (classifications.some((item) => item.value !== "Unknown" && item.evidence.length === 0)) throw new Error("Classification requires evidence");
         const quote = result.buyingSignalQuote.trim().toLowerCase();
-        const supporting = [result.temperature.value === "Hot" ? result.temperature.evidence : null,
-          result.intent.value === "High" ? result.intent.evidence : null].filter((value) => value !== null);
+        // A classification with no evidence is read as Unknown below, so it cannot carry Hot or High.
+        const supporting = [result.temperature.value === "Hot" && result.temperature.evidence.length ? result.temperature.evidence : null,
+          result.intent.value === "High" && result.intent.evidence.length ? result.intent.evidence : null].filter((value) => value !== null);
         if (supporting.some((ids) => quote.length < 12 || !ids.some((id) => external(id) && numbered[id - 1]!.text.toLowerCase().includes(quote)))) {
           throw new Error("Hot temperature and high intent require a quoted buying signal from an external source");
         }
       },
     });
+    // A classification the model could not cite is not one: it stays Unknown
+    // rather than failing the whole report.
+    for (const item of [output.icpFit, output.temperature, output.intent]) {
+      if (item.value !== "Unknown" && item.evidence.length === 0) Object.assign(item, { value: "Unknown" });
+    }
     const enrichment: Lead["fields"] = { ...signalhire.patch, ...(profileUrl && !profileInput ? { "LinkedIn URL": profileUrl } : {}) };
     return write({
       output, numbered, enrichment, profileUrl, profileInput, notes: [apify.note, signalhire.note, ...output.gaps].filter(Boolean),

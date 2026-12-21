@@ -28,11 +28,52 @@ function toolParameters(schema: Record<string, unknown>) {
   return Object.fromEntries(Object.entries(schema).filter(([key]) => key !== "$schema" && key !== "title"));
 }
 
+type SchemaNode = { enum?: unknown[]; properties?: Record<string, SchemaNode>; items?: SchemaNode | SchemaNode[]; anyOf?: SchemaNode[]; oneOf?: SchemaNode[]; allOf?: SchemaNode[] };
+
+const loose = (value: unknown) => String(value).toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * The enum member a near-miss stands for, or the value unchanged: "01" or
+ * "Agent 01" for 1, "research gap selling" for "Research-Gap Selling". Only
+ * an unambiguous match is taken; anything else still fails validation.
+ */
+function enumMember(allowed: unknown[], value: unknown): unknown {
+  if (allowed.some((member) => member === value) || value === null || typeof value === "object") return value;
+  const numbers = allowed.filter((member): member is number => typeof member === "number");
+  if (typeof value === "string" && numbers.length) {
+    const digits = value.match(/\d+/g);
+    if (digits?.length === 1 && numbers.includes(Number(digits[0]))) return Number(digits[0]);
+  }
+  const matches = allowed.filter((member) => typeof member === "string" && loose(member) === loose(value));
+  return matches.length === 1 ? matches[0] : value;
+}
+
+/** Puts near-miss enum values right, in place, wherever the schema names an enum. */
+export function coerceEnums(schema: SchemaNode, value: unknown): unknown {
+  let next = schema.enum ? enumMember(schema.enum, value) : value;
+  for (const branch of [...(schema.anyOf ?? []), ...(schema.oneOf ?? []), ...(schema.allOf ?? [])]) next = coerceEnums(branch, next);
+  if (next && typeof next === "object") {
+    if (Array.isArray(next)) {
+      next.forEach((item, index) => {
+        const itemSchema = Array.isArray(schema.items) ? schema.items[index] : schema.items;
+        if (itemSchema) next = Object.assign(next as unknown[], { [index]: coerceEnums(itemSchema, item) });
+      });
+    } else if (schema.properties) {
+      const record = next as Record<string, unknown>;
+      for (const [key, child] of Object.entries(schema.properties)) {
+        if (key in record) record[key] = coerceEnums(child, record[key]);
+      }
+    }
+  }
+  return next;
+}
+
 export function draft07Contract<T>(schema: Record<string, unknown>, check?: (value: T) => void): OutputContract<T> {
   const validate = ajv.compile(schema);
   return {
     jsonSchema: toolParameters(schema),
-    parse(value) {
+    parse(input) {
+      const value = coerceEnums(schema as SchemaNode, input);
       if (!validate(value)) {
         // The retry is told what would pass: an enum names its values, since a
         // model that ignores the tool schema has no other way to learn them.
