@@ -70,6 +70,8 @@ export const campaignContext = z.strictObject({
   objective: text(1800).min(1, "Describe the objective."),
   additionalInstructions: text(3000),
   minGapHours: z.number().int().min(24).max(240),
+  /** Let people already in another running email campaign join this one too. Off (absent) by default: one cold sequence per person. */
+  allowOverlap: z.boolean().optional(),
   schedule: scheduleConfig,
 }).superRefine((context, ctx) => {
   const issue = (message: string, path: string) => ctx.addIssue({ code: "custom", message, path: [path] });

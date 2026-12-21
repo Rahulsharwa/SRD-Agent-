@@ -1,5 +1,5 @@
 import * as XLSX from "xlsx";
-import { v2TypeConflicts } from "./v2/enrollment.server";
+import { enrollmentConflicts, lockEnrollmentIdentities } from "./v2/enrollment.server";
 import { planEmailCampaignImport } from "./leadImportPlan";
 import "@/lib/xlsxCodepages";
 import { requestSameDayQueueRefresh } from "./queueRefresh";
@@ -281,11 +281,17 @@ export async function importRowsForCampaign(
     ).flatMap((r) => (r.email ? [r.email] : [])),
   );
 
-  const { byEmail: otherType } = await v2TypeConflicts(db, campaignId, { emails });
-  const { workItems, imported, skippedSuppressed, skippedDuplicate, failed } =
+  const { byEmail: otherType } = await enrollmentConflicts(db, campaignId, { emails });
+  const { workItems, imported: planned, skippedSuppressed, skippedDuplicate, failed } =
     planEmailCampaignImport(rows, suppressed, existing, run.firstRow, otherType);
+  let imported = planned;
 
   await withLeadTransaction(async (tx) => {
+    // The check above ran before the lock; repeat it under the lock so a
+    // concurrent enrollment of the same person cannot slip between them.
+    const enrolling = workItems.filter((item) => item.enroll).map((item) => item.row.email);
+    await lockEnrollmentIdentities(tx, enrolling);
+    const { byEmail: lateConflicts } = await enrollmentConflicts(tx, campaignId, { emails: enrolling });
     for (const { row, enroll } of workItems) {
       const person = await upsertPerson(tx, {
         email: row.email,
@@ -299,7 +305,11 @@ export async function importRowsForCampaign(
         raw: row.customFields,
         source: `campaign:email:${campaignId}`,
       });
-      if (enroll) {
+      const late = enroll ? lateConflicts.get(row.email.trim().toLowerCase()) : undefined;
+      if (late) {
+        imported -= 1;
+        failed.push({ row: rows.indexOf(row) + (run.firstRow ?? 2), email: row.email, error: late });
+      } else if (enroll) {
         await tx.insert(outreachLeads).values({
           personId: person.id,
           campaignId,

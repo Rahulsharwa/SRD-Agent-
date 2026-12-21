@@ -87,6 +87,36 @@ await runInOrganization(orgId, async () => {
   await db.execute(sql`update outreach_leads set sequence_status = 'sequence_completed' where campaign_id in (${expo.id}::uuid, ${sameType.id}::uuid)`);
   check("once the event sequence is finished the person may join", (await addPeopleToEmailCampaign(office.id, [person!.id])).added === 1);
   check("getCampaign reads the context back", isV2Campaign(await getCampaign(office.id)));
+
+  // --- One cold sequence at a time: a started campaign's open enrollment keeps a person out of a V2 one, unless it allows overlap. ---
+  const newPerson = async (name: string) => (await db.insert(people).values({ organizationId: orgId, email: `${name.toLowerCase()}@synthetic.test`, firstName: name,
+    source: "e2e:v2" } as never).returning())[0]!;
+  const start = (...ids: string[]) => db.execute(sql`update outreach_campaigns set status = 'active' where id in (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})`);
+  const legacyRunning = await createCampaign({ name: "Legacy running" });
+  const asha = await newPerson("Asha");
+  await addPeopleToEmailCampaign(legacyRunning.id, [asha.id]);
+  await start(legacyRunning.id);
+  const strict = await createCampaign({ name: "Strict corporate", ai: { mode: "manual" }, context: corporate });
+  const refused = await addPeopleToEmailCampaign(strict.id, [asha.id]);
+  check("a person open in a running email campaign is not added to a V2 one", refused.added === 0 && refused.skippedOtherCampaignType === 1, refused);
+  const refusedImport = await importRowsForCampaign(strict.id, [{ email: asha.email } as never], { source: "api", filename: null, mapping: {}, firstRow: 0 });
+  check("the import path gives the reason", "failed" in refusedImport && refusedImport.imported === 0 && /email campaign "Legacy running"/.test(refusedImport.failed[0]?.error ?? ""), refusedImport);
+  const lenient = await createCampaign({ name: "Overlapping corporate", ai: { mode: "manual" }, context: { ...corporate, allowOverlap: true } });
+  check("a V2 campaign that allows overlap takes them", (await addPeopleToEmailCampaign(lenient.id, [asha.id])).added === 1);
+  const draftOnly = await createCampaign({ name: "Not started" });
+  const bo = await newPerson("Bo");
+  await addPeopleToEmailCampaign(draftOnly.id, [bo.id]);
+  check("an enrollment in a campaign that never started does not count", (await addPeopleToEmailCampaign(strict.id, [bo.id])).added === 1);
+
+  const [left, right] = [await createCampaign({ name: "Left", ai: { mode: "manual" }, context: corporate }), await createCampaign({ name: "Right", ai: { mode: "manual" }, context: corporate })];
+  await start(left.id, right.id);
+  const cleo = await newPerson("Cleo");
+  const both = await Promise.all([addPeopleToEmailCampaign(left.id, [cleo.id]), addPeopleToEmailCampaign(right.id, [cleo.id])]);
+  check("two enrollments of one person at once: exactly one passes", both.reduce((sum, item) => sum + item.added, 0) === 1, both.map((item) => item.added));
+  const dee = await newPerson("Dee");
+  const raced = await Promise.all([importRowsForCampaign(left.id, [{ email: dee.email } as never], { source: "api", filename: null, mapping: {}, firstRow: 0 }),
+    addPeopleToEmailCampaign(right.id, [dee.id])]);
+  check("an import racing a direct add: exactly one passes", ("imported" in raced[0] ? raced[0].imported : 0) + raced[1].added === 1, raced);
 });
 
 console.log(failures ? `\n${failures} failed` : "\nAll Phase 3 checks passed");

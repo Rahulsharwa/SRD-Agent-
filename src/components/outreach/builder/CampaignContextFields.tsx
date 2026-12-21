@@ -205,6 +205,13 @@ export function CampaignContextFields({ value, onChange, offerings, disabled, ty
             value={value.minGapHours} disabled={disabled} onChange={(event) => set({ minGapHours: Number(event.target.value) })} /> hours between two emails to the same person.
           A stage whose moment has passed is held for review, never sent late.
         </p>
+        <label className="mt-3 flex items-center gap-2 text-label-sm text-text-strong-950">
+          <Checkbox.Root disabled={disabled} checked={value.allowOverlap === true} onCheckedChange={(checked) => set({ allowOverlap: checked === true })} />
+          Allow people who are already in another running email campaign
+        </label>
+        <p className="mt-1 text-paragraph-xs text-text-sub-600">
+          Off by default: someone already receiving another email sequence is not added, so they never get two at once.
+        </p>
       </fieldset>
     </div>
   );

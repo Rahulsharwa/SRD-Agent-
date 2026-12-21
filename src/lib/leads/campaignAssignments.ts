@@ -1,5 +1,5 @@
 import "server-only";
-import { v2TypeConflicts } from "@/lib/outreach/v2/enrollment.server";
+import { enrollmentConflicts, lockEnrollmentIdentities } from "@/lib/outreach/v2/enrollment.server";
 
 import { requestSameDayQueueRefresh } from "@/lib/outreach/queueRefresh";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -13,7 +13,7 @@ import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 
 export type AssignmentResult = {
   requested: number;
-  /** People already open in a V2 campaign of another type (v2/enrollment.server.ts), with why. */
+  /** People a V2 campaign refuses because of a sequence they are already in (v2/enrollment.server.ts). */
   skippedOtherCampaignType?: number;
   added: number;
   skippedMissingIdentity: number;
@@ -41,6 +41,8 @@ async function addPeopleToEmailCampaignInTransaction(campaignId: string, personI
 
     const rows = await getPeopleByIds(tx, uniqueIds);
     const emails = rows.flatMap(({ person }) => (person.email ? [person.email] : []));
+    // Before any check: a concurrent enrollment of the same person waits here, then sees this one.
+    await lockEnrollmentIdentities(tx, emails);
     const [existingRows, suppressedRows, policies] = await Promise.all([
       tx.select({ personId: outreachLeads.personId }).from(outreachLeads).where(and(eq(outreachLeads.campaignId, campaignId), inArray(outreachLeads.personId, uniqueIds))),
       emails.length
@@ -52,7 +54,7 @@ async function addPeopleToEmailCampaignInTransaction(campaignId: string, personI
     const existing = new Set(existingRows.map((row) => row.personId));
     const suppressed = new Set(suppressedRows.map((row) => row.email.toLowerCase()));
     const blocked = new Set(policies.map((row) => row.personId));
-    const { byPerson: otherType } = await v2TypeConflicts(tx, campaignId, { personIds: rows.map(({ person }) => person.id) });
+    const { byPerson: otherType } = await enrollmentConflicts(tx, campaignId, { personIds: rows.map(({ person }) => person.id) });
     const additions = [];
     const result: AssignmentResult = { requested: uniqueIds.length, added: 0, skippedMissingIdentity: 0, skippedDuplicate: 0, skippedSuppressed: 0 };
 

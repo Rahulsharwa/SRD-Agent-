@@ -133,7 +133,7 @@ function AddPeople({ campaignId, onAdded }: { campaignId: string; onAdded: (adde
         `/api/outreach/campaigns/${campaignId}/people`, { body: { filter, selection: toPayload(selection) } });
       toast.success(`Added ${result.added.toLocaleString("en-US")} of ${result.requested.toLocaleString("en-US")}`, {
         description: [`${result.skippedDuplicate} already in`, `${result.skippedMissingIdentity} invalid`, `${result.skippedSuppressed} suppressed`,
-          result.skippedOtherCampaignType ? `${result.skippedOtherCampaignType} in another campaign type` : "",
+          result.skippedOtherCampaignType ? `${result.skippedOtherCampaignType} already in another email campaign` : "",
           result.syncPending ? `${result.syncPending} Baserow updates pending` : ""].filter(Boolean).join(" · ") });
       onAdded(result.added);
       setSelection(emptySelection);
