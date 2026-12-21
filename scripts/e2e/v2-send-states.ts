@@ -11,6 +11,8 @@
  *  S04  a known rejection: retried with the same draft up to
  *       MAX_SEND_ATTEMPTS, never sent, then the lead fails; the writer is
  *       not asked again.
+ *  F05  an earlier send without its message id: the follow-up is held for
+ *       review instead of a fake "Re:".
  *  S05  an uncertain send (timeout): held as `uncertain`, never `sent`,
  *       never re-sent by the tick, the draft not marked sent.
  *
@@ -241,6 +243,16 @@ await runInOrganization(orgId, async () => {
   await tick(3);
   check("S03 once the first call returns it is sent exactly once", (await emailRow(una.id, 2))?.status === "sent" && callsTo(crowd.Una.email) === 2
     && (await leadOf(crowd.Una.id)).currentStep === 2, { status: (await emailRow(una.id, 2))?.status, calls: callsTo(crowd.Una.email) });
+
+  // --- F05: an earlier send without its message id: no fake "Re:", a person looks first. ---
+  const solLead = await due(crowd.Sol.id);
+  await db.update(outreachEmails).set({ messageId: null }).where(and(eq(outreachEmails.leadId, solLead.id), eq(outreachEmails.stepNumber, 1)));
+  const solCalls = callsTo(crowd.Sol.email);
+  const solWrites = calls.filter((call) => call.agent === "v2FollowUp" && call.email === crowd.Sol.email).length;
+  await tick();
+  const solAfter = await leadOf(crowd.Sol.id);
+  check("F05 a broken thread holds the follow-up for review: nothing written or sent", callsTo(crowd.Sol.email) === solCalls && solAfter.holdReason === "needs_review"
+    && calls.filter((call) => call.agent === "v2FollowUp" && call.email === crowd.Sol.email).length === solWrites, { hold: solAfter.holdReason, calls: callsTo(crowd.Sol.email) });
 
   // --- Delivery states: every `sent` row has an accepted attempt; nothing thrown is `sent`. ---
   const rows = await db.select({ id: outreachEmails.id, status: outreachEmails.status }).from(outreachEmails)

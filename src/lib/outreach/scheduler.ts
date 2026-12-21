@@ -1,6 +1,7 @@
 import { hasPublicHttpsOrigin } from "./intelligence/policy";
 import { draftForCampaignSend, draftStillCurrent, markDraftSent, personalizationContext } from "./intelligence/personalization";
 import type { OutreachHoldReason } from "./schema";
+import { v2ThreadComplete } from "./v2/thread";
 import { renderEmailHtml } from "@/lib/initial-outreach/content";
 import { isV2Campaign } from "./v2/version";
 import { renderV2EmailHtml } from "./v2/html";
@@ -314,6 +315,13 @@ async function sendNextStep(
     .orderBy(asc(outreachEmails.sentAt));
 
   const v2 = isV2Campaign(campaign);
+  if (v2 && lead.currentStep > 0 && !v2ThreadComplete(pastSentEmails, lead.currentStep)) {
+    // F05: a V2 follow-up replies on the first email's thread ("Re:" + In-Reply-To). Without every
+    // earlier send and its message id that reply would be fake: a person looks first, nothing is written.
+    await db.update(outreachLeads).set({ holdReason: "needs_review" })
+      .where(and(leadsInOrg(), eq(outreachLeads.id, lead.id), sql`${outreachLeads.holdReason} is distinct from 'needs_review'`));
+    return;
+  }
   let personalized: Awaited<ReturnType<typeof draftForCampaignSend>>["draft"] = null;
   if (campaign.intelligence) {
     // An AI campaign sends only the lead's own current draft. Anything else
@@ -652,3 +660,4 @@ function shuffled<T>(items: readonly T[]): T[] {
   }
   return out;
 }
+

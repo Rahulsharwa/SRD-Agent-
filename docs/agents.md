@@ -22,15 +22,23 @@ Code: `src/lib/agent-prompts/` (slots, frameworks, V2 package), `src/lib/importe
 | Agent (as listed in Agent Workflows) | Slot | Model role | Used for |
 |---|---|---|---|
 | Lead research report | `research` | Lead Research | Researching one person, once |
-| Campaign email plan | `v2Research` | Lead Research | Planning one person's five campaign emails |
-| Sequence writer | `v2Sequence` | Initial Outreach | Writing a person's five emails; also campaign suggestions |
+| Campaign email plan | `v2Research` | Lead Research | Planning one person's campaign emails; also campaign suggestions |
+| First-touch writer | `v2FirstTouch` | Initial Outreach | Writing the live first email when it is due |
+| Follow-up writer | `v2FollowUp` | Follow-up | Writing each live follow-up when it is due, after the one before it was sent |
+| Sequence writer | `v2Sequence` | Initial Outreach | Five-email preview samples for leads a person picks (never sent) |
 | CRM replies (all channels) | `reply` + CRM writers | Reply Management | Classifying replies and drafting answers in the CRM |
 | Campaign reply & booking | `v2Reply` | Reply Management | Answering replies to V2 email campaigns, booking meetings |
 | Discovery Strategist | `discovery` | Discovery Strategist | Suggesting Lead Discovery keywords and companies |
 | AI calling agent (turned off) | (not a slot) | Gemini Live | Live WhatsApp phone calls; off in this release |
 
-Retired slots: `outreach`, `followUp`, `v2FirstTouch`, `v2FollowUp`. They only
-write emails for campaigns created before the Sequence writer.
+Retired slots: `outreach`, `followUp`. They only write emails for campaigns
+created before V2.
+
+**V3 in one line.** Nothing is written ahead: the First-touch writer writes
+the first email when it is due, the Follow-up writer each follow-up after the
+previous one was sent, and the Sequence writer only writes samples a person
+asked to preview. Whether an email waits for approval is the campaign's mode.
+The acceptance cases and their tests: `docs/email/v3-acceptance.md`.
 
 ---
 
@@ -75,7 +83,11 @@ Output (simplified):
 ## 2. Campaign email plan (`v2Research`, package Agent 01)
 
 **Use case.** For each person in a V2 email campaign, decide the angle of the
-first email and the four follow-ups before anything is written.
+first email and the four follow-ups before anything is written. Its slot also
+powers the campaign builder's **Suggest with AI** (objectives, brief, step
+refinement; task prompts `outreach/objective-suggest`, `outreach/campaign-strategy`,
+`outreach/step-refine`). Thin or failed outside research is not a hold: the
+plan is role- and account-based from the supplied name, title and company.
 
 **Uses**
 - The **V2 record** (`src/lib/outreach/v2/record.ts`), built only from trusted rows: identity, campaign context (type Corporate / Event / Occasion, event name and dates, offering, objective), the person and company, the Lead research report, the organization profile, history and state.
@@ -101,53 +113,100 @@ Output (simplified):
 
 ---
 
-## 3. Sequence writer (`v2Sequence`, Agent 05)
+## 3. First-touch writer (`v2FirstTouch`, package Agent 02)
 
-**Use case.** Writes **all five emails** of a V2 campaign for one person in
-one run: a first touch and follow-ups 1–4, each with its own angle and one
-ask. It also writes the one-off sequences for a single contact (Imported
-Leads preview, Initial Outreach composer), and powers the campaign builder's
-**Suggest with AI** (objectives, brief, step refinement).
+**Use case.** Writes one person's **live first email**, when it is due (the
+send worker writes it, in manual mode too; manual then waits for a person).
+Also the Initial Outreach composer's first email (`writeContactFirstTouch`).
 
 **Uses**
-- The V2 record plus the step-0 plan.
-- Task prompts `outreach/v2-sequence-task`; for suggestions `outreach/objective-suggest`, `outreach/campaign-strategy`, `outreach/step-refine`.
+- The V2 record plus the step-0 plan, through the `outreach/v2-task` prompt's `firstTouch` section.
+- The mandatory V3 format (`src/lib/outreach/v2/format.ts`).
+- Minimum 4,000 output tokens.
+
+**Code rules on the output.** Subject "<First name>, …"; "Dear <First name>,";
+the fixed opener; an intro of at most two sentences; 2–3 bullets; one
+question; the fixed closure; "All the best," + signature + footer. Checked by
+`checkDraft`, again on every edit and before sending.
+
+**Stored in.** `outreach_email_drafts` step 1, with the whole output in
+`agent_output` and `versions` (strategy revision, plan, lead research) shown
+as "Written from" in the email's intelligence panel.
+
+**Example** (shortened):
+```text
+Subject: Asha, technology learning tracks for Kirti Engineering
+
+Dear Asha,
+
+I know you're incredibly busy and probably get a lot of messages, so this
+will only take 60 seconds to read.
+
+I represent ProTech Savvy; we design practitioner-led technology training
+for engineering teams.
+
+• Role-aligned tracks in AI, Cloud and Data
+• Virtual, classroom or blended delivery
+
+Would a short conversation about this be useful?
+
+I totally understand if you're too busy to respond. Even a one- or two-line
+reply will completely make my day.
+
+All the best,
+<signature>
+```
+
+---
+
+## 4. Follow-up writer (`v2FollowUp`, package Agent 03)
+
+**Use case.** Writes **one live follow-up at a time**, when it is due and only
+after the email before it was sent (409 otherwise), from the emails actually
+sent (`record.history`), on the first email's offer and thread.
+
+**Uses**
+- The V2 record with the sent history, through the `outreach/v2-task` prompt's `followUp` section.
+- `FOLLOW_UP_RULES` (`src/lib/outreach/v2/format.ts`).
+- Minimum 4,000 output tokens.
+
+**Code rules on the output.** No opener or closure; 2–3 bullets, none repeated
+from a sent email; FU1–3 one question; FU4 an explicit final note needing no
+reply; about 50–100 words; "All the best,"; never "just checking in" or "you
+missed my email"; subject "Re: " + the first email's. A follow-up whose earlier
+sends lack their message ids is held for review rather than sent as a fake
+reply. FU4 sent completes the sequence.
+
+**Stored in.** `outreach_email_drafts` steps 2–5, like the first email.
+
+---
+
+## 5. Sequence writer (`v2Sequence`, Agent 05)
+
+**Use case.** Writes **five-email preview samples** for one person in one run,
+only for leads a person picks (up to 10 at a time). Samples are
+`preview_only`: never approved, sent, or copied into a live email, and they
+never change the lead. Also the Imported Leads sample for a single contact.
+
+**Uses**
+- The V2 record plus the step-0 plan; task prompt `outreach/v2-sequence-task`.
 - The 33-technique register (`src/lib/agent-prompts/v2/techniques.ts`).
 - Minimum 12,000 output tokens, 120 s per request.
 
 **Code rules on the output.** Exactly five emails, one ask each, no
 placeholders, figures only from approved material, no "you missed my email",
-excerpts must be exact quotes from the email. Thin research is a hold: nothing
-is written.
+excerpts must be exact quotes. A rewrite changes one sample and keeps the
+other four.
 
-**Stored in.** `outreach_email_drafts` steps 1–5 (`subject`, `body`; the full
-output in `agent_output`). Shown in the campaign's **Preview**, one approval
-per person. Emailit sends an HTML version rendered from the text.
+**Stored in.** `outreach_email_drafts` steps 1–5 with status `preview_only`,
+keyed apart from live drafts. Shown on the campaign's **Preview** as "Sample —
+not sent".
 
 **Code.** `src/lib/outreach/v2/sequence.ts`, `engine.server.ts`, `src/lib/outreach/intelligence/`.
 
-**Example** (Event campaign, email 1, shortened):
-```text
-Subject: Asha — Annual technology learning tracks for Kirti Engineering
-
-Dear Asha,
-
-I represent ProTech Savvy, where we design practitioner-led technology
-training tracks for engineering teams.
-
-Our annual partnership covers:
-• Role-aligned tracks in AI, Cloud and Data
-• Virtual, classroom or blended delivery
-• Progress reporting for each cohort
-
-Would you be open to a 10-minute call next week?
-```
-Follow-ups 1–4 then add a framework, proof points, an objection answer and a
-closing note, each as `Re:` on the same subject.
-
 ---
 
-## 4. CRM replies (`reply` slot and the CRM writers)
+## 6. CRM replies (`reply` slot and the CRM writers)
 
 **Use case.** When someone replies on any channel (email, LinkedIn, WhatsApp,
 call notes), classify the reply, move the record's stage, and draft the
@@ -178,7 +237,7 @@ Reply: *"Please remove me from your mailing list."*
 
 ---
 
-## 5. Campaign reply & booking (`v2Reply`, package Agent 04)
+## 7. Campaign reply & booking (`v2Reply`, package Agent 04)
 
 **Use case.** Answers an email reply on a thread that belongs to exactly one
 V2 campaign: qualifies the person, handles objections, and books, moves or
@@ -208,7 +267,7 @@ sent; "confirmed" only after the provider confirms.
 
 ---
 
-## 6. Discovery Strategist (`discovery`)
+## 8. Discovery Strategist (`discovery`)
 
 **Use case.** In Lead Discovery, suggests new keyword combinations
 (industry, position, country) and companies that fit the ICP, for a person to
@@ -232,7 +291,7 @@ it relies on, plus what is missing.
 
 ---
 
-## 7. AI calling agent (not an Agent Workflows slot)
+## 9. AI calling agent (not an Agent Workflows slot)
 
 **Turned off in this release** (`AI_CALLING_AVAILABLE = false`, `src/lib/calls/aiCalling.ts`): it places and answers no calls. A rep's calls, the rep dialer and WhatsApp messaging still work. The rest of this section describes it as built.
 
