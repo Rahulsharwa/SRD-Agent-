@@ -56,7 +56,7 @@ export function SectionEditor({ value, onChange, disabled }: { value: string; on
       <div className="flex flex-wrap gap-1.5" aria-label="Insert a variable at the cursor">
         {Object.entries(PROMPT_VARIABLES).map(([name, description]) => (
           <button key={name} type="button" title={description} disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={() => insert(`{{${name}}}`)}
-            className="rounded-md border border-stroke-soft-200 px-1.5 py-0.5 font-mono text-paragraph-xs hover:bg-bg-weak-50">{`{{${name}}}`}</button>
+            className="relative rounded-md border border-stroke-soft-200 px-1.5 py-0.5 font-mono text-paragraph-xs after:absolute after:inset-x-0 after:-inset-y-0.5 after:content-[''] hover:bg-bg-weak-50">{`{{${name}}}`}</button>
         ))}
       </div>
       {sections.map((section, index) => (

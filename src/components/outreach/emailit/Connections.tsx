@@ -120,7 +120,7 @@ export function EmailitConnections({ initial }: { initial: EmailitConnectionView
           {field("inboundDomain", "Inbound subdomain", "For example reply.yourdomain.com")}
         </>)}
         <details className="group border-t border-stroke-soft-200 pt-5">
-          <summary className="cursor-pointer text-label-sm text-text-strong-950">Webhook (optional)</summary>
+          <summary className="cursor-pointer py-1 text-label-sm text-text-strong-950">Webhook (optional)</summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="space-y-1"><span className="text-label-sm text-text-strong-950">Endpoint URL</span>
               <input className={inputClass} value={webhookUrl || "Save the connection on a public HTTPS host to get one"} readOnly aria-readonly="true" />

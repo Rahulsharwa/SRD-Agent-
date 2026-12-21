@@ -69,7 +69,7 @@ export function CampaignConfiguration({ campaignId, updatedAt, children }: { cam
             }}>Approve sequence</button>}
           </div>
           <p className="text-paragraph-xs text-text-sub-600">Record permission for each recipient from the Leads tab. Editing the sequence needs a fresh approval.</p>
-          <details><summary className="cursor-pointer text-label-sm text-text-sub-600">Emailit analytics</summary>
+          <details><summary className="cursor-pointer py-1 text-label-sm text-text-sub-600">Emailit analytics</summary>
             <dl className="mt-2 grid gap-2 sm:grid-cols-3">
               {Object.entries(config.analytics).map(([label, value]) => <div key={label} className="rounded-lg bg-bg-weak-50 p-2">
                 <dt className="text-paragraph-xs text-text-sub-600">{label}</dt><dd className="text-label-md text-text-strong-950 tabular-nums">{value ?? "—"}</dd>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import {
   RiAddLine,
   RiArrowDownSLine,
@@ -256,6 +256,21 @@ function GroupRow({ group, current, open, onToggle, badges, collapsed, compact, 
   );
 }
 
+const NARROW_DESKTOP = "(min-width: 768px) and (max-width: 1023.98px)";
+
+/** True between Tailwind's md and lg: room for the page, not for a 256px sidebar beside it. */
+function useNarrowDesktop() {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia(NARROW_DESKTOP);
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(NARROW_DESKTOP).matches,
+    () => false,
+  );
+}
+
 export default function Sidebar({ mobile = false, onClose }: { mobile?: boolean; onClose?: () => void } = {}) {
   const pathname = usePathname();
   const homeLabel = useHomeLabel();
@@ -271,8 +286,12 @@ export default function Sidebar({ mobile = false, onClose }: { mobile?: boolean;
   const sections = visibleSections(modules);
   const footer = visibleEntries(NAV_FOOTER, modules);
   const [storedCollapsed, setCollapsed] = useState(false);
+  // A tablet (md up to lg) starts on the icon rail so the page keeps its
+  // width; expanding there lasts until the width changes and is not stored.
+  const narrow = useNarrowDesktop();
+  const [narrowExpanded, setNarrowExpanded] = useState(false);
   // The phone drawer is always the full sidebar.
-  const collapsed = !mobile && storedCollapsed;
+  const collapsed = !mobile && (narrow ? !narrowExpanded : storedCollapsed);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [paletteOpen, setPaletteOpen] = useState(false);
 
@@ -299,6 +318,10 @@ export default function Sidebar({ mobile = false, onClose }: { mobile?: boolean;
   }, [mobile]);
 
   const toggleCollapsed = () => {
+    if (narrow) {
+      setNarrowExpanded((v) => !v);
+      return;
+    }
     setCollapsed((c) => {
       writeStorage(COLLAPSED_KEY, !c);
       return !c;

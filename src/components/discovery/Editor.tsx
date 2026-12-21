@@ -159,7 +159,7 @@ export function DiscoveryEditor({ initial, campaignId, revision, status, canEdit
         </FieldGroup>
 
         <details className="group border-t border-stroke-soft-200 pt-4">
-          <summary className="cursor-pointer text-label-sm text-text-sub-600">Advanced</summary>
+          <summary className="cursor-pointer py-1 text-label-sm text-text-sub-600">Advanced</summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {keyword && <Field label="Processing batch size" hint="Apify returns up to 10 results a page; every one is checked.">
               <select className={inputClass} value={serp.resultsPerPage} onChange={(event) => setSerp({ resultsPerPage: Number(event.target.value) })}>

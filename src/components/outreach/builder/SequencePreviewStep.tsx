@@ -153,11 +153,11 @@ export function SequencePreviewStep({ campaignId, strategy, canEdit, aiReady, di
       </div>
 
       <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bg-white-0/95 px-3 py-2.5 shadow-regular-md ring-1 ring-inset ring-stroke-soft-200 backdrop-blur">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button.Root size="small" variant="neutral" mode="stroke" onClick={nav.back}><Button.Icon as={RiArrowLeftLine} /> Sequence</Button.Root>
           {data && index >= 0 && <span className="text-paragraph-xs tabular-nums text-text-sub-600">Lead {(page - 1) * (data.pageSize) + index + 1} of {data.total.toLocaleString("en-US")}</span>}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <Button.Root size="small" variant="neutral" mode="ghost" onClick={nav.next}>Review</Button.Root>
           {sending ? (
             <span className="text-paragraph-xs text-text-sub-600">This campaign is sending.</span>

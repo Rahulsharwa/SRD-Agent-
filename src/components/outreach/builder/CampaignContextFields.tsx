@@ -101,7 +101,7 @@ export function CampaignContextFields({ value, onChange, offerings, disabled, ty
     <div className="space-y-5">
       <div>
         <p className="mb-1.5 text-label-sm text-text-strong-950">Campaign type</p>
-        <div role="radiogroup" aria-label="Campaign type" className="grid gap-2 sm:grid-cols-3">
+        <div role="radiogroup" aria-label="Campaign type" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {TYPES.map((type) => {
             const selected = value.campaignType === type.id;
             return (
@@ -120,7 +120,7 @@ export function CampaignContextFields({ value, onChange, offerings, disabled, ty
       </div>
 
       {value.campaignType === "event" && (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field id={id("event-name")} label="Event name" className="sm:col-span-2">
             <TextField id={id("event-name")} value={value.eventName} disabled={disabled} placeholder="e.g. IMTEX 2027" onChange={(eventName) => set({ eventName })} />
           </Field>
@@ -151,7 +151,7 @@ export function CampaignContextFields({ value, onChange, offerings, disabled, ty
       )}
 
       {value.campaignType === "occasion" && (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field id={id("occasion-name")} label="Occasion">
             <TextField id={id("occasion-name")} value={value.occasionName} disabled={disabled} placeholder="e.g. Christmas" onChange={(occasionName) => set({ occasionName })} />
           </Field>
@@ -161,7 +161,7 @@ export function CampaignContextFields({ value, onChange, offerings, disabled, ty
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field id={id("offering")} label="Primary offering" hint={offerings.length ? "From your approved company profile." : "Add services to the company profile to choose from them."}>
           {offeringChoices.length ? (
             <Select.Root value={value.primaryOffering || undefined} onValueChange={(primaryOffering) => set({ primaryOffering })} disabled={disabled}>

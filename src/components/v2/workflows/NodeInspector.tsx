@@ -61,7 +61,7 @@ export function NodeInspector({ node, edge, disabled, expanded, update, remove }
               <p className="text-right text-paragraph-xs text-text-sub-600">{node.prompt.length.toLocaleString()} characters</p>
             </Field>
             <details className="rounded-lg border border-stroke-soft-200 p-2">
-              <summary className="cursor-pointer text-label-xs text-text-sub-600">Insert a variable</summary>
+              <summary className="cursor-pointer py-1 text-label-xs text-text-sub-600">Insert a variable</summary>
               <div className="mt-2 flex flex-wrap gap-1">
                 {VARIABLES.map((variable) => <button type="button" key={variable} onClick={() => insert(variable)}
                   className="rounded bg-bg-weak-50 px-1.5 py-1 font-mono text-paragraph-xs text-primary-base hover:underline">{variable}</button>)}

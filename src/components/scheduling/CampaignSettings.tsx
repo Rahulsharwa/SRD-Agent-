@@ -20,7 +20,7 @@ export function CampaignSchedulingSettings({ campaignId, initial, summary }: { c
   }
   const field = "space-y-1 text-label-sm text-text-strong-950";
   return <details className="group">
-    <summary className="cursor-pointer text-label-sm text-text-sub-600">{summary ?? "Campaign booking options"}</summary>
+    <summary className="cursor-pointer py-1 text-label-sm text-text-sub-600">{summary ?? "Campaign booking options"}</summary>
     <form className="mt-3 grid gap-3 sm:grid-cols-3" onSubmit={(event) => {
       event.preventDefault();
       void run(async () => {

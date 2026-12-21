@@ -325,7 +325,7 @@ export function ChannelRulesForm({
                     {!isDefault && canEdit && (
                       <>
                         {" · "}
-                        <button type="button" onClick={() => set(rule.key, rule.default)} className="text-text-sub-600 underline-offset-2 hover:underline">
+                        <button type="button" onClick={() => set(rule.key, rule.default)} className="relative text-text-sub-600 underline-offset-2 after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] hover:underline">
                           Use default
                         </button>
                       </>

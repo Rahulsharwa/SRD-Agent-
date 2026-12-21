@@ -67,7 +67,7 @@ export function ReviewPanel({ post, accounts, writesEnabled, onChange }: {
                   <li key={platform} className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-paragraph-xs text-text-soft-400 ring-1 ring-inset ring-stroke-soft-200">
                     <PlatformIcon platform={platform} className="opacity-60" />
                     <span>{PLATFORMS[platform].label}:</span>
-                    {unavailable ? "unavailable for publishing" : <Link href="/settings/social-media" className="text-text-sub-600 underline underline-offset-2">connect an account</Link>}
+                    {unavailable ? "unavailable for publishing" : <Link href="/settings/social-media" className="relative text-text-sub-600 underline underline-offset-2 after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']">connect an account</Link>}
                   </li>
                 );
               }

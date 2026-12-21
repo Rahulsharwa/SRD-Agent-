@@ -191,7 +191,7 @@ export function LeadDetails({ id, canEdit, canResearch }: { id: number; canEdit:
             <FieldValue key={field} label={field} value={fields[field]} />)}
         </dl>
         <details className="rounded-xl border border-stroke-soft-200 p-4">
-          <summary className="cursor-pointer text-label-sm">Full research report</summary>
+          <summary className="cursor-pointer py-1 text-label-sm">Full research report</summary>
           <dl className="mt-4 grid gap-4 sm:grid-cols-2">
             {reportFields.filter((field) => !["Research Summary", "Research Sources", "ICP Fit", "Lead Temperature", "Buying Intent", "Research Confidence"].includes(field) && fields[field]).map((field) =>
               <FieldValue key={field} label={field} value={fields[field]} />)}

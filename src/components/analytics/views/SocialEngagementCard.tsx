@@ -87,7 +87,7 @@ export function SocialEngagementCard({ className }: { className?: string }) {
             <KpiCell label="Likes" value={metric(data.totals.likes)} context={`${metric(data.totals.comments)} comments`} />
             <KpiCell label="Shares" value={metric(data.totals.shares)} context={`${metric(data.totals.clicks)} clicks`} />
           </KpiStrip>
-          <FramePanel className="grid gap-6 lg:grid-cols-2">
+          <FramePanel className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <div>
               <h3 className="text-label-sm text-text-strong-950">By platform</h3>
               <ul className="mt-3 space-y-3">

@@ -589,6 +589,22 @@ to push, then send them all at once. Committing itself needs no confirmation.
 Keep `npx tsc --noEmit` passing before each commit, since nothing else gates
 what lands.
 
+## Responsive layout
+
+The shell (`AppShell.tsx`) shows the sidebar beside the page from `md`, as
+the icon rail between `md` and `lg` (expanding there is not stored), and
+below `md` a top bar whose menu opens it as a drawer. Pages must fit 320 px
+without sideways scrolling; wide tables scroll inside their own wrapper.
+Two traps are fixed once in `globals.css`, so do not undo them: a fieldset's
+default `min-inline-size: min-content`, and `sr-only`'s missing offset, which
+let a hidden label at the end of a wide row escape its scroller and widen
+the page. A responsive grid needs a base `grid-cols-1` (`minmax(0,1fr)`), or
+its implicit `auto` column refuses to shrink below its content. Small
+controls get a 24 px+ touch area with an invisible `after:` inset rather
+than a bigger look. `scripts/e2e/responsive-audit.ts` (headless Chrome over
+the DevTools protocol, local server only) checks a list of pages at 320–2560
+px for overflow and, with `AUDIT_TARGETS=1`, for targets under 24×24.
+
 ## Tests run under bun, both halves of them
 
 `npm test` is `bun test --conditions=react-server` — about 560 tests across 76 files.

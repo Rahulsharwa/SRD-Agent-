@@ -92,7 +92,7 @@ export function ScheduleEditor({ initial, canManage, reserved }: { initial: Sche
                 <span key={slot} className="inline-flex items-center gap-1 rounded-lg bg-bg-weak-50 px-2 py-1 text-label-sm ring-1 ring-inset ring-stroke-soft-200">
                   {slot}
                   {canManage && (
-                    <button type="button" aria-label={`Remove ${slot}`} onClick={() => setSlots((s) => s.filter((x) => x !== slot))} className="text-text-soft-400 hover:text-error-base">×</button>
+                    <button type="button" aria-label={`Remove ${slot}`} onClick={() => setSlots((s) => s.filter((x) => x !== slot))} className="relative text-text-soft-400 after:absolute after:-inset-x-2 after:-inset-y-1 after:content-[''] hover:text-error-base">×</button>
                   )}
                 </span>
               ))}
