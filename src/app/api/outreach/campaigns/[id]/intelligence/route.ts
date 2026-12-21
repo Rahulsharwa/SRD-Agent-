@@ -7,7 +7,7 @@ import { IntelligenceError } from "@/lib/outreach/intelligence/errors";
 import { campaignBrief, campaignSequence, campaignStep, draftText } from "@/lib/outreach/intelligence/types";
 import { approveCampaignIntelligence, refineStep, saveCampaignIntelligence, suggestCampaign } from "@/lib/outreach/intelligence/strategy";
 import { draftListQuery, listDrafts } from "@/lib/outreach/intelligence/drafts";
-import { approveSequence, listSequenceLeads, sequenceListQuery, sequencePreviewPayload } from "@/lib/outreach/intelligence/sequencePreview";
+import { listSequenceLeads, sequenceListQuery, sequencePreviewPayload } from "@/lib/outreach/intelligence/sequencePreview";
 import { approvePersonalized, generatePersonalized, personalizationContext, savePersonalized } from "@/lib/outreach/intelligence/personalization";
 import { reviewCampaign } from "@/lib/outreach/intelligence/review";
 import { leadPreviewPayload } from "@/lib/outreach/intelligence/preview";
@@ -25,11 +25,11 @@ const actionSchema = z.discriminatedUnion("action", [
     brief: campaignBrief, steps: z.array(campaignStep).min(1).max(8) }),
   z.object({ action: z.literal("generate"), ...leadFields, part: z.enum(["all", "subject", "body"]), regenerate: z.boolean().optional(),
     // Rewrite with an instruction (V2 sequence writer): the other emails stay as they are.
-    instruction: z.string().trim().max(1000).optional() }),
+    instruction: z.string().trim().max(1000).optional(),
+    // `preview`: a sample on the Preview page (V2), never the email that sends.
+    purpose: z.enum(["live", "preview"]).default("live") }),
   z.object({ action: z.literal("edit"), ...leadFields, id: z.uuid(), content: draftText }),
   z.object({ action: z.literal("approveDraft"), ...leadFields, id: z.uuid() }),
-  // A V2 lead's emails approved together (Preview, one lead at a time).
-  z.object({ action: z.literal("approveSequence"), leadId: z.uuid() }),
 ]);
 function failure(error: unknown) {
   const known = error instanceof IntelligenceError || error instanceof ImportedLeadError;
@@ -78,12 +78,7 @@ export async function POST(request: Request, { params }: Params) {
       if (input.action === "refineStep") {
         return Response.json({ step: await refineStep(id, { brief: input.brief, steps: input.steps, index: input.index, request: input.request }, org.organizationName, request.signal) });
       }
-      if (input.action === "approveSequence") {
-        const result = await approveSequence(id, input.leadId, org.userId);
-        if ((await getCampaign(id))?.status === "active") await requestSameDayQueueRefresh([id]);
-        return Response.json(result);
-      }
-      const context = await personalizationContext(id, input.leadId, input.step);
+      const context = await personalizationContext(id, input.leadId, input.step, input.action === "generate" ? input.purpose : "live");
       if (context.lead.currentStep >= input.step) throw new IntelligenceError("This step has already been sent.");
       if (input.action === "generate") {
         const draft = await generatePersonalized(context, input.part, org.organizationName, request.signal, input.regenerate, input.instruction || null);

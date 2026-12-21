@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { RiEditLine, RiErrorWarningLine, RiExternalLinkLine, RiFileList3Line, RiQuestionLine } from "@remixicon/react";
+import { useEffect, useMemo, useState } from "react";
+import { RiErrorWarningLine, RiExternalLinkLine, RiFileList3Line, RiQuestionLine } from "@remixicon/react";
 import * as Badge from "@/components/alignui/badge";
 import * as Button from "@/components/alignui/button";
-import * as Input from "@/components/alignui/input";
 import * as Textarea from "@/components/alignui/textarea";
 import { AiAction, AiBadge } from "@/components/ai/Ai";
 import { InlineError } from "@/components/system/InlineError";
@@ -13,53 +12,32 @@ import { toast } from "@/components/system/toast";
 import { cn } from "@/utils/cn";
 import { api, ApiError, HOLD_LABEL, type LeadSequence as Sequence, type SequenceEmail } from "./api";
 
-const MAX_AUTOMATIC_ATTEMPTS = 3;
-
-/** What the bottom bar needs to know about the open lead. */
-export type LeadSequenceState = { written: boolean; approved: boolean; busy: boolean };
-
 /**
- * One lead and its whole sequence: who they are, the research facts with
- * their sources, then the emails in order with their planned dates. Opening a
- * lead with nothing written starts the writer once; each email can be edited,
- * rewritten with an instruction (the others stay), or explained.
+ * One lead's sample sequence on the Preview page: who they are, the research
+ * facts with their sources, then the sample emails in order with their planned
+ * dates. Nothing is written until a person asks ("Preview this lead", or
+ * "Preview selected" in the list); a sample can be rewritten with an
+ * instruction or explained, never approved, edited into or sent.
  */
-export function LeadSequence({ campaignId, leadId, canEdit, aiReady, onChanged, onState }: {
-  campaignId: string; leadId: string; canEdit: boolean; aiReady: boolean; onChanged: () => void; onState: (state: LeadSequenceState) => void;
+export function LeadSequence({ campaignId, leadId, canEdit, aiReady, onChanged }: {
+  campaignId: string; leadId: string; canEdit: boolean; aiReady: boolean; onChanged: () => void;
 }) {
-  const { data, error, reload, loading } = useResource<Sequence>(`/api/outreach/campaigns/${campaignId}/intelligence?sequence=${leadId}`);
+  const { data, error, reload } = useResource<Sequence>(`/api/outreach/campaigns/${campaignId}/intelligence?sequence=${leadId}`);
   const [writing, setWriting] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const tried = useRef(false);
   const emails = useMemo(() => (data?.lead.id === leadId ? data.emails : []), [data, leadId]);
   const open = emails.filter((email) => !email.sent);
   const generating = writing || emails.some((email) => email.generating);
   const held = emails.find((email) => email.held)?.held ?? null;
-  const written = open.length > 0 && open.every((email) => email.draft && email.draft.status !== "preview_only");
-  const approved = open.length === 0 || open.every((email) => email.draft?.status === "approved");
-
-  useEffect(() => { onState({ written, approved, busy: generating }); }, [approved, generating, onState, written]);
 
   async function write() {
     setWriting(true); setFailure(null);
     try {
-      await api(`/api/outreach/campaigns/${campaignId}/intelligence`, { body: { action: "generate", leadId, step: open[0]?.step ?? 1, part: "all" } });
+      await api(`/api/outreach/campaigns/${campaignId}/intelligence`, { body: { action: "generate", leadId, step: open[0]?.step ?? 1, part: "all", purpose: "preview" } });
     } catch (cause) {
       setFailure(cause instanceof ApiError ? cause.message : "Writing these emails failed.");
     } finally { setWriting(false); reload(); onChanged(); }
   }
-
-  // Opening a lead with nothing written writes it once.
-  useEffect(() => {
-    if (!data || data.lead.id !== leadId || loading || tried.current) return;
-    if (!canEdit || !aiReady || !data.approvedStrategy || !data.eligible || !data.ready || data.researchHeld) return;
-    if (open.some((email) => email.draft || email.generating || email.held) || open.length === 0) return;
-    if ((open[0]?.failures ?? 0) >= MAX_AUTOMATIC_ATTEMPTS) return;
-    // Started outside the effect body, so the writing state is not set during the render pass.
-    const timer = setTimeout(() => { tried.current = true; void write(); }, 0);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per opened lead (the ref guards it)
-  }, [aiReady, canEdit, data, leadId, loading]);
 
   // Writing elsewhere (the background job, another tab): check back shortly.
   useEffect(() => {
@@ -83,7 +61,7 @@ export function LeadSequence({ campaignId, leadId, canEdit, aiReady, onChanged, 
       </header>
 
       {!data.eligible && <Notice tone="warning">This lead can&apos;t be emailed (unsubscribed, suppressed, bounced, no permission or no company), so nothing is written for it.</Notice>}
-      {data.preview && data.eligible && <Notice>These emails are a preview: the campaign can&apos;t send yet (sender, verified address or approval missing). They are written again once it can.</Notice>}
+      {data.eligible && <Notice>Samples only: nothing on this page is sent. Each live email is written when it is due{data.mode === "manual" ? " and waits for your approval" : ""}.</Notice>}
       {(held || data.researchHeld) && <Notice tone="warning">Needs review: {held ?? data.researchHeld} Nothing was written. Add research for this lead, then write again.</Notice>}
       {lastError && !generating && (
         <InlineError onRetry={canEdit && aiReady && data.eligible ? () => void write() : undefined}>{lastError}</InlineError>
@@ -111,9 +89,13 @@ export function LeadSequence({ campaignId, leadId, canEdit, aiReady, onChanged, 
         ) : <p className="mt-1 text-paragraph-xs text-text-sub-600">No research is linked to this lead yet.</p>}
       </section>
 
+      {canEdit && aiReady && data.eligible && data.ready && !generating && !held && !data.researchHeld && open.length > 0 && !open.some((email) => email.draft) && (
+        <AiAction onClick={() => void write()}>Preview this lead</AiAction>
+      )}
+
       {generating && !open.some((email) => email.draft) && (
         <div className="space-y-2" role="status" aria-live="polite">
-          <AiBadge tone="soft" label="Writing this lead's emails" detail="All five are written together from the saved research" />
+          <AiBadge tone="soft" label="Writing this lead's samples" detail="All five are written together from the saved research" />
           <Skeleton />
         </div>
       )}
@@ -132,37 +114,21 @@ export function LeadSequence({ campaignId, leadId, canEdit, aiReady, onChanged, 
 function EmailCard({ campaignId, leadId, email, canEdit, aiReady, disabled, onChanged }: {
   campaignId: string; leadId: string; email: SequenceEmail; canEdit: boolean; aiReady: boolean; disabled: boolean; onChanged: () => void;
 }) {
-  const [mode, setMode] = useState<"view" | "edit" | "rewrite">("view");
-  const [subject, setSubject] = useState(email.draft?.subject ?? "");
-  const [body, setBody] = useState(email.draft?.body ?? "");
+  const [mode, setMode] = useState<"view" | "rewrite">("view");
   const [instruction, setInstruction] = useState("");
   const [working, setWorking] = useState(false);
   const draft = email.draft;
   const state = email.sent ? { label: "Sent", color: "gray" as const }
     : email.generating ? { label: "Writing…", color: "purple" as const }
-    : !draft ? { label: "Not written", color: "gray" as const }
-    : draft.status === "approved" ? { label: "Approved", color: "green" as const }
-    : draft.status === "preview_only" ? { label: "Preview", color: "gray" as const }
-    : { label: "Needs review", color: "orange" as const };
+    : !draft ? { label: "Not previewed", color: "gray" as const }
+    : { label: "Sample — not sent", color: "gray" as const };
 
-  async function save() {
-    if (!draft) return;
-    setWorking(true);
-    try {
-      await api(`/api/outreach/campaigns/${campaignId}/intelligence`,
-        { body: { action: "edit", leadId, step: email.step, id: draft.id, content: { subject: subject.trim(), body: body.trim() } } });
-      toast.success(`Email ${email.step} saved`, { description: "Approve the lead's emails again to send this version." });
-      setMode("view"); onChanged();
-    } catch (cause) {
-      toast.error("Could not save", { description: cause instanceof ApiError ? cause.message : undefined });
-    } finally { setWorking(false); }
-  }
   async function rewrite() {
     setWorking(true);
     try {
       await api(`/api/outreach/campaigns/${campaignId}/intelligence`,
-        { body: { action: "generate", leadId, step: email.step, part: "all", regenerate: true, instruction: instruction.trim() || undefined } });
-      toast.ai(`Email ${email.step} rewritten`, { description: "The other emails were kept as they are." });
+        { body: { action: "generate", leadId, step: email.step, part: "all", regenerate: true, instruction: instruction.trim() || undefined, purpose: "preview" } });
+      toast.ai(`Sample ${email.step} rewritten`, { description: "The other samples were kept as they are." });
       setMode("view"); setInstruction(""); onChanged();
     } catch (cause) {
       toast.error("Could not rewrite", { description: cause instanceof ApiError ? cause.message : undefined });
@@ -179,25 +145,8 @@ function EmailCard({ campaignId, leadId, email, canEdit, aiReady, disabled, onCh
       </div>
       {draft ? (
         <div className={cn("space-y-2 p-3", working && "animate-pulse")}>
-          {mode === "edit" ? (
-            <>
-              <label className="block text-label-xs text-text-sub-600" htmlFor={`subject-${email.step}`}>Subject</label>
-              <Input.Root size="small" hasError={!subject.trim()}><Input.Wrapper>
-                <Input.Input id={`subject-${email.step}`} value={subject} maxLength={200} onChange={(event) => setSubject(event.target.value.replace(/[\r\n]/g, " "))} />
-              </Input.Wrapper></Input.Root>
-              <label className="block text-label-xs text-text-sub-600" htmlFor={`body-${email.step}`}>Body</label>
-              <Textarea.Root id={`body-${email.step}`} rows={12} maxLength={6000} hasError={!body.trim()} value={body} onChange={(event) => setBody(event.target.value)} />
-              <div className="flex justify-end gap-2">
-                <Button.Root size="small" variant="neutral" mode="stroke" onClick={() => { setMode("view"); setSubject(draft.subject); setBody(draft.body); }}>Cancel</Button.Root>
-                <Button.Root size="small" disabled={working || !subject.trim() || !body.trim()} onClick={() => void save()}>{working ? "Saving…" : "Save"}</Button.Root>
-              </div>
-            </>
-          ) : (
-            <>
-              <p className="text-label-sm text-text-strong-950">{draft.subject}</p>
-              <p className="whitespace-pre-wrap text-paragraph-sm text-text-strong-950">{draft.body}</p>
-            </>
-          )}
+          <p className="text-label-sm text-text-strong-950">{draft.subject}</p>
+          <p className="whitespace-pre-wrap text-paragraph-sm text-text-strong-950">{draft.body}</p>
           {mode === "rewrite" && (
             <div className="space-y-2 rounded-lg bg-bg-weak-50 p-2">
               <label className="block text-label-xs text-text-sub-600" htmlFor={`instruction-${email.step}`}>What should change? The other emails stay as they are.</label>
@@ -211,11 +160,8 @@ function EmailCard({ campaignId, leadId, email, canEdit, aiReady, disabled, onCh
           )}
           {draft.warnings.length > 0 && <p className="text-paragraph-xs text-warning-dark">{draft.warnings.map((warning) => warning.replace(/^Email \d+: /, "")).join(" ")}</p>}
           <div className="flex flex-wrap items-center gap-1.5">
-            {canEdit && mode === "view" && (
-              <>
-                <Button.Root size="xsmall" variant="neutral" mode="stroke" disabled={disabled || working} onClick={() => setMode("edit")}><Button.Icon as={RiEditLine} /> Edit</Button.Root>
-                {aiReady && <AiAction size="xsmall" disabled={disabled || working} onClick={() => setMode("rewrite")}>Rewrite with instruction</AiAction>}
-              </>
+            {canEdit && mode === "view" && aiReady && (
+              <AiAction size="xsmall" disabled={disabled || working} onClick={() => setMode("rewrite")}>Rewrite with instruction</AiAction>
             )}
             {email.why && (
               <details className="group w-full">
@@ -235,7 +181,7 @@ function EmailCard({ campaignId, leadId, email, canEdit, aiReady, disabled, onCh
           </div>
         </div>
       ) : (
-        <p className="p-3 text-paragraph-xs text-text-sub-600">{email.generating ? "Writing…" : "Not written yet."}</p>
+        <p className="p-3 text-paragraph-xs text-text-sub-600">{email.generating ? "Writing…" : "Not previewed."}</p>
       )}
     </li>
   );

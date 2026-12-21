@@ -36,13 +36,13 @@ export type LeadPreview = {
   lead: { id: string; name: string | null; email: string | null; title: string | null; company: string | null };
 };
 
-/** V2 Preview, by lead (route GET ?sequences= / ?sequence=). */
-export type SequenceStatus = "not_written" | "writing" | "needs_review" | "approved" | "problem";
-export type StepMark = "missing" | "generating" | "ready" | "approved" | "needs_review" | "failed" | "held" | "sent";
+/** V2 Preview, by lead (route GET ?sequences= / ?sequence=): sample emails only, never the ones that send. */
+export type SequenceStatus = "not_previewed" | "writing" | "previewed" | "problem";
+export type StepMark = "missing" | "generating" | "sample" | "held" | "failed" | "sent";
 export type SequenceRow = { leadId: string; name: string | null; email: string | null; company: string | null; title: string | null;
   holdReason: HoldReason | null; currentStep: number; marks: StepMark[]; status: SequenceStatus };
 export type SequenceList = { rows: SequenceRow[]; total: number; page: number; pageSize: number; steps: number;
-  counts: Partial<Record<SequenceStatus, number>>; mode: Strategy["mode"]; approved: boolean; allApproved: boolean };
+  counts: Partial<Record<SequenceStatus, number>>; mode: Strategy["mode"]; approved: boolean };
 export type SequenceEmail = {
   step: number; angle: string; plannedAt: string | null; sent: boolean; html: string | null;
   draft: { id: string; subject: string; body: string; status: string; editedBy: string | null; generatedAt: string; model: string | null;
@@ -53,18 +53,20 @@ export type SequenceEmail = {
 export type LeadSequence = {
   lead: { id: string; name: string | null; email: string | null; title: string | null; company: string | null; holdReason: HoldReason | null; currentStep: number };
   facts: { id: string; text: string; sources: { label: string; url: string | null }[] }[];
-  researchVerified: boolean; eligible: boolean; ready: boolean; mode: Strategy["mode"]; approvedStrategy: boolean; preview: boolean;
+  researchVerified: boolean; eligible: boolean; ready: boolean; mode: Strategy["mode"]; approvedStrategy: boolean;
   researchHeld: string | null; emails: SequenceEmail[];
 };
 export const SEQUENCE_STATUS_LABEL: Record<SequenceStatus, string> = {
-  not_written: "Not written", writing: "Writing", needs_review: "Needs review", approved: "Approved", problem: "Problem",
+  not_previewed: "Not previewed", writing: "Writing", previewed: "Previewed", problem: "Problem",
 };
 export const SEQUENCE_STATUS_COLOR: Record<SequenceStatus, "gray" | "purple" | "orange" | "green" | "red"> = {
-  not_written: "gray", writing: "purple", needs_review: "orange", approved: "green", problem: "red",
+  not_previewed: "gray", writing: "purple", previewed: "green", problem: "red",
 };
 export const MARK_LABEL: Record<StepMark, string> = {
-  missing: "not written", generating: "writing", ready: "needs review", needs_review: "needs review", held: "held", approved: "approved", failed: "problem", sent: "sent",
+  missing: "not previewed", generating: "writing", sample: "sample written", held: "held", failed: "problem", sent: "sent",
 };
+/** Leads one Preview may write samples for (a pure, import-free module, safe in the browser). */
+export { PREVIEW_LIMIT } from "@/lib/outreach/intelligence/previewRules";
 
 export type Suggestion = { brief: Brief; steps: AiStep[]; basis: {
   sampleLeadIds: string[]; model: string | null; agentPromptVersion: number | null; profileVersion: number | null; taskPromptVersion: number | null;
@@ -138,7 +140,7 @@ export function strategyGaps(brief: Brief, steps: AiStep[]) {
 
 /** A server bulk job (ADR-006 §8), as GET /generation-jobs returns it. */
 export type GenerationJob = {
-  id: string; campaignId: string; kind: "generate" | "research"; status: "queued" | "running" | "cancelling" | "cancelled" | "completed" | "failed";
+  id: string; campaignId: string; kind: "generate" | "research" | "preview"; status: "queued" | "running" | "cancelling" | "cancelled" | "completed" | "failed";
   steps: number[]; concurrency: number; total: number; finished: number; retryAt: string | null; lastError: string | null;
   counts: { pending: number; running: number; done: number; review: number; failed: number; skipped: number };
   errors: { leadId: string; step: number; status: string; error: string | null }[];

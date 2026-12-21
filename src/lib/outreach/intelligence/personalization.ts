@@ -105,7 +105,15 @@ function legacy(draft: DraftRecord): PersonalizedDraft {
   return { id, cacheKey, step, subject, body, generatedAt, evidence, approvedAt, approvedBy };
 }
 
-export async function personalizationContext(campaignId: string, enrollmentId: string, step: number) {
+/**
+ * Why an email is written. `live` is the email that may be sent (the scheduler,
+ * the approval list); `preview` is a sample shown on the Preview page for a lead
+ * a person chose. A preview is keyed apart, stored as `preview_only`, never
+ * changes the lead or its live drafts, and can never be approved or sent.
+ */
+export type DraftPurpose = "live" | "preview";
+
+export async function personalizationContext(campaignId: string, enrollmentId: string, step: number, purpose: DraftPurpose = "live") {
   const [row] = await db.select({ campaign: outreachCampaigns, lead: outreachLeads, person: people, company: companies })
     .from(outreachLeads).innerJoin(outreachCampaigns, and(inOrg(outreachCampaigns), eq(outreachLeads.campaignId, outreachCampaigns.id)))
     .innerJoin(people, and(inOrg(people), eq(outreachLeads.personId, people.id)))
@@ -134,20 +142,24 @@ export async function personalizationContext(campaignId: string, enrollmentId: s
       .orderBy(desc(outreachEmailDrafts.createdAt)).limit(24),
   ]);
   const emailValid = Boolean(row.person.email && z.email().safeParse(row.person.email).success);
+  if (purpose === "preview" && !v2) throw new IntelligenceError("Previews are written for V2 campaigns only.");
   const v2State = v2 ? await loadV2State({ campaign: row.campaign, context: v2, lead: row.lead, email: row.person.email, evidence, strategy, step, emailValid,
-    profileVersion: profile?.version ?? null }) : null;
+    profileVersion: profile?.version ?? null, purpose }) : null;
   // Agent 05 writes the follow-ups before the first email is sent, so its drafts are not keyed by what was sent since.
   const written = writer === "v2Sequence" ? { writer } : { history, interactions };
   const key = draftFingerprint({ campaignId, enrollmentId, step, revision: strategy.revision,
     email: row.person.email, evidence, ...written, prompt: prompt?.version, organization: profile?.version, model,
     // A V2 draft is also tied to the context, the run mode and the research it was written from.
-    ...(v2State ? { v2: { context: v2, mode: v2State.mode, research: v2State.research?.id ?? null } } : {}) });
-  const live = rows.find((item) => (LIVE as readonly string[]).includes(item.status)) ?? null;
+    // A preview and the live email are never the same draft: the purpose is part of the key.
+    ...(v2State ? { v2: { context: v2, mode: v2State.mode, research: v2State.research?.id ?? null, purpose } } : {}) });
+  // A preview context sees no live draft (it neither shows, replaces nor approves one).
+  const live = purpose === "preview" ? null : rows.find((item) => (LIVE as readonly string[]).includes(item.status)) ?? null;
   // A draft counts only for the strategy revision and evidence, prompt, profile and model it was written from:
   // any change to those retires it, approval included.
   const current = live && live.cacheKey === key && live.strategyRevision === strategy.revision ? toDraft(live) : null;
   const failed = rows.filter((item) => item.status === "failed" && item.cacheKey === key);
-  return { ...row, strategy, agent, writer, step, evidence, history, interactions, key, profile, ready: Boolean(prompt && profile && (!v2State || v2State.researchPrompt)),
+  const preview = rows.find((item) => item.status === "preview_only" && item.cacheKey === key);
+  return { ...row, purpose, strategy, agent, writer, step, evidence, history, interactions, key, profile, ready: Boolean(prompt && profile && (!v2State || v2State.researchPrompt)),
     // A V2 enrollment is eligible to be written for when it may be contacted at all; a missing send
     // prerequisite (verified address, sender, approval) makes it a preview, not ineligible.
     // (The package's input contract needs the company: identity.company_name is required and non-empty.)
@@ -155,7 +167,7 @@ export async function personalizationContext(campaignId: string, enrollmentId: s
       : Boolean(emailValid && !suppressed && !doNotContact && !evidence.suppressed
       && (!evidence.digest || evidence.verifiedRecipient) && evidence.facts.length),
     v2: v2State && { ...v2State,
-      previewDraft: rows.find((item) => item.status === "preview_only" && item.cacheKey === key) ? toDraft(rows.find((item) => item.status === "preview_only" && item.cacheKey === key)!) : null,
+      previewDraft: preview ? toDraft(preview) : null,
       declined: rows.find((item) => item.status === "failed" && item.cacheKey === key && item.agentOutput) ?? null },
     draft: current, stale: Boolean(live && !current),
     generating: rows.some((item) => item.status === "generating" && Date.now() - item.updatedAt.getTime() < CLAIM_EXPIRY_MS),
@@ -171,12 +183,13 @@ type Context = Awaited<ReturnType<typeof personalizationContext>>;
  */
 async function loadV2State(input: {
   campaign: typeof outreachCampaigns.$inferSelect; context: CampaignContext; lead: typeof outreachLeads.$inferSelect; email: string | null;
-  evidence: Evidence; strategy: CampaignIntelligence; step: number; emailValid: boolean; profileVersion: number | null;
+  evidence: Evidence; strategy: CampaignIntelligence; step: number; emailValid: boolean; profileVersion: number | null; purpose: DraftPurpose;
 }) {
   const [senderVerified, researchPrompt, research, sent, pendingSend] = await Promise.all([
     campaignSenderVerified(input.campaign), currentPublishedPrompt("v2Research"), researchDraftFor(input.lead.id), sentHistory(input.lead.id), hasUnsettledSend(input.lead.id)]);
   const emailVerified = input.emailValid && input.evidence.verifiedRecipient;
-  const live = Boolean(input.strategy.approvedAt && senderVerified && emailVerified);
+  // A preview is always a preview, whatever the campaign could send.
+  const live = input.purpose === "live" && Boolean(input.strategy.approvedAt && senderVerified && emailVerified);
   const researchKey = draftFingerprint({ v2Research: true, campaignId: input.campaign.id, enrollmentId: input.lead.id, revision: input.strategy.revision,
     context: input.context, email: input.email, evidence: input.evidence, prompt: researchPrompt?.version ?? null, organization: input.profileVersion });
   const stage = input.step - 1;
@@ -343,6 +356,10 @@ async function generateV2(context: Context, part: "all" | "subject" | "body", or
   if (part !== "all") throw new IntelligenceError("A V2 email is written whole, so its technique audit matches the text. Regenerate the email.");
   if (!force && context.draft) return context.draft;
   if (!force && v2.previewDraft) return v2.previewDraft;
+  // A live email is written only once the lead can be sent to; until then the Preview shows samples.
+  if (context.purpose === "live" && v2.mode === "preview") {
+    throw new IntelligenceError("This lead can't be sent to yet (approved strategy, verified sender or verified address missing). Preview it instead.");
+  }
   if (!context.eligible || !context.ready) throw new IntelligenceError("Check the recipient, the published V2 agent prompts and the approved organization profile.");
   if (!force && v2.declined) throw new V2HeldError(`The agent held this email (${v2.declined.lastError ?? "agent decision"}).`);
   // Research once: the campaign's email plan (Agent 01) builds on the person's research report. A person
@@ -350,14 +367,14 @@ async function generateV2(context: Context, part: "all" | "subject" | "body", or
   // report is kept on the person for every other campaign and page.
   if (!context.evidence.digest && !context.evidence.researchDigest) {
     await ensurePersonResearch(context.person.id, organization, signal);
-    const fresh = await personalizationContext(context.campaign.id, context.lead.id, context.step);
+    const fresh = await personalizationContext(context.campaign.id, context.lead.id, context.step, context.purpose);
     if (!fresh.evidence.researchDigest) throw new V2HeldError("Lead research found nothing usable about this person. Check the person's research report.");
     return generateV2(fresh, part, organization, signal, force, instruction);
   }
   const research = await ensureV2Research(context, organization, signal);
   // The draft is keyed by the research it is written from: research made just now means a new key.
   if (!v2.research_ready) {
-    const fresh = await personalizationContext(context.campaign.id, context.lead.id, context.step);
+    const fresh = await personalizationContext(context.campaign.id, context.lead.id, context.step, context.purpose);
     if (!fresh.v2?.research_ready) throw new IntelligenceError("The research changed while it was written. Try again.", 409);
     return generateV2(fresh, part, organization, signal, force, instruction);
   }
@@ -374,7 +391,7 @@ async function generateV2(context: Context, part: "all" | "subject" | "body", or
 async function generateV2Sequence(context: Context, research: unknown, organization: string, signal: AbortSignal, force: boolean, instruction: string | null) {
   const v2 = context.v2!;
   const whole = context.lead.currentStep === 0 && !force;
-  const steps = await Promise.all([1, 2, 3, 4, 5].map((step) => step === context.step ? context : personalizationContext(context.campaign.id, context.lead.id, step)));
+  const steps = await Promise.all([1, 2, 3, 4, 5].map((step) => step === context.step ? context : personalizationContext(context.campaign.id, context.lead.id, step, context.purpose)));
   if (whole && !force && steps[0]!.v2?.declined) throw new V2HeldError(`The sequence writer held this lead (${steps[0]!.v2.declined.lastError ?? "agent decision"}).`);
   const target = whole ? steps[0]! : context;
   const claimId = await claimGeneration(target);
@@ -397,9 +414,16 @@ async function generateV2Sequence(context: Context, research: unknown, organizat
       if ((!whole && email.step !== context.step) || email.step <= context.lead.currentStep) continue;
       const stored = { ...storableV2Output(email.output), warnings: warnings.filter((warning) => warning.startsWith(`Email ${email.step}:`)),
         sequence: { writer: "v2Sequence", angle: email.angle } };
-      const draft = await storeDraft(step, { subject: email.output.history_draft!.Subject, body: email.output.history_draft!.Body_Text },
-        [...new Set(email.output.sales_intelligence?.evidence_ids ?? [])], !whole, {
-          claimId: email.step === target.step ? claimId : undefined, provenance, agentOutput: stored,
+      const content = { subject: email.output.history_draft!.Subject, body: email.output.history_draft!.Body_Text };
+      const evidence = [...new Set(email.output.sales_intelligence?.evidence_ids ?? [])];
+      const claim = email.step === target.step ? claimId : undefined;
+      if (context.purpose === "preview") {
+        const draft = await storePreview(step, content, evidence, { claimId: claim, provenance, agentOutput: stored });
+        if (email.step === context.step) result = draft;
+        continue;
+      }
+      const draft = await storeDraft(step, content, evidence, !whole, {
+          claimId: claim, provenance, agentOutput: stored,
           // Whether an email waits for a person is the campaign's approval mode, never the model's say:
           // the writer's next_action only proposes it (its prompt always says await_approval).
           status: v2DraftStatus(email.agent, { ...email.output, next_action: { ...email.output.next_action,
@@ -418,7 +442,7 @@ async function generateV2Sequence(context: Context, research: unknown, organizat
 function currentSequenceEmail(step: Context, index: number): V2SequenceEmail | null {
   const angle = SEQUENCE_ANGLES[index]!;
   const sent = step.v2?.sent.find((email) => email.stepNumber === step.step);
-  const draft = step.draft;
+  const draft = step.draft ?? step.v2?.previewDraft;
   const output = draft?.agentOutput as (V2Output & { sequence?: { angle?: string } }) | null | undefined;
   const subject = sent?.subject ?? draft?.subject;
   const body = sent?.body ?? draft?.body;
@@ -475,6 +499,7 @@ async function saveV2Edit(context: Context, content: unknown, evidence: string[]
 
 async function storeDraft(context: Context, content: { subject: string; body: string }, evidence: string[], replace: boolean,
   options: { claimId?: string; provenance: Provenance; editedBy?: string | null; agentOutput?: unknown; status?: "preview_only" | "ready" | "needs_review" }) {
+  if (context.purpose !== "live") throw new Error("A preview is stored with storePreview.");
   const fresh = await personalizationContext(context.campaign.id, context.lead.id, context.step);
   if (fresh.key !== context.key || !fresh.eligible) throw new IntelligenceError("The contact or strategy changed. Refresh the preview.");
   return changeDraft(fresh, async (tx, live) => {
@@ -485,12 +510,6 @@ async function storeDraft(context: Context, content: { subject: string; body: st
     if (replace && live?.id !== context.draft?.id) throw new IntelligenceError("A newer draft is available. Reload before editing.");
     const now = new Date();
     if (live) await tx.update(outreachEmailDrafts).set({ status: "superseded", updatedAt: now }).where(eq(outreachEmailDrafts.id, live.id));
-    // V2: earlier previews of this step are retired too (they are outside the live unique index).
-    if (options.agentOutput !== undefined) {
-      await tx.update(outreachEmailDrafts).set({ status: "superseded", updatedAt: now }).where(and(inOrg(outreachEmailDrafts),
-        eq(outreachEmailDrafts.leadId, context.lead.id), eq(outreachEmailDrafts.step, context.step), eq(outreachEmailDrafts.status, "preview_only"),
-        options.claimId ? sql`${outreachEmailDrafts.id} <> ${options.claimId}` : undefined));
-    }
     const values = { ...content, evidence, ...options.provenance, editedBy: options.editedBy ?? null,
       ...(options.agentOutput !== undefined ? { agentOutput: options.agentOutput as never } : {}),
       status: options.status ?? writtenDraftStatus(fresh.strategy.mode, fresh.evidence.approvedResearch, evidence.length),
@@ -502,6 +521,31 @@ async function storeDraft(context: Context, content: { subject: string; body: st
         campaignId: context.campaign.id, leadId: context.lead.id, step: context.step, agent: context.writer }).returning();
     if (!row) throw new IntelligenceError("This generation was replaced. Reload the preview.", 409);
     return { row, legacy: (versions: PersonalizedDraft[] | null) => updateDraftHistory(versions, legacy(toDraft(row))) };
+  });
+}
+
+/**
+ * A preview sample: stored as `preview_only` beside (never instead of) the live
+ * draft. Older samples of the step are retired; the lead, its live drafts and
+ * its legacy copy are not touched, and nothing is scheduled.
+ */
+async function storePreview(context: Context, content: { subject: string; body: string }, evidence: string[],
+  options: { claimId?: string; provenance: Provenance; agentOutput: unknown }): Promise<DraftRecord> {
+  if (context.purpose !== "preview") throw new Error("storePreview is for previews only.");
+  return db.transaction(async (tx) => {
+    const now = new Date();
+    await tx.update(outreachEmailDrafts).set({ status: "superseded", updatedAt: now }).where(and(inOrg(outreachEmailDrafts),
+      eq(outreachEmailDrafts.leadId, context.lead.id), eq(outreachEmailDrafts.step, context.step), eq(outreachEmailDrafts.status, "preview_only"),
+      options.claimId ? sql`${outreachEmailDrafts.id} <> ${options.claimId}` : undefined));
+    const values = { ...content, evidence, ...options.provenance, editedBy: null, agentOutput: options.agentOutput as never, status: "preview_only" as const,
+      cacheKey: context.key, strategyRevision: context.strategy.revision, generatedAt: now, lastError: null, nextAttemptAt: null, updatedAt: now };
+    const [row] = options.claimId
+      ? await tx.update(outreachEmailDrafts).set(values)
+        .where(and(inOrg(outreachEmailDrafts), eq(outreachEmailDrafts.id, options.claimId), eq(outreachEmailDrafts.status, "generating"))).returning()
+      : await tx.insert(outreachEmailDrafts).values({ ...values, organizationId: currentOrganizationId(), id: randomUUID(),
+        campaignId: context.campaign.id, leadId: context.lead.id, step: context.step, agent: context.writer }).returning();
+    if (!row) throw new IntelligenceError("This preview was replaced. Reload it.", 409);
+    return toDraft(row);
   });
 }
 

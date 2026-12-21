@@ -9,6 +9,8 @@ import { ImportedLeadError } from "@/lib/imported-leads/errors";
 import { IntelligenceError, shownError } from "./errors";
 import { ensureV2Research, generatePersonalized, personalizationContext, V2HeldError } from "./personalization";
 import { MAX_AUTOMATIC_ATTEMPTS, nextAttemptAt } from "./policy";
+import { isV2Campaign } from "../v2/version";
+import { previewSelectionProblem } from "./previewRules";
 
 /**
  * Server-side bulk work for a campaign (ADR-006 §8): writing every lead's email
@@ -28,21 +30,31 @@ const HEARTBEAT_MS = 1_000;
 /** At most this many generations run at once in this process, across every job. */
 const PROCESS_LIMIT = Math.max(1, Number(process.env.GENERATION_PROCESS_CONCURRENCY ?? 8));
 
-export type JobKind = "generate" | "research";
+/** `preview`: sample emails for leads a person chose (V2, at most PREVIEW_LIMIT), never sendable. */
+export type JobKind = "generate" | "research" | "preview";
 export type JobView = Awaited<ReturnType<typeof jobView>>;
 
 export async function startGenerationJob(campaignId: string, input: {
   kind: JobKind; steps?: number[]; leadIds?: string[]; concurrency?: number; createdBy: string | null; organizationName: string;
 }) {
-  const [campaign] = await db.select({ id: outreachCampaigns.id, intelligence: outreachCampaigns.intelligence }).from(outreachCampaigns)
+  const [campaign] = await db.select().from(outreachCampaigns)
     .where(and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, campaignId)));
   if (!campaign) throw new IntelligenceError("Campaign unavailable.", 404);
   const strategy = campaign.intelligence;
-  if (input.kind === "generate" && !strategy?.approvedAt) throw new IntelligenceError("Approve the campaign strategy before writing emails.");
+  if (input.kind === "preview") {
+    if (!isV2Campaign(campaign)) throw new IntelligenceError("Previews are written for V2 campaigns only.");
+    const problem = previewSelectionProblem(input.leadIds);
+    if (problem) throw new IntelligenceError(problem, 400);
+    input = { ...input, steps: [1] };
+  } else if (input.kind === "generate" && isV2Campaign(campaign)) {
+    // A V2 campaign's live emails are written when each is due, never all at once ahead of time.
+    throw new IntelligenceError("A V2 campaign writes each email when it is due. Use Preview to see sample emails.");
+  }
+  if (input.kind !== "research" && !strategy?.approvedAt) throw new IntelligenceError("Approve the campaign strategy before writing emails.");
   const stepCount = strategy?.steps.length ?? 0;
   const steps = input.kind === "research" ? [0]
     : [...new Set(input.steps?.length ? input.steps : Array.from({ length: stepCount }, (_, index) => index + 1))].sort((a, b) => a - b);
-  if (steps.some((step) => step < 0 || step > Math.max(stepCount, 0) || (input.kind === "generate" && step === 0))) throw new IntelligenceError("That step is not in the sequence.");
+  if (steps.some((step) => step < 0 || step > Math.max(stepCount, 0) || (input.kind !== "research" && step === 0))) throw new IntelligenceError("That step is not in the sequence.");
   const concurrency = Math.min(MAX_CONCURRENCY, Math.max(1, Math.round(input.concurrency ?? DEFAULT_CONCURRENCY)));
 
   return db.transaction(async (tx) => {
@@ -251,7 +263,7 @@ async function worker(job: typeof jobs.$inferSelect, signal: AbortSignal) {
       const retryAt = nextAttemptAt(item.attempts);
       if (retryAt) await settle(job.id, item.leadId, item.step, "pending", message, retryAt);
       // Out of automatic attempts: a person decides (the lead is held for review, never sent a template).
-      else await settle(job.id, item.leadId, item.step, job.kind === "generate" ? "review" : "failed", message);
+      else await settle(job.id, item.leadId, item.step, job.kind === "research" ? "failed" : "review", message);
     } finally {
       release();
     }
@@ -267,17 +279,17 @@ export function itemErrorMessage(error: unknown, kind: string) {
 }
 
 async function generateItem(job: typeof jobs.$inferSelect, leadId: string, step: number, signal: AbortSignal): Promise<{ status: GenerationItemStatus; error: string | null }> {
-  const context = await personalizationContext(job.campaignId, leadId, step);
+  const context = await personalizationContext(job.campaignId, leadId, step, job.kind === "preview" ? "preview" : "live");
   if (context.lead.currentStep >= step) return { status: "skipped", error: "Already sent." };
   if (context.draft) return { status: context.draft.status === "needs_review" ? "review" : "done", error: null };
-  if (context.v2?.previewDraft) return { status: "done", error: "Preview only: the campaign cannot send yet." };
+  if (context.v2?.previewDraft) return { status: "done", error: null };
   if (context.v2?.declined) return { status: "review", error: context.v2.declined.lastError ?? "Held by the agent." };
   if (!context.eligible) return { status: "skipped", error: "Not eligible: check the email, suppression and do-not-contact." };
   if (!context.ready) throw new IntelligenceError("Publish the agent prompt and approve the organization profile first.");
   if (context.failures >= MAX_AUTOMATIC_ATTEMPTS) return { status: "review", error: context.lastError ?? "Failed repeatedly; waiting for a person." };
   try {
     const draft = await generatePersonalized(context, "all", job.organizationName, signal);
-    return { status: draft.status === "needs_review" ? "review" : "done", error: draft.status === "preview_only" ? "Preview only: the campaign cannot send yet." : null };
+    return { status: draft.status === "needs_review" ? "review" : "done", error: null };
   } catch (error) {
     // A V2 agent decision (research held, email declined) is a person's, never retried.
     if (error instanceof V2HeldError) return { status: "review", error: error.message };

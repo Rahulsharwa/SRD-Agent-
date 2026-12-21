@@ -366,7 +366,7 @@ export const outreachGenerationJobs = pgTable("outreach_generation_jobs", {
   organizationId: uuid("organization_id").notNull().references(() => organizations.id),
   id: uuid("id").primaryKey().defaultRandom(),
   campaignId: uuid("campaign_id").notNull().references(() => outreachCampaigns.id, { onDelete: "cascade" }),
-  kind: text("kind").notNull().$type<"generate" | "research">(),
+  kind: text("kind").notNull().$type<"generate" | "research" | "preview">(),
   status: text("status").notNull().$type<GenerationJobStatus>(),
   steps: integer("steps").array().notNull(),
   concurrency: integer("concurrency").notNull().default(3),

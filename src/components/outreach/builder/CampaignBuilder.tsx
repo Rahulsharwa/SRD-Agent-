@@ -117,7 +117,7 @@ export function CampaignBuilder({ campaign: initialCampaign, initialStrategy, in
   }, [step]);
   const nav = { back: index > 0 ? () => go(BUILDER_STEPS[index - 1]!.id) : undefined, next: index < BUILDER_STEPS.length - 1 ? () => go(BUILDER_STEPS[index + 1]!.id) : undefined };
 
-  // "Approve and start sending" (V2, every lead approved): the launch checks, then the campaign starts.
+  // "Approve and start sending" (V2, once the strategy is approved): the launch checks, then the campaign starts.
   // A blocker opens Review, where each one has a button naming its fix.
   const dialogs = useDialogs();
   const startSending = useCallback(async () => {
@@ -130,7 +130,9 @@ export function CampaignBuilder({ campaign: initialCampaign, initialStrategy, in
       }
       const ok = await dialogs.confirm({
         title: `Start sending ${campaign.name}?`,
-        description: `${review.ready.toLocaleString("en-US")} approved leads join the send queue. Each mailbox sends one email at a time within its hours and daily limit; follow-ups go out on their planned days. A reply, unsubscribe or bounce stops that lead.`,
+        description: strategy.context
+          ? `${review.ready.toLocaleString("en-US")} leads join the campaign. Each email is written when it is due${strategy.mode === "manual" ? " and waits for your approval" : ""}; Preview samples are never sent. Each mailbox sends one email at a time within its hours and daily limit. A reply, unsubscribe or bounce stops that lead.`
+          : `${review.ready.toLocaleString("en-US")} approved leads join the send queue. Each mailbox sends one email at a time within its hours and daily limit; follow-ups go out on their planned days. A reply, unsubscribe or bounce stops that lead.`,
         confirmLabel: "Start sending",
       });
       if (!ok) return;
@@ -141,7 +143,7 @@ export function CampaignBuilder({ campaign: initialCampaign, initialStrategy, in
     } catch (cause) {
       toast.error("Sending did not start", { description: cause instanceof ApiError ? cause.message : "Check your connection and try again." });
     }
-  }, [campaign, dialogs, go, router, savedKey, working]);
+  }, [campaign, dialogs, go, router, savedKey, strategy.context, strategy.mode, working]);
 
   let content: ReactNode;
   if (step === "setup") content = <SetupStep campaign={campaign} mode={mode} onMode={setMode} senders={senders} canEdit={!locked} onSaved={setCampaign} onNext={nav.next!} />;

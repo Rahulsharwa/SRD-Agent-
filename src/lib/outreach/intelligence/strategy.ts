@@ -24,8 +24,12 @@ import { normalizeV2Steps, scheduleWaitDays, v2DefaultSteps } from "../v2/steps"
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** The agent whose prompt and model a campaign's brief and steps are suggested with: the one that writes its emails. */
-const campaignWriter = (campaign: Parameters<typeof v2Context>[0]) => v2Context(campaign) ? "v2Sequence" as const : "outreach" as const;
+/**
+ * The agent whose prompt and model a campaign's brief and steps are suggested with. V2: the planning
+ * agent (Agent 01, the campaign email plan), since a suggestion is planning, not writing; the five-email
+ * writer only writes Preview samples. Legacy campaigns: the one that writes their emails.
+ */
+const campaignWriter = (campaign: Parameters<typeof v2Context>[0]) => v2Context(campaign) ? "v2Research" as const : "outreach" as const;
 
 export async function suggestCampaign(id: string, custom: string, organization: string, signal: AbortSignal, brief?: CampaignIntelligence["brief"]) {
   const campaign = await getCampaign(id);

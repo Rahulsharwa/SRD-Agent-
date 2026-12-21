@@ -91,7 +91,9 @@ export async function reviewCampaign(id: string) {
   // Automatic mode: recipients whose emails will be written but wait for a person (unverified research, D3).
   let review = 0;
   let estimated = false;
-  if (intelligence.mode === "manual") {
+  // A V2 campaign writes each email when it is due, then (manual mode) it waits in the approval
+  // list: nothing needs approving before it starts, so it is counted like automatic mode.
+  if (intelligence.mode === "manual" && !isV2Campaign(campaign)) {
     const approved = candidates.length ? new Set((await db.select({ leadId: outreachEmailDrafts.leadId, step: outreachEmailDrafts.step })
       .from(outreachEmailDrafts).where(and(inOrg(outreachEmailDrafts), eq(outreachEmailDrafts.campaignId, id),
         eq(outreachEmailDrafts.status, "approved"),

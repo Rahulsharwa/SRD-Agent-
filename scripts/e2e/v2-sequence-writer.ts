@@ -9,11 +9,13 @@
  * steps 1–5; thin research writes nothing and waits for a person; a rewrite
  * changes one email and keeps the other four; a follow-up claiming the lead
  * ignored an email is refused; approved pre-written follow-ups stay current
- * after the first touch is sent and go out on its thread. An automatic
- * campaign is written by Agent 05 too: starting it writes every lead's five
- * emails, a thin-research lead waits for a person while the others send on
- * their own, and a person with no research is researched once, first. No
- * Agent 02/03 request is ever made. Another organization sees none of it.
+ * after the first touch is sent and go out on its thread. Preview is
+ * isolated: samples for chosen leads only (at most 10), `preview_only`, never
+ * approvable, never touching the lead or its live drafts, and the email that
+ * sends is a separate draft. An automatic campaign writes nothing on start;
+ * the scheduler writes each email when it is due, a thin-research lead waits
+ * for a person, and a person with no research is researched once, first.
+ * Another organization sees none of it.
  */
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
@@ -42,7 +44,8 @@ const { buildMailboxQueues } = await import("@/lib/outreach/buildQueue");
 const { runSchedulerTick } = await import("@/lib/outreach/scheduler");
 const { generatePersonalized, personalizationContext } = await import("@/lib/outreach/intelligence/personalization");
 const { processJob, startGenerationJob } = await import("@/lib/outreach/intelligence/jobs");
-const { approveSequence, listSequenceLeads, sequencePreviewPayload } = await import("@/lib/outreach/intelligence/sequencePreview");
+const { listSequenceLeads, sequencePreviewPayload } = await import("@/lib/outreach/intelligence/sequencePreview");
+const { reviewDrafts } = await import("@/lib/outreach/intelligence/drafts");
 const { reviewCampaign } = await import("@/lib/outreach/intelligence/review");
 const { defaultContext } = await import("@/lib/outreach/v2/context");
 const { emailDigest } = await import("@/lib/imported-leads/activity");
@@ -192,27 +195,51 @@ await runInOrganization(orgId, async () => {
     && after.find((row) => row.step === 3)!.id !== written.find((row) => row.step === 3)!.id && Boolean(after.find((row) => row.step === 3)!.body?.includes("Rewritten as asked")),
   after.map((row) => [row.step, row.id === written.find((before) => before.step === row.step)?.id]));
 
-  // --- Preview by lead: five marks and one status per lead; the lead's page; one approval for all five. ---
+  // --- Preview: samples for chosen leads, isolated from the live emails. ---
+  const approveAll = async (leadId: string) => {
+    let applied = 0;
+    for (const step of [1, 2, 3, 4, 5]) applied += (await reviewDrafts(campaign.id, [leadId], step, "approve", userId)).applied;
+    return applied;
+  };
+  const leadRow = async (leadId: string) => (await db.select().from(outreachLeads).where(eq(outreachLeads.id, leadId)))[0]!;
+  const ruiBefore = await leadRow((await leadOf(rui.id)).id);
+  const previewContext = await personalizationContext(campaign.id, ruiBefore.id, 1, "preview");
+  const liveContext = await personalizationContext(campaign.id, ruiBefore.id, 1);
+  check("a preview and the live email never share a cache key", previewContext.key !== liveContext.key && previewContext.v2?.mode === "preview");
+  await rejects("a preview needs chosen leads", () => startGenerationJob(campaign.id, { kind: "preview", createdBy: userId, organizationName: "Harbor Skills" }), /Choose the leads/);
+  await rejects("a preview is capped at 10 leads", () => startGenerationJob(campaign.id, { kind: "preview", leadIds: Array.from({ length: 11 }, () => randomUUID()),
+    createdBy: userId, organizationName: "Harbor Skills" }), /at most 10/);
+  await rejects("a V2 campaign is never written all at once ahead of time", () => startGenerationJob(campaign.id, { kind: "generate", steps: [1],
+    createdBy: userId, organizationName: "Harbor Skills" }), /written when it is due|when it is due/);
+  const othersCalled = () => calls.filter((call) => call.email !== rui.email).length;
+  const othersBefore = othersCalled();
+  const previewJob = await startGenerationJob(campaign.id, { kind: "preview", leadIds: [ruiBefore.id], createdBy: userId, organizationName: "Harbor Skills" });
+  await processJob(previewJob.id);
+  const samples = await db.select().from(outreachEmailDrafts).where(and(eq(outreachEmailDrafts.leadId, ruiBefore.id), eq(outreachEmailDrafts.status, "preview_only")))
+    .orderBy(outreachEmailDrafts.step);
+  check("the chosen lead gets five preview_only samples and no live draft", samples.map((row) => row.step).join() === "1,2,3,4,5"
+    && (await drafts(ruiBefore.id)).length === 0, samples.map((row) => [row.step, row.status]));
+  const ruiAfter = await leadRow(ruiBefore.id);
+  check("a preview changes nothing on the lead", ruiAfter.currentStep === ruiBefore.currentStep && ruiAfter.holdReason === ruiBefore.holdReason
+    && ruiAfter.sequenceStatus === ruiBefore.sequenceStatus && ruiAfter.nextSendAt?.getTime() === ruiBefore.nextSendAt?.getTime()
+    && JSON.stringify(ruiAfter.personalizedDrafts) === JSON.stringify(ruiBefore.personalizedDrafts));
+  check("only the chosen lead was previewed", othersCalled() === othersBefore, { before: othersBefore, after: othersCalled() });
+  check("a sample can never be approved", await approveAll(ruiBefore.id) === 0);
   const listed = await listSequenceLeads(campaign.id, { status: "all", q: "", page: 1 });
-  const status = (personId: string, rows = listed.rows) => rows.find((row) => row.email === [lina, omar, pia].find((item) => item.id === personId)?.email);
-  check("the list shows five marks per lead", status(lina.id)?.marks.join() === "ready,ready,ready,ready,ready", status(lina.id)?.marks);
-  check("a written lead needs review, a held lead needs review with nothing written, a refused one is a problem",
-    status(lina.id)?.status === "needs_review" && status(omar.id)?.status === "needs_review" && status(omar.id)?.marks[0] === "held"
-    && status(pia.id)?.status === "problem", listed.rows.map((row) => [row.email, row.status, row.marks[0]]));
-  const filtered = await listSequenceLeads(campaign.id, { status: "problem", q: "", page: 1 });
-  check("the status filter and counts agree", filtered.rows.length === 1 && listed.counts.problem === 1 && listed.counts.needs_review === 2 && !listed.allApproved, listed.counts);
-  const page = await sequencePreviewPayload(campaign.id, linaLead.id);
+  const status = (personId: string, rows = listed.rows) => rows.find((row) => row.email === [lina, omar, pia, rui].find((item) => item.id === personId)?.email);
+  check("the Preview list counts samples only: Rui previewed, Lina's live drafts are not samples", status(rui.id)?.status === "previewed"
+    && status(rui.id)?.marks.join() === "sample,sample,sample,sample,sample" && status(lina.id)?.status === "not_previewed",
+    listed.rows.map((row) => [row.email, row.status, row.marks.join()]));
+  check("a held lead and a refused one are problems", status(omar.id)?.status === "problem" && status(pia.id)?.status === "problem");
+  const page = await sequencePreviewPayload(campaign.id, ruiBefore.id);
   const planned = page.emails.map((email) => email.plannedAt);
   const gaps = planned.slice(1).map((at, index) => Math.round((Date.parse(at!) - Date.parse(planned[index]!)) / 86_400_000));
-  check("the lead's page has five emails with planned dates on the Corporate schedule (days 0/3/7/12/18)", page.emails.length === 5
-    && planned.every(Boolean) && gaps.join() === "3,4,5,6" && new Date(planned[0]!).getUTCHours() === 9, { planned, gaps });
-  check("each email explains itself", page.emails.every((email) => (email.why?.techniques.length ?? 0) > 0 && email.angle.length > 0));
-  await rejects("approving a lead with nothing written is refused", () => approveSequence(campaign.id, omarLead.id, userId), /Write emails 1, 2, 3, 4, 5 before approving/);
-  const approval = await approveSequence(campaign.id, linaLead.id, userId);
-  check("one approval covers all five", approval.applied === 5 && approval.total === 5, approval);
-  const afterApproval = await listSequenceLeads(campaign.id, { status: "all", q: "", page: 1 });
-  check("the lead is approved, five green marks", status(lina.id, afterApproval.rows)?.status === "approved"
-    && Boolean(status(lina.id, afterApproval.rows)?.marks.every((mark) => mark === "approved")));
+  check("the lead's page has five samples with planned dates on the Corporate schedule (days 0/3/7/12/18)", page.emails.length === 5
+    && planned.every(Boolean) && gaps.join() === "3,4,5,6" && new Date(planned[0]!).getUTCHours() === 9
+    && page.emails.every((email) => email.draft?.status === "preview_only"), { planned, gaps });
+  check("each sample explains itself", page.emails.every((email) => (email.why?.techniques.length ?? 0) > 0 && email.angle.length > 0));
+  const approval = await approveAll(linaLead.id);
+  check("the live emails are approved per step, in the approval list", approval === 5, approval);
 
   // --- Start sending: the launch checks name this campaign's own agents; first emails queue in approval order. ---
   const gate = await reviewCampaign(campaign.id);
@@ -220,7 +247,10 @@ await runInOrganization(orgId, async () => {
     !gate.blockers.some((blocker) => /agent prompts/i.test(blocker)), gate.blockers);
   const ruiLead = await leadOf(rui.id);
   await write(ruiLead.id, 1);
-  await approveSequence(campaign.id, ruiLead.id, userId);
+  await approveAll(ruiLead.id);
+  const ruiLive = await drafts(ruiLead.id);
+  check("the live emails are separate drafts from the samples, which stay samples", ruiLive.length === 5 && ruiLive.every((row) => !samples.some((sample) => sample.id === row.id))
+    && (await db.select().from(outreachEmailDrafts).where(and(eq(outreachEmailDrafts.leadId, ruiLead.id), eq(outreachEmailDrafts.status, "preview_only")))).length === 5);
   // Lina joined first, but her first email is approved after Rui's.
   await db.update(outreachEmailDrafts).set({ approvedAt: new Date(Date.now() + 60_000) })
     .where(and(eq(outreachEmailDrafts.leadId, linaLead.id), eq(outreachEmailDrafts.step, 1)));
@@ -290,20 +320,18 @@ await runInOrganization(orgId, async () => {
   const autoGate = await reviewCampaign(automatic.id);
   check("its launch checks need only the email plan and the Sequence writer", !autoGate.blockers.some((blocker) => /agent prompts|model/i.test(blocker)), autoGate.blockers);
 
-  // "Start sending" writes every lead's five emails in the background (the route starts this job).
-  const job = await startGenerationJob(automatic.id, { kind: "generate", steps: [1], createdBy: userId, organizationName: "Harbor Skills" });
+  // Starting writes nothing ahead. A Preview of the three shows samples; the live emails are written when due.
+  const job = await startGenerationJob(automatic.id, { kind: "preview", leadIds: [rafiLead.id, tessLead.id, umaLead.id], createdBy: userId, organizationName: "Harbor Skills" });
   await processJob(job.id);
-  const rafiDrafts = await drafts(rafiLead.id);
-  check("a researched lead gets all five emails from one Agent 05 run", rafiDrafts.map((row) => row.step).join() === "1,2,3,4,5"
-    && calls.filter((call) => call.agent === "v2Sequence" && call.email === rafi.email).length === 1, rafiDrafts.map((row) => [row.step, row.status]));
-  check("in automatic mode they are ready to send without a person", rafiDrafts.every((row) => row.status === "ready" && row.agent === "v2Sequence"),
-    rafiDrafts.map((row) => row.status));
+  const rafiSamples = await db.select().from(outreachEmailDrafts).where(and(eq(outreachEmailDrafts.leadId, rafiLead.id), eq(outreachEmailDrafts.status, "preview_only")));
+  check("a researched lead's preview is five samples from one Agent 05 run, no live draft", rafiSamples.length === 5 && (await drafts(rafiLead.id)).length === 0
+    && calls.filter((call) => call.agent === "v2Sequence" && call.email === rafi.email).length === 1, rafiSamples.map((row) => [row.step, row.status]));
   const [tessItem] = await db.execute<{ status: string; error: string | null }>(sql`select status, last_error as error from outreach_generation_job_items where job_id = ${job.id} and lead_id = ${tessLead.id}`);
   check("thin research: nothing is written and the lead waits for a person", (await drafts(tessLead.id)).length === 0 && tessItem?.status === "review", tessItem);
   check("a person with no research is researched first, once, and kept on the person",
     researchCalls.filter((email) => email === umaEmail).length === 1
     && (await db.select().from(leadResearch).where(eq(leadResearch.personId, uma!.id))).length === 1, researchCalls);
-  check("the researched person is then planned and written (a preview until their address is verified)",
+  check("the researched person is then planned and previewed",
     calls.some((call) => call.agent === "v2Research" && call.email === umaEmail) && calls.some((call) => call.agent === "v2Sequence" && call.email === umaEmail));
   check("nobody with a research report was researched again", !researchCalls.some((email) => email !== umaEmail), researchCalls);
   const researchJob = await startGenerationJob(automatic.id, { kind: "research", createdBy: userId, organizationName: "Harbor Skills" });
@@ -323,6 +351,10 @@ await runInOrganization(orgId, async () => {
     }
   };
   await autoTick();
+  const rafiDrafts = (await db.select().from(outreachEmailDrafts).where(and(eq(outreachEmailDrafts.leadId, rafiLead.id),
+    sql`${outreachEmailDrafts.step} >= 1`, sql`${outreachEmailDrafts.status} in ('ready', 'approved', 'needs_review', 'sent')`))).sort((a, b) => a.step - b.step);
+  check("the scheduler wrote the live emails when the first was due, apart from the samples", rafiDrafts.length === 5
+    && rafiDrafts.every((row) => !rafiSamples.some((sample) => sample.id === row.id)), rafiDrafts.map((row) => [row.step, row.status]));
   const toRafi = () => sent.filter((email) => email.to === rafi.email);
   check("the automatic first email went out without approval, as written", toRafi().length === 1 && toRafi()[0]!.subject === rafiDrafts[0]!.subject,
     toRafi().map((email) => email.subject));
