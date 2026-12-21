@@ -56,7 +56,7 @@ async function rejects(name: string, run: () => Promise<unknown>, pattern: RegEx
   }
 }
 
-// --- The model: synthetic outputs; the Sequence writer holds one person's emails (thin research). ---
+// --- The model: synthetic outputs; the Sequence writer holds one person's emails (a genuine blocker). ---
 const calls: { agent: string; email: string | null; mode: string }[] = [];
 const holdFor = new Set<string>();
 globalThis.fetch = openRouterStub((agent, record) => {

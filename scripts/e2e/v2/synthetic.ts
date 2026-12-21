@@ -102,14 +102,14 @@ const SEQUENCE_POINTS = [
 
 /**
  * Agent 05: the whole sequence for the record — five emails, one per angle,
- * each with its own bullets and question. `thin` returns the held result.
+ * each with its own bullets and question. `thin` returns a genuine-blocker hold (an identity conflict; sparse research is never one).
  * With `record.rewrite`, email `rewrite.sequence` is rewritten (its opener says so).
  */
 export function sequenceOutput(record: V2Record & { rewrite?: { sequence: number; instruction: string | null } }, options: { thin?: boolean; engagementClaim?: boolean } = {}): V2Output {
   const head = { ...header("v2Sequence", record) };
   if (options.thin) {
-    return { ...head, action: "human_review", reason_code: "RESEARCH_TOO_THIN", review_required: true, emails: [],
-      next_action: { action: "human_review", sequence_complete: false, due_at: null, reason: "Synthetic: one fact is not enough for five emails." } } as unknown as V2Output;
+    return { ...head, action: "human_review", reason_code: "IDENTITY_CONFLICT", review_required: true, emails: [],
+      next_action: { action: "human_review", sequence_complete: false, due_at: null, reason: "Synthetic: the research names a different company from the record." } } as unknown as V2Output;
   }
   const initial = firstTouchOutput(record).history_draft!;
   const first = record.person.first_name ?? "there";

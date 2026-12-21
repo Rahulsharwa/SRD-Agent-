@@ -20,11 +20,11 @@ import { V2_PROMPTS } from "./package.generated";
 import { sequenceOutputSchema } from "./agent-05/schema";
 import { SEQUENCE_SYSTEM_PROMPT, SEQUENCE_USER_PROMPT } from "./agent-05/prompt";
 
-/** Agent 05 declining thin research: the shape of a non-draft result. */
+/** Agent 05 declining a genuine blocker (never sparse research): the shape of a non-draft result. */
 const sequenceHoldExample = {
   schema_version: "2.0", agent: 5, identity: firstTouchExample.identity, campaign: firstTouchExample.campaign,
-  action: "human_review", reason_code: "research_too_thin_for_five_emails", review_required: true, emails: [],
-  next_action: { action: "human_review", sequence_complete: false, due_at: null, reason: "The research has one verified fact; five distinct emails need more." },
+  action: "human_review", reason_code: "identity_conflict", review_required: true, emails: [],
+  next_action: { action: "human_review", sequence_complete: false, due_at: null, reason: "The research describes a different company from the contact record; a person must confirm who this is." },
 };
 
 export const V2_AGENT_IDS = ["v2Research", "v2Sequence", "v2FirstTouch", "v2FollowUp", "v2Reply"] as const;

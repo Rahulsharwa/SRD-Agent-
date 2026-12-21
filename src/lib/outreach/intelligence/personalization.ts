@@ -368,7 +368,7 @@ async function generateV2(context: Context, part: "all" | "subject" | "body", or
   if (!context.evidence.digest && !context.evidence.researchDigest) {
     await ensurePersonResearch(context.person.id, organization, signal);
     const fresh = await personalizationContext(context.campaign.id, context.lead.id, context.step, context.purpose);
-    if (!fresh.evidence.researchDigest) throw new V2HeldError("Lead research found nothing usable about this person. Check the person's research report.");
+    if (!fresh.evidence.researchDigest) throw new V2HeldError("There is nothing to write from: research found nothing and the person has no name with a company or role. Add their details, then try again.");
     return generateV2(fresh, part, organization, signal, force, instruction);
   }
   const research = await ensureV2Research(context, organization, signal);
@@ -385,7 +385,7 @@ async function generateV2(context: Context, part: "all" | "subject" | "body", or
  * Agent 05, the writer of every V2 campaign. With nothing sent it writes
  * the lead's five emails in one run and stores them as steps 1–5; a rewrite
  * (or a step missing mid-sequence) writes that one email with the other four
- * as context and keeps them as they are. Thin research is the agent's hold:
+ * as context and keeps them as they are. A genuine blocker (never sparse research) is the agent's hold:
  * nothing is written and the lead waits for a person.
  */
 async function generateV2Sequence(context: Context, research: unknown, organization: string, signal: AbortSignal, force: boolean, instruction: string | null) {
@@ -402,7 +402,7 @@ async function generateV2Sequence(context: Context, research: unknown, organizat
     const provenance = { model: info.model, agentPromptVersion: info.agentPromptVersion, profileVersion: info.profileVersion,
       executionId: info.executionId, taskPromptVersion: info.taskPromptVersion };
     if (output.action !== "draft_sequence") {
-      // Thin research, a hold or a stop: kept as the agent's decision on the claimed step, not retried.
+      // A genuine blocker, a hold or a stop: kept as the agent's decision on the claimed step, not retried.
       await db.update(outreachEmailDrafts).set({ status: "failed", agentOutput: { ...output, warnings } as never, lastError: `${output.action}: ${output.reason_code}`.slice(0, 500),
         nextAttemptAt: null, ...provenance, updatedAt: new Date() })
         .where(and(inOrg(outreachEmailDrafts), eq(outreachEmailDrafts.id, claimId), eq(outreachEmailDrafts.status, "generating")));

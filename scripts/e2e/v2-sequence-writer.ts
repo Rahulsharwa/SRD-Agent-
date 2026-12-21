@@ -6,7 +6,7 @@
  *     bun run --conditions=react-server scripts/e2e/v2-sequence-writer.ts
  *
  * A manual-approval V2 campaign gets all five emails from one run, stored as
- * steps 1–5; thin research writes nothing and waits for a person; a rewrite
+ * steps 1–5; an agent hold (a genuine blocker) writes nothing and waits for a person; a rewrite
  * changes one email and keeps the other four; a follow-up claiming the lead
  * ignored an email is refused; approved pre-written follow-ups stay current
  * after the first touch is sent and go out on its thread. Preview is
@@ -18,7 +18,7 @@
  * Another organization sees none of it.
  */
 import { randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { openRouterStub, researchOutput, sequenceOutput } from "./v2/synthetic";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
@@ -52,6 +52,7 @@ const { emailDigest } = await import("@/lib/imported-leads/activity");
 const { mailboxes, outreachEmailDrafts, outreachEmails, outreachLeads, outreachMailboxQueue } = await import("@/lib/outreach/schema");
 const { companies, people } = await import("@/lib/leads/schema");
 const { leadResearch } = await import("@/lib/research/schema");
+const { SUPPLIED_CONTEXT_NOTE } = await import("@/lib/research/supplied");
 
 let failures = 0;
 function check(name: string, ok: boolean, detail?: unknown) {
@@ -73,6 +74,8 @@ globalThis.fetch = openRouterStub((agent, record) => {
   return sequenceOutput(record, { thin: thin.has(record.person.email ?? ""), engagementClaim: claims.has(record.person.email ?? "") });
 }, (agent, record) => calls.push({ agent, email: record.person.email, rewrite: "rewrite" in record }), (tool, payload) => {
   if (tool !== "submit_lead_research") return undefined;
+  // Vik's outside research always fails (an invalid report every time): the supplied-context fallback.
+  if (JSON.stringify(payload).includes("Vik Failing")) { vikResearchCalls += 1; return { broken: true }; }
   // The shared Lead research agent: a short grounded report on the first-party record.
   // The research request carries the person's name, not their address.
   researchCalls.push(JSON.stringify(payload).includes("Uma Tester") ? `uma-${run}@fabrikam.test` : "someone else");
@@ -83,6 +86,7 @@ globalThis.fetch = openRouterStub((agent, record) => {
     facts: [{ text: "Leads operations at a logistics company.", sources: [1] }] };
 });
 const researchCalls: string[] = [];
+let vikResearchCalls = 0;
 
 const run = randomUUID().slice(0, 8);
 const sent: { to: string; subject: string; text: string; inReplyTo?: string; threadId?: string }[] = [];
@@ -174,9 +178,9 @@ await runInOrganization(orgId, async () => {
   await write(linaLead.id, 3);
   check("asking for another step does not call the model again", calls.filter((call) => call.agent === "v2Sequence" && call.email === lina.email).length === 1);
 
-  // --- Thin research: nothing written, a person decides, not retried. ---
+  // --- A genuine blocker (identity conflict): nothing written, a person decides, not retried. ---
   const omarLead = await leadOf(omar.id);
-  await rejects("thin research writes nothing and holds the lead", () => write(omarLead.id, 1), /held this lead \(human_review: RESEARCH_TOO_THIN\)/);
+  await rejects("an agent hold writes nothing and holds the lead", () => write(omarLead.id, 1), /held this lead \(human_review: IDENTITY_CONFLICT\)/);
   check("no email exists for the held lead", (await drafts(omarLead.id)).length === 0);
   await rejects("a later step is held too, without another model run", () => write(omarLead.id, 2), /held this lead/);
   check("the held lead was asked once", calls.filter((call) => call.agent === "v2Sequence" && call.email === omar.email).length === 1);
@@ -327,21 +331,41 @@ await runInOrganization(orgId, async () => {
   check("a researched lead's preview is five samples from one Agent 05 run, no live draft", rafiSamples.length === 5 && (await drafts(rafiLead.id)).length === 0
     && calls.filter((call) => call.agent === "v2Sequence" && call.email === rafi.email).length === 1, rafiSamples.map((row) => [row.step, row.status]));
   const [tessItem] = await db.execute<{ status: string; error: string | null }>(sql`select status, last_error as error from outreach_generation_job_items where job_id = ${job.id} and lead_id = ${tessLead.id}`);
-  check("thin research: nothing is written and the lead waits for a person", (await drafts(tessLead.id)).length === 0 && tessItem?.status === "review", tessItem);
+  check("an agent hold: nothing is written and the lead waits for a person", (await drafts(tessLead.id)).length === 0 && tessItem?.status === "review", tessItem);
   check("a person with no research is researched first, once, and kept on the person",
     researchCalls.filter((email) => email === umaEmail).length === 1
     && (await db.select().from(leadResearch).where(eq(leadResearch.personId, uma!.id))).length === 1, researchCalls);
   check("the researched person is then planned and previewed",
     calls.some((call) => call.agent === "v2Research" && call.email === umaEmail) && calls.some((call) => call.agent === "v2Sequence" && call.email === umaEmail));
   check("nobody with a research report was researched again", !researchCalls.some((email) => email !== umaEmail), researchCalls);
+
+  // --- R01/R02: outside research fails; the supplied record becomes the report and writing carries on. ---
+  const [vikCompany] = await db.insert(companies).values({ organizationId: orgId, name: "Vik Metals", domain: `vik-${run}.test`, source: "manual" }).returning();
+  const [vik] = await db.insert(people).values({ organizationId: orgId, source: "fixture", email: `vik-${run}@fabrikam.test`, firstName: "Vik", lastName: "Failing",
+    fullName: "Vik Failing", title: "Plant Head", companyId: vikCompany!.id }).returning();
+  await addPeopleToEmailCampaign(automatic.id, [vik!.id]);
+  const vikLead = await autoLead(vik!.id);
+  await updateEmailitConsent(automatic.id, vikLead.id, "Fixture opted in", userId);
+  const vikJob = await startGenerationJob(automatic.id, { kind: "preview", leadIds: [vikLead.id], createdBy: userId, organizationName: "Harbor Skills" });
+  await processJob(vikJob.id);
+  const [vikResearch] = await db.select().from(leadResearch).where(eq(leadResearch.personId, vik!.id));
+  check("failed outside research leaves a supplied-context report, not a failure", vikResearchCalls >= 1 && vikResearch?.status === "partial"
+    && vikResearch.verificationNotes.includes(SUPPLIED_CONTEXT_NOTE) && vikResearch.verificationNotes.some((note) => note.startsWith("Enrichment warning:"))
+    && vikResearch.facts.length === 0, { calls: vikResearchCalls, status: vikResearch?.status, notes: vikResearch?.verificationNotes });
+  check("its intent and temperature stay Unknown, with no buying signal", vikResearch?.report?.intent.value === "Unknown"
+    && vikResearch.report.temperature.value === "Unknown" && vikResearch.report.buyingSignalQuote === "");
+  const vikSamples = await db.select().from(outreachEmailDrafts).where(and(eq(outreachEmailDrafts.leadId, vikLead.id), eq(outreachEmailDrafts.status, "preview_only")));
+  check("the lead is still planned and written (five samples), not held", vikSamples.length === 5
+    && calls.some((call) => call.agent === "v2Research" && call.email === vik!.email), vikSamples.map((row) => row.step));
+  const vikCallsBefore = vikResearchCalls;
   const researchJob = await startGenerationJob(automatic.id, { kind: "research", createdBy: userId, organizationName: "Harbor Skills" });
   await processJob(researchJob.id);
-  check("a research run over the campaign researches nobody twice", researchCalls.length === 1, researchCalls);
+  check("a research run over the campaign researches nobody twice", researchCalls.length === 1 && vikResearchCalls === vikCallsBefore, { researchCalls, vik: vikResearchCalls });
 
   // Sending: Rafi's first email goes out unapproved; Tess is held; the pre-written follow-up follows on its date.
   await setCampaignStatus(campaign.id, "paused");
   await setCampaignStatus(automatic.id, "active", (await getCampaign(automatic.id))!);
-  await db.update(outreachLeads).set({ sequenceStatus: "sequence_completed" }).where(eq(outreachLeads.id, umaLead.id));
+  await db.update(outreachLeads).set({ sequenceStatus: "sequence_completed" }).where(inArray(outreachLeads.id, [umaLead.id, vikLead.id]));
   const autoTick = async () => {
     await db.update(mailboxes).set({ nextEmailTime: null }).where(eq(mailboxes.id, gmail!.id));
     await buildMailboxQueues({ organizationIds: [orgId] });
@@ -382,7 +406,7 @@ await runInOrganization(orgId, async () => {
   check("the contact's follow-ups name an angle and the first email says why this person", contactEmails.every((email) => email.angle)
     && contactEmails[0]!.subject.length > 0, contactEmails[0]);
   thin.add("");
-  await rejects("thin research about a contact writes nothing and says what to do", () => writeContactSequence(contactInput), /did not write this sequence.*Add more research/);
+  await rejects("a held contact writes nothing and says what to do", () => writeContactSequence(contactInput), /did not write this sequence.*Check this person/);
   thin.delete("");
 
   foreignLead = linaLead.id;

@@ -49,7 +49,7 @@ describe("Agent 05 sequence", () => {
     }
   });
 
-  test("thin research writes nothing and is valid as a hold", () => {
+  test("a genuine blocker writes nothing and is valid as a hold", () => {
     const held = sequenceOutput(record, { thin: true }) as unknown as V2SequenceOutput;
     expect(held.emails).toEqual([]);
     expect(validateV2Sequence(held, record).ok).toBe(true);

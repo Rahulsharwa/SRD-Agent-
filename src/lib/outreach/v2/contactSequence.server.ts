@@ -62,7 +62,7 @@ export async function writeContactSequence(input: ContactSequenceInput): Promise
   const record: V2Record = { ...built, identity: { ...built.identity, campaign_id: null, enrollment_id: null, person_id: null } };
   const { output } = await runV2Sequence(record, input.organizationName, input.key, input.signal);
   if (output.action !== "draft_sequence") {
-    throw new ContactSequenceHeld(`The Sequence writer did not write this sequence (${output.reason_code.replaceAll("_", " ")}). Add more research about this person, then try again.`);
+    throw new ContactSequenceHeld(`The Sequence writer did not write this sequence (${output.reason_code.replaceAll("_", " ")}). Check this person's record, then try again.`);
   }
   return [...output.emails].sort((a, b) => a.Sequence - b.Sequence).map((email) => {
     const intelligence = email.sales_intelligence as Record<string, unknown>;

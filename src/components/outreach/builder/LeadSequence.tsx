@@ -62,7 +62,7 @@ export function LeadSequence({ campaignId, leadId, canEdit, aiReady, onChanged }
 
       {!data.eligible && <Notice tone="warning">This lead can&apos;t be emailed (unsubscribed, suppressed, bounced, no permission or no company), so nothing is written for it.</Notice>}
       {data.eligible && <Notice>Samples only: nothing on this page is sent. Each live email is written when it is due{data.mode === "manual" ? " and waits for your approval" : ""}.</Notice>}
-      {(held || data.researchHeld) && <Notice tone="warning">Needs review: {held ?? data.researchHeld} Nothing was written. Add research for this lead, then write again.</Notice>}
+      {(held || data.researchHeld) && <Notice tone="warning">Needs review: {held ?? data.researchHeld} Nothing was written. Check this lead&apos;s record, then preview again.</Notice>}
       {lastError && !generating && (
         <InlineError onRetry={canEdit && aiReady && data.eligible ? () => void write() : undefined}>{lastError}</InlineError>
       )}

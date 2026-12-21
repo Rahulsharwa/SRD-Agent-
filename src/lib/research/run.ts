@@ -13,7 +13,8 @@ import { checkEmailWithProvider, type SourceEvidence } from "@/lib/imported-lead
 import { initialOutreachContext } from "@/lib/initial-outreach/drafts";
 import { runResearch } from "./agent";
 import { freshness } from "./verify";
-import { mirrorImportedResearch, personResearch, recordResearchFailure, ResearchError, storePersonResearch, summarize } from "./store";
+import { mirrorImportedResearch, personResearch, recordResearchFailure, ResearchError, storePersonResearch, storeSuppliedResearch, summarize } from "./store";
+import { isSuppliedContext, SUPPLIED_CONTEXT_RETRY_MS, type SuppliedRecord } from "./supplied";
 
 const baserowLink = z.object({ tableRef: z.string().regex(/^[a-f0-9]{64}$/), rowId: z.number().int().positive() });
 const str = (value: unknown) => typeof value === "string" ? value.trim() : "";
@@ -76,6 +77,8 @@ export async function researchPerson(personId: string, organization: string, sig
     return { digest, status: result?.status ?? null, checkedAt: result ? new Date() : null };
   };
 
+  const supplied: SuppliedRecord = { name, title: record.title, company: record.company, companyDomain: record.companyDomain,
+    industry: contact.fields.Industry || undefined, location: contact.fields.Location || undefined };
   try {
     const stored = await runResearch({
       contact, usageLeadId: person.id, organization, signal, signalHire: inputs.signalHire,
@@ -83,10 +86,16 @@ export async function researchPerson(personId: string, organization: string, sig
     }, async (gathered) => storePersonResearch(personId, gathered, await checkEmail()));
     return summarize(stored);
   } catch (error) {
-    if (!signal.aborted) {
-      const message = error instanceof ImportedLeadError || error instanceof ResearchError ? error.message : "Research could not be completed.";
-      await recordResearchFailure(personId, message);
+    if (signal.aborted) throw error;
+    const message = error instanceof ImportedLeadError || error instanceof ResearchError ? error.message : "Research could not be completed.";
+    // Outside research is enrichment, not a gate: with nothing better on file and at least a name and a
+    // company or role to go on, the supplied record becomes the report and writing carries on.
+    const usable = previous && previous.status !== "failed" && previous.verification !== "rejected" && freshness(previous.researchedAt) !== "expired"
+      && !isSuppliedContext(previous.verificationNotes);
+    if (!usable && name && (supplied.company || supplied.title)) {
+      return summarize(await storeSuppliedResearch(personId, supplied, message, await checkEmail().catch(() => ({ digest: null, status: null, checkedAt: null }))));
     }
+    await recordResearchFailure(personId, message);
     throw error;
   }
 }
@@ -98,6 +107,8 @@ export async function researchPerson(personId: string, organization: string, sig
  */
 export async function ensurePersonResearch(personId: string, organization: string, signal: AbortSignal) {
   const row = await personResearch(personId);
-  if (row && row.status !== "failed" && row.verification !== "rejected" && freshness(row.researchedAt) !== "expired") return summarize(row);
+  // A supplied-context fallback stands for a day, then real research is tried again.
+  const retryFallback = row && isSuppliedContext(row.verificationNotes) && Date.now() - row.researchedAt.getTime() > SUPPLIED_CONTEXT_RETRY_MS;
+  if (row && row.status !== "failed" && row.verification !== "rejected" && freshness(row.researchedAt) !== "expired" && !retryFallback) return summarize(row);
   return researchPerson(personId, organization, signal);
 }
