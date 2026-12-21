@@ -7,6 +7,7 @@
  */
 import { readFileSync } from "node:fs";
 import { renderV2EmailHtml } from "@/lib/outreach/v2/html";
+import { FIRST_TOUCH_CLOSURE, FIRST_TOUCH_OPENER, FIRST_TOUCH_SIGN_OFF } from "@/lib/outreach/v2/format";
 import type { V2Output, V2Record } from "@/lib/outreach/v2/types";
 
 const fixture = <T>(path: string) => JSON.parse(readFileSync(`src/lib/agent-prompts/v2/${path}`, "utf8")) as T;
@@ -40,6 +41,20 @@ export function holdOutput(agent: Agent, record: V2Record): V2Output {
     next_action: { action: "human_review", sequence_complete: false, due_at: null, reason: "Synthetic hold." } } as unknown as V2Output;
 }
 
+/** The package's first-touch examples predate the V3 format: the same email with its fixed opener and closure. */
+const PACKAGE_OPENER = "I know you're busy and receive a lot of messages, so this will only take 60 seconds to read.";
+const PACKAGE_CLOSURE = "I completely understand if you're too busy to respond. Even a one-line reply would be appreciated.";
+export function inV3FirstTouchFormat<T extends V2Output>(output: T): T {
+  const copy = structuredClone(output);
+  if (!copy.history_draft) return copy;
+  const body = copy.history_draft.Body_Text.replace(PACKAGE_OPENER, FIRST_TOUCH_OPENER).replace(PACKAGE_CLOSURE, FIRST_TOUCH_CLOSURE);
+  copy.history_draft = { ...copy.history_draft, Body_Text: body, Body_HTML: renderV2EmailHtml(body) };
+  for (const technique of copy.sales_intelligence?.techniques_used ?? []) {
+    if (technique.email_excerpt === "I know you're busy") technique.email_excerpt = "I know you're incredibly busy";
+  }
+  return copy;
+}
+
 export function firstTouchOutput(record: V2Record, options: { reviewRequired?: boolean } = {}): V2Output {
   const first = record.person.first_name ?? "there";
   const offering = record.campaign.offering ?? "a practical programme";
@@ -47,23 +62,27 @@ export function firstTouchOutput(record: V2Record, options: { reviewRequired?: b
   const subject = `${first}, ${offering} at ${company}`;
   const body = [
     `Dear ${first},`,
-    "I know you're busy and receive a lot of messages, so this will only take 60 seconds to read.",
+    FIRST_TOUCH_OPENER,
     `I'm reaching out from ${record.company_knowledge.brand_name} about ${offering} for ${company}. It is a small, testable step rather than a large programme.`,
     "- Pick one task the team should do better within a month.\n- Measure it before and after with a simple checklist.",
     "Would a short conversation about this be useful?",
-    "I completely understand if you're too busy to respond. Even a one-line reply would be appreciated.",
-    "All the best,",
-    record.company_knowledge.approved_signature ?? "",
+    FIRST_TOUCH_CLOSURE,
+    `${FIRST_TOUCH_SIGN_OFF}\n${record.company_knowledge.approved_signature ?? ""}`.trim(),
     record.company_knowledge.required_footer ?? "",
   ].filter(Boolean).join("\n\n");
   return { ...header("v2FirstTouch", record), action: "draft_initial", reason_code: "SYNTHETIC_FIRST", review_required: Boolean(options.reviewRequired),
     history_draft: { Email_Type: "Initial Outreach", Sequence: 0, To: record.person.email, Subject: subject, Body_Text: body, Body_HTML: renderV2EmailHtml(body),
       Thread_ID: null, In_Reply_To: null, References: [] },
     sales_intelligence: intelligence([
-      { technique_id: "10", technique: "Tactical empathy", reason: "Respects time.", location: "Opening", email_excerpt: "I know you're busy", evidence_ids: [] },
+      { technique_id: "10", technique: "Tactical empathy", reason: "Respects time.", location: "Opening", email_excerpt: "I know you're incredibly busy", evidence_ids: [] },
       { technique_id: "16", technique: "Micro-commitment", reason: "Low-effort question.", location: "CTA", email_excerpt: "Would a short conversation about this be useful?", evidence_ids: [] },
     ]),
     next_action: { action: "queue_for_validation", sequence_complete: false, due_at: null, reason: "Synthetic first touch." } } as unknown as V2Output;
+}
+
+/** The First-touch writer's answer: its email, or the same genuine blocker as the sequence writer's (an identity conflict). */
+export function firstTouchOrHold(record: V2Record, hold: boolean): V2Output {
+  return hold ? { ...holdOutput("v2FirstTouch", record), action: "human_review", reason_code: "IDENTITY_CONFLICT" } as V2Output : firstTouchOutput(record);
 }
 
 export function followUpOutput(record: V2Record): V2Output {

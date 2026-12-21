@@ -31,7 +31,7 @@ export function NewCampaignForm({ emailit, defaultSender, canManageConnections, 
   const [priority, setPriority] = useState<CampaignPriority>(DEFAULT_CAMPAIGN_PRIORITY);
   const [sender, setSender] = useState(defaultSender || POOL);
   const [mode, setMode] = useState<Strategy["mode"]>("manual");
-  // Every new AI campaign is Corporate, Event or Occasion (V2): the Sequence writer writes its five emails.
+  // Every new AI campaign is Corporate, Event or Occasion (V2): five emails, each written when it is due.
   const [context, setContext] = useState<CampaignContext>(() => ({ ...defaultContext("corporate", timezone), primaryOffering: offerings.length === 1 ? offerings[0]! : "" }));
   const [now] = useState(() => new Date());
   const invalid = contextError(context);
@@ -68,7 +68,7 @@ export function NewCampaignForm({ emailit, defaultSender, canManageConnections, 
         </div>
         <CampaignContextFields value={context} onChange={setContext} offerings={offerings} idPrefix="new-campaign" campaignName={name} />
         <ContextSummary context={context} name={name.trim()} now={now} />
-        <p className="text-paragraph-xs text-text-sub-600">Five emails: a researched first touch and four follow-ups, written together by the Sequence writer.</p>
+        <p className="text-paragraph-xs text-text-sub-600">Five emails: a researched first touch and four follow-ups. Preview samples for a few leads; each real email is written when it is due.</p>
         <div>
           <label htmlFor="new-campaign-sender" className="mb-1.5 block text-label-sm text-text-strong-950">Send from</label>
           <Select.Root value={sender} onValueChange={setSender}>

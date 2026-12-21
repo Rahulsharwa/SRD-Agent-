@@ -11,7 +11,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { readFileSync } from "node:fs";
-import { recordFromRequest } from "./v2/synthetic";
+import { inV3FirstTouchFormat, recordFromRequest } from "./v2/synthetic";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
 if (!["127.0.0.1", "localhost", "::1"].includes(url.hostname)) throw new Error("Refusing to run against a non-local DATABASE_URL.");
@@ -43,7 +43,7 @@ const byRecord = (record: { identity: { enrollment_id: string | null; client_nam
   for (const [input, output] of pairs) {
     const fixture = JSON.parse(readFileSync(`src/lib/agent-prompts/v2/${input}`, "utf8"));
     if (fixture.identity.client_name === record.identity.client_name && fixture.identity.enrollment_id === record.identity.enrollment_id) {
-      return JSON.parse(readFileSync(`src/lib/agent-prompts/v2/${output}`, "utf8"));
+      return inV3FirstTouchFormat(JSON.parse(readFileSync(`src/lib/agent-prompts/v2/${output}`, "utf8")));
     }
   }
   throw new Error("unknown fixture");

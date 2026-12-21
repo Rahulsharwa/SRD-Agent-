@@ -19,6 +19,7 @@ import { mailboxes, outreachCampaigns, outreachEmailDrafts, outreachEmails } fro
 import { emailitConnections } from "../emailit/schema";
 import { MAX_AUTOMATIC_ATTEMPTS, nextAttemptAt } from "../intelligence/policy";
 import { IntelligenceError } from "../intelligence/errors";
+import { FIRST_TOUCH_TEMPLATE } from "./format";
 import { storableV2Output } from "./persist";
 import { validateV2Output } from "./validate";
 import { mergeRewrite, stepForSequence, validateV2Sequence, type V2SequenceEmail, type V2SequenceOutput } from "./sequence";
@@ -74,8 +75,11 @@ async function researchFailures(leadId: string, key: string) {
 export type V2RunResult = { output: V2Output; warnings: string[]; info: { model: string | null; agentPromptVersion: number | null; profileVersion: number | null; executionId: string | null; taskPromptVersion: number | null } };
 
 /** One V2 agent run on a record. Schema (ajv) and semantic checks run inside the runner, so an invalid output is retried, then refused. */
-export async function runV2Agent(agent: V2AgentId, record: V2Record, organization: string, personId: string, signal: AbortSignal): Promise<V2RunResult> {
-  const [run, task] = await Promise.all([prepareLeadAgent(agent, organization, personId, signal), getPrompt("outreach/v2-task", { agent: v2Agents[agent].label })]);
+export async function runV2Agent(agent: V2AgentId, record: V2Record, organization: string, personId: string, signal: AbortSignal,
+  options: { instruction?: string | null } = {}): Promise<V2RunResult> {
+  const instruction = options.instruction?.trim() || "";
+  const [run, task] = await Promise.all([prepareLeadAgent(agent, organization, personId, signal), getPrompt("outreach/v2-task", {
+    agent: v2Agents[agent].label, firstTouch: agent === "v2FirstTouch", firstTouchFormat: FIRST_TOUCH_TEMPLATE, instruction })]);
   let warnings: string[] = [];
   let info: Parameters<Parameters<typeof run>[0]>[1] | null = null;
   const output = await withApiUsage({ campaignId: record.identity.campaign_id ?? undefined }, () => run((infer, meta) => {

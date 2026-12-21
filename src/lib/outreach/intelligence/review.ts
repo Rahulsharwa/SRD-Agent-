@@ -30,7 +30,7 @@ import { IntelligenceError } from "./errors";
 
 const EVIDENCE_EXACT = 60;
 
-/** The agents that write this campaign's emails, published (readiness.ts: the email plan and Sequence writer for V2). */
+/** The agents that write this campaign's emails, published (readiness.ts: the email plan, Sequence writer and First-touch writer for V2). */
 async function publishedWriters(campaign: NonNullable<Awaited<ReturnType<typeof getCampaign>>>) {
   const agents = campaignAgents({ v2: isV2Campaign(campaign), steps: campaign.intelligence!.steps.length });
   const published = await Promise.all(agents.map((agent) => currentPublishedPrompt(agent)));
@@ -136,12 +136,12 @@ export async function reviewCampaign(id: string) {
   const pricing = preferred ? models.find((model) => selectionKey({ provider: model.provider, modelId: model.id }) === selectionKey(preferred))?.pricing : null;
   const inputRate = Number(pricing?.prompt ?? NaN);
   const outputRate = Number(pricing?.completion ?? NaN);
-  if (!preferred && intelligence.mode === "automatic") blockers.push(isV2Campaign(campaign) ? "Select a model for the Sequence writer in Settings → AI models."
+  if (!preferred && intelligence.mode === "automatic") blockers.push(isV2Campaign(campaign) ? "Select a model for the email writers (Initial outreach) in Settings → AI models."
     : "Select an Initial Outreach model in Settings → AI models.");
   if (intelligence.mode === "automatic") {
     try {
       await enforceInferenceBudget("openrouter", "outreach");
-      // A V2 campaign's follow-ups are written with the first email, on the Sequence writer's (outreach) budget.
+      // A V2 campaign's emails (first touch, and for now its follow-ups) are written on the outreach budget.
       if (intelligence.steps.length > 1 && !isV2Campaign(campaign)) await enforceInferenceBudget("openrouter", "followUp");
     } catch (error) {
       if (!(error instanceof ApiBudgetExceeded)) throw error;

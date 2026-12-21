@@ -7,6 +7,7 @@ import { V2_PROMPTS } from "@/lib/agent-prompts/v2/package.generated";
 import { executionEligibility } from "./actions";
 import { renderV2EmailHtml } from "./html";
 import type { V2Output, V2Record } from "./types";
+import { firstTouchFormatIssues } from "./format";
 import { validateV2Output } from "./validate";
 
 const root = "src/lib/agent-prompts/v2";
@@ -36,7 +37,20 @@ describe("the V2.0 package fixtures", () => {
     expect(isV2Agent(fixture.agent)).toBe(true);
     draft07Contract(v2Agents[fixture.agent].schema as Record<string, unknown>).parse(output);
     const result = validateV2Output(fixture.agent, output, record);
-    expect(result.errors).toEqual([]);
+    // The package's first-touch examples predate the V3 mandatory format (format.ts); every other check holds.
+    const draft = output.history_draft;
+    const format = fixture.agent === "v2FirstTouch" && draft ? firstTouchFormatIssues({ subject: draft.Subject, body: draft.Body_Text },
+      { signature: record.company_knowledge.approved_signature, footer: record.company_knowledge.required_footer, firstName: record.person.first_name }) : [];
+    expect(result.errors).toEqual(format);
+  });
+
+  test("the package first-touch examples fail only on the V3 format", () => {
+    for (const fixture of FIXTURES.filter((item) => item.agent === "v2FirstTouch")) {
+      const { record, output } = load(fixture);
+      const issues = firstTouchFormatIssues({ subject: output.history_draft!.Subject, body: output.history_draft!.Body_Text },
+        { signature: record.company_knowledge.approved_signature, footer: record.company_knowledge.required_footer, firstName: record.person.first_name });
+      expect(issues.length).toBeGreaterThan(0);
+    }
   });
 
   test("the research fixtures plan stage 0 plus exactly four follow-ups", () => {

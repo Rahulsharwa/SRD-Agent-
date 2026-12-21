@@ -7,7 +7,7 @@ import { baserowConnection, crmTable, withCrmWrite } from "@/lib/imported-leads/
 import { contactFields, normalizedEmail, reportFields, type Lead } from "@/lib/imported-leads/config";
 import { leadEligibility } from "@/lib/imported-leads/activity";
 import { ImportedLeadError } from "@/lib/imported-leads/errors";
-import { writeImportedLeadSequence } from "@/lib/imported-leads/operations";
+import { writeImportedLeadFirstTouch } from "@/lib/imported-leads/operations";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 import { renderEmailHtml, validateEmailHtml, type EmailContent, type ProviderChoice } from "./content";
 import { resolveSender, senderOptions } from "./providers";
@@ -82,24 +82,21 @@ export async function assertApprovedResearch(context: ComposerContext) {
 }
 
 /**
- * The first email, written by the Sequence writer (Agent 05) like every other
- * email: it writes all five, the first becomes this draft and the other four
- * come back as suggestions for the follow-ups (shown, never sent from here).
+ * The first email, written by the First-touch writer (Agent 02) in the V3
+ * format, the same writer as a campaign's live first email. Follow-ups are
+ * written by a campaign once this one is sent, never here.
  */
 export async function generateInitialEmail(context: ComposerContext, organizationName: string, signal: AbortSignal) {
   await assertApprovedResearch(context);
   const eligibility = await leadEligibility(context.lead, context.connection);
   if (eligibility.suppressed) throw new ImportedLeadError("This contact has opted out or is suppressed.");
-  const [first, ...rest] = await writeImportedLeadSequence(context.connection, context.lead, organizationName, signal);
+  const first = await writeImportedLeadFirstTouch(context.connection, context.lead, organizationName, signal);
   const content: EmailContent = {
     subject: first.subject, Body_Text: first.bodyText, Body_HTML: renderEmailHtml(first.bodyText),
     personalization_summary: first.whyThisPerson.slice(0, 1500), recommended_sales_angle: (first.approach || first.angle).slice(0, 1500),
   };
-  return { content: { ...content, Body_HTML: validateEmailHtml(content) },
-    followUps: rest.map(({ step, angle, subject, bodyText }) => ({ step, angle, subject, bodyText })) };
+  return { content: { ...content, Body_HTML: validateEmailHtml(content) } };
 }
-
-export type FollowUpSuggestion = Awaited<ReturnType<typeof generateInitialEmail>>["followUps"][number];
 
 export async function saveInitialDraft(context: ComposerContext, input: {
   baseVersion: number; content: EmailContent; choice: ProviderChoice; campaignId: string | null;

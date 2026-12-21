@@ -31,7 +31,7 @@ export default async function CampaignBuildPage({ params, searchParams }: {
     // A template campaign that has sent nothing can switch to AI personalization: its first save creates strategy v1.
     const convertible = canEdit && !campaign.intelligence && (campaign.status === "draft" || campaign.status === "paused");
     if (!campaign.intelligence && !convertible) redirect(`/outreach/campaigns/${id}`);
-    // The agents this campaign's emails need (every new campaign: the email plan and the Sequence writer).
+    // The agents this campaign's emails need (every new campaign: the email plan, the Sequence writer and the First-touch writer).
     const agents = campaignAgents({ v2: Boolean(campaign.intelligence?.context), steps: campaign.intelligence?.steps.length ?? 1 });
     const [leads, mailboxes, byok, model, published, profile] = await Promise.all([
       getCampaignLeadsPage(id, { page: 1, pageSize: 1 }), listMailboxes(), getByokSettings(), agentModelSettings(modelRoleFor(agents.at(-1)!)),

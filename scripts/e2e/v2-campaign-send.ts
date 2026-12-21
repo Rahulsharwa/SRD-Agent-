@@ -13,7 +13,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { openRouterStub, researchOutput, sequenceOutput } from "./v2/synthetic";
+import { firstTouchOrHold, openRouterStub, researchOutput, sequenceOutput } from "./v2/synthetic";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
 if (!["127.0.0.1", "localhost", "::1"].includes(url.hostname)) throw new Error("Refusing to run against a non-local DATABASE_URL.");
@@ -56,13 +56,14 @@ async function rejects(name: string, run: () => Promise<unknown>, pattern: RegEx
   }
 }
 
-// --- The model: synthetic outputs; the Sequence writer holds one person's emails (a genuine blocker). ---
+// --- The model: synthetic outputs; the writers hold one person's emails (a genuine blocker). ---
 const calls: { agent: string; email: string | null; mode: string }[] = [];
 const holdFor = new Set<string>();
 globalThis.fetch = openRouterStub((agent, record) => {
   if (agent === "v2Research") return researchOutput(record);
+  if (agent === "v2FirstTouch") return firstTouchOrHold(record, holdFor.has(record.person.email ?? ""));
+  // The live first email is the First-touch writer's; follow-ups are the Sequence writer's until Phase 5 (Agent 03).
   if (agent === "v2Sequence") return sequenceOutput(record, { thin: holdFor.has(record.person.email ?? "") });
-  // First touch and Follow-up no longer write: the Sequence writer writes every V2 email.
   throw new Error(`unexpected agent ${agent}`);
 }, (agent, record) => calls.push({ agent, email: record.person.email, mode: record.context.mode }));
 
@@ -95,7 +96,7 @@ await runInOrganization(orgId, async () => {
   await db.insert(gridProviderCredentials).values({ providerId: connection!.id, encryptedPayload: encryptIntegrationCredentials({ apiKey: "fixture-key" }) });
   await saveByokSettings({ connectionId: connection!.id, providers: ["openrouter"], modelsByProvider: { openrouter: ["fixture/model"] },
     defaultModel: { provider: "openrouter", modelId: "fixture/model" }, transcriptionModel: null, byokOnlyConfirmed: false });
-  for (const agent of ["v2Research", "v2Sequence"] as const) {
+  for (const agent of ["v2Research", "v2Sequence", "v2FirstTouch"] as const) {
     await createPromptDraft(agent, 0, promptDraft.parse({ ...v2PackagePrompt(agent, "Northwind Learning"), summary: "V2 e2e" }), userId);
     await approvePromptVersion(agent, 1, userId);
     await publishPromptVersion(agent, 1, userId);
@@ -152,7 +153,7 @@ await runInOrganization(orgId, async () => {
   const meeraSends = sent.filter((email) => email.to === meera.email);
   const firstDrafts = await db.select().from(outreachEmailDrafts).where(and(eq(outreachEmailDrafts.leadId, meeraLead.id), eq(outreachEmailDrafts.step, 1)));
   check("research made during drafting does not waste a draft", firstDrafts.length === 1, firstDrafts.map((row) => [row.status, row.lastError]));
-  check("the first touch went out once, live", meeraSends.length === 1 && calls.some((call) => call.email === meera.email && call.agent === "v2Sequence" && call.mode === "live"));
+  check("the first touch went out once, live", meeraSends.length === 1 && calls.some((call) => call.email === meera.email && call.agent === "v2FirstTouch" && call.mode === "live"));
   const [first] = await db.select().from(outreachEmails).where(eq(outreachEmails.leadId, meeraLead.id));
   check("Gmail stores the canonical text, no HTML copy", Boolean(first?.body?.includes("Dear Meera")) && first?.bodyHtml === null, first?.bodyHtml?.slice(0, 40));
   check("the text carries the footer once and the platform's unsubscribe link", (first?.body?.split("Reply stop to end follow-ups.").length ?? 0) - 1 === 1 && /Unsubscribe: /.test(first?.body ?? ""));
@@ -251,8 +252,8 @@ await runInOrganization(orgId, async () => {
   const { generatePersonalized } = await import("@/lib/outreach/intelligence/personalization");
   const context = await personalizationContext(manual.id, rheaLead.id, 1);
   const written = await generatePersonalized(context, "all", "Northwind Learning", AbortSignal.timeout(20_000));
-  check("manual mode writes a ready draft that waits for approval (Agent 05)", written.status === "ready" && Boolean(written.agentOutput)
-    && calls.at(-1)?.agent === "v2Sequence", { status: written.status, agent: calls.at(-1)?.agent });
+  check("manual mode writes a ready draft that waits for approval (the First-touch writer)", written.status === "ready" && Boolean(written.agentOutput)
+    && calls.at(-1)?.agent === "v2FirstTouch", { status: written.status, agent: calls.at(-1)?.agent });
   const fresh = await personalizationContext(manual.id, rheaLead.id, 1);
   await rejects("an edit that drops the footer is refused", () => savePersonalized(fresh, { subject: written.subject, body: written.body.replace("Reply stop to end follow-ups.", "") }, [], true, userId), /exactly once/);
   const edited = await savePersonalized(fresh, { subject: written.subject, body: written.body.replace("Would a short conversation about this be useful?", "Is this worth ten minutes?") }, [], true, userId);

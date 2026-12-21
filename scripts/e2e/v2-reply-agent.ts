@@ -16,7 +16,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { openRouterStub, replyOutput, researchOutput, sequenceOutput } from "./v2/synthetic";
+import { firstTouchOutput, openRouterStub, replyOutput, researchOutput, sequenceOutput } from "./v2/synthetic";
 import type { V2Record } from "@/lib/outreach/v2/types";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
@@ -69,6 +69,7 @@ const replyKind = new Map<string, Kind>();
 const replyCalls: { email: string | null; record: V2Record }[] = [];
 globalThis.fetch = openRouterStub((agent, record) => {
   if (agent === "v2Research") return researchOutput(record);
+  if (agent === "v2FirstTouch") return firstTouchOutput(record);
   if (agent === "v2Sequence") return sequenceOutput(record);
   return replyOutput(record, replyKind.get(record.person.email ?? "") ?? "draft");
 }, (agent, record) => { if (agent === "v2Reply") replyCalls.push({ email: record.person.email, record }); });
@@ -111,7 +112,7 @@ await runInOrganization(orgId, async () => {
   await db.insert(gridProviderCredentials).values({ providerId: connection!.id, encryptedPayload: encryptIntegrationCredentials({ apiKey: "fixture-key" }) });
   await saveByokSettings({ connectionId: connection!.id, providers: ["openrouter"], modelsByProvider: { openrouter: ["fixture/model"] },
     defaultModel: { provider: "openrouter", modelId: "fixture/model" }, transcriptionModel: null, byokOnlyConfirmed: false });
-  for (const agent of ["v2Research", "v2Sequence", "v2Reply"] as const) {
+  for (const agent of ["v2Research", "v2Sequence", "v2FirstTouch", "v2Reply"] as const) {
     await createPromptDraft(agent, 0, promptDraft.parse({ ...v2PackagePrompt(agent, "Northwind Learning"), summary: "V2 e2e" }), userId);
     await approvePromptVersion(agent, 1, userId);
     await publishPromptVersion(agent, 1, userId);

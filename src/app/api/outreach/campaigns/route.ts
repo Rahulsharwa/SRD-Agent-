@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
       }
       const mode = z.enum(["manual", "automatic"]).safeParse(body.mode ?? "manual");
       if (!mode.success) return NextResponse.json({ error: "Choose manual or automatic approval." }, { status: 400 });
-      // Every new AI campaign is V2 (Corporate, Event or Occasion), for good: the Sequence writer writes its
+      // Every new AI campaign is V2 (Corporate, Event or Occasion), for good: the V2 writers write its
       // emails. Campaigns created before keep their own path; no new legacy campaign is made.
       if (body.context === undefined) return NextResponse.json({ error: "Choose a campaign type: Corporate, Event or Occasion." }, { status: 400 });
       const parsed = campaignContext.safeParse(body.context);

@@ -70,10 +70,10 @@ await runInOrganization(orgId, async () => {
   await db.insert(gridProviderCredentials).values({ providerId: connection!.id, encryptedPayload: encryptIntegrationCredentials({ apiKey: "fixture-key" }) });
   await saveByokSettings({ connectionId: connection!.id, providers: ["openrouter"], modelsByProvider: { openrouter: ["fixture/model"] },
     defaultModel: { provider: "openrouter", modelId: "fixture/model" }, transcriptionModel: null, byokOnlyConfirmed: false });
-  // New campaigns are V2: objectives are suggested with the Sequence writer's prompt and model.
-  await createPromptDraft("v2Sequence", 0, promptDraft.parse({ ...v2PackagePrompt("v2Sequence", company), summary: "objective e2e" }), userId);
-  await approvePromptVersion("v2Sequence", 1, userId);
-  await publishPromptVersion("v2Sequence", 1, userId);
+  // New campaigns are V2: objectives are planning, suggested with the Campaign email plan's prompt and model.
+  await createPromptDraft("v2Research", 0, promptDraft.parse({ ...v2PackagePrompt("v2Research", company), summary: "objective e2e" }), userId);
+  await approvePromptVersion("v2Research", 1, userId);
+  await publishPromptVersion("v2Research", 1, userId);
 
   const signal = new AbortController().signal;
   const event = await suggestObjectives({ name: "Plant Expo outreach", campaignType: "event", primaryOffering: "Line-lead training",

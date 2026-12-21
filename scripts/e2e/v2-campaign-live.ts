@@ -7,8 +7,8 @@
  *   DATABASE_SSL=disable DATABASE_URL=postgres://…@127.0.0.1:…/<throwaway> \
  *     bun run --conditions=react-server scripts/e2e/v2-campaign-live.ts
  *
- * Corporate, Event and Occasion: research, then the Sequence writer's five
- * emails (automatic: written when due, never approved by hand), the first sent once
+ * Corporate, Event and Occasion: research, then the First-touch writer's first
+ * email (automatic: written when due, never approved by hand), sent once
  * through Emailit with Body_Text as the text part and the package's
  * nested-table HTML rendered from it; the audit stored without the model's
  * HTML. Then a reply on one Emailit route: Agent 04 drafts, a person sends it
@@ -17,7 +17,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { openRouterStub, replyOutput, researchOutput, sequenceOutput } from "./v2/synthetic";
+import { firstTouchOutput, openRouterStub, replyOutput, researchOutput, sequenceOutput } from "./v2/synthetic";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
 if (!["127.0.0.1", "localhost", "::1"].includes(url.hostname)) throw new Error("Refusing to run against a non-local DATABASE_URL.");
@@ -64,8 +64,8 @@ function check(name: string, ok: boolean, detail?: unknown) {
 
 // --- Outside services: the model (synthetic outputs) and Emailit (accepts and records every send). ---
 const modelCalls: { agent: string; email: string | null; mode: string; type: string }[] = [];
-const model = openRouterStub((agent, record) => agent === "v2Research" ? researchOutput(record) : agent === "v2Sequence" ? sequenceOutput(record)
-  : replyOutput(record, "draft"),
+const model = openRouterStub((agent, record) => agent === "v2Research" ? researchOutput(record) : agent === "v2FirstTouch" ? firstTouchOutput(record)
+  : agent === "v2Sequence" ? sequenceOutput(record) : replyOutput(record, "draft"),
 (agent, record) => modelCalls.push({ agent, email: record.person.email, mode: record.context.mode, type: record.campaign.campaign_type }));
 const emailitSends: { to: string; subject: string; text: string; html: string; idempotencyKey: string | null }[] = [];
 globalThis.fetch = Object.assign(async (resource: RequestInfo | URL, init?: RequestInit) => {
@@ -102,7 +102,7 @@ await runInOrganization(orgId, async () => {
   await db.insert(gridProviderCredentials).values({ providerId: connection!.id, encryptedPayload: encryptIntegrationCredentials({ apiKey: "fixture-key" }) });
   await saveByokSettings({ connectionId: connection!.id, providers: ["openrouter"], modelsByProvider: { openrouter: ["fixture/model"] },
     defaultModel: { provider: "openrouter", modelId: "fixture/model" }, transcriptionModel: null, byokOnlyConfirmed: false });
-  for (const agent of ["v2Research", "v2Sequence", "v2Reply"] as const) {
+  for (const agent of ["v2Research", "v2Sequence", "v2FirstTouch", "v2Reply"] as const) {
     await createPromptDraft(agent, 0, promptDraft.parse({ ...v2PackagePrompt(agent, "Lakeside Skills"), summary: "V2 live e2e" }), userId);
     await approvePromptVersion(agent, 1, userId);
     await publishPromptVersion(agent, 1, userId);
@@ -164,9 +164,9 @@ await runInOrganization(orgId, async () => {
     const body = row?.body ?? "";
     const canonical = draft?.body ?? "";
     const audit = draft?.agentOutput as { history_draft?: { Body_HTML?: unknown }; sales_intelligence?: { techniques_used: unknown[] } } | null;
-    check(`${type.name}: research once, then the Sequence writer, live, for the ${type.name} campaign type`, research?.status === "ready"
-      && calls.filter((call) => call.agent === "v2Research").length === 1 && calls.filter((call) => call.agent === "v2Sequence").length === 1
-      && !calls.some((call) => call.agent === "v2FirstTouch" || call.agent === "v2FollowUp") && calls.some((call) => call.agent === "v2Sequence" && call.mode === "live"
+    check(`${type.name}: research once, then the First-touch writer, live, for the ${type.name} campaign type`, research?.status === "ready"
+      && calls.filter((call) => call.agent === "v2Research").length === 1 && calls.filter((call) => call.agent === "v2FirstTouch").length === 1
+      && !calls.some((call) => call.agent === "v2Sequence" || call.agent === "v2FollowUp") && calls.some((call) => call.agent === "v2FirstTouch" && call.mode === "live"
       && call.type === `${type.name} Outreach`), calls.map((call) => [call.agent, call.mode, call.type]));
     check(`${type.name}: sent once through Emailit`, sends.length === 1 && row?.emailitMessageId !== null, sends.length);
     check(`${type.name}: the text part is Body_Text (plus the platform's unsubscribe line)`, Boolean(canonical) && sends[0]?.text.startsWith(canonical) === true && body.startsWith(canonical));

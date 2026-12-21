@@ -6,7 +6,7 @@ import { withApiUsage } from "@/lib/api-usage/track";
 import { emailDigest, leadActivity, leadEligibility } from "./activity";
 import { baserowConnection, crmTable, withCrmWrite, type BaserowConnection } from "./baserow";
 import { contactFields, identityKeys, linkedinUrl, normalizedEmail, reportFields, validateContact, type ContactField, type Lead } from "./config";
-import { ContactSequenceHeld, importedLeadFacts, writeContactSequence } from "@/lib/outreach/v2/contactSequence.server";
+import { ContactSequenceHeld, importedLeadFacts, writeContactFirstTouch, writeContactSequence, type ContactSequenceInput } from "@/lib/outreach/v2/contactSequence.server";
 import { ImportedLeadError } from "./errors";
 import { importedLeadVerifications } from "./schema";
 import { checkEmailWithProvider } from "./research-providers";
@@ -193,21 +193,35 @@ export async function previewMessage(connection: BaserowConnection, lead: Lead, 
   return { initial, followUps };
 }
 
-/** Runs the Sequence writer for an imported lead; a held sequence becomes a readable error. */
-export async function writeImportedLeadSequence(connection: BaserowConnection, lead: Lead, organization: string, signal: AbortSignal) {
+/** An imported lead as the V2 writers' contact input. */
+function importedLeadContact(connection: BaserowConnection, lead: Lead, organization: string, signal: AbortSignal): ContactSequenceInput {
   const fields = lead.fields;
   const domain = fields["Company Website"]?.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "").replace(/^www\./i, "") || null;
+  return {
+    key: `baserow:${connection.target}:${lead.id}`, organizationName: organization,
+    person: { fullName: fields.Name?.trim() || null, title: fields.Position?.trim() || null, email: null },
+    company: fields.Company?.trim() || domain ? { name: fields.Company?.trim() || null, domain } : null,
+    facts: importedLeadFacts(fields, reportFields),
+    factsVerified: ["Complete", "Partial"].includes(fields["Research Status"] ?? ""),
+    signal,
+  };
+}
+
+const readableHold = async <T>(write: () => Promise<T>) => {
   try {
-    return await writeContactSequence({
-      key: `baserow:${connection.target}:${lead.id}`, organizationName: organization,
-      person: { fullName: fields.Name?.trim() || null, title: fields.Position?.trim() || null, email: null },
-      company: fields.Company?.trim() || domain ? { name: fields.Company?.trim() || null, domain } : null,
-      facts: importedLeadFacts(fields, reportFields),
-      factsVerified: ["Complete", "Partial"].includes(fields["Research Status"] ?? ""),
-      signal,
-    });
+    return await write();
   } catch (error) {
     if (error instanceof ContactSequenceHeld) throw new ImportedLeadError(error.message, 422);
     throw error;
   }
+};
+
+/** Runs the Sequence writer for an imported lead (a sample of all five); a held sequence becomes a readable error. */
+export function writeImportedLeadSequence(connection: BaserowConnection, lead: Lead, organization: string, signal: AbortSignal) {
+  return readableHold(() => writeContactSequence(importedLeadContact(connection, lead, organization, signal)));
+}
+
+/** Runs the First-touch writer for an imported lead (the email the composer saves); a hold becomes a readable error. */
+export function writeImportedLeadFirstTouch(connection: BaserowConnection, lead: Lead, organization: string, signal: AbortSignal) {
+  return readableHold(() => writeContactFirstTouch(importedLeadContact(connection, lead, organization, signal)));
 }

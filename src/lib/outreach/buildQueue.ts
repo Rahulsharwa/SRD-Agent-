@@ -140,6 +140,14 @@ async function buildOrganizationQueues(): Promise<BuildQueueResult> {
             where d.lead_id = ${outreachLeads.id} and d.organization_id = ai.organization_id and d.step = ${outreachLeads.currentStep} + 1
               and d.status = 'approved' and d.strategy_revision = (case when ${outreachLeads.campaignRevision} is not null and ${outreachLeads.currentStep} > 0
                 then ${outreachLeads.campaignRevision} else (ai.intelligence->>'revision')::int end)
+          ) or (
+            -- A V2 email is written when it is due, in manual mode too: a lead whose next step has no
+            -- draft yet is queued so the send worker writes it; it then waits for a person (not requeued).
+            ai.intelligence->'context'->>'architecture' = 'v2' and not exists (
+              select 1 from outreach_email_drafts d
+              where d.lead_id = ${outreachLeads.id} and d.organization_id = ai.organization_id and d.step = ${outreachLeads.currentStep} + 1
+                and d.status in ('generating', 'ready', 'needs_review', 'approved')
+            )
           )
         )
       )

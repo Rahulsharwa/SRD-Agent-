@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import type { V2Output, V2Record } from "./types";
 import { buildV2Record, v2History, v2Signature, withoutUnsubscribeFooter, V2_REQUIRED_FOOTER, type V2RecordInput } from "./record";
 import { checkEditedV2Text } from "./validate";
+import { FIRST_TOUCH_CLOSURE, FIRST_TOUCH_OPENER } from "./format";
 import { v2DraftStatus } from "./status";
 import { defaultContext } from "./context";
 
@@ -64,9 +65,14 @@ describe("a person's edit of a V2 email", () => {
   const draft = output.history_draft!;
   const knowledge = record.company_knowledge;
 
-  test("the agent's own text passes", () => {
-    const result = checkEditedV2Text("v2FirstTouch", output, { subject: draft.Subject, body: draft.Body_Text }, knowledge);
-    expect(result).toEqual({ errors: [], staleExcerpts: [] });
+  test("the agent's own text, in the V3 format, passes", () => {
+    // The package example predates the V3 opener and closure; a person's edit to them is the same email.
+    const body = draft.Body_Text
+      .replace("I know you're busy and receive a lot of messages, so this will only take 60 seconds to read.", FIRST_TOUCH_OPENER)
+      .replace("I completely understand if you're too busy to respond. Even a one-line reply would be appreciated.", FIRST_TOUCH_CLOSURE);
+    const result = checkEditedV2Text("v2FirstTouch", output, { subject: draft.Subject, body }, knowledge, record.person.first_name);
+    expect(result).toEqual({ errors: [], staleExcerpts: ["10"] }); // technique 10 quoted the old opener
+    expect(checkEditedV2Text("v2FirstTouch", output, { subject: draft.Subject, body: draft.Body_Text }, knowledge, record.person.first_name).errors.length).toBeGreaterThan(0);
   });
 
   test("removing the footer, the signature or the bullets is refused", () => {

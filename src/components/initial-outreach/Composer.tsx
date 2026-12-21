@@ -10,8 +10,7 @@ import type { ComposerState, PublicInitialDraft } from "@/lib/initial-outreach/d
 
 const tabs = ["HTML Preview", "Plain Text", "Source HTML"] as const;
 type Reply = { id: string; from: string; text: string; date: string | null };
-type Suggestion = { step: number; angle: string; subject: string; bodyText: string };
-type Result = { content?: EmailContent; followUps?: Suggestion[]; version?: PublicInitialDraft; replies?: Reply[]; approved?: boolean };
+type Result = { content?: EmailContent; version?: PublicInitialDraft; replies?: Reply[]; approved?: boolean };
 const senderId = (choice: ProviderChoice) => choice.mailboxId ?? "emailit";
 
 export function Composer({ id, canSend }: { id: number; canSend: boolean }) {
@@ -19,7 +18,6 @@ export function Composer({ id, canSend }: { id: number; canSend: boolean }) {
   const [state, setState] = useState<ComposerState>();
   const [version, setVersion] = useState<PublicInitialDraft>();
   const [content, setContent] = useState<EmailContent>();
-  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [replies, setReplies] = useState<Reply[]>();
   const [sender, setSender] = useState("");
   const [format, setFormat] = useState<"text" | "html">("html");
@@ -96,7 +94,7 @@ export function Composer({ id, canSend }: { id: number; canSend: boolean }) {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
       });
       if (typeof result.approved === "boolean") setState({ ...state, approved: result.approved });
-      if (result.content) { setContent(result.content); setSuggestions(result.followUps ?? []); setVersion(undefined); setEditing(false); setTab("HTML Preview"); }
+      if (result.content) { setContent(result.content); setVersion(undefined); setEditing(false); setTab("HTML Preview"); }
       if (result.version) {
         const updated = result.version;
         setState({ ...state, versions: [updated, ...state.versions.filter((item) => item.id !== updated.id)].sort((a, b) => b.version - a.version) });
@@ -209,16 +207,6 @@ export function Composer({ id, canSend }: { id: number; canSend: boolean }) {
       {tab === "HTML Preview" ? <iframe title="Email HTML preview" sandbox="" srcDoc={visible.Body_HTML} className="min-h-60 w-full rounded-lg border border-stroke-soft-200 bg-white" />
         : <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-stroke-soft-200 p-3 text-paragraph-sm">{tab === "Plain Text" ? visible.Body_Text : visible.Body_HTML}</pre>}
     </div>}
-    {suggestions.length > 0 && <details className="rounded-xl border border-stroke-soft-200 p-4">
-      <summary className="cursor-pointer text-label-sm">Suggested follow-ups ({suggestions.length}) · written with this email, not sent from here</summary>
-      <ol className="mt-3 space-y-3">
-        {suggestions.map((item) => <li key={item.step} className="space-y-1 border-t border-stroke-soft-200 pt-3 text-paragraph-sm">
-          <p className="text-label-sm">Follow-up {item.step - 1} · {item.angle}</p>
-          <p className="break-words font-medium">{item.subject}</p>
-          <p className="whitespace-pre-wrap break-words text-text-sub-600">{item.bodyText}</p>
-        </li>)}
-      </ol>
-    </details>}
     {replies && <div className="space-y-3"><h3 className="text-label-sm">Gmail replies</h3>
       {replies.length === 0 ? <p>No replies in the thread.</p> : replies.map((reply) => <article className="space-y-1 border-t border-stroke-soft-200 pt-2 text-paragraph-sm" key={reply.id}>
         <p>{reply.from} {reply.date && new Date(reply.date).toLocaleString()}</p><p className="whitespace-pre-wrap">{reply.text}</p>

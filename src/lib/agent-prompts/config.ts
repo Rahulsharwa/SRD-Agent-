@@ -62,16 +62,17 @@ export function agentDefinition(agent: AgentId) {
  * stay and keep writing the campaigns created before it, and open by link.
  */
 export const listedAgents = [
-  { id: "v2Sequence", name: "Sequence writer", job: "Writes every campaign email" },
   { id: "research", name: "Lead research report", job: "Researches a person, once" },
   { id: "v2Research", name: "Campaign email plan", job: "Plans a campaign's five emails" },
+  { id: "v2FirstTouch", name: "First-touch writer", job: "Writes the first email that is sent" },
+  { id: "v2Sequence", name: "Sequence writer", job: "Writes preview samples and follow-ups" },
   { id: "reply", name: "CRM replies (all channels)", job: "Drafts CRM replies" },
   { id: "v2Reply", name: "Campaign reply & booking", job: "Answers replies to campaigns" },
   { id: "discovery", name: "Discovery Strategist", job: "Suggests discovery keywords" },
 ] as const satisfies readonly { id: AgentId; name: string; job: string }[];
 
-/** Agents that only write campaigns created before the Sequence writer. */
-export const RETIRED_AGENT_IDS = ["outreach", "followUp", "v2FirstTouch", "v2FollowUp"] as const satisfies readonly AgentId[];
+/** Agents that only write campaigns created before V2 (and the Follow-up writer, back in Phase 5). */
+export const RETIRED_AGENT_IDS = ["outreach", "followUp", "v2FollowUp"] as const satisfies readonly AgentId[];
 export const isRetiredAgent = (agent: AgentId) => (RETIRED_AGENT_IDS as readonly AgentId[]).includes(agent);
 
 /** The name a person sees for an agent: its listed name, or its old name for a retired one. */

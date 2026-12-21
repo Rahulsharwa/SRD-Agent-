@@ -7,9 +7,10 @@
 import type { V2AgentId } from "@/lib/agent-prompts/v2/agents";
 import { ROUTING_TECHNIQUES, TECHNIQUE_BY_ID, techniqueNameMatches } from "@/lib/agent-prompts/v2/techniques";
 import { actionIssues } from "./actions";
-import { v2Bullets, v2HtmlMatchesText, v2Paragraphs } from "./html";
+import { v2Bullets, v2HtmlMatchesText } from "./html";
 import type { V2Output, V2Record } from "./types";
 import { validateV2Sequence, type V2SequenceOutput } from "./sequence";
+import { firstTouchFormatIssues } from "./format";
 
 export type V2Validation = { ok: boolean; errors: string[]; warnings: string[] };
 
@@ -118,10 +119,8 @@ function checkDraft(agent: "v2FirstTouch" | "v2FollowUp" | "v2Reply", draft: Non
 
   if (agent === "v2FirstTouch") {
     if (/^\s*re:/i.test(draft.Subject)) errors.push("A first touch has no Re: subject.");
-    const first = record.person.first_name;
-    if (first && !draft.Subject.toLowerCase().includes(first.toLowerCase())) errors.push("The subject must include the recipient's first name.");
-    if (!/^Dear\s+\S/.test(v2Paragraphs(draft.Body_Text)[0] ?? "")) errors.push('A first touch begins "Dear …".');
-    if (!draft.Body_Text.includes("?")) errors.push("A first touch asks one question.");
+    // The mandatory format (format.ts): subject, greeting, exact opener and closure, intro, bullets, one question, sign-off.
+    errors.push(...firstTouchFormatIssues({ subject: draft.Subject, body: draft.Body_Text }, { signature, footer, firstName: record.person.first_name }));
     if (draft.Thread_ID || draft.In_Reply_To || draft.References.length) errors.push("A first touch has no thread headers.");
     const count = words(core);
     if (count < 40 || count > 170) errors.push(`The first touch is ${count} words; keep it to a 60-second read.`);
@@ -214,6 +213,7 @@ export function checkEditedV2Text(
   output: { sales_intelligence?: { techniques_used: { technique_id: string; email_excerpt: string | null }[] } | null },
   text: { subject: string; body: string },
   knowledge: { required_footer: string | null; approved_signature: string | null },
+  firstName: string | null = null,
 ) {
   const errors: string[] = [];
   const footer = knowledge.required_footer;
@@ -224,6 +224,9 @@ export function checkEditedV2Text(
   if (bullets < 2 || bullets > 3) errors.push("Keep 2–3 bullets, each on its own line starting with \"- \".");
   if (agent === "v2FollowUp" && !/^Re: (?!re:)/i.test(text.subject)) errors.push("A follow-up subject keeps one \"Re:\".");
   if (agent === "v2FirstTouch" && /^\s*re:/i.test(text.subject)) errors.push("A first touch has no \"Re:\".");
+  if (agent === "v2FirstTouch") {
+    errors.push(...firstTouchFormatIssues(text, { signature: knowledge.approved_signature, footer: knowledge.required_footer, firstName }));
+  }
   if (BOOKING_CLAIM.test(text.body)) errors.push("Do not state a booking the calendar has not confirmed.");
   const staleExcerpts = (output.sales_intelligence?.techniques_used ?? [])
     .filter((use) => use.email_excerpt !== null && !text.body.includes(use.email_excerpt) && !text.subject.includes(use.email_excerpt))

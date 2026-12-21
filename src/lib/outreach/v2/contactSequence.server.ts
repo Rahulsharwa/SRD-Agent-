@@ -4,7 +4,7 @@ import { channelRules } from "@/lib/channels/rules.server";
 import { approvedOrganizationProfile } from "@/lib/organization-intelligence/store";
 import { currentOrganizationId } from "@/lib/tenancy/scope";
 import { defaultContext } from "./context";
-import { runV2Sequence } from "./engine.server";
+import { runV2Agent, runV2Sequence } from "./engine.server";
 import { buildV2Record, type RecordProfile } from "./record";
 import { angleLabel } from "./sequence";
 import type { V2Record } from "./types";
@@ -35,15 +35,8 @@ async function timeZone() {
   try { return (await channelRules("general")).timeZone ?? "UTC"; } catch { return "UTC"; }
 }
 
-/**
- * A contact's five emails, written by Agent 05 (the Sequence writer) outside
- * any campaign: a Corporate sequence starting today, in preview mode, so the
- * output is checked like every V2 email but can never be queued or sent as is.
- * Used where a person is shown one contact's emails (the Imported Leads
- * preview, the Initial Outreach composer), so every email the app writes
- * comes from the same writer.
- */
-export async function writeContactSequence(input: ContactSequenceInput): Promise<ContactSequenceEmail[]> {
+/** The preview-mode record of a contact outside any campaign: a Corporate sequence starting today. */
+async function contactRecord(input: ContactSequenceInput): Promise<V2Record> {
   const [profile, zone] = await Promise.all([approvedOrganizationProfile(), timeZone()]);
   const built = buildV2Record({
     organizationId: currentOrganizationId(), organizationName: input.organizationName,
@@ -59,19 +52,46 @@ export async function writeContactSequence(input: ContactSequenceInput): Promise
     minGapSatisfied: true, pendingSend: false, history: [], research: null,
   });
   // Outside a campaign there is no campaign or enrollment id; the record says so rather than invent one.
-  const record: V2Record = { ...built, identity: { ...built.identity, campaign_id: null, enrollment_id: null, person_id: null } };
+  return { ...built, identity: { ...built.identity, campaign_id: null, enrollment_id: null, person_id: null } };
+}
+
+const intelligenceText = (intelligence: unknown) => {
+  const value = (intelligence ?? {}) as Record<string, unknown>;
+  return { whyThisPerson: typeof value.why_this_person === "string" ? value.why_this_person : "",
+    approach: typeof value.outreach_approach === "string" ? value.outreach_approach : "" };
+};
+
+/**
+ * A contact's first email, written by the First-touch writer (Agent 02) in
+ * preview mode: the email the Initial Outreach composer saves. Checked like
+ * every V2 first touch (the V3 format included), never queued or sent as is.
+ */
+export async function writeContactFirstTouch(input: ContactSequenceInput): Promise<ContactSequenceEmail> {
+  const record = await contactRecord(input);
+  const { output } = await runV2Agent("v2FirstTouch", record, input.organizationName, input.key, input.signal);
+  if (output.action !== "draft_initial" || !output.history_draft) {
+    throw new ContactSequenceHeld(`The First-touch writer did not write this email (${output.reason_code.replaceAll("_", " ")}). Check this person's record, then try again.`);
+  }
+  return { step: 1, angle: angleLabel("opportunity"), subject: output.history_draft.Subject, bodyText: output.history_draft.Body_Text,
+    ...intelligenceText(output.sales_intelligence) };
+}
+
+/**
+ * A contact's five emails, written by Agent 05 (the Sequence writer) outside
+ * any campaign: a Corporate sequence starting today, in preview mode, so the
+ * output is checked like every V2 email but can never be queued or sent as is.
+ * Used where a person is shown one contact's sample sequence (the Imported Leads preview).
+ */
+export async function writeContactSequence(input: ContactSequenceInput): Promise<ContactSequenceEmail[]> {
+  const record = await contactRecord(input);
   const { output } = await runV2Sequence(record, input.organizationName, input.key, input.signal);
   if (output.action !== "draft_sequence") {
     throw new ContactSequenceHeld(`The Sequence writer did not write this sequence (${output.reason_code.replaceAll("_", " ")}). Check this person's record, then try again.`);
   }
-  return [...output.emails].sort((a, b) => a.Sequence - b.Sequence).map((email) => {
-    const intelligence = email.sales_intelligence as Record<string, unknown>;
-    return {
-      step: email.Sequence + 1, angle: angleLabel(email.angle), subject: email.Subject, bodyText: email.Body_Text,
-      whyThisPerson: typeof intelligence.why_this_person === "string" ? intelligence.why_this_person : "",
-      approach: typeof intelligence.outreach_approach === "string" ? intelligence.outreach_approach : "",
-    };
-  });
+  return [...output.emails].sort((a, b) => a.Sequence - b.Sequence).map((email) => ({
+    step: email.Sequence + 1, angle: angleLabel(email.angle), subject: email.Subject, bodyText: email.Body_Text,
+    ...intelligenceText(email.sales_intelligence),
+  }));
 }
 
 /** Facts from an imported lead's research fields, one per non-empty field. */
