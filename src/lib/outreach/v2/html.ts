@@ -3,8 +3,8 @@
  * by the server from the approved plain text — never taken from the model.
  *
  * Plain text → rows: each blank-line-separated paragraph is one row; a
- * paragraph made only of "- " lines is one row holding a real list; the lines
- * of any other multi-line paragraph (the signature) are joined with <br>.
+ * run of bullet lines is its own row holding a real list; the other lines of
+ * a multi-line paragraph (the signature) are joined with <br>.
  * Every inserted character is escaped. Nothing else is added: no document
  * boilerplate, images, tracking or extra styles.
  */
@@ -20,23 +20,40 @@ export function v2Paragraphs(bodyText: string) {
   return bodyText.replace(/\r\n?/g, "\n").split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean);
 }
 
-const isBulletParagraph = (lines: string[]) => lines.length > 0 && lines.every((line) => /^- \S/.test(line.trim()));
+/**
+ * A bullet line: "- " as the package writes it, or the "•", "*" or "–" models
+ * also use. A paragraph may lead into its bullets ("We help through:") without
+ * a blank line; the bullet run is still a list.
+ */
+const BULLET = /^(?:-|\u2022|\*|\u2013)\s+(\S.*)$/;
+const bulletText = (line: string) => BULLET.exec(line.trim())?.[1].trim() ?? null;
+
+/** A paragraph's lines as runs: plain lines (joined with <br>) and bullet lists. */
+function segments(paragraph: string) {
+  const out: ({ kind: "text"; lines: string[] } | { kind: "list"; items: string[] })[] = [];
+  for (const raw of paragraph.split("\n")) {
+    const line = raw.trim();
+    const item = bulletText(line);
+    const last = out[out.length - 1];
+    if (item !== null) {
+      if (last?.kind === "list") last.items.push(item); else out.push({ kind: "list", items: [item] });
+    } else if (last?.kind === "text") last.lines.push(line);
+    else out.push({ kind: "text", lines: [line] });
+  }
+  return out;
+}
 
 export function v2Bullets(bodyText: string) {
-  return v2Paragraphs(bodyText).flatMap((paragraph) => {
-    const lines = paragraph.split("\n");
-    return isBulletParagraph(lines) ? lines.map((line) => line.trim().slice(2).trim()) : [];
-  });
+  return v2Paragraphs(bodyText).flatMap((paragraph) => segments(paragraph).flatMap((segment) => (segment.kind === "list" ? segment.items : [])));
 }
 
 export function renderV2EmailHtml(bodyText: string) {
-  const rows = v2Paragraphs(bodyText).map((paragraph) => {
-    const lines = paragraph.split("\n").map((line) => line.trim());
-    const content = isBulletParagraph(lines)
-      ? `<ul style="margin:0;padding-left:24px;">${lines.map((line) => `<li>${escapeV2Html(line.slice(2).trim())}</li>`).join("")}</ul>`
-      : lines.map(escapeV2Html).join("<br>");
+  const rows = v2Paragraphs(bodyText).flatMap((paragraph) => segments(paragraph).map((segment) => {
+    const content = segment.kind === "list"
+      ? `<ul style="margin:0;padding-left:24px;">${segment.items.map((item) => `<li>${escapeV2Html(item)}</li>`).join("")}</ul>`
+      : segment.lines.map(escapeV2Html).join("<br>");
     return `<tr>${CELL}${content}</td></tr>`;
-  });
+  }));
   return `${OUTER_OPEN}${rows.join("")}${OUTER_CLOSE}`;
 }
 

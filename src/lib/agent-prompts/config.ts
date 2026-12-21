@@ -19,6 +19,21 @@ export function agentRequestTimeoutMs(agent: AgentId): number {
   return agent === "research" || isV2Agent(agent) ? 120_000 : 30_000;
 }
 
+/**
+ * The least output a V2 agent needs to finish its one tool call: a research
+ * plan, or five emails each with its technique audit, overflow a few thousand
+ * tokens. A role's Settings → AI models limit below this would end every run
+ * in "ran out of output tokens", so the larger of the two is used.
+ */
+export const V2_MIN_OUTPUT_TOKENS: Record<string, number> = {
+  v2Research: 8_000, v2Sequence: 12_000, v2FirstTouch: 4_000, v2FollowUp: 4_000, v2Reply: 6_000,
+};
+
+/** Output tokens an agent's call asks for: its role's setting, raised to the agent's minimum. */
+export function agentOutputTokens(agent: AgentId, configured: number): number {
+  return Math.min(Math.max(configured, V2_MIN_OUTPUT_TOKENS[agent] ?? 0), 16_384);
+}
+
 /** The Settings → AI models role whose routes an agent runs on. */
 export function modelRoleFor(agent: AgentId): AgentModelRole {
   return isV2Agent(agent) ? v2Agents[agent].modelRole : agent;

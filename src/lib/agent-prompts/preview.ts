@@ -8,7 +8,7 @@ import { getOpenRouterRuntime } from "@/lib/ai/server/runtime";
 import { completeStructuredWithOpenRouter } from "@/lib/ai/server/structuredCompletion";
 import { withApiUsage } from "@/lib/api-usage/track";
 import { approvedOrganizationProfile } from "@/lib/organization-intelligence/store";
-import { agentDefinition, modelRoleFor, starterPrompt, submissionTool, type AgentId, type PromptDraft } from "./config";
+import { agentDefinition, agentOutputTokens, agentRequestTimeoutMs, modelRoleFor, starterPrompt, submissionTool, type AgentId, type PromptDraft } from "./config";
 import { agentOutputContract } from "./outputContract";
 import { isV2Agent, type V2AgentId } from "./v2/agents";
 import { V2_FIXTURES } from "./v2/fixtures";
@@ -126,7 +126,7 @@ export async function runPromptPreview(task: Task) {
   const definition = agentDefinition(task.agent);
   const contract = agentOutputContract(task.agent);
   const [config, organization] = await Promise.all([agentModelSettings(role), approvedOrganizationProfile()]);
-  const runtime = await getOpenRouterRuntime(config.primary ?? undefined, 30_000).catch(() => {
+  const runtime = await getOpenRouterRuntime(config.primary ?? undefined, proposal ? 30_000 : agentRequestTimeoutMs(task.agent)).catch(() => {
     throw new PromptPreviewError("Connect OpenRouter and enable a model for this role in Settings → AI models.");
   });
   const models = await agentModelChoices();
@@ -153,8 +153,9 @@ export async function runPromptPreview(task: Task) {
       executionId: id, agent: role, promptVersion: task.version,
       profileVersion: organization?.version ?? null, catalogPricing: model.pricing,
     }, () => completeStructuredWithOpenRouter({
-      requestedModel: runtime.selection, timeoutMs: 30_000, maxAttempts: 1,
-      maxOutputTokens: Math.min(proposal ? Math.max(config.maxOutputTokens, 1600) : config.maxOutputTokens, 4096),
+      requestedModel: runtime.selection, timeoutMs: proposal ? 30_000 : agentRequestTimeoutMs(task.agent), maxAttempts: proposal ? 1 : 3,
+      // A preview asks for what a live run would, so what passes here passes there.
+      maxOutputTokens: proposal ? Math.min(Math.max(config.maxOutputTokens, 1600), 4096) : agentOutputTokens(task.agent, config.maxOutputTokens),
       temperature: model.supportedParameters?.includes("temperature") ? config.temperature ?? undefined : undefined,
       reasoningEffort: model.supportedParameters?.includes("reasoning") && config.reasoning !== "default" ? config.reasoning : undefined,
       signal: task.signal, schemaName: proposal ? "submit_prompt_proposal" : submissionTool(task.agent),
@@ -171,7 +172,9 @@ export async function runPromptPreview(task: Task) {
     return proposal
       ? { ...metadata, proposal: generatedDraft(task.agent, proposalSchema.parse(output)) }
       : { ...metadata, output: contract.parse(output), ...(isV2Agent(task.agent) ? { validation: v2Validation(task.agent, output, previewInput(task)) } : {}) };
-  } catch {
+  } catch (error) {
+    // The person sees a plain message; the cause goes to the server log.
+    console.warn(`[agent-prompts] ${task.kind} for ${task.agent} failed:`, error instanceof Error ? error.message : error);
     await finishPromptRun(id, "failed");
     throw new PromptPreviewError("The model could not return a valid result. Check the model, enabled tools, and spending controls.");
   }

@@ -4,7 +4,7 @@ import { agentModelChoices, agentModelSettings } from "@/lib/agent-models/store"
 import { getByokSettings } from "@/lib/ai/byok";
 import { selectionKey } from "@/lib/ai/openrouter-types";
 import { estimateTokens, routeBudget, RUN_INPUT_ALLOWANCE_TOKENS, type RouteBudget } from "./budget";
-import { modelRoleFor, type AgentId } from "./config";
+import { agentOutputTokens, modelRoleFor, type AgentId } from "./config";
 import { buildAgentRequest } from "./request";
 
 export type PromptRouteBudget = RouteBudget & { route: "primary" | "fallback" | "alternative"; model: string };
@@ -22,6 +22,6 @@ export async function promptRouteBudgets(agent: AgentId, prompt: { systemPrompt:
   return routes.flatMap(([route, selection]) => {
     if (!selection) return [];
     const model = choices.find((choice) => selectionKey({ provider: choice.provider, modelId: choice.id }) === selectionKey(selection));
-    return [{ route, model: selection.modelId, ...routeBudget({ contextLength: model?.context_length, maxOutputTokens: config.maxOutputTokens, promptTokens }) }];
+    return [{ route, model: selection.modelId, ...routeBudget({ contextLength: model?.context_length, maxOutputTokens: agentOutputTokens(agent, config.maxOutputTokens), promptTokens }) }];
   });
 }

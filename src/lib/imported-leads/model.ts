@@ -3,7 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { agentModelChoices, agentModelSettings } from "@/lib/agent-models/store";
-import { agentRequestTimeoutMs, modelRoleFor, type AgentId } from "@/lib/agent-prompts/config";
+import { agentOutputTokens, agentRequestTimeoutMs, modelRoleFor, type AgentId } from "@/lib/agent-prompts/config";
 import { estimateTokens, PromptBudgetExceeded, routeBudget } from "@/lib/agent-prompts/budget";
 import { zodContract, type OutputContract } from "@/lib/agent-prompts/contract";
 import { buildAgentRequest } from "@/lib/agent-prompts/request";
@@ -63,7 +63,7 @@ export async function prepareLeadAgent(agent: AgentId, organizationName: string,
         const promptTokens = estimateTokens(rules, request.userPrompt, JSON.stringify(contract.jsonSchema));
         let skippedForBudget = 0;
         for (const { selection, model } of routes) {
-          if (!routeBudget({ contextLength: model.context_length, maxOutputTokens: config.maxOutputTokens, promptTokens }).fits) {
+          if (!routeBudget({ contextLength: model.context_length, maxOutputTokens: agentOutputTokens(agent, config.maxOutputTokens), promptTokens }).fits) {
             skippedForBudget++;
             console.warn(`[agent ${agent}] skipped ${selection.modelId}: ~${promptTokens} prompt tokens exceed its context budget`);
             continue;
@@ -75,7 +75,7 @@ export async function prepareLeadAgent(agent: AgentId, organizationName: string,
           try {
             const result = await withApiUsage({ catalogPricing: model.pricing }, () => completeStructuredWithOpenRouter({
               requestedModel: selection, timeoutMs: agentRequestTimeoutMs(agent), maxAttempts: 3, maxRetryOutputTokens: 16_384,
-              maxOutputTokens: config.maxOutputTokens,
+              maxOutputTokens: agentOutputTokens(agent, config.maxOutputTokens),
               temperature: model.supportedParameters?.includes("temperature") ? config.temperature ?? undefined : undefined,
               reasoningEffort: model.supportedParameters?.includes("reasoning") && config.reasoning !== "default" ? config.reasoning : undefined,
               signal, schemaName: tool, jsonSchema: contract.jsonSchema,

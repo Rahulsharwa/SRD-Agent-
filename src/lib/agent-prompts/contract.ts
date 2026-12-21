@@ -34,7 +34,13 @@ export function draft07Contract<T>(schema: Record<string, unknown>, check?: (val
     jsonSchema: toolParameters(schema),
     parse(value) {
       if (!validate(value)) {
-        const issues = (validate.errors ?? []).map((error) => `${error.dataPath || "/"} ${error.message ?? "is invalid"}`);
+        // The retry is told what would pass: an enum names its values, since a
+        // model that ignores the tool schema has no other way to learn them.
+        const issues = (validate.errors ?? []).map((error) => {
+          const allowed = (error.params as { allowedValues?: unknown[] }).allowedValues;
+          const message = allowed ? `must be one of ${allowed.map((value) => JSON.stringify(value)).join(", ")}` : error.message ?? "is invalid";
+          return `${error.dataPath || "/"} ${message}`;
+        });
         throw new OutputContractError(`Output does not match the schema: ${issues.slice(0, 5).join("; ")}`, issues);
       }
       check?.(value as T);
