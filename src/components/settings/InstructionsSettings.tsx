@@ -1,4 +1,6 @@
 "use client";
+
+import { AI_CALLING_AVAILABLE } from "@/lib/calls/aiCalling";
 /* eslint-disable react-hooks/set-state-in-effect */
 
 import { useCallback, useEffect, useState } from "react";
@@ -27,7 +29,8 @@ function parseBlocks(value: unknown): AiInstructionBlock[] {
   });
 }
 
-const FIELDS = Object.keys(INSTRUCTION_SECTIONS) as InstructionField[];
+// Calling instructions steer the AI voice agent only; hidden while AI calling is off (the saved text is kept).
+const FIELDS = (Object.keys(INSTRUCTION_SECTIONS) as InstructionField[]).filter((field) => AI_CALLING_AVAILABLE || field !== "callingInstructions");
 
 export default function InstructionsSettings() {
   const [pipelineId, setPipelineId] = useState("");

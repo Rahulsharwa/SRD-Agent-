@@ -1,4 +1,5 @@
 import "server-only";
+import { AI_CALLING_AVAILABLE, AI_CALLING_OFF_MESSAGE } from "./aiCalling";
 
 import { and, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -176,6 +177,8 @@ export function resolveStartPhone(
 }
 
 export async function startCall(input: StartCallRequest): Promise<StartCallResponse> {
+  // The one place AI calls are placed from (the engine, "AI call", "Call with AI agent" from the cloud); a rep's "Call now" still goes.
+  if (input.mode === "agent_cloud" && input.remoteRep !== true && !AI_CALLING_AVAILABLE) throw new CallApiError(409, AI_CALLING_OFF_MESSAGE);
   await assertOutboundAllowed();
   // Two rounds of queries rather than six in a row: the rep is waiting on
   // this before WhatsApp can dial, and each round trip to the database counts

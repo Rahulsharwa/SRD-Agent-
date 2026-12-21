@@ -1,5 +1,7 @@
 "use client";
 
+import { AI_CALLING_AVAILABLE } from "@/lib/calls/aiCalling";
+
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import {
@@ -213,7 +215,7 @@ export function AiCampaignDetailClient({ campaignId, initialTab }: { campaignId:
           { value: "overview", label: "Overview", icon: RiBarChart2Line },
           { value: "leads", label: "Leads", icon: RiTeamLine, count: campaign.leads },
           { value: "sequence", label: "Sequence", icon: RiListOrdered2, count: campaign.stepCount },
-          ...(rep ? [] : [{ value: "compare" as const, label: "Compare voices", icon: RiSpeakLine }]),
+          ...(rep || !AI_CALLING_AVAILABLE ? [] : [{ value: "compare" as const, label: "Compare voices", icon: RiSpeakLine }]),
           { value: "settings", label: "Settings", icon: RiSettings3Line },
         ]}
       />
@@ -233,7 +235,7 @@ export function AiCampaignDetailClient({ campaignId, initialTab }: { campaignId:
             <DialerTab campaign={campaign} onChanged={() => void load()} />
           </div>
         )}
-        {tab === "compare" && <VoiceCompareTab campaign={campaign} />}
+        {tab === "compare" && AI_CALLING_AVAILABLE && <VoiceCompareTab campaign={campaign} />}
         <div hidden={tab !== "settings"}>
           <AiSettingsTab campaign={campaign} onSaved={() => void load()} onToggle={() => void toggle()} onArchive={() => void archive()} toggling={busy} />
         </div>

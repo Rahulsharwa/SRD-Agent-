@@ -646,7 +646,7 @@ chosen in Settings → AI provider (stored as `transcriptionModel` in the BYOK
 settings; null means transcription is off). Gemini merges audio channels, so the stereo
 recording does not give speaker labels for free there; rep/lead is inferred.
 
-**AI voice agent (trial).** "Call with AI agent" on the Call button hands the
+**AI voice agent (trial; turned off, see AI calling campaigns).** "Call with AI agent" on the Call button hands the
 call to Gemini Live (`gemini-3.8-live`): wa-hook gives WhatsApp a fake
 microphone that carries the model's voice and streams the lead's side out as
 16 kHz PCM. The socket lives in wa-agent (`live-agent.ts`), because WhatsApp's
@@ -697,6 +697,8 @@ requested rate and then makes every AudioContext at the default rate
 
 
 ## AI calling campaigns
+
+> **AI calling is turned off in this release** (`AI_CALLING_AVAILABLE = false`, `src/lib/calls/aiCalling.ts`; a code change, never a setting, brings it back). `startCall` refuses an agent cloud call (409), the agent-token route mints no session, the rehearsal and voice routes answer 410, no AI-run campaign can be created, the engine places no call (it still settles calls and sends WhatsApp steps), and a lead who calls back rings out into Action required. The AI-only buttons are hidden (Call with AI agent, AI call, rehearsals, Compare voices, New AI campaign, Settings → Instructions → Calling). A rep calling from the browser, "Call now", the rep dialer, WhatsApp messaging, call history and recordings are untouched, and no data was deleted. `scripts/e2e/ai-calling-off.ts` proves it. What follows describes the feature as built.
 
 A calling campaign with `run_by = 'ai'` is worked by the AI agent itself, from
 cloud calling stations (`src/lib/calls/aiCampaigns/`; pages under
@@ -879,6 +881,8 @@ and the bar asks for headphones either way. Extension 0.24.0+ (0.24.1+
 streams its uplink).
 
 ### Incoming calls: the AI answers a lead who calls back
+
+(While AI calling is off, `decide` in `incoming.ts` answers nothing: a known lead rings out and their campaign entry becomes a follow-up due now, in Action required.)
 
 A station's extension (0.22.0+, station mode only — a rep's WhatsApp Web
 never auto-answers) notices a call ringing on the number; the worker polls

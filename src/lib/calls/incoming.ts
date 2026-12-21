@@ -13,6 +13,8 @@ import { normalizePhone } from "./phone";
 import { organizationPhoneCountry } from "./phone.server";
 import { callCampaignContacts, callCampaignStepRuns, callCampaigns, callSessions, callingStations } from "./schema";
 import { CallApiError, recorderLeadFor } from "./sessions";
+import { AI_CALLING_AVAILABLE } from "./aiCalling";
+import { syncCallFollowUpSafely } from "./crmFollowUp";
 import { isUuid } from "@/lib/whatsapp/stationParse";
 import { createRecorderToken } from "./token";
 import {
@@ -82,6 +84,15 @@ async function decide(station: StationRow, { workerId, call }: WorkerIncomingCal
         .where(and(eq(callCampaignContacts.id, contact.contact.id), sql`${callCampaignContacts.aiStatus} IN ${AI_OPEN_STATUSES}`));
     }
     return no("a rep's campaign lead: the rep calls them back");
+  }
+  if (!AI_CALLING_AVAILABLE) {
+    // No agent answers while AI calling is off: it rings out, and a person sees it in Action required to call them back.
+    if (contact) {
+      await db.update(callCampaignContacts).set({ stage: "follow_up", followUpAt: now, aiNote: "Called us back while AI calling is off; call them back", updatedAt: now })
+        .where(eq(callCampaignContacts.id, contact.contact.id));
+      await syncCallFollowUpSafely(personId);
+    }
+    return no("AI calling is turned off: a person calls them back");
   }
   const persona = lastCall?.agentName
     ? { name: lastCall.agentName, voice: lastCall.agentVoice }

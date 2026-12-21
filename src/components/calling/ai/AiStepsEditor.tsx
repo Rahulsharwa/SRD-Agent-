@@ -1,5 +1,7 @@
 "use client";
 
+import { AI_CALLING_AVAILABLE } from "@/lib/calls/aiCalling";
+
 import { useRef, useState } from "react";
 import {
   RiAddLine,
@@ -206,7 +208,7 @@ export function AiStepsEditor({
                       onChange={(event) => patch(step.id, { instructions: event.target.value })}
                       placeholder={rep ? "Shown to you before the call: e.g. “Second try: mention you called yesterday.”" : "On top of the campaign instructions: e.g. “Second try: mention you called yesterday.”"}
                     />
-                    {rep ? (
+                    {rep || !AI_CALLING_AVAILABLE ? (
                       <div className="mt-2 flex justify-end">
                         <span className="text-paragraph-xs tabular-nums text-text-soft-400">{step.instructions.length}/{AI_CAMPAIGN_MAX_INSTRUCTIONS_CHARS}</span>
                       </div>
@@ -237,7 +239,7 @@ export function AiStepsEditor({
                         <span className="text-paragraph-xs tabular-nums text-text-soft-400">{step.instructions.length}/{AI_CAMPAIGN_MAX_INSTRUCTIONS_CHARS}</span>
                       </div>
                     )}
-                    {!rep && rehearsing?.stepId === step.id && (
+                    {!rep && AI_CALLING_AVAILABLE && rehearsing?.stepId === step.id && (
                       <div className="mt-3 rounded-xl bg-bg-weak-50 p-3 ring-1 ring-inset ring-stroke-soft-200">
                         {!savedIds.has(step.id) && (
                           <p className="mb-2 text-paragraph-xs text-warning-dark">This step is new: save the sequence first so the rehearsal uses it.</p>

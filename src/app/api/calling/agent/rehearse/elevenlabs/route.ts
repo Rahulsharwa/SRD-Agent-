@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { withOrgContext } from "@/lib/auth/context";
+import { AI_CALLING_AVAILABLE, AI_CALLING_OFF_MESSAGE } from "@/lib/calls/aiCalling";
 import { elevenLabsRehearsalSession } from "@/lib/calls/elevenlabs/agent.server";
 import type { ElevenLabsMode } from "@/lib/calls/elevenlabs/contract";
 import { resolveRehearsal } from "@/lib/calls/rehearsal";
@@ -13,6 +14,8 @@ import { CallApiError, callApiErrorResponse } from "@/lib/calls/sessions";
  * standard) and `voiceId`. Nothing is placed or saved.
  */
 export async function POST(request: NextRequest) {
+  // AI calling is off (src/lib/calls/aiCalling.ts): rehearsals and voices are gone, not failing.
+  if (!AI_CALLING_AVAILABLE) return Response.json({ error: AI_CALLING_OFF_MESSAGE }, { status: 410 });
   try {
     return await withOrgContext(request, async () => {
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;

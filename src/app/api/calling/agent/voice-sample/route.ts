@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { withOrgContext } from "@/lib/auth/context";
+import { AI_CALLING_AVAILABLE, AI_CALLING_OFF_MESSAGE } from "@/lib/calls/aiCalling";
 import { voiceSample } from "@/lib/calls/liveAgent";
 import { callApiErrorResponse } from "@/lib/calls/sessions";
 
@@ -10,6 +11,8 @@ import { callApiErrorResponse } from "@/lib/calls/sessions";
  * name, so only the first play of each waits for Gemini.
  */
 export async function GET(request: NextRequest) {
+  // AI calling is off (src/lib/calls/aiCalling.ts): rehearsals and voices are gone, not failing.
+  if (!AI_CALLING_AVAILABLE) return Response.json({ error: AI_CALLING_OFF_MESSAGE }, { status: 410 });
   try {
     return await withOrgContext(request, async () => {
       const params = request.nextUrl.searchParams;

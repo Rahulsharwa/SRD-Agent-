@@ -1,4 +1,6 @@
 "use client";
+
+import { AI_CALLING_AVAILABLE } from "@/lib/calls/aiCalling";
 /* eslint-disable react-hooks/set-state-in-effect */
 
 import { useCallback, useEffect, useState } from "react";
@@ -47,17 +49,21 @@ export function AiCampaignsSection() {
     <Frame className="mt-5">
       <FrameHeader
         title="Calling campaigns"
-        description="Either the AI agent or you call the leads from your calling numbers; WhatsApp follow-ups go out by themselves."
+        description={AI_CALLING_AVAILABLE
+          ? "Either the AI agent or you call the leads from your calling numbers; WhatsApp follow-ups go out by themselves."
+          : "You call the leads from your calling numbers; WhatsApp follow-ups go out by themselves. AI calling is turned off."}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button.Root variant="neutral" mode="stroke" size="small" onClick={() => router.push(NEW_REP_CAMPAIGN_HREF)}>
               <Button.Icon as={RiPhoneLine} />
               New rep campaign
             </Button.Root>
-            <Button.Root variant="primary" mode="filled" size="small" onClick={() => router.push(NEW_AI_CAMPAIGN_HREF)}>
-              <Button.Icon as={RiAddLine} />
-              New AI campaign
-            </Button.Root>
+            {AI_CALLING_AVAILABLE && (
+              <Button.Root variant="primary" mode="filled" size="small" onClick={() => router.push(NEW_AI_CAMPAIGN_HREF)}>
+                <Button.Icon as={RiAddLine} />
+                New AI campaign
+              </Button.Root>
+            )}
           </div>
         }
       />
@@ -74,11 +80,13 @@ export function AiCampaignsSection() {
             compact
             icon={RiRobot2Line}
             title="No calling campaigns yet"
-            description="Set a goal, pick calling numbers and add leads. The AI agent or you follow your sequence of calls and WhatsApp messages."
+            description={AI_CALLING_AVAILABLE
+              ? "Set a goal, pick calling numbers and add leads. The AI agent or you follow your sequence of calls and WhatsApp messages."
+              : "Set a goal, pick calling numbers and add leads. You follow your sequence of calls; WhatsApp messages go out by themselves."}
             action={
-              <Button.Root variant="primary" mode="filled" size="small" onClick={() => router.push(NEW_AI_CAMPAIGN_HREF)}>
+              <Button.Root variant="primary" mode="filled" size="small" onClick={() => router.push(AI_CALLING_AVAILABLE ? NEW_AI_CAMPAIGN_HREF : NEW_REP_CAMPAIGN_HREF)}>
                 <Button.Icon as={RiAddLine} />
-                New AI campaign
+                {AI_CALLING_AVAILABLE ? "New AI campaign" : "New rep campaign"}
               </Button.Root>
             }
           />

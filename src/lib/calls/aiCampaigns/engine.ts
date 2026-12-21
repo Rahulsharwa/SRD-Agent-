@@ -1,4 +1,5 @@
 import "server-only";
+import { AI_CALLING_AVAILABLE } from "../aiCalling";
 
 /**
  * The AI calling campaign engine. Each tick, per organization with a live AI
@@ -673,7 +674,8 @@ export async function pickDueContact(stationId: string, campaignIds: string[], n
     .innerJoin(sql`${callCampaigns} own_campaign`, sql`own_campaign.id = ${callCampaignContacts.campaignId}`)
     .where(and(
       dueContactConditions(stationId, campaignIds, now, exclude),
-      sql`not (own_campaign.ai_caller = 'rep' and ${nextActionIsCall})`,
+      // A rep's campaign's calls are the dialer's; while AI calling is off (aiCalling.ts) no lead's call is the engine's.
+      AI_CALLING_AVAILABLE ? sql`not (own_campaign.ai_caller = 'rep' and ${nextActionIsCall})` : sql`not ${nextActionIsCall}`,
     ))
     .orderBy(urgency, asc(callCampaignContacts.aiNextAt), asc(callCampaignContacts.createdAt))
     .limit(1);
@@ -753,7 +755,7 @@ async function actForContact(
     return "continue";
   }
   // Over today's call limit, a number still sends messages.
-  if (plan.kind === "call" && !callsAllowed) return "continue";
+  if (plan.kind === "call" && (!callsAllowed || !AI_CALLING_AVAILABLE)) return "continue";
 
   const [lead] = await db
     .select({ person: people, company: companies })

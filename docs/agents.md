@@ -27,7 +27,7 @@ Code: `src/lib/agent-prompts/` (slots, frameworks, V2 package), `src/lib/importe
 | CRM replies (all channels) | `reply` + CRM writers | Reply Management | Classifying replies and drafting answers in the CRM |
 | Campaign reply & booking | `v2Reply` | Reply Management | Answering replies to V2 email campaigns, booking meetings |
 | Discovery Strategist | `discovery` | Discovery Strategist | Suggesting Lead Discovery keywords and companies |
-| AI calling agent | (not a slot) | Gemini Live | Live WhatsApp phone calls |
+| AI calling agent (turned off) | (not a slot) | Gemini Live | Live WhatsApp phone calls; off in this release |
 
 Retired slots: `outreach`, `followUp`, `v2FirstTouch`, `v2FollowUp`. They only
 write emails for campaigns created before the Sequence writer.
@@ -233,6 +233,8 @@ it relies on, plus what is missing.
 ---
 
 ## 7. AI calling agent (not an Agent Workflows slot)
+
+**Turned off in this release** (`AI_CALLING_AVAILABLE = false`, `src/lib/calls/aiCalling.ts`): it places and answers no calls. A rep's calls, the rep dialer and WhatsApp messaging still work. The rest of this section describes it as built.
 
 **Use case.** Places or answers WhatsApp calls with a lead, from a rep's
 browser or a cloud calling station, and records the outcome (booking link,

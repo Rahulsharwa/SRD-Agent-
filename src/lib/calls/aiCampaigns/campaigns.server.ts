@@ -1,4 +1,5 @@
 import "server-only";
+import { AI_CALLING_AVAILABLE, AI_CALLING_OFF_MESSAGE } from "../aiCalling";
 
 import { and, asc, count, desc, eq, ilike, inArray, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -389,6 +390,8 @@ export function parseUpdateAiCampaignRequest(value: unknown): UpdateAiCampaignRe
 
 export async function createAiCampaign(input: CreateAiCampaignRequest): Promise<AiCampaignDetail> {
   const rep = input.caller === "rep";
+  // No new campaign for the AI agent to work while AI calling is off (aiCalling.ts); a rep's is fine.
+  if (!rep && !AI_CALLING_AVAILABLE) throw new CallApiError(409, AI_CALLING_OFF_MESSAGE);
   const [row] = await db
     .insert(callCampaigns)
     .values({

@@ -1,5 +1,7 @@
 "use client";
 
+import { AI_CALLING_AVAILABLE } from "@/lib/calls/aiCalling";
+
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -243,7 +245,7 @@ export function AiCampaignWizard({ initialCaller = "agent" }: { initialCaller?: 
                   <fieldset>
                     <legend className="mb-2 block text-label-sm text-text-strong-950">Who talks on the calls</legend>
                     <div role="radiogroup" aria-label="Who talks on the calls" className="grid gap-2 sm:grid-cols-2">
-                      {AI_CAMPAIGN_CALLERS.map((value) => {
+                      {AI_CAMPAIGN_CALLERS.filter((value) => AI_CALLING_AVAILABLE || value === "rep" || campaign?.caller === value).map((value) => {
                         const active = caller === value;
                         return (
                           <button

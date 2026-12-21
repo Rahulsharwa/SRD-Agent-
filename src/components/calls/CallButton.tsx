@@ -1,5 +1,7 @@
 "use client";
 
+import { AI_CALLING_AVAILABLE } from "@/lib/calls/aiCalling";
+
 import Link from "next/link";
 import { useState } from "react";
 import { RiArrowDownSLine, RiLoader4Line, RiPhoneLine, RiRobot2Line } from "@remixicon/react";
@@ -295,10 +297,12 @@ export function CallButton({ personId, crmRecordId, campaignContactId, phone, on
             </Dropdown.Trigger>
             <Dropdown.Content align="end">
               <Dropdown.Item onSelect={handleChangeNumber}>Change number</Dropdown.Item>
-              <Dropdown.Item onSelect={handleAgentCall}>
-                <RiRobot2Line className="size-4" aria-hidden="true" />
-                Call with AI agent (trial)
-              </Dropdown.Item>
+              {AI_CALLING_AVAILABLE && (
+                <Dropdown.Item onSelect={handleAgentCall}>
+                  <RiRobot2Line className="size-4" aria-hidden="true" />
+                  Call with AI agent (trial)
+                </Dropdown.Item>
+              )}
             </Dropdown.Content>
           </Dropdown.Root>
         )}
