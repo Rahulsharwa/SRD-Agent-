@@ -203,8 +203,12 @@ export async function setCampaignStatus(
   return rows.length > 0;
 }
 
-export async function deleteCampaign(id: string) {
-  await db.delete(outreachCampaigns).where(and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, id)));
+/** False when no campaign of this organization has that id (the route's 404). */
+export async function deleteCampaign(id: string): Promise<boolean> {
+  const deleted = await db.delete(outreachCampaigns)
+    .where(and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, id)))
+    .returning({ id: outreachCampaigns.id });
+  return deleted.length > 0;
 }
 
 export async function getCampaignLeads(campaignId: string) {

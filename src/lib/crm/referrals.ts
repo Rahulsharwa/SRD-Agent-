@@ -111,6 +111,9 @@ export async function listReferralTargets(): Promise<ReferralTargetsResponse> {
 
 /** A record's referrals, newest first (the workspace read is in queries.ts; this is for the routes). */
 export async function listRecordReferrals(recordId: string): Promise<Referral[]> {
+  const [record] = await db.select({ id: crmRecords.id }).from(crmRecords)
+    .where(and(inOrg(crmRecords), eq(crmRecords.id, recordId))).limit(1);
+  if (!record) throw new CrmNotFoundError("CRM record", recordId);
   const rows = await db.select().from(crmReferrals)
     .where(and(inOrg(crmReferrals), eq(crmReferrals.crmRecordId, recordId)))
     .orderBy(desc(crmReferrals.createdAt), asc(crmReferrals.id));

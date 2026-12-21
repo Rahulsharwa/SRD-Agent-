@@ -106,17 +106,11 @@ Not needed locally (the only V2 campaign, IMTEX, has never sent). For production
 
 | Case | Proven by |
 |---|---|
-| T01 cross-tenant access | `scripts/e2e/tenancy-isolation.ts` against a server on a disposable copy (22 Dec 2026: 157 reads, 44 writes, 94 pages, public API and Baserow as organization B; no isolation failures); every V2 e2e script's "another organization…" checks |
+| T01 cross-tenant access | `scripts/e2e/tenancy-isolation.ts` against a server on a disposable copy (22 Dec 2026: 157 reads, 44 writes, 94 pages, public API and Baserow as organization B; no isolation failures); every V2 e2e script's "another organization…" checks. The six routes the run flagged (200 on organization A's ids: mailbox signature PATCH, mailbox and campaign DELETE, record referrals, campaign leads and merge fields) now answer 404 |
 | T02 prompt injection | `validate.test.ts` "T02: text in the record that tries to redirect the email changes nothing"; every V2 prompt treats record values as data |
 | T03 route model incompatibility | `agent-prompts/frameworks.test.ts` (token budget per route); `v2-prompt-editor.ts` (publishing needs a passing fixture test) |
 
 ## Open
-
-- **Tenancy review items** (not failures; nothing leaked, no row changed): organization B gets
-  200 instead of 404 from `PATCH /api/outreach/mailboxes/:id/signature`, `DELETE
-  /api/outreach/mailboxes/:id`, `DELETE /api/outreach/campaigns/:id`, `GET
-  /api/crm/records/:id/referrals`, `GET /api/outreach/campaigns/:id/leads` and `…/merge-fields`
-  on organization A's ids. These predate V3; answering 404 would be the consistent rule.
 
 - **F06**: no automated check that a follow-up does not quote a sent body it was not given.
   It needs a real model run; recommended as a manual review item on the first live campaign.

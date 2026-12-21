@@ -16,10 +16,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       } catch {
         return NextResponse.json({ error: "invalid JSON body" }, { status: 400 });
       }
-      await db
+      const updated = await db
         .update(mailboxes)
         .set({ signatureHtml: body.signatureHtml?.trim() || null, updatedAt: new Date() })
-        .where(and(inOrg(mailboxes), eq(mailboxes.id, id)));
+        .where(and(inOrg(mailboxes), eq(mailboxes.id, id)))
+        .returning({ id: mailboxes.id });
+      if (updated.length === 0) return NextResponse.json({ error: "not found" }, { status: 404 });
       return NextResponse.json({ ok: true });
     });
   } catch (error) {

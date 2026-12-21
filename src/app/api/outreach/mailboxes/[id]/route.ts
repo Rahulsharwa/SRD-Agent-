@@ -65,7 +65,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   try {
     return await withOrgContext(_req, async () => {
       const { id } = await params;
-      await deleteMailbox(id);
+      if (!(await deleteMailbox(id))) return NextResponse.json({ error: "not found" }, { status: 404 });
       return NextResponse.json({ ok: true });
     });
   } catch (error) {
