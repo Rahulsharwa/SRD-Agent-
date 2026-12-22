@@ -49,8 +49,8 @@ return runInOrganization(ctx.organizationId, async () => { … });
 `runInOrganization(ctx.organizationId, …)`.
 
 **Workers, cron routes, webhooks, public token links** have no session.
-They resolve the organization **from the data** (mailbox → org, Unipile
-account → org, call session → org, grid job → table → org, crm job → org)
+They resolve the organization **from the data** (mailbox → org, Emailit
+sender → org, grid job → table → org, crm job → org)
 and run each item inside `runInOrganization(item.organizationId, …)`. One
 global loop is fine; each item carries its own organization. An
 integration check such as `isPlatformConnected` is per organization, so it
@@ -79,7 +79,7 @@ db.insert(people).values({ organizationId: currentOrganizationId(), ... })
   key makes cross-organization rows impossible — when in doubt, filter both.
 - **Raw SQL** (`db.execute(sql\`…\`)`): add
   `organization_id = ${currentOrganizationId()}` for every scoped table in
-  the statement (`"organizationId"` on the LinkedIn tables).
+  the statement (`"organizationId"` on the retired LinkedIn tables).
 - **Counts, aggregates, analytics, badges:** same rule — no number may
   include another organization's rows.
 
@@ -95,8 +95,8 @@ per-org unique:
 .onConflictDoUpdate({ target: [suppressionList.organizationId, suppressionList.email], set: … })
 ```
 
-Provider identities stay globally unique — a Unipile account, LinkedIn id,
-Gmail mailbox, provider message id belongs to exactly one organization, and
+Provider identities stay globally unique — a Gmail mailbox, a provider
+message id (and the retired Unipile and LinkedIn ids) belongs to exactly one organization, and
 inbound events find their organization through them.
 
 ## 4. Settings that used to be "the workspace"
@@ -108,8 +108,8 @@ custom lead fields (`entity_columns` + `people.custom` / `companies.custom`).
 A new organization gets its defaults lazily (get-or-create on first use), so
 nothing depends on a sign-up hook having run.
 
-Global and shared: the `domains` datasets, the four `crm_categories`,
-LinkedIn `JobRun` / `JobLog`.
+Global and shared: the `domains` datasets, the four `crm_categories`, the
+retired LinkedIn `JobRun` / `JobLog`.
 
 ## 5. Permissions
 

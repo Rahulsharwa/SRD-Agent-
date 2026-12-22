@@ -6,7 +6,7 @@ icon: "chart-line"
 
 [Langfuse](https://langfuse.com) is an open-source tool for prompts and LLM traces. Connecting it is optional. With it, each organization gets two things:
 
-- **Editable prompts.** The prompts the platform writes for its AI (reply classification, CRM drafts, AI columns, call transcription, the calling agent's fixed instructions, and others) live in your Langfuse project, versioned. Change one there and the platform uses the new production version within a minute, with no deploy.
+- **Editable prompts.** The prompts the platform writes for its AI (reply classification, CRM drafts, campaign emails, AI columns, and others) live in your Langfuse project, versioned. Change one there and the platform uses the new production version within a minute, with no deploy.
 - **Traces.** Every AI call is recorded in the project: its input, the prompt version it used, the model, the output, tokens and cost, and any error. An AI phone call is one Langfuse **session** (keyed by the call's id) holding its setup, every turn of the conversation and its transcription.
 
 Without Langfuse, AI features use the prompts built into the platform and nothing is traced. Nothing else changes.

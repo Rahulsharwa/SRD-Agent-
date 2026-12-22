@@ -14,28 +14,22 @@ People join an organization as **owner**, **admin** or **member**. **Teams** gro
 
 ## One lead record
 
-The platform keeps **people** and **companies** in a single lead database, on the **Leads** page. A person is one record no matter how many channels you reach them on, so their email, LinkedIn and WhatsApp activity all attach to the same person.
+The platform keeps **people** and **companies** in a single lead database, on the **Leads** page. A person is one record no matter how many campaigns reach them, so all their activity attaches to the same person.
 
 Importing creates or updates people only. A CRM record begins when a lead replies. Columns in your file beyond the basics become merge fields, and you can define your own custom fields per organization. See [Leads](/leads/overview).
 
-## Channels
+## Email
 
-A channel is a way of reaching people: **Email**, **LinkedIn** or **WhatsApp**.
-
-- Email sends from Google Workspace mailboxes you connect.
-- LinkedIn and WhatsApp run through Unipile accounts you link.
-- WhatsApp also supports recorded calls placed from the platform.
-
-Each channel has its own page set under **Settings**: its accounts, the connection to the service behind it, and its sending rules. A channel works only while its service is connected.
+The platform reaches people by **email**. Campaigns send from Google Workspace mailboxes or an Emailit sender you connect. Email has its own page set under **Settings**: its mailboxes, the connection to the service behind it, and its sending rules. It works only while its service is connected.
 
 ## Campaigns and CRM follow-up sequences
 
 These are two different things.
 
-- A **campaign** is outbound. It enrolls leads and sends them a first message and timed follow-ups from your accounts. Email, LinkedIn and WhatsApp each have their own campaigns.
+- A **campaign** is outbound. It enrolls leads and sends them a first message and timed follow-ups from your mailboxes.
 - A **CRM sequence** is a reusable reply flow. You assign it to a reply category in the CRM, and it supplies follow-up steps for conversations in that category. Every message in a CRM sequence waits for a person's approval before it goes out.
 
-When a lead replies on any channel, their campaign enrollments are marked as replied, so you stop writing to someone who has answered. See [Email campaigns](/email/campaigns) and [CRM sequences](/crm/sequences).
+When a lead replies, their campaign enrollments are marked as replied, so you stop writing to someone who has answered. See [Email campaigns](/email/campaigns) and [CRM sequences](/crm/sequences).
 
 ## Action required
 
@@ -43,17 +37,17 @@ When a lead replies on any channel, their campaign enrollments are marked as rep
 
 ## Do Not Contact
 
-**Do Not Contact** is a flag on a person, and it applies to every channel. When it is set, the platform refuses to send to that person, whether from the CRM or from WhatsApp. It is set when a lead asks not to be contacted, when someone sets it by hand or when an integration does. For guidance on lawful outreach, see [Responsible use](/responsible-use).
+**Do Not Contact** is a flag on a person, and it applies everywhere. When it is set, the platform refuses to send to that person, from a campaign or from the CRM. It is set when a lead asks not to be contacted, when someone sets it by hand or when an integration does. For guidance on lawful outreach, see [Responsible use](/responsible-use).
 
 ## Sending rules
 
-The operational numbers that keep your accounts healthy are not hardcoded. Emails a day, gaps between sends, sending hours, LinkedIn invitations per day and per run, and WhatsApp warm-up and new chats a day are **sending rules**, set per organization. Each rule has a default, hard limits that cannot be exceeded, and a safe edge past which the page warns you. Some can be overridden for a single account. See [Sending rules](/workspace/sending-rules).
+The operational numbers that keep your accounts healthy are not hardcoded. Emails a day, gaps between sends, sending hours and the gap between CRM follow-ups are **sending rules**, set per organization. Each rule has a default, hard limits that cannot be exceeded, and a safe edge past which the page warns you. A mailbox can override its own daily limit. See [Sending rules](/workspace/sending-rules).
 
 ## Bring your own keys
 
 The platform does not ship with shared API keys, and service credentials are not environment variables. Each organization connects its own services inside the app:
 
-- Unipile, Google Workspace and Cloudflare R2 on the connection page of the channel they power.
+- Google Workspace and Cal.com on **Settings → Email connection**.
 - OpenRouter for every AI feature, with your own key. See [AI provider](/workspace/ai-provider).
 - Enrichment accounts for Tables, connected per table.
 

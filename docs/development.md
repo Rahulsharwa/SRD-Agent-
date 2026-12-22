@@ -239,10 +239,9 @@ All from `package.json`. `bun run <name>`.
 | `db:setup` | Create the schema in an empty database. |
 | `db:schema:dump` | Regenerate `db/schema.sql` from a migrated database. |
 | `db:check` | Audit the database against the tenancy registry (`scripts/check-organization-scope.ts --contract`). |
-| `build:recorder` | Build the WhatsApp recorder extension into `extensions/whatsapp-recorder/dist`. |
 | `rotate:integration-credentials` | Re-encrypt stored integration credentials after a key change. |
 | `test:integrations:live` | Call real enrichment providers with a test person (needs `LIVE_TEST_PERSON` or `--person`); not part of the test suite. |
-| `preflight:people`, `postflight:people`, `snapshot:outreach`, `audit:*`, `replay:linkedin-webhooks`, `cleanup:crm-identity`, `resolve:legacy-linkedin`, `rollback:people`, `export:people-reconciliation` | Tooling from the unified-People data migration. Run only if you are reading [design/people-migration-cutover-rollback-runbook.md](design/people-migration-cutover-rollback-runbook.md). |
+| `preflight:people`, `postflight:people`, `snapshot:outreach`, `audit:*`, `cleanup:crm-identity`, `rollback:people`, `export:people-reconciliation` | Tooling from the finished unified-People data migration, kept as a record. |
 
 ## Testing
 
@@ -349,30 +348,13 @@ See [database.md](database.md) for the reasoning and caveats.
 - **`.server.ts` siblings.** `postgres` cannot be bundled for the browser. When
   a module has pure helpers a client component imports and database calls,
   put the queries in a `.server.ts` sibling (for example
-  `src/lib/linkedin/inviteRetry.ts` and `inviteRetry.server.ts`). Adding a `db`
+  `src/lib/channels/rules.ts` and `rules.server.ts`). Adding a `db`
   import to a client-safe module breaks the build with `Can't resolve 'fs'`.
   `import type` from a query module is always safe.
-- **Two `cn()` helpers.** `@/utils/cn` extends tailwind-merge with the AlignUI
-  typography groups; `@/lib/linkedin/utils` is plain `twMerge(clsx())`. They
-  are not interchangeable: keep LinkedIn components on the latter.
 - **Connection pool.** Do not create another `postgres()` pool in app code; use
   `db` from `src/lib/db.ts`.
 - **Commits.** One logical change per commit, with a message in the form
   `Area: summary` (for example `Outreach: skip suppressed addresses`).
-
-## Recorder extension
-
-```sh
-bun run build:recorder
-```
-
-builds `extensions/whatsapp-recorder/src/{background,wa-hook,wa-agent,bridge}.ts`
-into `extensions/whatsapp-recorder/dist/` (gitignored) and copies
-`static/` (manifest and icons) next to it. Load `dist/` as an unpacked
-extension at `chrome://extensions`. It imports `src/lib/calls/contract.ts`; keep
-that file free of runtime imports. The origins it accepts are the built-in
-ones in `src/origins.ts` (in sync with `static/manifest.json`) plus any added
-on its Options page, which needs no rebuild. It depends on WhatsApp Web's English labels ("Voice call", "End call").
 
 ## Documentation
 

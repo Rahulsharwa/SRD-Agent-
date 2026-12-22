@@ -25,13 +25,12 @@ flowchart LR
   end
   Browser["People using AgentSDR"] --> App
   App -->|"sends and reads mail"| Gmail["Google Workspace (Gmail)"]
-  App -->|"LinkedIn and WhatsApp"| Unipile["Unipile"]
   App -->|"AI calls"| OR["OpenRouter"]
-  App -->|"recordings"| R2["Cloudflare R2"]
+  App -->|"booking links"| Cal["Cal.com"]
   App -->|"sign-in email"| Resend["Resend"]
   App -->|"lookups"| Enrich["Enrichment providers"]
   Gmail -.->|"Pub/Sub push: new mail"| App
-  Unipile -.->|"webhooks: replies, accepted invites"| App
+  Cal -.->|"webhook: bookings"| App
 ```
 
 What runs inside the app, and how often:
@@ -41,17 +40,15 @@ What runs inside the app, and how often:
 | Email sending | A loop inside the app, every minute, in production only | [Email campaigns](/email/campaigns) |
 | Daily email queue | A scheduled job inside the app, once a day per organization, at the start of its day | [Email campaigns](/email/campaigns) |
 | Renewing Gmail push notifications | Part of the same daily job (they expire after about 7 days) | [Gmail reply sync](/integrations/gmail-reply-sync) |
-| LinkedIn invitations and follow-ups | A scheduled job inside the app, every 30 minutes | [LinkedIn campaigns](/linkedin/campaigns) |
-| WhatsApp campaign sends | A loop inside the app, every 30 seconds, in production only | [WhatsApp campaigns](/whatsapp/campaigns) |
 | Enrichment (Tables cells) | A worker inside the app, always on | [Enrichment](/tables/enrichment) |
 | Reply classification, drafts, follow-ups | A worker inside the app, always on | [CRM overview](/crm/overview) |
 
-Because the email and WhatsApp loops have no lock between copies, run **one**
-copy of the app. The schedule is in
+Because the email loop has no lock between copies, run **one** copy of the
+app (on Vercel, none run in-process: see `docs/deploy-vercel.md`). The schedule is in
 [Configuration](/configuration#scheduled-jobs); the tuning knobs are in
 [Workers and tuning](/configuration#workers-and-tuning).
 
-Anything that reaches the platform from outside (a Gmail notification, a Unipile
+Anything that reaches the platform from outside (a Gmail notification, a Cal.com
 webhook) needs your public address to be reachable from the internet. That is
 the `BETTER_AUTH_URL` setting.
 
@@ -65,15 +62,11 @@ flowchart TD
   B --> C["Enrich in Tables: providers and AI columns"]
   C --> D["Add the Person to a campaign"]
   D --> E1["Email: queue built daily, sent by the minute loop"]
-  D --> E2["LinkedIn: invitation, then messages, every 30 min"]
-  D --> E3["WhatsApp: sequence steps, every 30 s"]
   E1 --> F["A reply arrives"]
-  E2 --> F
-  E3 --> F
-  F -->|"Gmail Pub/Sub push or Unipile webhook"| G["One CRM conversation per Person"]
+  F -->|"Gmail Pub/Sub push or Emailit webhook"| G["One CRM conversation per Person"]
   G --> H["AI classifies the reply"]
   H --> I["Draft appears in Action required"]
-  I -->|"a person approves"| J["Reply sent on the same channel"]
+  I -->|"a person approves"| J["Reply sent by email"]
   J --> K["Follow-up sequence runs"]
   K --> L["Pipeline stage moves, analytics update"]
 ```
@@ -82,28 +75,24 @@ flowchart TD
    core fields, and every other column becomes a custom field you can use as a
    merge field. See [Import leads](/leads/import) and
    [Custom fields](/leads/custom-fields). Each row becomes a **Person**, the
-   one identity shared by every channel. See [Leads overview](/leads/overview).
+   one identity shared by every campaign. See [Leads overview](/leads/overview).
 2. **Enrich.** In Tables, columns call your enrichment providers or AI to find
    emails, companies and facts. See [Tables](/tables/overview),
    [Enrichment](/tables/enrichment) and [AI columns](/tables/ai-columns). Provider
    keys are connected in [Enrichment providers](/integrations/enrichment-providers).
-3. **Campaign.** You add people to an email, LinkedIn or WhatsApp campaign.
-   [Email campaigns](/email/campaigns), [LinkedIn campaigns](/linkedin/campaigns)
-   and [WhatsApp campaigns](/whatsapp/campaigns) explain the sequences.
-4. **Send.** Each channel paces itself by your
+3. **Campaign.** You add people to an email campaign.
+   [Email campaigns](/email/campaigns) explains the sequences.
+4. **Send.** Sending paces itself by your
    [Sending rules](/workspace/sending-rules): daily limits, gaps and sending
    hours.
-   - **Email.** Once a day the app builds each mailbox's queue for the day.
-     The minute loop then sends what is due, from your connected
-     [Google Workspace](/integrations/google-workspace) mailboxes.
-   - **LinkedIn.** The scheduler runs invitations and follow-ups through
-     [Unipile](/integrations/unipile), within each account's daily limit.
-   - **WhatsApp.** The 30-second loop sends one step per number per tick.
+   Once a day the app builds each mailbox's queue for the day. The minute
+   loop then sends what is due, from your connected
+   [Google Workspace](/integrations/google-workspace) mailboxes or Emailit sender.
 5. **Reply arrives.** Gmail pushes a notification when mail comes in
-   ([Gmail reply sync](/integrations/gmail-reply-sync)), and Unipile posts a
-   webhook for LinkedIn and WhatsApp messages. Webhooks are verified, and
-   events for accounts that do not belong to the organization are dropped.
-6. **One conversation.** A reply on any channel lands in the same CRM
+   ([Gmail reply sync](/integrations/gmail-reply-sync)), and Emailit posts a
+   signed webhook for its senders. Webhooks are verified, and events for
+   accounts that do not belong to the organization are dropped.
+6. **One conversation.** A reply lands in the same CRM
    conversation for that Person. See [CRM overview](/crm/overview) and the
    [Master Inbox](/email/inbox).
 7. **AI classification.** A background job reads the reply and proposes a
@@ -120,7 +109,7 @@ flowchart TD
    review when it is due.
 10. **Pipeline and analytics.** The person moves through the
     [pipeline](/crm/pipeline), and [Analytics](/analytics) counts what
-    happened per channel.
+    happened per campaign.
 
 ## What stops outreach to a person
 
@@ -129,8 +118,8 @@ one place, because the last check runs again just before the provider call.
 
 ```mermaid
 flowchart TD
-  S["Outreach to a Person"] --> R{"They replied on any channel?"}
-  R -->|"yes"| R1["Email, LinkedIn and WhatsApp timers for that Person stop"]
+  S["Outreach to a Person"] --> R{"They replied?"}
+  R -->|"yes"| R1["Campaign timers for that Person stop"]
   S --> D{"Marked Do Not Contact?"}
   D -->|"yes"| D1["Every send path refuses; sequences interrupted; drafts marked stale"]
   S --> U{"Clicked unsubscribe?"}
@@ -139,24 +128,22 @@ flowchart TD
   B -->|"yes"| B1["Address suppressed; the campaign enrollment marked bounced"]
 ```
 
-- **A reply on any channel.** When a reply is stored in the CRM, the Person's
+- **A reply.** When a reply is stored in the CRM, the Person's
   pending email enrollments are set to `reply_received` and their queued emails
-  are removed, their LinkedIn leads are set to `REPLIED`, and their WhatsApp
-  campaign leads are set to `replied` with no next send. A reply wins over every
+  are removed. A reply wins over every
   cold-outreach timer. It does not mark the Person Do Not Contact.
-- **Do Not Contact.** A flag on the Person, not on one channel. A person can set
+- **Do Not Contact.** A flag on the Person. A person can set
   it from the CRM. It is also set automatically when a reply says something
   like "unsubscribe me" or "do not contact me", or when the AI classifies the
   reply as Do Not Contact. Setting it moves the record to Action required,
   interrupts the Person's running sequence, cancels its pending steps and marks
-  open drafts stale. Email sends, LinkedIn invitations, follow-ups and
-  messages, and WhatsApp sends all check it before sending, and refuse. See
+  open drafts stale. Every email send checks it first, and refuses. See
   [Responsible use](/responsible-use).
 - **Unsubscribe.** Every outreach email carries a signed one-click unsubscribe
   link. A click adds that address to the organization's suppression list
   (reason `unsubscribed`), removes its queued emails and stops its sequence.
-  Before every send the scheduler checks the list again. This is email only: it
-  does not set Do Not Contact for LinkedIn or WhatsApp. The link depends on
+  Before every send the scheduler checks the list again. It does not set Do
+  Not Contact. The link depends on
   `UNSUBSCRIBE_SECRET`, which you must never change after sending
   ([Configuration](/configuration#secrets)).
 - **A bounce.** When Gmail delivers a bounce report, the platform reads the failed
@@ -165,16 +152,11 @@ flowchart TD
   delivery is delayed does not suppress yet, and a report that cannot be read
   is kept for a person to look at.
 
-A few more guards apply to WhatsApp: no new chats for 24 hours after a number is
-linked, and a daily cap on new chats per number. See
-[WhatsApp accounts](/whatsapp/accounts).
-
 ## Where your data lives, and what leaves your server
 
 Everything the platform stores is in **your PostgreSQL**: people, companies,
 campaigns, messages, the CRM and the settings. Saved integration credentials
 are in the same database, encrypted with `INTEGRATION_CREDENTIALS_KEY`.
-Recordings are the one thing stored elsewhere, in your own Cloudflare R2 bucket.
 
 The platform sends data out only to services you connect, only when a feature needs
 them, and never from environment variables you did not set.
@@ -184,16 +166,14 @@ flowchart LR
   DB[("Your PostgreSQL")]
   subgraph Out["Leaves your server"]
     G["Google: outgoing email, mailbox reads"]
-    U["Unipile: LinkedIn and WhatsApp messages and lookups"]
-    O["OpenRouter: text for AI features, call audio for transcripts"]
-    R["Cloudflare R2: call recordings"]
+    O["OpenRouter: text for AI features"]
+    C["Cal.com: booking links"]
     E["Enrichment providers: the lookup you ask for"]
     Rs["Resend: sign-in email"]
   end
   DB --> G
-  DB --> U
   DB --> O
-  DB --> R
+  DB --> C
   DB --> E
   DB --> Rs
 ```
@@ -201,9 +181,8 @@ flowchart LR
 | Service | When data leaves | What goes |
 |---|---|---|
 | [Google Workspace](/integrations/google-workspace) | A campaign or manual email sends; replies and bounces are read | The email you send, and the mailbox content that Gmail returns. |
-| [Unipile](/integrations/unipile) | LinkedIn and WhatsApp sends, account sync, searches | Message text and the profile or number being contacted. |
-| [OpenRouter](/integrations/openrouter) | Reply classification, drafting, AI columns, call transcription | The reply and its conversation, the lead's details, your knowledge and instructions; for transcription, the call audio. It is your own key, so the usage is billed to you. |
-| [Cloudflare R2](/integrations/cloudflare-r2) | A [WhatsApp call](/whatsapp/calling) is recorded | The recording, to your bucket. It is read back only through short-lived signed links. |
+| [OpenRouter](/integrations/openrouter) | Reply classification, drafting, AI columns | The reply and its conversation, the lead's details, your knowledge and instructions. It is your own key, so the usage is billed to you. |
+| Cal.com | A CRM message carries `{{booking_link}}`, or someone books | The booking link's code; Cal.com sends the booking back. |
 | [Enrichment providers](/integrations/enrichment-providers) | A Tables enrichment column runs | The fields that column sends, such as a name, company or domain. |
 | [Resend](/integrations/resend) | Sign-up verification, password reset, invitations | The recipient's address and the link. |
 | A URL you name in a Tables HTTP column | That column runs | Whatever you put in the request. Its token can come from a server environment variable ([details](/configuration#user-named-variables-tables-http-column)). |
@@ -219,8 +198,8 @@ while owners and admins also manage integrations, AI settings, members and
 teams. Integrations, AI settings, sending rules, pipelines and sequences are per
 organization, so two organizations on one server share nothing and cannot see,
 change or count each other's data. Background jobs and webhooks work out which
-organization an item belongs to from the data itself (the mailbox, the Unipile
-account) before they touch it. See [Organizations](/workspace/organizations);
+organization an item belongs to from the data itself (the mailbox, the Emailit
+sender) before they touch it. See [Organizations](/workspace/organizations);
 the rulebook is in [Multi-tenancy conventions](/multi-tenancy/conventions).
 
 ## Next

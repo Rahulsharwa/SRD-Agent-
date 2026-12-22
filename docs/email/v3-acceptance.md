@@ -89,8 +89,8 @@ named under **Open**.
 
 | Case | Proven by |
 |---|---|
-| A01 AI call routes disabled | `ai-calling-off.ts` (409 on agent calls and AI campaigns, 410 on rehearsal and voice routes, the engine places no call) |
-| A02 history and rep work kept | `ai-calling-off.ts` (rep "Call now", rep campaigns, WhatsApp steps) |
+| A01 AI call routes disabled | Superseded: calling was removed entirely in December 2026 (no call routes, engine or UI remain; see CLAUDE.md "Retired") |
+| A02 history kept | Old call, LinkedIn and WhatsApp messages on CRM records stay readable (`src/lib/retired/callLabels.ts`); sending on a retired channel throws `DefiniteCrmSendError` |
 | D01 no unauthorized discovery spend | By design: `discovery/strategist.ts` writes only the suggestion set and its usage row; applying needs a person (`applyRecommendations`); the discovery agent's role forbids searches, enrichment, spending, CRM writes and outreach |
 
 ## Migration (M)

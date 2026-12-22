@@ -108,8 +108,8 @@ Each phase ends with the checks listed under it; nothing is pushed.
   the build machine); validate compose syntax.
 
 ### 7. CI/CD — done
-- `ci.yml`: typecheck, lint, unit tests, production build, recorder
-  extension build, fresh-database setup + audit on PostgreSQL 16/17/18, and
+- `ci.yml`: typecheck, lint, unit tests, production build,
+  fresh-database setup + audit on PostgreSQL 16/17/18, and
   one `required` job to protect `main` with.
 - `codeql.yml`, `dependency-review.yml`, `docker.yml` (build on PRs, publish
   to GHCR on version tags), `stale.yml`.
@@ -128,7 +128,8 @@ Each phase ends with the checks listed under it; nothing is pushed.
 ### 9. Final verification — done
 - From a clean checkout of `main`, with only CI's environment: `bun install
   --frozen-lockfile`, typecheck, lint (0 errors), unit tests (562 pass, 0
-  fail), production build and recorder-extension build all pass.
+  fail), and production build all pass. (The recorder-extension build was
+  removed with calling in December 2026.)
 - CI's database job replayed on an empty PostgreSQL 18 database: `db:setup`
   (84 tables), a second run refuses, `db:check` passes, the auth-policy
   checks pass, `db:seed:demo` seeds and `db:check` still passes. The same

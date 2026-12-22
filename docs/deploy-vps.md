@@ -1,19 +1,15 @@
 # Moving to a VPS (SSD Nodes or any Docker host)
 
-Netlify runs the platform until the VPS is ready (docs/deploy-netlify.md). On a
-VPS one `docker compose` runs everything that Netlify and the hosted services
-run separately:
+On a VPS one `docker compose` runs everything that a serverless host (Vercel,
+docs/deploy-vercel.md) and the hosted services run separately:
 
-| Netlify setup | On the VPS |
+| Serverless setup | On the VPS |
 | --- | --- |
-| Netlify functions (web + API) | `app` container, the same Next.js app |
-| Scheduled function → `/api/runtime/background-pass` each minute | the app's own in-process loops (`BACKGROUND_WORKERS=true`); nothing calls the pass |
+| Functions (web + API) | `app` container, the same Next.js app |
+| A cron → `/api/runtime/background-pass` each minute | the app's own in-process loops (`BACKGROUND_WORKERS=true`); nothing calls the pass |
 | Hosted PostgreSQL (Neon) | `db` container (postgres:18) |
 | Baserow Cloud / local Baserow | `baserow` container |
-| Netlify TLS | `caddy` container (Let's Encrypt, automatic) |
-
-The rep call relay ("Call now", the rep dialer) needs one long-lived process.
-It does not work on Netlify, and works on the VPS.
+| The host's TLS | `caddy` container (Let's Encrypt, automatic) |
 
 ## 1. Server
 
@@ -33,7 +29,7 @@ APP_DOMAIN=app.example.com
 BASEROW_DOMAIN=baserow.example.com
 ACME_EMAIL=you@example.com
 POSTGRES_PASSWORD=<openssl rand -hex 24>
-# The same three values as on Netlify: the copied data is encrypted with them.
+# The same three values as the current deployment: the copied data is encrypted with them.
 BETTER_AUTH_SECRET=...
 INTEGRATION_CREDENTIALS_KEY=...
 UNSUBSCRIBE_SECRET=...
@@ -59,8 +55,8 @@ docker compose exec -T -e SRC='<hosted DATABASE_URL>' db \
 docker compose exec -T db pg_restore -U agentsdr -d agentsdr --no-owner --no-privileges < agentsdr.dump
 ```
 
-Do the copy during a quiet moment, and turn the Netlify site's sends off first
-(`PAUSE_*` switches, or stop the scheduled function), so nothing is written to
+Do the copy during a quiet moment, and turn the current deployment's sends off first
+(`PAUSE_*` switches, or stop its cron), so nothing is written to
 the old database after the dump.
 
 ## 4. Baserow
@@ -80,10 +76,8 @@ docker compose logs -f app      # loops starting, "already initialised"
 
 Then:
 - Sign in at `https://<APP_DOMAIN>`.
-- Re-save the Unipile integration (Settings → LinkedIn/WhatsApp), so its
-  webhooks are registered against the new URL.
-- Update the Cal.com and Zernio webhook URLs to the new domain.
-- Turn the Netlify site off, or point its domain at the VPS.
+- Update the Emailit, Cal.com and Zernio webhook URLs to the new domain.
+- Turn the old deployment off, or point its domain at the VPS.
 
 ## Updating
 

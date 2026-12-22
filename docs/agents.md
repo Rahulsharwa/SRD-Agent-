@@ -26,10 +26,9 @@ Code: `src/lib/agent-prompts/` (slots, frameworks, V2 package), `src/lib/importe
 | First-touch writer | `v2FirstTouch` | Initial Outreach | Writing the live first email when it is due |
 | Follow-up writer | `v2FollowUp` | Follow-up | Writing each live follow-up when it is due, after the one before it was sent |
 | Sequence writer | `v2Sequence` | Initial Outreach | Five-email preview samples for leads a person picks (never sent) |
-| CRM replies (all channels) | `reply` + CRM writers | Reply Management | Classifying replies and drafting answers in the CRM |
+| CRM replies | `reply` + CRM writers | Reply Management | Classifying replies and drafting answers in the CRM |
 | Campaign reply & booking | `v2Reply` | Reply Management | Answering replies to V2 email campaigns, booking meetings |
 | Discovery Strategist | `discovery` | Discovery Strategist | Suggesting Lead Discovery keywords and companies |
-| AI calling agent (turned off) | (not a slot) | Gemini Live | Live WhatsApp phone calls; off in this release |
 
 Retired slots: `outreach`, `followUp`. They only write emails for campaigns
 created before V2.
@@ -208,15 +207,14 @@ not sent".
 
 ## 6. CRM replies (`reply` slot and the CRM writers)
 
-**Use case.** When someone replies on any channel (email, LinkedIn, WhatsApp,
-call notes), classify the reply, move the record's stage, and draft the
+**Use case.** When someone replies, classify the reply, move the record's stage, and draft the
 answer or the next follow-up for a person to send (or send it automatically
 if the sequence allows).
 
 **Uses**
 - The conversation, the record's stage and sequence step, the sender's name, now in the organization's time zone, sequence progress.
 - Knowledge documents (whole, no token cap) and the organization's draft instructions.
-- Prompts `crm/classify-*`, `crm/draft-*`, `crm/referral-extract-*`, `crm/classify-call-transcript`.
+- Prompts `crm/classify-*`, `crm/draft-*`, `crm/referral-extract-*`.
 
 **Returns.** A category (interested, pricing, objection, referral,
 out-of-office, not interested, opt-out, meeting request, …), a summary, a
@@ -288,27 +286,3 @@ it relies on, plus what is missing.
   "country": "India", "rationale": "Close to the approved industrial ICP.", "evidence": ["profile"] }],
   "companies": [], "missingInformation": ["No buying-intent evidence supplied."] }
 ```
-
----
-
-## 9. AI calling agent (not an Agent Workflows slot)
-
-**Turned off in this release** (`AI_CALLING_AVAILABLE = false`, `src/lib/calls/aiCalling.ts`): it places and answers no calls. A rep's calls, the rep dialer and WhatsApp messaging still work. The rest of this section describes it as built.
-
-**Use case.** Places or answers WhatsApp calls with a lead, from a rep's
-browser or a cloud calling station, and records the outcome (booking link,
-call-back, hand-off, stop).
-
-**Uses**
-- Gemini Live (`GEMINI_API_KEY` in env, trial exception), not OpenRouter.
-- Prompts `calls/agent-system`, `calls/agent-brief`, `calls/tool-*`, `calls/note-*`.
-- The organization's calling instructions, chosen Knowledge documents, the campaign and step instructions, and the lead's history.
-- Tools: `record_outcome`, `wait_for_them`, `end_call`.
-
-**Stored in.** `call_sessions` (outcome, transcript, recording in R2).
-
-**Code.** `src/lib/calls/liveAgent.ts`, `src/lib/calls/aiCampaigns/`.
-
-**Example.** The lead says *"Call me back on Monday afternoon"* →
-`record_outcome { outcome: "call_back", when: "Monday afternoon", whenAt: "<Monday 15:00 as a date>" }`, and the
-engine schedules the call-back.

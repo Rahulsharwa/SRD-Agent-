@@ -1,9 +1,9 @@
 # Deploying on Vercel: requirements
 
 Everything to have ready before AgentSDR goes live on Vercel. Vercel runs the
-app the way Netlify does (docs/deploy-netlify.md): as short-lived functions,
-with no process that stays alive. The parts that need one always-on process
-are listed under "What does not work on Vercel".
+app as short-lived functions, with no process that stays alive, so the
+background work runs from a per-minute cron instead (§4). What changes because
+of that is listed under "What is different on Vercel".
 
 ## Checklist
 
@@ -16,7 +16,7 @@ are listed under "What does not work on Vercel".
 | 5 | The required environment variables, with the **same three secrets** as the data was written with | §3 |
 | 6 | A cron that calls the background pass every minute | §4 |
 | 7 | A public HTTPS domain set as `BETTER_AUTH_URL` / `NEXT_PUBLIC_APP_URL` | §3, §5 |
-| 8 | Provider webhooks pointed at the new domain (Emailit, Unipile, Cal.com, Calendly, Zernio) | §5 |
+| 8 | Provider webhooks pointed at the new domain (Emailit, Cal.com, Calendly, Zernio) | §5 |
 | 9 | The V2 agent prompts published in the production organization | §6 |
 | 10 | Test mode on for Preview deployments | §3 |
 
@@ -31,7 +31,7 @@ Required: PostgreSQL 16 or newer, reachable from the public internet over TLS
   and deployment (CLAUDE.md, "The connection pool is a hard constraint").
 - Pick a region close to the Vercel function region (Project → Settings →
   Functions → Region). Every page makes several queries, so latency adds up.
-- Options: Neon (what the Netlify deployment uses), Supabase, Vercel's Neon
+- Options: Neon, Supabase, Vercel's Neon
   integration (Storage → Postgres), AWS RDS, or any managed Postgres.
   On a free tier, check the storage cap and whether idle databases are
   suspended or paused (§7).
@@ -54,7 +54,7 @@ scope contract.
 2. **Build settings**
    - Framework: Next.js.
    - Install command: `bun install --frozen-lockfile`.
-   - Build command: `bun run build`. This also builds the Call Recorder zip that `/downloads/call-recorder` serves.
+   - Build command: `bun run build`.
    - Node.js version: 24 (`.nvmrc`).
 
    `next.config.ts` skips the `standalone` output when `VERCEL=1`.
@@ -84,7 +84,7 @@ Set these in Project → Settings → Environment Variables. Mark the secrets as
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | Google sign-in |
 | `OUTBOUND_TEST_MODE` | Preview only | set `true` for the **Preview** environment (see below) |
 | `OUTBOUND_TEST_RECIPIENTS` | with test mode | the addresses previews may email |
-| `EMAILIT_OUTREACH_WEBHOOK_SECRETS`, `OUTREACH_TICK_SECRET`, `CALL_WORKER_SECRET`, `GEMINI_API_KEY` | if used | the features that read them |
+| `EMAILIT_OUTREACH_WEBHOOK_SECRETS`, `OUTREACH_TICK_SECRET` | if used | the features that read them |
 | `BASEROW_ALLOWED_ORIGINS` | if used | the https origin of a self-hosted Baserow |
 | `PAUSE_*` | no | emergency stops (`.env.example`) |
 
@@ -93,7 +93,7 @@ Set these in Project → Settings → Environment Variables. Mark the secrets as
 with. If they are different:
 
 - everyone is signed out;
-- every saved integration (Emailit, Unipile, Gmail, OpenRouter and the rest) becomes unreadable;
+- every saved integration (Emailit, Gmail, OpenRouter and the rest) becomes unreadable;
 - old unsubscribe links stop working.
 
 **Test mode on previews.** Vercel builds Preview deployments with
@@ -104,8 +104,8 @@ the Preview environment, either:
 - set `OUTBOUND_TEST_MODE=true`, or
 - point previews at a separate database.
 
-Platform integrations (Emailit, Unipile, Google Workspace, R2, Cal.com,
-Calendly, Langfuse, Baserow, Zernio, OpenRouter) are **not** environment
+Platform integrations (Emailit, Google Workspace, Cal.com, Calendly,
+Langfuse, Baserow, Zernio, OpenRouter) are **not** environment
 variables. They are saved per organization in Settings, in the database.
 
 ## 4. Background work: the per-minute pass
@@ -113,8 +113,7 @@ variables. They are saved per organization in Settings, in the database.
 On a server the app runs its own loops:
 
 - the email send tick;
-- WhatsApp campaigns;
-- scheduled jobs: daily rollovers, LinkedIn, CRM auto follow-ups, social posting;
+- scheduled jobs: daily rollovers, CRM auto follow-ups, Lead Discovery, social posting;
 - the CRM and grid workers.
 
 On Vercel those loops never start (`src/lib/runtime/backgroundWork.ts`). Without
@@ -148,10 +147,9 @@ Check that it runs:
 
 1. Add the custom domain, or use `<project>.vercel.app`, and set it as `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL`.
 2. **Emailit.** Add the webhook `https://<domain>/api/outreach/webhooks/emailit/<organization id>` in Emailit, using the URL shown on the Emailit connection page, and save the signing secret. Review & Launch refuses to start an Emailit campaign until the webhook has delivered at least one event.
-3. **Unipile.** Re-save the integration once on the new domain. This re-registers its webhooks there.
-4. **Cal.com, Calendly, Zernio.** Point their webhooks at the new domain.
-5. **Google sign-in.** Add `https://<domain>/api/auth/callback/google` to the OAuth client.
-6. **Before production issues OAuth (MCP) tokens:** delete any `jwks` and `oauth_*` rows a local test created (CLAUDE.md, MCP section).
+3. **Cal.com, Calendly, Zernio.** Point their webhooks at the new domain.
+4. **Google sign-in.** Add `https://<domain>/api/auth/callback/google` to the OAuth client.
+5. **Before production issues OAuth (MCP) tokens:** delete any `jwks` and `oauth_*` rows a local test created (CLAUDE.md, MCP section).
 
 ## 6. After the first deploy
 
@@ -166,13 +164,11 @@ Check that it runs:
 - Open a campaign's Review & Launch page. Every check it lists must pass before Start.
 - Send one test email to an address you own before starting a real campaign.
 
-## What does not work on Vercel
+## What is different on Vercel
 
-Each of these needs one long-lived process. Use the Docker / VPS setup
-(docs/deploy-vps.md) if you need them.
+Every feature works. Two things behave differently from the Docker / VPS setup
+(docs/deploy-vps.md):
 
-- **"Call now" and the rep dialer.** The audio relay lives in memory (`src/lib/calls/repRelay.server.ts`).
-- **Cloud calling stations.** `services/call-worker` (Playwright) is its own always-on service on any host.
 - **Speed.** Work that ran every 20–30 s in-process now runs once a minute.
 - **Per-instance caches.** The 30 s integration and Sending-rules caches and the 60 s Langfuse cache are per function instance. A settings change still lands within those windows.
 
@@ -181,9 +177,8 @@ Each of these needs one long-lived process. Use the Docker / VPS setup
 | Host | Free tier (check the provider's page; these change) | Fit for AgentSDR |
 | --- | --- | --- |
 | **Vercel Hobby** | Free with no time limit. **Non-commercial only.** Cron runs at most once a day | Works with an external per-minute cron (§4), for personal or test use |
-| **Netlify Free** | 300 credits a month, a hard cap. Each production deploy costs 15 credits, and the site pauses when credits run out | Already documented (docs/deploy-netlify.md). Frequent deploys and the per-minute pass use up the credits |
 | **Cloudflare Workers Free** | 10 ms CPU per request, 3 MB compressed bundle, 100k requests a day | **Does not fit.** This app is far larger than 3 MB, and AI and import routes need far more than 10 ms of CPU |
-| **A free always-on VM** (e.g. Oracle Cloud Always Free, Arm) | No time limit (a card is required at sign-up) | **Runs everything,** including the call relay and the in-process loops, with the Docker setup in docs/deploy-vps.md and Postgres in the same compose |
+| **A free always-on VM** (e.g. Oracle Cloud Always Free, Arm) | No time limit (a card is required at sign-up) | **Runs everything** in-process, with the Docker setup in docs/deploy-vps.md and Postgres in the same compose |
 
 | Free PostgreSQL | Limits |
 | --- | --- |
@@ -191,8 +186,7 @@ Each of these needs one long-lived process. Use the Docker / VPS setup
 | Supabase Free | 500 MB per project; **pauses after a week without activity** |
 | Postgres in the VM's compose | Limited only by the VM's disk |
 
-No free web host runs this app with **every** feature and no limits. The only
-setup that is completely free with no credit cap and no time limit is the
-Docker setup on a free always-on VM. On Vercel, the free combination is
-Hobby + Neon Free + an external per-minute cron. That is allowed only for
-non-commercial use and has none of the always-on features above.
+The only setup that is completely free with no credit cap and no time limit
+is the Docker setup on a free always-on VM. On Vercel, the free combination is
+Hobby + Neon Free + an external per-minute cron, which is allowed only for
+non-commercial use.

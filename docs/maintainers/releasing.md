@@ -27,7 +27,7 @@ produces the matching image tag.
 ## Release checklist
 
 1. **CI is green on `main`** (the `CI / required` check: typecheck, lint, tests,
-   production build, recorder build, fresh-database setup and audit on
+   production build, fresh-database setup and audit on
    PostgreSQL 16, 17 and 18).
 2. **Migrations.** List every script added to `scripts/` since the last tag:
    `git log --diff-filter=A --name-only --format= vPREVIOUS..HEAD -- scripts/`.

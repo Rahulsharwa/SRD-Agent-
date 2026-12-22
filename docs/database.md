@@ -18,12 +18,9 @@ the entry point (`drizzle.config.ts` points at it) and re-exports the rest.
 | `src/lib/outreach/schema.ts` | Email campaigns, leads, mailboxes, emails, send queue, suppression list |
 | `src/lib/crm/schema.ts` | CRM workflow, conversations, sequences, knowledge |
 | `src/lib/inbox/schema.ts` | Master Inbox and inbound-delivery diagnostics |
-| `src/lib/qualification/schema.ts` | Domain qualification (feature removed; tables kept, unused) |
 | `src/lib/grid/schema.ts` | Tables (enrichment), providers and their encrypted credentials |
-| `src/lib/calls/schema.ts` | WhatsApp calls placed from the app (`call_sessions`) and call campaigns |
-| `src/lib/whatsapp/schema.ts` | WhatsApp accounts, chats and messages |
 | `src/lib/leads/schema.ts` | The lead database: `people`, `companies`, `entity_columns`, `import_runs` |
-| `src/lib/linkedin/schema.ts` | The LinkedIn tables (quoted PascalCase) |
+| `src/lib/retired/{linkedin,whatsapp,calls,modules}.ts` | Tables of the retired LinkedIn (quoted PascalCase), WhatsApp, calling and Modules features: kept with their data, never written. The domain-qualification tables are classified in the tenancy registry only. |
 
 ## Fresh installs: `db/`
 
@@ -84,9 +81,8 @@ table it does not know as drift and offers to **drop** it.
   reaches SQL only after matching a registry row, which is what makes dynamic
   column names safe. `bun run scripts/check-lead-column-drift.ts` verifies the
   registry and the physical schema agree.
-- **The LinkedIn tables are also excluded**, for the same reason: drizzle-kit
-  must have no way to alter live LinkedIn data. Change them with a one-shot
-  migration in `scripts/` and update `src/lib/linkedin/schema.ts` by hand. They
+- **The retired LinkedIn tables are also excluded**, for the same reason:
+  drizzle-kit must have no way to alter their data. They
   came from a former Prisma schema and keep quoted PascalCase names, with
   `text` ids (cuid) rather than `uuid`, to avoid an `ALTER TYPE` across every id
   and foreign key. New rows use `$defaultFn(createId)`. The archived Prisma

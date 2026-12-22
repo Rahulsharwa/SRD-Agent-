@@ -51,7 +51,7 @@ classifies each table as scoped, inherited or global.
 `baserow_connections`, `baserow_credential_versions`, `social_accounts`, `channel_settings`
 
 **What it does**
-- Holds each organization's connections: Emailit, Google Workspace/Gmail, Unipile, R2, Cal.com, Calendly, Langfuse, OpenRouter, Baserow and Zernio.
+- Holds each organization's connections: Emailit, Google Workspace/Gmail, Cal.com, Calendly, Langfuse, OpenRouter, Baserow and Zernio.
 - Keys are encrypted with `INTEGRATION_CREDENTIALS_KEY`.
 - Also holds each organization's Sending rules (daily limits, send gaps, sending hours).
 
@@ -69,7 +69,7 @@ classifies each table as scoped, inherited or global.
 - Holds identity keys for duplicate detection, lists, CSV/XLSX imports processed in chunks, and each person's research report.
 
 **Why it matters**
-- Every channel (email, LinkedIn, WhatsApp, calling, CRM) points at the same Person.
+- Every campaign, CRM record and Lead Discovery result points at the same Person.
 - Duplicate checks and suppression depend on one consistent record per identity.
 - Enrollment takes per-person transaction locks, so two campaigns cannot both claim the same person at the same moment.
 
@@ -113,41 +113,27 @@ classifies each table as scoped, inherited or global.
 - A reply that arrives is written in the **same transaction** that stops the person's outreach.
 - Follow-ups are found by querying for due rows, so the database *is* the follow-up schedule.
 
-### 7. LinkedIn and WhatsApp
+### 7. Retired channels: data kept
 
-**Tables:**
-- **LinkedIn:** `LinkedInAccount`, `Campaign`, `CampaignAccount`, `Lead`, `Message`, `Connection`, `SearchBatch`, `SearchQuery`, `SearchResult`, `WebhookEvent`, `JobRun`, `JobLog`
-- **WhatsApp:** `whatsapp_accounts`, `whatsapp_chats`, `whatsapp_messages`, `whatsapp_campaign*`, `station_message_jobs`
-
-**What it does**
-- Holds LinkedIn accounts, invitations, messages and the raw webhook ledger.
-- Holds WhatsApp numbers, chats and messages, and campaign sends.
-
-**Why it matters**
-- The per-day limits (invitations, new chats) are counted from these rows.
-- A `whatsapp_campaign_sends` row per lead and step is the claim that keeps a message from going out twice.
-- A message row is stored *before* the send, so its echo is recognised.
-
-### 8. Calling
-
-**Tables:** `call_sessions`, `call_campaigns`, `call_campaign_contacts`,
-`call_campaign_step_runs`, `calling_stations`, `call_messages`, `calling_proxies`
+**Tables:** the LinkedIn tables (quoted PascalCase: `LinkedInAccount`, `Campaign`,
+`Lead`, `Message`, …), `whatsapp_*`, `call_*`, `calling_stations` and the rest.
 
 **What it does**
-- Records every call: its upload token hash, recording location and outcome.
-- Holds calling campaigns, stations and their step claims.
+- LinkedIn, WhatsApp and calling were removed from the app in December 2026.
+  Their rows stay in the database, read only where old CRM history shows them.
+  Nothing writes to them.
 
 **Why it matters**
-- A station's row lock guarantees one call at a time per number.
-- Step-run rows (unique per lead and step) stop a step from repeating.
+- Production holds 18,000+ LinkedIn rows. Dropping these tables is a separate,
+  irreversible decision that needs a backup first.
 
-### 9. Background work: scheduler, queues and locks
+### 8. Background work: scheduler, queues and locks
 
 **Tables:** `scheduled_job_runs`, `crm_jobs`, `grid_jobs`, `grid_cell_runs`,
-`qualification_jobs`, `worker_heartbeats`, `monitoring_checks`, `recovery_holds`
+`worker_heartbeats`, `monitoring_checks`, `recovery_holds`
 
 **What it does**
-- PostgreSQL replaces a job queue. Each scheduled job claims its time slot with a unique row in `scheduled_job_runs`. That is how the per-minute background pass on Vercel/Netlify avoids running twice.
+- PostgreSQL replaces a job queue. Each scheduled job claims its time slot with a unique row in `scheduled_job_runs`. That is how the per-minute background pass on Vercel avoids running twice.
 - Workers claim jobs with `FOR UPDATE SKIP LOCKED` and advisory locks (`pg_advisory_xact_lock`).
 - Workers write heartbeats to `worker_heartbeats`.
 
@@ -155,7 +141,7 @@ classifies each table as scoped, inherited or global.
 - Several app instances, or a rolling deploy, can run at once without doing the same work twice.
 - No extra queue service is needed.
 
-### 10. AI agents and usage
+### 9. AI agents and usage
 
 **Tables:** `agent_prompt_versions`, `agent_prompt_runs`, `agent_model_versions`,
 `agent_workflow_versions`, `organization_profile_versions`, `api_usage_events`,
@@ -171,7 +157,7 @@ classifies each table as scoped, inherited or global.
 - Every draft records which prompt version and research row it came from.
 - Budgets that pause AI spending are enforced from these counts.
 
-### 11. Lead Discovery, Tables (grid) and Baserow sync
+### 10. Lead Discovery, Tables (grid) and Baserow sync
 
 **Tables:** `discovery_*`, `grid_workbooks`, `grid_tables`, `grid_columns`,
 `grid_rows`, `grid_folders`, `baserow_*` (sync outbox, row map, conflicts, cursors)
@@ -185,7 +171,7 @@ classifies each table as scoped, inherited or global.
 - Because the triggers write in the same transaction, a change cannot be saved without also being queued for Baserow (the "transactional outbox").
 - Checkpoints let long discovery runs resume after a restart.
 
-### 12. Analytics and tracking
+### 11. Analytics and tracking
 
 **Tables:** `email_events`, `email_engagement`, `campaign_daily_metrics`,
 `social_analytics_snapshots`
@@ -197,7 +183,7 @@ classifies each table as scoped, inherited or global.
 - Bounces and complaints feed suppression and sender health.
 - The dashboards read these tables.
 
-### 13. Social media
+### 12. Social media
 
 **Tables:** `social_settings`, `social_accounts`, `social_reviews`,
 `social_dispatches`, `social_outbox`, `social_webhook_events`
@@ -208,7 +194,7 @@ classifies each table as scoped, inherited or global.
 **Why it matters**
 - The outbox makes sure an approved post is published once, and the record shows who approved it.
 
-### 14. Meetings and scheduling
+### 13. Meetings and scheduling
 
 **Tables:** `meeting_proposals`, `crm_meetings`
 
@@ -218,7 +204,7 @@ classifies each table as scoped, inherited or global.
 **Why it matters**
 - The system only tells a prospect "Booked" after a verified row exists.
 
-### 15. Audit, compliance and offboarding
+### 14. Audit, compliance and offboarding
 
 **Tables:** `audit_events`, `crm_person_contact_policies`,
 `outreach_suppression_list`, `tenant_deletion_jobs`, `tenant_deletion_resources`
@@ -231,7 +217,7 @@ classifies each table as scoped, inherited or global.
 **Why it matters**
 - These rows are the proof of consent and opt-out handling that email law (CAN-SPAM, GDPR) expects. Losing them means you cannot show why someone was emailed, or that an opt-out was honoured.
 
-### 16. Schema history
+### 15. Schema history
 
 `scripts/*.ts|js` are one-shot migrations run by hand. `db/schema.sql` is the
 generated current schema (CLAUDE.md, "`scripts/` is database migration history").

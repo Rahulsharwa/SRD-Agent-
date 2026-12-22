@@ -1,12 +1,12 @@
 ---
 title: "Introduction"
-description: "The platform is an open-source, self-hosted AI SDR: find leads, reach them on email, LinkedIn and WhatsApp, and work every reply from one place."
+description: "The platform is an open-source, self-hosted AI SDR: find leads, reach them by email, and work every reply from one place."
 icon: "book-open"
 ---
 
-The platform does the work of a sales development team. It stores the people you sell to, reaches them on email, LinkedIn and WhatsApp, and when they reply it reads the message, sorts it, drafts the next one and keeps follow-ups on time. You approve what goes out, in the app or from an AI assistant you connect ([AI assistants](/mcp)).
+The platform does the work of a sales development team. It stores the people you sell to, reaches them by email, and when they reply it reads the message, sorts it, drafts the next one and keeps follow-ups on time. You approve what goes out, in the app or from an AI assistant you connect ([AI assistants](/mcp)).
 
-Most outbound setups stitch together a lead database, an enrichment tool, an email sequencer, a LinkedIn tool, a dialer and a CRM, each with its own copy of your leads. The platform keeps one lead record per person, so a reply on LinkedIn shows up in the same queue as everything else.
+Most outbound setups stitch together a lead database, an enrichment tool, an email sequencer and a CRM, each with its own copy of your leads. The platform keeps one lead record per person, so every reply shows up in the same queue.
 
 ## Who it is for
 
@@ -16,9 +16,9 @@ Most outbound setups stitch together a lead database, an enrichment tool, an ema
 
 ## Open source, self-hosted, your keys
 
-The platform is released under the MIT License. You run it yourself: one Next.js application on one PostgreSQL database, with no hosted service in the middle. Your leads, conversations and recordings stay in infrastructure you control.
+The platform is released under the MIT License. You run it yourself: one Next.js application on one PostgreSQL database, with no hosted service in the middle. Your leads and conversations stay in infrastructure you control.
 
-You bring your own accounts. Each organization connects its own Google Workspace, Unipile, Cloudflare R2, OpenRouter and enrichment keys inside the app, so there are no seats or per-contact fees from the platform. You pay for your server and for the services you connect.
+You bring your own accounts. Each organization connects its own Google Workspace (or Emailit), OpenRouter and enrichment keys inside the app, so there are no seats or per-contact fees from the platform. You pay for your server and for the services you connect.
 
 ## The loop
 
@@ -30,13 +30,13 @@ You bring your own accounts. Each organization connects its own Google Workspace
     Tables fills in emails, phone numbers and company data from the enrichment providers you connect, and AI columns research or write per row.
   </Step>
   <Step title="Reach">
-    Campaigns send from your own mailboxes, LinkedIn accounts and WhatsApp numbers, inside sending hours and daily limits that protect those accounts.
+    Campaigns send from your own mailboxes, inside sending hours and daily limits that protect those accounts.
   </Step>
   <Step title="Reply">
-    Replies from every channel land in one queue. AI classifies each one, shows its reason and drafts an answer.
+    Replies land in one queue. AI classifies each one, shows its reason and drafts an answer.
   </Step>
   <Step title="Close">
-    You review drafts, the pipeline moves, and Analytics shows which channels turn conversations into meetings and customers.
+    You review drafts, the pipeline moves, and Analytics shows which campaigns turn conversations into meetings and customers.
   </Step>
 </Steps>
 
@@ -62,17 +62,11 @@ You bring your own accounts. Each organization connects its own Google Workspace
   <Card title="Email" icon="mail" href="/email/campaigns">
     Sequences from your Google Workspace mailboxes.
   </Card>
-  <Card title="LinkedIn" icon="linkedin" href="/linkedin/campaigns">
-    Connection requests and messages through Unipile.
-  </Card>
-  <Card title="WhatsApp" icon="message-circle" href="/whatsapp/campaigns">
-    Message campaigns and recorded calls.
-  </Card>
   <Card title="AI CRM" icon="inbox" href="/crm/overview">
     Classification, drafts, Action required and the pipeline.
   </Card>
   <Card title="Analytics" icon="chart-line" href="/analytics">
-    Replies, meetings and customers by channel.
+    Replies, meetings and customers by campaign.
   </Card>
   <Card title="AI assistants" icon="robot" href="/mcp">
     Work Action required from Claude or any MCP client.

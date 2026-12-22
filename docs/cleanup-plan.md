@@ -1,8 +1,22 @@
 # Cleanup plan: removing what AgentSDR does not use (for review)
 
-Status: **plan only, nothing deleted yet.** This was written on 22 Dec 2026
-from an audit of branch `campaign-types-v2`. Approve or change the
-decisions in §2, and the work in §5 follows them.
+Status: **done (22 Dec 2026).** Written from an audit of branch
+`campaign-types-v2`; the decisions below were then made and carried out.
+
+**Removed:** calling (AI and rep, stations, the recorder extension, the
+call worker), LinkedIn, WhatsApp, Unipile and Cloudflare R2, domain
+qualification, the Modules switch, Netlify (guide, config, the
+`@netlify/database` package and the `NETLIFY_DB_URL` fallback), the
+markdown files in §3, and the Tables "LinkedIn campaign" option.
+
+**Kept:** Social media, Tables (grid, email campaigns only), Initial
+Outreach and Imported Leads, MCP and the public API, the Vercel and VPS
+deploy guides, and **every database table and its data** (the retired
+tables' definitions live in `src/lib/retired/`; nothing writes to them).
+The serverless check for Netlify in `src/lib/runtime/backgroundWork.ts`
+stays as a safety guard against double sends.
+
+What follows is the original plan, kept as the record.
 
 ## 1. What the audit found
 

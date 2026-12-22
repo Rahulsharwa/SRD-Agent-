@@ -78,7 +78,7 @@ This is the recommended install. You download one file, set a few secrets, and r
   </Step>
 
   <Step title="Next steps">
-    - **Connect your services** in **Settings**: [Google Workspace](/integrations/google-workspace) for Gmail, [Unipile](/integrations/unipile) for LinkedIn and WhatsApp, [Cloudflare R2](/integrations/cloudflare-r2) for recordings, [OpenRouter](/integrations/openrouter) for AI, and [enrichment providers](/integrations/enrichment-providers). They are connected inside the app, per organization, never in this file. Overview: [Integrations](/integrations).
+    - **Connect your services** in **Settings**: [Google Workspace](/integrations/google-workspace) for Gmail, [OpenRouter](/integrations/openrouter) for AI, and [enrichment providers](/integrations/enrichment-providers). They are connected inside the app, per organization, never in this file. Overview: [Integrations](/integrations).
     - **Invite teammates** from Settings, Members. Invitation email needs `RESEND_API_KEY` and `AUTH_EMAIL_FROM` ([Resend](/integrations/resend)); without them each link is written to `docker compose logs app`, where you can copy it.
     - **Put it on a domain** with HTTPS: [Going to production](/self-hosting/production).
   </Step>
@@ -138,7 +138,7 @@ Two things must be backed up together:
 
 2. **Your `INTEGRATION_CREDENTIALS_KEY`** (the `.env` file, or your edited `docker-compose.yml`). A database restored without it cannot decrypt the saved integrations, and each one has to be reconnected.
 
-Call recordings live in Cloudflare R2, not in the database; back up that bucket separately. More in [Backups and restore](/self-hosting/production#backups-and-restore).
+More in [Backups and restore](/self-hosting/production#backups-and-restore).
 
 ## Stopping and removing
 
@@ -231,7 +231,7 @@ This is the file in the repository root, for copying if you cannot download it.
 # safe: it decrypts every saved integration credential, and a database restored
 # without it cannot read them.
 #
-# Third-party services (Unipile, Google Workspace, Cloudflare R2, OpenRouter, …)
+# Third-party services (Google Workspace, Emailit, Cal.com, OpenRouter, …)
 # are not configured here: you connect them inside the app, per organization.
 
 name: agentsdr
@@ -313,7 +313,7 @@ volumes:
     Domain, HTTPS, email, backups, upgrades.
   </Card>
   <Card title="Integrations" icon="plug" href="/integrations">
-    Connect Gmail, Unipile, R2, OpenRouter.
+    Connect Gmail, Cal.com, OpenRouter.
   </Card>
   <Card title="Configuration reference" icon="sliders-horizontal" href="/configuration">
     Every environment variable.

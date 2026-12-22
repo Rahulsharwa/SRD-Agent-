@@ -14,8 +14,8 @@ the step-by-step guides are linked in [Choose your path](#choose-your-path).
 |---|---|
 | The app | One Next.js server (Bun in the Docker image), listening on port 3000. It serves the UI, the API and the webhooks. |
 | PostgreSQL | The only datastore. It holds everything, including your integrations' credentials, encrypted. |
-| In-process workers | Started inside the app when it boots (`src/instrumentation.ts`): the email send loop, the WhatsApp campaign sender, the Tables enrichment worker and the CRM worker. Nothing to configure. See [Scheduled jobs](#scheduled-jobs). |
-| Scheduled jobs | Also inside the app in production: the daily rollover, LinkedIn outreach and webhook replay. No cron container. |
+| In-process workers | Started inside the app when it boots (`src/instrumentation.ts`): the email send loop, the Tables enrichment worker and the CRM worker. Nothing to configure. See [Scheduled jobs](#scheduled-jobs). |
+| Scheduled jobs | Also inside the app in production: the daily rollover, CRM follow-ups, Lead Discovery, monitoring and history pruning. No cron container. |
 
 The app is designed to run as a **single instance**. The outreach sender loop
 has no distributed lock; two instances would each send. Do not scale `app` to
@@ -28,14 +28,14 @@ the outreach scheduler is not.)
   tested on 16, 17 and 18.
 - Either Docker (with Compose), or Node.js 20.9+ / Bun 1.2+ to run from source.
   The Docker image and the repository's tooling use Bun.
-- A public HTTPS origin if you want webhooks to reach you (Unipile, Gmail push)
+- A public HTTPS origin if you want webhooks to reach you (Gmail push, Emailit, Cal.com)
   and email links to work for other people.
 - A [Resend](https://resend.com) account, only if you will invite people or
   need password-reset email (see [Email](#email)).
 
 ## Outside accounts you will need
 
-Third-party services (Unipile, Google Workspace, Cloudflare R2, OpenRouter,
+Third-party services (Google Workspace, Emailit, Cal.com, OpenRouter,
 enrichment providers) are not configured in the environment. You connect them
 from inside the app, per organization. See [integrations.md](integrations.md).
 Each feature switches on once the service it needs is connected.
@@ -44,8 +44,6 @@ Each feature switches on once the service it needs is connected.
 |---|---|---|---|
 | Resend | Sign-up verification, password reset and invitation email (per instance, in the environment) | Inviting anyone | [Resend](integrations/resend.mdx) |
 | Google Workspace | Sending and reading Gmail through a service account | Email outreach and the inbox | [Google Workspace](integrations/google-workspace.mdx), [Gmail reply sync](integrations/gmail-reply-sync.mdx) |
-| Unipile | LinkedIn and WhatsApp accounts, messaging and calling | LinkedIn, WhatsApp | [Unipile](integrations/unipile.mdx) |
-| Cloudflare R2 | Call recordings and contact photos | WhatsApp call recording | [Cloudflare R2](integrations/cloudflare-r2.mdx) |
 | OpenRouter | Every AI feature, on your own key | AI drafts, classification, AI columns | [OpenRouter](integrations/openrouter.mdx) |
 | Enrichment providers | Tables columns | Tables enrichment | [Enrichment providers](integrations/enrichment-providers.mdx) |
 | Google OAuth client | "Continue with Google" sign-in (optional) | Google sign-in | [Google sign-in](integrations/google-sign-in.mdx) |
@@ -104,8 +102,8 @@ goes out through the Gmail accounts you connect. Details:
 
 The scheduled jobs run inside the app in production, so there is no cron
 container and nothing to schedule: the daily rollover (email send queues, Gmail
-watch renewal, LinkedIn daily limits), LinkedIn outreach every 30 minutes,
-LinkedIn webhook replay every 10 minutes, and history pruning. The rollover
+watch renewal), CRM follow-ups every 5 minutes, Lead Discovery resumption,
+monitoring checks, analytics refreshes and history pruning. The rollover
 happens at the start of each organization's day, set in Settings, Organization,
 Defaults (**Time zone** and **New day starts at**; UTC and 00:00 by default).
 `INTERNAL_SCHEDULER=false` turns the jobs off if you prefer an external cron

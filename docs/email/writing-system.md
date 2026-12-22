@@ -352,8 +352,7 @@ How it is wired in:
 
 - **`email/writing-system`** (`src/lib/prompts/email.ts`) holds the protected
   rules (§2, §10, §12 in short). It is added to every CRM email draft's system
-  prompt and to every AI campaign email's instructions. Chat channels
-  (LinkedIn, WhatsApp) keep their own rules and get no bullets.
+  prompt and to every AI campaign email's instructions.
 - **Quality check** (`src/lib/email/quality.ts`): 2–3 bullets unless the
   message is short, at most one link, no filler or pressure phrases, no
   fake "Re:", no repeated bullets. A CRM email draft that fails is rewritten

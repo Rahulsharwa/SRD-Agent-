@@ -1,7 +1,7 @@
 # Growth Workspace
 
 A self-hosted, multi-tenant platform for sales development: build lead lists,
-reach people on email, LinkedIn and WhatsApp, and work every reply from one
+reach people by email, and work every reply from one
 AI-assisted CRM. Each client organization works in its own isolated
 workspace, under its own name, logo and colours.
 
@@ -17,10 +17,6 @@ change it for a deployment, and give each organization its own branding in
   qualify companies and people.
 - **Email outreach.** Campaigns with sequences, merge fields, per-mailbox
   limits and sending hours, campaign priority, and a shared inbox.
-- **LinkedIn outreach.** Invitations, messages and follow-ups through
-  Unipile.
-- **WhatsApp.** Message campaigns, AI and rep-driven calling campaigns,
-  cloud calling stations and a Chrome call-recorder extension.
 - **AI CRM.** Replies are classified, drafts are written for review,
   follow-ups run on sequences, meetings and referrals are tracked, and the
   Action required queue shows what needs a person.
@@ -35,8 +31,7 @@ change it for a deployment, and give each organization its own branding in
 
 Every piece of business data belongs to exactly one organization. Each
 request, job and webhook runs inside one organization's scope, and code that
-forgets fails closed. Integrations (mail, LinkedIn, WhatsApp, storage, AI
-models) are connected and encrypted per organization.
+forgets fails closed. Integrations (mail, meetings, AI models, enrichment) are connected and encrypted per organization.
 
 Branding is per organization too:
 
@@ -108,11 +103,8 @@ src/app/                 Pages (App Router) and API routes
 src/lib/<domain>/        Business logic, schema and queries per domain
 src/lib/branding/        Per-organization branding
 src/components/          React components, one folder per domain
-src/jobs, src/functions  LinkedIn sending engine
-src/services/            Unipile API clients
 db/                      schema.sql (generated snapshot) and seed.sql
 scripts/                 Migration history, audits, database tooling, e2e checks
-extensions/whatsapp-recorder/   Chrome extension that dials and records WhatsApp calls
 docker/, docker-compose.yml     Self-hosting
 docs/                    Documentation source (Mintlify)
 ```
@@ -129,9 +121,7 @@ CSS with AlignUI, and Bun.
 
 ## Security and responsible use
 
-- Leads, conversations and analytics live in your PostgreSQL; call
-  recordings in your own storage bucket, reached only through short-lived
-  signed links.
+- Leads, conversations and analytics live in your PostgreSQL.
 - Every saved API key and token is encrypted with AES-256-GCM.
 - An end-to-end suite signs in as a second organization and proves it can
   see, change and count nothing of the first.
@@ -139,10 +129,8 @@ CSS with AlignUI, and Bun.
   sending, and outbound work can be paused instantly.
 
 The platform contacts people on your behalf, so how it is used is your
-responsibility. LinkedIn's terms do not allow automation; WhatsApp bans
-numbers that send unsolicited bulk messages; cold email is regulated by laws
-such as CAN-SPAM, GDPR and CASL; and many places require consent before a
-call is recorded. Read [docs/responsible-use.md](docs/responsible-use.md)
+responsibility. Cold email is regulated by laws such as CAN-SPAM, GDPR and
+CASL. Read [docs/responsible-use.md](docs/responsible-use.md)
 before you start. Report vulnerabilities privately; see
 [SECURITY.md](SECURITY.md).
 

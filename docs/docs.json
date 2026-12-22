@@ -2,7 +2,7 @@
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
   "name": "Growth Workspace",
-  "description": "Find leads, reach them on email, LinkedIn and WhatsApp, and let AI work every reply, from one multi-tenant workspace you run yourself.",
+  "description": "Find leads, reach them by email, and let AI work every reply, from one multi-tenant workspace you run yourself.",
   "colors": {
     "primary": "#335cff",
     "light": "#5b7bff",
@@ -65,22 +65,6 @@
             ]
           },
           {
-            "group": "LinkedIn",
-            "pages": [
-              "linkedin/accounts",
-              "linkedin/campaigns",
-              "linkedin/messages"
-            ]
-          },
-          {
-            "group": "WhatsApp",
-            "pages": [
-              "whatsapp/accounts",
-              "whatsapp/campaigns",
-              "whatsapp/calling"
-            ]
-          },
-          {
             "group": "AI CRM",
             "pages": [
               "crm/overview",
@@ -139,8 +123,6 @@
               "integrations",
               "integrations/google-workspace",
               "integrations/gmail-reply-sync",
-              "integrations/unipile",
-              "integrations/cloudflare-r2",
               "integrations/openrouter",
               "integrations/langfuse",
               "integrations/enrichment-providers",
