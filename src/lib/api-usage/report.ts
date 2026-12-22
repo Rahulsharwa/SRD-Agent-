@@ -2,7 +2,7 @@ import "server-only";
 
 import { and, desc, eq, gte, lt, sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { inOrg } from "@/lib/tenancy/scope";
+import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 import { apiUsageEvents as events } from "./schema";
 
 export const USAGE_VIEWS = { overview: "Overview", model: "AI Model Analytics", provider: "Integration Analytics", agent: "Agent Analytics" } as const;
@@ -67,6 +67,53 @@ export async function apiUsageReport(filters: {
     }).from(events).where(scope).orderBy(desc(events.occurredAt), desc(events.id)).limit(50),
   ]);
   return { metrics: metrics[0], grouped, monthly, recent };
+}
+
+/** Cost divided by a count; null when either is missing (no division by zero, no made-up price). */
+export function perUnit(cost: string | null, count: number) {
+  const value = Number(cost);
+  return cost !== null && Number.isFinite(value) && count > 0 ? value / count : null;
+}
+
+/**
+ * Cost per result in a date range: spend (reported cost, else the estimate)
+ * per campaign with the leads it was spent on and the meetings booked in the
+ * same range with that campaign's people, and the same three overall. A
+ * meeting counts for every campaign its person was in.
+ */
+export async function costPerResult(period: string, start?: string, end?: string) {
+  const dates = usageDates(period, start, end);
+  const from = sql`${dates.from.toISOString()}::timestamptz`;
+  const before = sql`${dates.before.toISOString()}::timestamptz`;
+  const org = sql`${currentOrganizationId()}::uuid`;
+  const inRange = sql`organization_id = ${org} and occurred_at >= ${from} and occurred_at < ${before}`;
+  const [campaigns, [totals]] = await Promise.all([
+    db.execute<{ campaignId: string; name: string | null; cost: string | null; leads: number; meetings: number }>(sql`
+      with spend as (
+        select campaign_id, (sum(coalesce(actual_cost, estimated_cost)) filter (where currency = 'USD'))::text as cost,
+          count(distinct lead_id)::int as leads
+        from api_usage_events where ${inRange} and campaign_id is not null group by campaign_id
+      ), meetings as (
+        select c.id::text as campaign_id, count(distinct m.id)::int as n
+        from crm_meetings m
+        join outreach_leads l on l.person_id = m.person_id
+        join outreach_campaigns c on c.id = l.campaign_id and c.organization_id = ${org}
+        where m.organization_id = ${org} and m.booked_at >= ${from} and m.booked_at < ${before}
+        group by 1
+      )
+      select s.campaign_id as "campaignId", coalesce(oc.name, dc.name) as name, s.cost, s.leads, coalesce(mt.n, 0)::int as meetings
+      from spend s
+      left join outreach_campaigns oc on oc.organization_id = ${org} and oc.id::text = s.campaign_id
+      left join discovery_campaigns dc on dc.organization_id = ${org} and dc.id::text = s.campaign_id
+      left join meetings mt on mt.campaign_id = s.campaign_id
+      order by s.cost::numeric desc nulls last
+      limit 50`),
+    db.execute<{ cost: string | null; leads: number; meetings: number }>(sql`
+      select (select (sum(coalesce(actual_cost, estimated_cost)) filter (where currency = 'USD'))::text from api_usage_events where ${inRange}) as cost,
+        (select count(distinct lead_id)::int from api_usage_events where ${inRange} and lead_id is not null) as leads,
+        (select count(*)::int from crm_meetings where organization_id = ${org} and booked_at >= ${from} and booked_at < ${before}) as meetings`),
+  ]);
+  return { campaigns: [...campaigns], totals: totals ?? { cost: null, leads: 0, meetings: 0 } };
 }
 
 export async function generationUsage(requestId: string) {

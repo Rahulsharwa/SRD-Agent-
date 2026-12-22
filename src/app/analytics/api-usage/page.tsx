@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { PageContainer, PageHeader } from "@/components/page/PageHeader";
 import { buttonClass, inputClass, primaryClass } from "@/components/v2/controls";
-import { USAGE_VIEWS, apiUsageReport, type UsageView } from "@/lib/api-usage/report";
+import { USAGE_VIEWS, apiUsageReport, costPerResult, perUnit, type UsageView } from "@/lib/api-usage/report";
 import { requirePageOrgContext } from "@/lib/auth/context";
 import { runInOrganization } from "@/lib/tenancy/scope";
 
 export const metadata = { title: "API usage and cost" };
 const endpoint = "/analytics/api-usage";
+const perMoney = (value: number | null) => value === null ? "–" : `$${value.toLocaleString("en-US", { maximumFractionDigits: 4, minimumFractionDigits: 2 })}`;
 const money = (value: string | null) => value === null ? "Unavailable" : `$${Number(value).toLocaleString("en-US", { maximumFractionDigits: 10, minimumFractionDigits: 2 })}`;
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -17,7 +18,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const ctx = await requirePageOrgContext();
   const period = field("period") || "7d";
   const filters = { view, period, start: field("start"), end: field("end"), provider: field("provider"), agent: field("agent"), model: field("model"), campaign: field("campaign") };
-  const report = await runInOrganization(ctx.organizationId, () => apiUsageReport(filters));
+  const [report, results] = await runInOrganization(ctx.organizationId, () => Promise.all([
+    apiUsageReport(filters), costPerResult(filters.period, filters.start, filters.end),
+  ]));
   const { metrics, grouped, monthly, recent } = report;
   const maxCalls = Math.max(1, ...grouped.map((item) => item.calls));
   const simulated = filters.provider === "discovery-fixture";
@@ -57,6 +60,35 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             </section>
           ))}
         </div>
+        <section className="rounded-xl border border-stroke-soft-200 p-4">
+          <h3 className="text-label-md">Cost per result</h3>
+          <p className="mt-1 text-paragraph-xs text-text-sub-600">
+            Spend in this date range (reported cost, else the estimate) for every provider, against the leads it was spent on and
+            the meetings booked in the same range. A meeting counts for each campaign its person was in. Only the date range applies here.
+          </p>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {([["Per lead", perUnit(results.totals.cost, results.totals.leads), `${results.totals.leads} leads`],
+              ["Per booked meeting", perUnit(results.totals.cost, results.totals.meetings), `${results.totals.meetings} meetings`],
+              ["Total spend", perUnit(results.totals.cost, 1), "all providers"]] as const).map(([label, value, note]) => (
+              <div key={label} className="rounded-lg bg-bg-weak-50 p-3">
+                <p className="text-paragraph-xs text-text-sub-600">{label}</p>
+                <p className="mt-1 text-label-md text-text-strong-950">{perMoney(value)}</p>
+                <p className="text-paragraph-xs text-text-sub-600">{note}</p>
+              </div>
+            ))}
+          </div>
+          {results.campaigns.length > 0 ? <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[36rem] text-left text-paragraph-xs">
+              <thead><tr>{["Campaign", "Spend", "Leads", "Per lead", "Meetings", "Per meeting"].map((title) =>
+                <th scope="col" className="p-2" key={title}>{title}</th>)}</tr></thead>
+              <tbody>{results.campaigns.map((row) => <tr className="border-t border-stroke-soft-200" key={row.campaignId}>
+                <td className="p-2 break-all">{row.name ?? row.campaignId}</td><td className="p-2">{perMoney(perUnit(row.cost, 1))}</td>
+                <td className="p-2">{row.leads}</td><td className="p-2">{perMoney(perUnit(row.cost, row.leads))}</td>
+                <td className="p-2">{row.meetings}</td><td className="p-2">{perMoney(perUnit(row.cost, row.meetings))}</td>
+              </tr>)}</tbody>
+            </table>
+          </div> : <p className="mt-3 text-paragraph-sm text-text-sub-600">No spend was recorded against a campaign in this range.</p>}
+        </section>
         <div className="grid gap-3 lg:grid-cols-2">
           <section className="rounded-xl border border-stroke-soft-200 p-4">
             <h3 className="text-label-md">{view === "overview" ? "Daily activity" : USAGE_VIEWS[view]}</h3>

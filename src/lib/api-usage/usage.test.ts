@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { budgetRulesSchema, budgetWindow } from "./budget-config";
-import { usageDates } from "./report";
+import { perUnit, usageDates } from "./report";
 import { openRouterUsage } from "./track";
 import { agentModelConfig, DEFAULT_AGENT_MODEL_CONFIG } from "@/lib/agent-models/config";
 
@@ -37,5 +37,14 @@ describe("usage accounting", () => {
     expect(budgetRulesSchema.safeParse([rule, { ...rule, target: "irrelevant" }]).success).toBe(false);
     const route = { provider: "openrouter", modelId: "test/model" };
     expect(agentModelConfig.safeParse({ ...DEFAULT_AGENT_MODEL_CONFIG, primary: route, fallback: route }).success).toBe(false);
+  });
+});
+
+describe("cost per result", () => {
+  test("divides reported spend by a count, and never by zero or a missing cost", () => {
+    expect(perUnit("1.5", 3)).toBe(0.5);
+    expect(perUnit("0", 4)).toBe(0);
+    expect(perUnit("2", 0)).toBeNull();
+    expect(perUnit(null, 5)).toBeNull();
   });
 });

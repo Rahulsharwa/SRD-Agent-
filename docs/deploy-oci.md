@@ -400,6 +400,23 @@ risky work.
 | **5xx rate** | The app log in OCI Logging (search `"level":"error"`); roll back if a deploy caused it. |
 | **Spend at 80 % / 100 %** | `spend.budget`: an organization's budget on its API Usage page is near or at its limit. At 100 % the calls it covers are refused (model calls, and Apify, SignalHire and EmailVerify calls), recorded as `blocked`; Lead Discovery pauses with a note, and an approval budget waits for an owner to resume it. `spend.platform_cap`: model spend across every organization reached `PLATFORM_MONTHLY_AI_CAP_USD` and every AI call is refused until the month turns or the cap is raised. Raise either only on purpose. |
 
+### Slow queries
+
+The database container preloads `pg_stat_statements`. Once a week, or when
+the app feels slow, on the DB VM:
+
+```sh
+docker compose -f /opt/agentsdr/docker-compose.oci-db.yml exec db psql -U agentsdr -d agentsdr -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"
+docker compose -f /opt/agentsdr/docker-compose.oci-db.yml exec db psql -U agentsdr -d agentsdr -c "
+  SELECT round(total_exec_time) AS total_ms, calls, round(mean_exec_time::numeric, 1) AS mean_ms, left(query, 120) AS query
+  FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 15"
+```
+
+A query that leads by total time and filters on columns no index starts
+with gets an index, as its own migration (`CREATE INDEX CONCURRENTLY`, in a
+file that starts with `-- migrate:no-transaction`; CLAUDE.md). Reset the
+counters afterwards with `SELECT pg_stat_statements_reset()`.
+
 ### Emergency pause
 
 Everything that sends can be paused without a deploy: put the flags in
