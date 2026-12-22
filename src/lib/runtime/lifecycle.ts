@@ -34,6 +34,8 @@ export function lifecycle(): Readonly<Lifecycle> {
 
 export type ReadinessInput = {
   database: { ok: true; ms: number } | { ok: false; reason: string };
+  /** Migrations this build ships that the database has not recorded (scripts/db/migrate.ts). */
+  pendingMigrations: string[] | null;
   workersStarted: boolean;
   shuttingDown: boolean;
 };
@@ -44,6 +46,8 @@ export type Readiness = { ready: boolean; checks: Record<string, { ok: boolean; 
 export function readiness(input: ReadinessInput): Readiness {
   const checks: Readiness["checks"] = {
     database: input.database.ok ? { ok: true, detail: `${input.database.ms} ms` } : { ok: false, detail: input.database.reason },
+    schema: input.pendingMigrations === null ? { ok: false, detail: "unknown" }
+      : input.pendingMigrations.length ? { ok: false, detail: `pending: ${input.pendingMigrations.join(", ")}` } : { ok: true },
     workers: input.workersStarted ? { ok: true } : { ok: false, detail: "starting" },
     shutdown: input.shuttingDown ? { ok: false, detail: "shutting down" } : { ok: true },
   };

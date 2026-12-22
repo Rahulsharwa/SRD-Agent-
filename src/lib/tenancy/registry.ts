@@ -218,6 +218,9 @@ export const GLOBAL: readonly string[] = [
   "recovery_holds",
   "tenant_deletion_jobs",
   "tenant_deletion_resources",
+  // The schema migrations applied after the fresh-install snapshot
+  // (scripts/db/migrate.ts); platform-wide, never organization data.
+  "schema_migrations",
 ];
 
 /**

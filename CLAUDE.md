@@ -33,6 +33,34 @@ Do not delete them as dead code. Conventions:
 Longer term this should move to real Drizzle migrations; until then, treat
 `scripts/` as the source of truth for schema history.
 
+## New schema changes: `db/migrations/`, expand then contract
+
+From December 2026 a schema change is a SQL file
+`db/migrations/<YYYYMMDDHHMM>-<name>.sql` (the unprefixed files there are
+history, applied by their `scripts/add-*.ts`). `bun run db:migrate`
+(`scripts/db/migrate.ts`) applies the ones the database has not recorded in
+`schema_migrations`, each in a transaction, under an advisory lock; the
+Docker entrypoint runs it before the app starts, and readiness
+(`/api/health/ready`) stays 503 until every migration the build ships is
+applied. Rules (`src/lib/schemaMigrations/rules.ts`, checked by
+`bun run db:migrate:lint` in CI):
+
+- **Expand only.** A release may add tables, nullable or defaulted columns,
+  indexes and constraints existing rows satisfy, so the previous image keeps
+  working on the new schema and a rollback is just the previous image. A
+  drop, rename, type change or SET NOT NULL waits for a later release, once
+  no running image uses the old shape, and carries a
+  `-- contract: <why it is safe now>` line.
+- **Re-runnable.** Guard with IF NOT EXISTS: a fresh install applies
+  `db/schema.sql` and then every migration again.
+- **Append-only.** Never edit an applied migration; the runner refuses a
+  changed checksum. Add a new one.
+- `CREATE INDEX CONCURRENTLY` goes in its own file starting with
+  `-- migrate:no-transaction`.
+- Afterwards update the Drizzle schema and regenerate the snapshot with
+  `bun run db:schema:dump` (the snapshot went stale once; a fresh install
+  lacked 32 tables).
+
 ## Schema layout
 
 Drizzle table definitions live in domain-scoped files, not one central schema:
