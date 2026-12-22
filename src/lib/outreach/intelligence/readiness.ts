@@ -11,6 +11,20 @@ export function campaignAgents(campaign: { v2: boolean; steps: number }): AgentI
   return campaign.v2 ? ["v2Research", "v2Sequence", "v2FirstTouch", "v2FollowUp"] : ["outreach", ...(campaign.steps > 1 ? ["followUp" as const] : [])];
 }
 
+/**
+ * The agents whose published prompts a campaign needs to SEND, each by its
+ * role (the launch gate, review.ts). A V2 campaign: the Lead research report
+ * (each person's research, once), the Campaign email plan, the First-touch
+ * writer (the first email) and, past one step, the Follow-up writer. The
+ * Sequence writer only writes Preview samples, never a sent email, so it is
+ * the builder's concern (campaignAgents), not the launch's. Replies are
+ * detected and stop the sequence at ingest, with no agent involved.
+ */
+export function liveCampaignAgents(campaign: { v2: boolean; steps: number }): AgentId[] {
+  if (!campaign.v2) return campaignAgents(campaign);
+  return ["research", "v2Research", "v2FirstTouch", ...(campaign.steps > 1 ? ["v2FollowUp" as const] : [])];
+}
+
 /** What the builder knows about the AI a campaign needs, checked on the server. */
 export type BuilderReadiness = {
   /** OpenRouter (BYOK) is connected. */

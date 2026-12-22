@@ -17,6 +17,7 @@ import { InlineError } from "@/components/system/InlineError";
 import { useResource } from "@/components/system/useResource";
 import { useDebounced } from "@/components/system/useDebounced";
 import { toast } from "@/components/system/toast";
+import { useDialogs } from "@/components/DialogProvider";
 import { emptySelection, pageState, selectAllMatching, selectedCount, toPayload, type Selection } from "@/components/system/selection";
 import { api, ApiError, HOLD_LABEL, type DraftList, type DraftRow } from "./api";
 
@@ -225,6 +226,25 @@ function Enrolled({ campaignId, onTotal, onAdd }: { campaignId: string; onTotal:
   const search = useDebounced(q);
   const { data, loading, refreshing, error, reload } = useResource<DraftList>(`/api/outreach/campaigns/${campaignId}/intelligence?drafts=1&step=1&page=${page}&q=${encodeURIComponent(search)}`);
   useEffect(() => { if (data && !search) onTotal(data.total); }, [data, onTotal, search]);
+  const dialogs = useDialogs();
+  const [recording, setRecording] = useState(false);
+  /** One permission statement for every lead here without one (launch needs it; emailit/campaign.ts recordCampaignConsent). */
+  async function recordPermission() {
+    const evidence = await dialogs.prompt({
+      title: "Record permission to email these leads",
+      description: "Say where their permission came from and when, e.g. \"Registered for IMTEX 2026 and opted in to exhibitor emails, Jan 2026\". It is saved on every lead in this campaign that has no permission recorded yet; leads that already have one keep theirs.",
+      label: "Where the permission came from", confirmLabel: "Record permission",
+    });
+    if (evidence === null) return;
+    setRecording(true);
+    try {
+      const result = await api<{ recorded: number }>(`/api/outreach/campaigns/${campaignId}/emailit`, { method: "PUT", body: { action: "consent-all", evidence } });
+      toast.success(result.recorded ? `Permission recorded for ${result.recorded.toLocaleString("en-US")} lead${result.recorded === 1 ? "" : "s"}` : "Every lead already had permission recorded");
+      reload();
+    } catch (error) {
+      toast.error("Could not record permission", { description: error instanceof ApiError ? error.message : undefined });
+    } finally { setRecording(false); }
+  }
   const columns: DataColumn<DraftRow>[] = [
     { id: "name", header: "Name", cell: (row) => <span className="block truncate text-label-sm">{row.name || row.email}</span> },
     { id: "title", header: "Title", hideBelow: "md", cell: (row) => <span className="text-text-sub-600">{row.title || "—"}</span> },
@@ -235,7 +255,10 @@ function Enrolled({ campaignId, onTotal, onAdd }: { campaignId: string; onTotal:
   ];
   return (
     <section className="space-y-3 rounded-2xl bg-bg-white-0 p-4 ring-1 ring-inset ring-stroke-soft-200">
-      <FilterBar search={q} onSearch={(value) => { setQ(value); setPage(1); }} placeholder="Search leads in this campaign" />
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-1"><FilterBar search={q} onSearch={(value) => { setQ(value); setPage(1); }} placeholder="Search leads in this campaign" /></div>
+        {Boolean(data?.total) && <Button.Root size="small" variant="neutral" mode="stroke" disabled={recording} onClick={() => void recordPermission()}>{recording ? "Recording…" : "Record permission"}</Button.Root>}
+      </div>
       {error ? <InlineError onRetry={reload}>{error}</InlineError> : (
         <DataTable label="Leads in this campaign" columns={columns} rows={data?.rows ?? []} rowId={(row) => row.leadId} loading={loading} refreshing={refreshing} skeletonRows={12}
           empty={<EmptyState icon={RiTeamLine} title={q ? "No lead matches" : "No leads yet"} description={q ? "Try another name or company." : "Add people to start personalizing."}

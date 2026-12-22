@@ -3,6 +3,7 @@ import { withApiUsage } from "@/lib/api-usage/track";
 import "server-only";
 
 import { and, eq, asc, gt, inArray, lt, sql } from "drizzle-orm";
+import { sequenceApproval } from "../emailit/campaign";
 import { getPromptTemplate } from "@/lib/observability/langfuse";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -192,7 +193,10 @@ export async function approveCampaignIntelligence(id: string, revision: number, 
     }
     const approvedAt = new Date();
     const intelligence = { ...row.intelligence, approvedBy: actor, approvedAt: approvedAt.toISOString() };
-    await tx.update(outreachCampaigns).set({ intelligence, updatedAt: approvedAt }).where(scope);
+    // An AI campaign's emails are written per lead from this strategy, so approving it is what approves
+    // the Emailit sequence too (the fingerprint the send path checks); there is no template to approve.
+    await tx.update(outreachCampaigns).set({ intelligence, updatedAt: approvedAt,
+      emailitApproval: row.emailitMailboxId ? sequenceApproval({ ...row, intelligence }) : null }).where(scope);
     const v2 = v2Context(row);
     const [outreachPrompt, followUpPrompt, profile, ...v2Prompts] = await Promise.all([
       currentPublishedPrompt("outreach"), currentPublishedPrompt("followUp"), approvedOrganizationProfile(),

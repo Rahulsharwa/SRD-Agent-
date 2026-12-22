@@ -462,6 +462,44 @@ are copied verbatim into `src/lib/agent-prompts/v2/` with a checksum manifest.
   - **One run per inbound** (`response.v2Claim`).
 - **Proof.** `docs/email/v3-acceptance.md` maps every acceptance case of the V3 plan (R, P, I, F, C, S, B, A, D, M, T) to the test that proves it. Unit tests sit beside each module. The disposable-database e2e scripts are `scripts/e2e/v2-campaign-context.ts`, `v2-campaign-send.ts`, `v2-reply-agent.ts` and `v2-campaign-live.ts` (all three types through Emailit plus Agent 04), and `v2-prompt-editor.ts`.
 
+## Review & Launch: one gate, per provider
+
+"Start sending" (PATCH `status=active`) and the Review & Launch page run the
+same gate, `reviewCampaign` (`src/lib/outreach/intelligence/review.ts`), which
+returns `checks` (group, message, where to fix it); the page renders exactly
+those. The sending rules are pure, in `src/lib/outreach/launch/checks.ts`:
+
+- **Emailit** (the campaign has `emailit_mailbox_id`): the sender is asked
+  live (`checkEmailitConnection(id, "sending")`: key accepted, domain
+  verified), needs a positive daily limit, and a signed webhook that has
+  delivered at least one event (`webhook_at`) — Emailit's webhook is the only
+  path for replies, bounces and complaints, so without it a reply would not
+  stop follow-ups. Google Workspace is never asked for. Capacity is the
+  sender's limit, at most Emailit's 5,000 a day per workspace. Emailit has no
+  API for credits or account approval: a 402/403 shows only at send time
+  (`EmailSendError` "auth").
+- **Google Workspace** (no Emailit sender): the Google integration and a
+  selected, connected Gmail mailbox. With no Gmail mailbox at all the check
+  says to choose a sender, not to connect Google.
+- **Agents by role** (`liveCampaignAgents`): Lead research report, Campaign
+  email plan, First-touch writer, Follow-up writer. The Sequence writer is
+  preview-only and never gates a launch; replies stop sequences at ingest
+  with no agent.
+- For an AI campaign the strategy approval IS the Emailit sequence approval
+  (`emailit_approval` is stamped by `approveCampaignIntelligence` and when the
+  sender is chosen); only template campaigns approve a saved sequence.
+- Recipient permission stays required; the Audience step's "Record
+  permission" saves one statement on every open lead without one
+  (`recordCampaignConsent`).
+
+**Email test mode** (`src/lib/outbound/testMode.ts`): outside production the
+email providers (Gmail, Emailit, Initial Outreach) refuse every recipient but
+`OUTBOUND_TEST_RECIPIENTS` and the reserved `.test/.example/.invalid/.localhost`
+domains, before any provider call, and the gate refuses to start a campaign
+whose ready recipients fall outside it. `scripts/e2e/emailit-launch.ts` proves
+the gate, automatic sending, delivery statuses and reply stop on a disposable
+database.
+
 ## Drizzle is the only ORM
 
 The LinkedIn subsystem was migrated from Prisma to Drizzle. Prisma is gone —

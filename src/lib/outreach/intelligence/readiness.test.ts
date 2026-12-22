@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { aiGap, campaignAgents, type BuilderReadiness } from "./readiness";
+import { aiGap, campaignAgents, liveCampaignAgents, type BuilderReadiness } from "./readiness";
 
 const ready: BuilderReadiness = { providerConnected: true, modelChosen: true, missingAgents: [], profileApproved: true };
 
@@ -30,5 +30,17 @@ describe("aiGap", () => {
     expect(aiGap({ providerConnected: false, modelChosen: false, missingAgents: [{ id: "v2Sequence", name: "Sequence writer" }], profileApproved: false })?.href).toBe("/settings/ai");
     expect(aiGap({ ...ready, modelChosen: false, profileApproved: false })?.href).toBe("/settings/agent-models");
     expect(aiGap({ ...ready, profileApproved: false })?.href).toBe("/settings/organization-intelligence");
+  });
+});
+
+describe("liveCampaignAgents", () => {
+  test("a V2 campaign sends with research, the plan and the two writers, never the preview-only Sequence writer", () => {
+    expect(liveCampaignAgents({ v2: true, steps: 5 })).toEqual(["research", "v2Research", "v2FirstTouch", "v2FollowUp"]);
+    expect(liveCampaignAgents({ v2: true, steps: 1 })).toEqual(["research", "v2Research", "v2FirstTouch"]);
+    expect(liveCampaignAgents({ v2: true, steps: 5 })).not.toContain("v2Sequence");
+    expect(liveCampaignAgents({ v2: true, steps: 5 })).not.toContain("v2Reply");
+  });
+  test("a pre-V2 campaign keeps its own writers", () => {
+    expect(liveCampaignAgents({ v2: false, steps: 3 })).toEqual(["outreach", "followUp"]);
   });
 });

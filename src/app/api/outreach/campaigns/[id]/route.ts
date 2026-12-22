@@ -94,7 +94,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       // A campaign whose chosen mailboxes were all removed would sit active
       // and send nothing; say so instead of launching it.
       const finalMailboxIds = mailboxIds !== undefined ? mailboxIds : campaign.mailboxIds;
-      if (body.status === "active" && !campaign.emailitMailboxId) {
+      // An AI campaign's senders were checked by the review gate above (launch/checks.ts), provider by provider.
+      if (body.status === "active" && !campaign.emailitMailboxId && !campaign.intelligence) {
         const [googleConnected, available] = await Promise.all([isPlatformConnected("google"), listMailboxes()]);
         if (!googleConnected || !available.some((mailbox) => mailbox.provider === "gmail" && mailbox.status === "connected"
           && (!finalMailboxIds || finalMailboxIds.includes(mailbox.id)))) {

@@ -3,7 +3,7 @@ import { authContextErrorResponse, requirePermission, withOrgContext } from "@/l
 import { ImportedLeadError } from "@/lib/imported-leads/errors";
 import { getCampaign } from "@/lib/outreach/campaigns";
 import { EmailitError } from "@/lib/outreach/emailit/api";
-import { approveEmailitSequence, sequenceApproval, updateEmailitConsent } from "@/lib/outreach/emailit/campaign";
+import { approveEmailitSequence, recordCampaignConsent, sequenceApproval, updateEmailitConsent } from "@/lib/outreach/emailit/campaign";
 import { listEmailitConnections, setCampaignEmailitConnection } from "@/lib/outreach/emailit/connections";
 import { emailitCampaignAnalytics } from "@/lib/outreach/emailit/analytics";
 
@@ -12,6 +12,7 @@ const input = z.discriminatedUnion("action", [
   z.object({ action: z.literal("provider"), mailboxId: z.uuid().nullable() }),
   z.object({ action: z.literal("approve"), fingerprint: z.string().regex(/^[0-9a-f]{64}$/) }),
   z.object({ action: z.literal("consent"), leadId: z.uuid(), evidence: z.string().trim().max(1500) }),
+  z.object({ action: z.literal("consent-all"), evidence: z.string().trim().min(10).max(1500) }),
 ]);
 function failure(error: unknown) {
   const expected = error instanceof EmailitError || error instanceof ImportedLeadError;
@@ -40,6 +41,9 @@ export async function PUT(request: Request, context: Context) {
       const parsed = input.safeParse(await request.json().catch(() => null));
       if (!parsed.success) throw new EmailitError(400, "Invalid campaign configuration.");
       const data = parsed.data;
+      const campaign = await getCampaign(id);
+      if (!campaign) throw new EmailitError(404, "Campaign unavailable.");
+      if (data.action === "consent-all") return Response.json({ ok: true, recorded: await recordCampaignConsent(id, data.evidence, org.userId) });
       if (data.action === "provider") await setCampaignEmailitConnection(id, data.mailboxId);
       if (data.action === "approve") await approveEmailitSequence(id, data.fingerprint);
       if (data.action === "consent") await updateEmailitConsent(id, data.leadId, data.evidence, org.userId);

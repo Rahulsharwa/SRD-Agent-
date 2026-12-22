@@ -16,12 +16,16 @@ import { outreachEmailDrafts, outreachLeads, suppressionList } from "../schema";
 import { spread } from "./strategy";
 import { getCampaign } from "../campaigns";
 import { listMailboxes } from "../mailboxes";
-import { assertEmailitCampaignReady, permittedEmailitRecipient } from "../emailit/campaign";
+import { permittedEmailitRecipient, sequenceApproval } from "../emailit/campaign";
 import { EmailitError } from "../emailit/api";
+import { checkEmailitConnection, emailitConnection, listEmailitConnections } from "../emailit/connections";
+import { dailyCapacity, sendingChecks, testModeCheck, type EmailitLiveCheck, type LaunchCheck, type SenderFacts } from "../launch/checks";
+import { outboundTestMode } from "@/lib/outbound/testMode";
+import { agentDisplayName } from "@/lib/agent-prompts/config";
 import { agentModelChoices, agentModelSettings } from "@/lib/agent-models/store";
 import { getByokSettings } from "@/lib/ai/byok";
 import { currentPublishedPrompt } from "@/lib/agent-prompts/store";
-import { campaignAgents } from "./readiness";
+import { liveCampaignAgents } from "./readiness";
 import { isV2Campaign } from "../v2/version";
 import { approvedOrganizationProfile } from "@/lib/organization-intelligence/store";
 import { selectionKey } from "@/lib/ai/openrouter-types";
@@ -30,24 +34,70 @@ import { IntelligenceError } from "./errors";
 
 const EVIDENCE_EXACT = 60;
 
-/** The agents that write this campaign's emails, published (readiness.ts: the email plan and the three writers for V2). */
-async function publishedWriters(campaign: NonNullable<Awaited<ReturnType<typeof getCampaign>>>) {
-  const agents = campaignAgents({ v2: isV2Campaign(campaign), steps: campaign.intelligence!.steps.length });
+/** The agents this campaign needs to send (readiness.ts liveCampaignAgents), with the ones not yet published. */
+async function unpublishedWriters(campaign: NonNullable<Awaited<ReturnType<typeof getCampaign>>>) {
+  const agents = liveCampaignAgents({ v2: isV2Campaign(campaign), steps: campaign.intelligence!.steps.length });
   const published = await Promise.all(agents.map((agent) => currentPublishedPrompt(agent)));
-  return published.every(Boolean);
+  return agents.filter((_, index) => !published[index]);
 }
+
+type Campaign = NonNullable<Awaited<ReturnType<typeof getCampaign>>>;
+type Mailbox = Awaited<ReturnType<typeof listMailboxes>>[number];
+
+/** What the launch gate needs to know about this campaign's senders (launch/checks.ts decides). Emailit is asked live. */
+async function senderFacts(campaign: Campaign, mailboxes: Mailbox[]): Promise<{ facts: SenderFacts; selected: Mailbox[] }> {
+  const gmailPool = mailboxes.filter((mailbox) => mailbox.provider === "gmail" && (!campaign.mailboxIds || campaign.mailboxIds.includes(mailbox.id)));
+  const [connections, googleConnected] = await Promise.all([listEmailitConnections(), campaign.emailitMailboxId ? false : isPlatformConnected("google")]);
+  const base = {
+    gmail: { googleConnected, selected: gmailPool.map(({ emailAddress, status, dailySendLimit }) => ({ email: emailAddress, status, dailySendLimit })) },
+    available: { emailit: connections.filter((item) => item.status !== "disabled").length,
+      gmail: mailboxes.filter((mailbox) => mailbox.provider === "gmail" && mailbox.status === "connected").length },
+    publicHttps: hasPublicHttpsOrigin(publicAppUrl()),
+  };
+  if (!campaign.emailitMailboxId) return { facts: { provider: "gmail", emailit: null, ...base }, selected: gmailPool };
+  const id = campaign.emailitMailboxId;
+  const connection = await emailitConnection(id).catch((error: unknown) => { if (error instanceof EmailitError) return null; throw error; });
+  if (!connection) return { facts: { provider: "emailit", emailit: null, ...base }, selected: [] };
+  let live: EmailitLiveCheck = "ok";
+  if (connection.mailbox.status !== "disabled") {
+    // One live call: Emailit must still accept the key and report the sender's domain verified (it updates the stored flags).
+    try {
+      const view = await checkEmailitConnection(id, "sending");
+      if (!view.sendingVerified) live = "domain_unverified";
+    } catch (error) {
+      if (!(error instanceof EmailitError)) throw error;
+      live = error.status === 400 || error.status === 401 || error.status === 403 ? "key_rejected" : "unreachable";
+    }
+  }
+  const fresh = await emailitConnection(id);
+  const mailbox = mailboxes.find((item) => item.id === id) ?? fresh.mailbox;
+  const webhookSaved = Boolean(fresh.config.webhookId && fresh.signingSecret);
+  return {
+    facts: { provider: "emailit", ...base, emailit: {
+      email: fresh.mailbox.emailAddress, status: fresh.mailbox.status, apiVerified: fresh.config.apiVerified, sendingVerified: fresh.config.sendingVerified,
+      dailySendLimit: mailbox.dailySendLimit, webhookSaved, webhookReady: webhookSaved && Boolean(fresh.config.webhookAt), live,
+    } },
+    selected: [mailbox],
+  };
+}
+
 const EVIDENCE_SAMPLE = 40;
 
 export async function reviewCampaign(id: string) {
   const campaign = await getCampaign(id);
   if (!campaign?.intelligence) throw new IntelligenceError("Save a campaign strategy first.");
   const { intelligence } = campaign;
-  const blockers: string[] = [];
-  if (!intelligence.approvedAt) blockers.push("Approve the current strategy and sequence.");
-  if (!hasPublicHttpsOrigin(publicAppUrl())) blockers.push("Set the app's public HTTPS address (BETTER_AUTH_URL) for unsubscribe links.");
-  const [mailboxes, workspace, profile, outreach, followUp, rows, [usage]] = await Promise.all([
-    listMailboxes(), campaign.emailitMailboxId ? false : isPlatformConnected("google"),
-    approvedOrganizationProfile(), publishedWriters(campaign), true,
+  const checks: LaunchCheck[] = [];
+  if (!intelligence.approvedAt) checks.push({ id: "strategy", group: "Strategy", message: "Approve the current strategy and sequence.", fix: { step: "sequence", label: "Approve the strategy" } });
+  // An AI campaign's emails are written per lead, so approving the strategy is what approves the Emailit
+  // sequence (strategy.ts and connections.ts stamp it). A mismatch means the strategy changed since.
+  else if (campaign.emailitMailboxId && campaign.emailitApproval !== sequenceApproval(campaign)) {
+    checks.push({ id: "strategy-sender", group: "Strategy", message: "The sender changed after the strategy was approved. Approve the strategy again.", fix: { step: "sequence", label: "Approve the strategy" } });
+  }
+  const mailboxList = await listMailboxes();
+  const [{ facts, selected }, profile, missingAgents, rows, [usage]] = await Promise.all([
+    senderFacts(campaign, mailboxList),
+    approvedOrganizationProfile(), unpublishedWriters(campaign),
     db.select({ id: outreachLeads.id, permission: outreachLeads.emailitConsent, step: outreachLeads.currentStep,
       email: people.email, dnc: crmPersonContactPolicies.doNotContact,
       suppressed: sql<boolean>`exists (select 1 from ${suppressionList} where ${inOrg(suppressionList)}
@@ -60,20 +110,13 @@ export async function reviewCampaign(id: string) {
       cost: sql<number>`coalesce(sum(coalesce(${apiUsageEvents.actualCost}, ${apiUsageEvents.estimatedCost})), 0)::double precision` })
       .from(apiUsageEvents).where(and(inOrg(apiUsageEvents), eq(apiUsageEvents.campaignId, id), eq(apiUsageEvents.provider, "openrouter"))),
   ]);
-  if (!outreach || !followUp) blockers.push("Publish the agent prompts that write this campaign's emails.");
-  if (!profile) blockers.push("Approve Organization Intelligence.");
-  const selected = mailboxes.filter((mailbox) => mailbox.status === "connected" && (campaign.emailitMailboxId
-    ? mailbox.id === campaign.emailitMailboxId : mailbox.provider === "gmail" && (!campaign.mailboxIds || campaign.mailboxIds.includes(mailbox.id))));
-  if (!selected.some((mailbox) => mailbox.dailySendLimit > 0)) blockers.push("Select a connected sender with a positive daily limit.");
-  if (!campaign.emailitMailboxId && !workspace) blockers.push("Connect Google Workspace.");
-  if (campaign.emailitMailboxId) {
-    try { await assertEmailitCampaignReady(campaign); }
-    catch (error) {
-      if (!(error instanceof EmailitError)) throw error;
-      // The HTTPS address is already reported above, in the same words for every sender.
-      if (!/https/i.test(error.message)) blockers.push(error.message);
-    }
+  if (missingAgents.length) {
+    const names = missingAgents.map((agent) => `the ${agentDisplayName(agent)}`);
+    checks.push({ id: "agents", group: "AI setup", fix: { href: `/agent-workflows?agent=${missingAgents[0]}`, label: `Publish ${agentDisplayName(missingAgents[0])}` },
+      message: `Publish ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`} in Agent Workflows: ${names.length === 1 ? "it writes" : "they write"} this campaign's live emails.` });
   }
+  if (!profile) checks.push({ id: "profile", group: "AI setup", message: "Approve Organization Intelligence: every email draws on it.", fix: { href: "/settings/organization-intelligence", label: "Approve the profile" } });
+  checks.push(...sendingChecks(facts));
   const exclusions = { invalid: 0, suppressed: 0, permission: 0, evidence: 0, approval: 0 };
   // Address, suppression and permission are checked for every lead; the
   // remaining check is the next step's draft. In manual mode that is an
@@ -128,16 +171,20 @@ export async function reviewCampaign(id: string) {
     ready = candidates.length - exclusions.evidence;
     review = sample.length ? Math.round((unverified / sample.length) * candidates.length) : 0;
   }
-  if (!ready) blockers.push(exclusions.approval ? "No lead's emails are approved yet." : exclusions.permission
-    ? "No lead has recorded permission to be emailed." : "No recipients are ready: every lead is excluded below.");
+  if (!ready) checks.push(exclusions.approval ? { id: "recipients", group: "Recipients", message: "No lead's emails are approved yet.", fix: { step: "preview", label: "Approve emails" } }
+    : exclusions.permission ? { id: "recipients", group: "Recipients", fix: { step: "audience", label: "Record permission" },
+      message: `No lead has recorded permission to be emailed (${exclusions.permission.toLocaleString("en-US")} without it). Record where each one's permission came from on the Audience step.` }
+    : { id: "recipients", group: "Recipients", message: rows.length ? "No recipients are ready: every lead is excluded below." : "Add leads to this campaign.", fix: { step: "audience", label: "Open the audience" } });
+  const testMode = testModeCheck(outboundTestMode(), candidates.map((row) => row.email!));
+  if (testMode) checks.push(testMode);
   // Pricing only feeds the estimate: an unreachable model list (outage, revoked key) leaves it unknown instead of failing the review.
   const [modelSettings, shared, models] = await Promise.all([agentModelSettings("outreach"), getByokSettings(), agentModelChoices().catch(() => [])]);
   const preferred = modelSettings.primary ?? shared.defaultModel;
   const pricing = preferred ? models.find((model) => selectionKey({ provider: model.provider, modelId: model.id }) === selectionKey(preferred))?.pricing : null;
   const inputRate = Number(pricing?.prompt ?? NaN);
   const outputRate = Number(pricing?.completion ?? NaN);
-  if (!preferred && intelligence.mode === "automatic") blockers.push(isV2Campaign(campaign) ? "Select a model for the email writers (Initial outreach) in Settings → AI models."
-    : "Select an Initial Outreach model in Settings → AI models.");
+  if (!preferred && intelligence.mode === "automatic") checks.push({ id: "model", group: "AI setup", fix: { href: "/settings/agent-models", label: "Choose AI models" },
+    message: isV2Campaign(campaign) ? "Select a model for the email writers (Initial outreach) in Settings → AI models." : "Select an Initial Outreach model in Settings → AI models." });
   if (intelligence.mode === "automatic") {
     try {
       await enforceInferenceBudget("openrouter", "outreach");
@@ -145,7 +192,7 @@ export async function reviewCampaign(id: string) {
       if (intelligence.steps.length > 1) await enforceInferenceBudget("openrouter", "followUp");
     } catch (error) {
       if (!(error instanceof ApiBudgetExceeded)) throw error;
-      blockers.push("The workspace AI budget blocks automatic generation.");
+      checks.push({ id: "budget", group: "AI setup", message: "The workspace AI budget blocks automatic generation.", fix: { href: "/settings/api-usage", label: "Raise the usage limit" } });
     }
   }
   const estimate = Number.isFinite(inputRate + outputRate) ? ready * intelligence.steps.length * (3500 * inputRate + 450 * outputRate) : null;
@@ -153,11 +200,13 @@ export async function reviewCampaign(id: string) {
     .where(and(eq(outreachLeads.campaignId, id), sql`${outreachLeads.holdReason} is not null`,
       inArray(outreachLeads.sequenceStatus, ["pending", "initial_sent", "in_follow_up"]))).groupBy(outreachLeads.holdReason);
   // Sends per day this campaign could use if it had every selected sender to itself; shared senders make it slower.
-  const perDay = selected.reduce((sum, mailbox) => sum + Math.max(0, mailbox.dailySendLimit), 0);
+  const perDay = dailyCapacity(facts);
   const emails = ready * intelligence.steps.length;
   const lastDelay = intelligence.steps.reduce((sum, step, index) => sum + (index ? step.waitDays : 0), 0);
-  const forecast = { perDay, emails, days: perDay ? Math.ceil(ready / perDay) + lastDelay : null };
-  return { revision: intelligence.revision, ready, review, total: rows.length, exclusions, estimated, blockers: [...new Set(blockers)], estimate, usage,
+  const forecast = { perDay, emails, days: perDay && ready ? Math.ceil(ready / perDay) + lastDelay : null };
+  const unique = checks.filter((check, index) => checks.findIndex((other) => other.id === check.id) === index);
+  return { revision: intelligence.revision, ready, review, total: rows.length, exclusions, estimated, checks: unique, blockers: unique.map((check) => check.message), estimate, usage,
+    provider: facts.provider, senderChosen: facts.provider === "emailit" ? Boolean(facts.emailit) : facts.available.gmail > 0, testMode: outboundTestMode().on,
     holds: Object.fromEntries(holds.map((item) => [item.reason, item.count])), forecast, mode: intelligence.mode,
-    mailboxes: selected.map(({ emailAddress, dailySendLimit, workingHours }) => ({ email: emailAddress, dailySendLimit, workingHours })) };
+    mailboxes: selected.map(({ emailAddress, dailySendLimit, workingHours, provider }) => ({ email: emailAddress, provider, dailySendLimit, workingHours })) };
 }

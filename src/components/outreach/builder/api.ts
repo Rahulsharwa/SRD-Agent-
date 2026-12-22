@@ -1,4 +1,5 @@
 import type { AiStep, Brief, CampaignIntelligence, DraftRecord } from "@/lib/outreach/intelligence/types";
+import type { LaunchCheck } from "@/lib/outreach/launch/checks";
 
 /** Client-side shapes of the AI campaign builder's API (ADR-005 §6). Plain module: the server page imports values from it too. */
 
@@ -76,9 +77,11 @@ export type Suggestion = { brief: Brief; steps: AiStep[]; basis: {
 export type Review = {
   revision: number; ready: number; review: number; total: number; estimated: boolean; mode: Strategy["mode"];
   exclusions: { invalid: number; suppressed: number; permission: number; evidence: number; approval: number };
-  blockers: string[]; estimate: number | null; usage: { tokens: number; cost: number };
+  /** The launch gate's checks (src/lib/outreach/launch/checks.ts), each with where it is fixed; `blockers` is their messages. */
+  checks: LaunchCheck[]; blockers: string[]; estimate: number | null; usage: { tokens: number; cost: number };
   holds: Partial<Record<HoldReason, number>>; forecast: { perDay: number; emails: number; days: number | null };
-  mailboxes: { email: string; dailySendLimit: number; workingHours: { timezone: string } }[];
+  provider: "emailit" | "gmail"; senderChosen: boolean; testMode: boolean;
+  mailboxes: { email: string; provider: string; dailySendLimit: number; workingHours: { timezone: string } }[];
 };
 
 export type BulkResult = { requested: number; applied: number; skipped: { reason: string; count: number }[] };

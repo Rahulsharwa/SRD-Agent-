@@ -72,6 +72,8 @@ named under **Open**.
 | S06 invalid HTML or excerpts | `validate.test.ts` "HTML that differs from the text", "an excerpt that is not in the email" |
 | S07 manual edit after approval | `v2-campaign-send.ts` "an edit that drops the footer is refused", "an edit that removes a technique's excerpt marks it stale" |
 | S08 automatic mode | `v2-sequence-writer.ts` "the automatic first email went out without approval, as written" |
+| S09 Review & Launch per provider (Emailit) | `emailit-launch.ts` (no Google Workspace for Emailit; key and domain asked live; signed webhook required; live agents only; permission; test mode; public HTTPS); `launch/checks.test.ts` |
+| S10 delivery statuses and reply stop over Emailit | `emailit-launch.ts` (delivered / bounced / complained / failed apart; bounce and complaint suppress; a reply through the inbound webhook path stops follow-ups; nothing sent twice) |
 
 ## Replies and booking (B)
 
