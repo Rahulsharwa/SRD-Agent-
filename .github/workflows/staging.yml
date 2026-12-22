@@ -93,8 +93,20 @@ jobs:
         if: inputs.suite == 'full'
         run: |
           for script in v2-reply-agent v2-campaign-live referral-campaign-thread crm-auto-follow-ups follow-up-min-gap \
-                        imports-lists recovery-offboarding suppression-scopes meeting-scheduling discovery-execution monitoring-alerts spend-limits; do
+                        imports-lists recovery-offboarding suppression-scopes monitoring-alerts spend-limits; do
             echo "::group::$script"
+            bun run --conditions=react-server "scripts/e2e/$script.ts"
+            echo "::endgroup::"
+          done
+          # These two refuse any database but a throwaway one named for them:
+          # each gets its own on the stack's server, set up as the entrypoint does.
+          for pair in "meeting-scheduling:agentsdr_scheduling_qa_${{ github.run_id }}" "discovery-execution:agentsdr_discovery_qa_${{ github.run_id }}"; do
+            script="${pair%%:*}"; name="${pair#*:}"
+            echo "::group::$script"
+            docker compose -f docker-compose.ci.yml exec -T db createdb -U agentsdr "$name"
+            export DATABASE_URL="postgres://agentsdr:agentsdr@127.0.0.1:5432/$name"
+            bun scripts/db/setup.ts
+            bun scripts/db/migrate.ts
             bun run --conditions=react-server "scripts/e2e/$script.ts"
             echo "::endgroup::"
           done
