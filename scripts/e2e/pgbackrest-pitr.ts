@@ -18,6 +18,11 @@
  *      directory; into an empty one it restores to T, the database starts
  *      with the production command, holds rows 1-200, takes writes and
  *      archives its new timeline.
+ *   7. Disaster recovery with no original server: every container and volume
+ *      is deleted, and a fresh one is rebuilt from what the offline record
+ *      holds (repository location and the passphrase; no Vault, no old env
+ *      file). A wrong passphrase reads nothing; the right one restores the
+ *      newest data, following the timeline step 6 created.
  *
  *   bun run scripts/e2e/pgbackrest-pitr.ts
  *
@@ -34,6 +39,9 @@ const s3 = `${id}-s3`;
 const db = `${id}-db`;
 const recovered = `${id}-recovered`;
 const volume = `${id}-data`;
+const fresh = `${id}-fresh`;
+const freshVolume = `${id}-fresh-data`;
+const wrongVolume = `${id}-wrong-data`;
 const image = `agentsdr-postgres:${id}`;
 const bucket = "agentsdr-backups";
 const work = mkdtempSync(join(tmpdir(), "agentsdr-pitr-"));
@@ -155,12 +163,51 @@ async function main() {
   const timeline = await $`docker exec -u postgres ${recovered} pgbackrest --stanza=agentsdr check`.nothrow().quiet();
   check(timeline.exitCode === 0, "it archives its new timeline into the same repository");
 
+  console.log("\n7. Disaster recovery: the server is gone; only the offline record is left");
+  await $`docker rm -f -v ${recovered} ${db}`.quiet();
+  await $`docker volume rm ${volume}`.quiet();
+  // Exactly what docs/deploy-oci.md §8 "The offline record" keeps outside OCI,
+  // plus the stand-in's port and TLS settings. The S3 key would be re-issued
+  // in the Console; the stand-in accepts any.
+  const offline = (passphrase: string) => {
+    const file = join(work, `offline-${passphrase.length}.env`);
+    writeFileSync(file, [
+      "POSTGRES_USER=agentsdr",
+      "PGBACKREST_REPO1_S3_ENDPOINT=s3mock",
+      "PGBACKREST_REPO1_STORAGE_PORT=9191",
+      "PGBACKREST_REPO1_STORAGE_VERIFY_TLS=n",
+      "PGBACKREST_REPO1_S3_REGION=us-east-1",
+      `PGBACKREST_REPO1_S3_BUCKET=${bucket}`,
+      "PGBACKREST_REPO1_S3_KEY=reissued",
+      "PGBACKREST_REPO1_S3_KEY_SECRET=reissued",
+      `PGBACKREST_REPO1_CIPHER_PASS=${passphrase}`,
+      "",
+    ].join("\n"));
+    return file;
+  };
+  const right = offline("pitr-test-only-passphrase");
+  await $`docker volume create ${wrongVolume}`.quiet();
+  const wrong = await $`docker run --rm --network ${net} -u postgres --env-file ${offline("not-the-passphrase")} -v ${wrongVolume}:/var/lib/postgresql/data ${image} pgbackrest-restore latest`.nothrow().quiet();
+  check(wrong.exitCode !== 0, "with a wrong passphrase the backups cannot be read");
+  await $`docker volume create ${freshVolume}`.quiet();
+  const rebuilt = await $`docker run --rm --network ${net} -u postgres --env-file ${right} -v ${freshVolume}:/var/lib/postgresql/data ${image} pgbackrest-restore latest`.nothrow().quiet();
+  check(rebuilt.exitCode === 0, `with the passphrase, pgbackrest-restore latest rebuilds the data directory${rebuilt.exitCode ? `: ${rebuilt.stderr.toString().slice(-400)}` : ""}`);
+  await $`docker run -d --name ${fresh} --network ${net} --env-file ${right} -v ${freshVolume}:/var/lib/postgresql/data ${image} ${await composeCommand()}`.quiet();
+  const onFresh = (query: string) => $`docker exec -u postgres ${fresh} psql -X -A -t -q -U agentsdr -d agentsdr -c ${query}`.nothrow().text().then((t) => t.trim());
+  for (let i = 0; (await onFresh("select not pg_is_in_recovery()")) !== "t"; i++) {
+    if (i > 120) throw new Error("the rebuilt database did not finish recovery");
+    await Bun.sleep(1000);
+  }
+  check((await onFresh("select count(*) = 201 and max(n) = 1000 and count(*) filter (where n between 201 and 300) = 0 from pitr_probe")) === "t", "it holds the newest data: rows 1-200 and the write made after step 6's recovery");
+  // The full backup was recorded before T; the drill after T, so step 6's recovery left it out.
+  check((await onFresh("select count(*) filter (where kind = 'full' and ok) = 1 and count(*) filter (where kind = 'restore_drill') = 0 from database_backups")) === "t", "the backup history came back as of the timeline it followed");
+
   console.log(`\n${passed} checks passed. Nothing left this machine.`);
 }
 
 async function cleanup() {
-  await $`docker rm -f -v ${recovered} ${db} ${s3}`.nothrow().quiet();
-  await $`docker volume rm ${volume}`.nothrow().quiet();
+  await $`docker rm -f -v ${fresh} ${recovered} ${db} ${s3}`.nothrow().quiet();
+  await $`docker volume rm ${volume} ${freshVolume} ${wrongVolume}`.nothrow().quiet();
   await $`docker network rm ${net}`.nothrow().quiet();
   await $`docker image rm ${image}`.nothrow().quiet();
   rmSync(work, { recursive: true, force: true });

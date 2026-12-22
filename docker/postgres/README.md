@@ -20,6 +20,8 @@ weekly drill must have passed, within 8 days).
 
 **Keep a copy of the cipher passphrase outside OCI** (a password manager).
 Without it the backups cannot be read, and Vault lives in the same tenancy.
+The full list of what to keep is "The offline record" in
+`docs/deploy-oci.md` §8.
 
 ## Settings
 
@@ -82,6 +84,30 @@ The recovered database archives a new timeline into the same repository,
 and the next scheduled backup is taken from it. A new full backup right
 away is wise: `sudo ./db-backup.sh full`.
 
+## Recover on a new server
+
+When the database VM (or its disk, or the old env file) is gone, the
+repository and the offline record are enough. On a new DB VM built by
+`docs/deploy-oci.md` §4, or any machine with Docker for a check:
+
+1. Issue a new S3 customer secret key in the Console if the old one is lost.
+2. Write `/run/agentsdr/app.env` by hand from the offline record:
+   `POSTGRES_USER`, the four `PGBACKREST_REPO1_S3_*` values and
+   `PGBACKREST_REPO1_CIPHER_PASS`. `POSTGRES_PASSWORD` is not needed: the
+   restored cluster keeps its own roles and passwords.
+3. Restore into the empty data directory, then start:
+   ```sh
+   $C build db
+   $C run --rm --no-deps -u postgres db pgbackrest-restore latest
+   $C up -d db
+   ```
+   A wrong passphrase fails at the first step and changes nothing.
+4. Check it as in "Recover" step 4, then put the full secrets back in Vault
+   (from the offline record) before the app starts, so the app's
+   `INTEGRATION_CREDENTIALS_KEY`, `BETTER_AUTH_SECRET` and
+   `UNSUBSCRIBE_SECRET` match the data and the emails already sent.
+5. Take a full backup: `sudo ./db-backup.sh full`.
+
 ## Tested
 
 `scripts/e2e/pgbackrest-pitr.ts` runs all of this nightly (scheduled.yml)
@@ -89,4 +115,6 @@ against an S3-compatible stand-in: init, an encrypted full backup, writes
 after it, a drill to a time between them that must hold exactly the rows
 written before that time, a drill that must fail, and a real recovery that
 must refuse a non-empty directory, then restore, promote, take writes and
-archive its new timeline.
+archive its new timeline. Last, it deletes every container and volume and
+rebuilds from the offline record's values alone: a wrong passphrase reads
+nothing, and the right one restores the newest data along the new timeline.

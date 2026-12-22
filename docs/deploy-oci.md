@@ -307,7 +307,36 @@ archives every WAL segment to Object Storage as it fills, and at least every
 other days (01:30 UTC, systemd timers), and keeps two full backups with
 their WAL: two to three weeks in which the database can be recovered to any
 second. Everything is encrypted (AES-256) and compressed before it leaves
-the VM. Keep a copy of the cipher passphrase outside OCI.
+the VM.
+
+### The offline record (keep it outside OCI)
+
+Vault lives in the same tenancy as the backups. If the tenancy, the
+compartment or Vault is lost or locked, the backups and the data in them
+are unreadable unless these values also exist somewhere else. Keep them in
+a password manager entry (or a printed sheet in a safe), not in OCI, not in
+GitHub, and not on either VM:
+
+| Value | Why |
+| --- | --- |
+| `PGBACKREST_REPO1_CIPHER_PASS` | Without it no pgBackRest backup or WAL can be read |
+| `INTEGRATION_CREDENTIALS_KEY` | Decrypts every integration credential stored in the database |
+| `BETTER_AUTH_SECRET` | Decrypts the OAuth signing key; changing it signs everyone out |
+| `BACKUP_ENCRYPTION_KEY` | Decrypts the logical backups (`scripts/backup-database.ts`) |
+| `UNSUBSCRIBE_SECRET` | Unsubscribe links in emails already sent are signed with it |
+| Repository location | Region, Object Storage namespace, bucket `agentsdr-backups`, path `/pgbackrest`, stanza `agentsdr` |
+| `POSTGRES_USER` | The superuser name (`agentsdr`) |
+
+The S3 customer secret key need not be kept: a new one is issued in the
+Console (Identity → your user → Customer secret keys). Write the date on
+the entry, and update it the same day any of these values is rotated; an
+old passphrase cannot read backups taken after the change.
+
+**Check it twice a year**, and after every rotation: on any machine with
+Docker (not the DB VM), follow "Recover on a new server" in
+`docker/postgres/README.md` with the values from the entry only, to a
+throwaway volume, then delete the volume. If the entry cannot restore,
+fix it before anything else.
 
 Every backup is recorded in `database_backups`; Settings → Monitoring shows
 **Database backup** (warning after 26 h, critical after 50 h or a failed
@@ -332,7 +361,9 @@ The restored copy needs as much space as the database, under
 **To recover** (to the latest WAL, or to a time T): follow "Recover" in
 `docker/postgres/README.md`. In short: stop the app, stop the database, set
 its data directory aside, run `pgbackrest-restore latest` (or `"<T>"`),
-start the database, check it, then start the app.
+start the database, check it, then start the app. When the DB VM itself
+is gone, "Recover on a new server" in the same README rebuilds it from the
+offline record alone.
 
 `scripts/e2e/pgbackrest-pitr.ts` proves all of this nightly against an
 S3-compatible stand-in. The logical backup (`scripts/backup-database.ts`)
