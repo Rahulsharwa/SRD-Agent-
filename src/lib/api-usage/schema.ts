@@ -36,4 +36,6 @@ export const apiUsageEvents = pgTable("api_usage_events", {
   index("api_usage_events_org_agent_date_idx").on(table.organizationId, table.agent, table.occurredAt),
   index("api_usage_events_org_campaign_date_idx").on(table.organizationId, table.campaignId, table.occurredAt),
   index("api_usage_events_org_execution_idx").on(table.organizationId, table.executionId),
+  // Platform-wide model spend this month (PLATFORM_MONTHLY_AI_CAP_USD).
+  index("api_usage_events_provider_date_idx").on(table.provider, table.occurredAt),
 ]);

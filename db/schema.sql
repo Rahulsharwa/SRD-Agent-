@@ -6904,6 +6904,12 @@ CREATE INDEX api_usage_events_org_execution_idx ON public.api_usage_events USING
 CREATE INDEX api_usage_events_org_provider_date_idx ON public.api_usage_events USING btree (organization_id, provider, occurred_at);
 
 --
+-- Name: api_usage_events_provider_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX api_usage_events_provider_date_idx ON public.api_usage_events USING btree (provider, occurred_at);
+
+--
 -- Name: audit_events_org_created_idx; Type: INDEX; Schema: public; Owner: -
 --
 

@@ -4,7 +4,8 @@ import { z } from "zod";
 import { getPromptTemplate } from "@/lib/observability/langfuse";
 import { contactFields, linkedinUrl, type Lead } from "@/lib/imported-leads/config";
 import { prepareLeadAgent } from "@/lib/imported-leads/model";
-import { apifyResearch, signalHireResearch, type SourceEvidence } from "@/lib/imported-leads/research-providers";
+import { ApiBudgetExceeded } from "@/lib/api-usage/budgets";
+import { apifyResearch, BUDGET_PAUSED, signalHireResearch, type SourceEvidence } from "@/lib/imported-leads/research-providers";
 import type { ResearchSource } from "./types";
 
 const narrative = z.string().max(1600);
@@ -47,11 +48,13 @@ export async function runResearch<T>(input: {
     const identity = Object.fromEntries(contactFields.filter((field) => field !== "Email").map((field) => [field, contact.fields[field] ?? ""]));
     const profileInput = linkedinUrl(contact.fields["LinkedIn URL"]);
     const sources: SourceEvidence[] = [...input.firstParty];
-    const apify = await apifyResearch(contact).catch(() => ({ evidence: [], profile: "", note: "Apify could not complete the configured actor run." }));
+    const apify = await apifyResearch(contact).catch((error: unknown) => ({ evidence: [], profile: "",
+      note: error instanceof ApiBudgetExceeded ? BUDGET_PAUSED("Apify") : "Apify could not complete the configured actor run." }));
     sources.push(...apify.evidence.slice(0, 12));
     const profileUrl = profileInput || apify.profile;
     const signalhire = input.signalHire ? { ...input.signalHire, patch: {} } : await signalHireResearch(contact, profileUrl)
-      .catch(() => ({ evidence: null, patch: {}, note: "SignalHire could not enrich this profile." }));
+      .catch((error: unknown) => ({ evidence: null, patch: {},
+        note: error instanceof ApiBudgetExceeded ? BUDGET_PAUSED("SignalHire") : "SignalHire could not enrich this profile." }));
     if (signalhire.evidence?.text) sources.push(signalhire.evidence);
     const numbered: NumberedSource[] = sources.map((source, index) => ({ ...source, id: index + 1, kind: index < input.firstParty.length ? "first_party" : "external" }));
     const external = (id: number) => numbered[id - 1]?.kind === "external";

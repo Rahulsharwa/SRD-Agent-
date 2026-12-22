@@ -1,6 +1,8 @@
 import "server-only";
 
 import { and, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
+import { platformCapUsd } from "@/lib/api-usage/budget-config";
+import { budgetStatuses, platformMonthSpend } from "@/lib/api-usage/budgets";
 import { organizations } from "@/lib/auth/schema";
 import { db } from "@/lib/db";
 import { suppressionFreshness } from "@/lib/suppression/freshness.server";
@@ -27,7 +29,7 @@ import { monitoringChecks, type MonitoringCheckRow } from "./schema";
 type Measured = { key: string; organizationId: string | null; result: CheckResult };
 type Count = { organizationId: string; n: number };
 
-const PER_ORG: readonly string[] = [CHECKS.stuckSend.key, CHECKS.uncertainEmails.key, CHECKS.duplicateSend.key, CHECKS.deadLetters.key, CHECKS.freshness.key, CHECKS.backlog.key, CHECKS.credentials.key, CHECKS.rowLimit.key];
+const PER_ORG: readonly string[] = [CHECKS.stuckSend.key, CHECKS.uncertainEmails.key, CHECKS.duplicateSend.key, CHECKS.deadLetters.key, CHECKS.freshness.key, CHECKS.backlog.key, CHECKS.credentials.key, CHECKS.rowLimit.key, CHECKS.spendBudget.key];
 
 export async function runMonitoringChecks(now = new Date()): Promise<{ checked: number; failing: number; alerts: number }> {
   const measured: Measured[] = [];
@@ -110,6 +112,19 @@ export async function runMonitoringChecks(now = new Date()): Promise<{ checked: 
   for (const row of await db.execute<{ organizationId: string; name: string }>(sql`
     select organization_id as "organizationId", 'Mailbox: ' || email_address as name from outreach_mailboxes where status = 'failed'`).catch(() => [])) addFailed(row.organizationId, row.name);
   for (const [organizationId, names] of failedCredentials) org(CHECKS.credentials.key, organizationId, rules.credentials(names));
+
+  // API usage budgets, each organization's in its own scope.
+  for (const row of await db.execute<{ organizationId: string }>(sql`
+    select organization_id as "organizationId" from grid_providers where key = 'api-usage-budgets'`)) {
+    const statuses = await runInOrganization(row.organizationId, budgetStatuses).catch(() => null);
+    if (statuses?.length) org(CHECKS.spendBudget.key, row.organizationId, rules.spendBudget(statuses.map((b) => ({
+      name: `${b.period} ${b.scope === "all" ? "total" : b.target} budget`, spent: b.spent, limit: b.limit,
+      refuses: b.action !== "notify", resumed: b.resumed,
+    }))));
+  }
+
+  // Platform: model spend against PLATFORM_MONTHLY_AI_CAP_USD.
+  platform(CHECKS.platformCap.key, rules.platformCap(await platformMonthSpend(now), platformCapUsd(process.env.PLATFORM_MONTHLY_AI_CAP_USD)));
 
   // Platform: workers, database.
   const workers = await db.execute<{ worker: string; minutes: number }>(sql`

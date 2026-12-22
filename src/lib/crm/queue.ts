@@ -280,6 +280,25 @@ export async function failCrmJob(
   return { willRetry, runAfter };
 }
 
+/**
+ * Puts a claimed job back without spending the attempt its claim counted:
+ * for work that is paused (an API usage budget reached), not failing.
+ */
+export async function deferCrmJob(job: CrmJob, reason: string, delayMs: number, now = new Date()): Promise<Date> {
+  const runAfter = new Date(now.getTime() + delayMs);
+  const updated = await db.update(crmJobs).set({
+    status: "queued", attempts: sql`greatest(${crmJobs.attempts} - 1, 0)`, lockedAt: null, lockedBy: null,
+    runAfter, lastError: reason.trim().slice(0, 500) || null, updatedAt: now,
+  }).where(and(
+    eq(crmJobs.id, job.id),
+    eq(crmJobs.status, "running"),
+    eq(crmJobs.lockedBy, claimOwner(job)),
+    eq(crmJobs.attempts, job.attempts),
+  )).returning({ id: crmJobs.id });
+  if (!updated.length) throw new CrmJobClaimLostError(job.id);
+  return runAfter;
+}
+
 /** Requeues only a visible terminal failure; successful jobs stay immutable. */
 export async function requeueFailedCrmJob(jobId: string): Promise<CrmJob> {
   const now = new Date();

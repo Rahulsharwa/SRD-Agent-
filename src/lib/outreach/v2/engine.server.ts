@@ -7,6 +7,7 @@ import "server-only";
  */
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { isBudgetPause } from "@/lib/api-usage/budgets";
 import { db } from "@/lib/db";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 import { prepareLeadAgent } from "@/lib/imported-leads/model";
@@ -184,7 +185,9 @@ export async function runV2Research(input: {
     });
   } catch (error) {
     const message = error instanceof IntelligenceError || error instanceof ImportedLeadError ? error.message : "The research agent gave no valid result.";
-    await db.update(outreachEmailDrafts).set(input.signal.aborted ? { status: "superseded", lastError: "Cancelled.", updatedAt: new Date() } : {
+    // A cancellation or a budget pause is not a failed attempt.
+    const notFailed = input.signal.aborted ? "Cancelled." : isBudgetPause(error) ? "Paused by an API usage budget." : null;
+    await db.update(outreachEmailDrafts).set(notFailed ? { status: "superseded", lastError: notFailed, updatedAt: new Date() } : {
       status: "failed", lastError: message.slice(0, 500), nextAttemptAt: nextAttemptAt(failures.length + 1), updatedAt: new Date(),
     }).where(and(eq(outreachEmailDrafts.id, claimId), eq(outreachEmailDrafts.status, "generating")));
     throw error;

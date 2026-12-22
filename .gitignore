@@ -101,3 +101,6 @@ service-account*.json
 
 # Local Netlify folder
 .netlify
+
+# AI evaluation results (scripts/eval)
+eval-results/

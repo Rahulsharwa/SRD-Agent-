@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { maybeCurrentOrganizationId } from "@/lib/tenancy/scope";
-import { ApiBudgetExceeded, enforceInferenceBudget } from "./budgets";
+import { ApiBudgetExceeded, enforceBudget } from "./budgets";
 import { apiUsageEvents } from "./schema";
 
 type UsageContext = Pick<typeof apiUsageEvents.$inferInsert,
@@ -14,6 +14,13 @@ type Usage = Pick<typeof apiUsageEvents.$inferInsert,
   "model" | "requestId" | "inputTokens" | "outputTokens" | "reasoningTokens" | "cachedTokens" |
   "totalTokens" | "credits" | "actualCost" | "estimatedCost" | "currency" | "pricingSnapshot"
 >;
+
+/**
+ * inference: a model call. paid: another provider that bills per call. Both
+ * are refused before the call once an API usage budget covering them is
+ * reached (ApiBudgetExceeded, recorded as status "blocked").
+ */
+type TrackOptions = { inference?: boolean; paid?: boolean; model?: string };
 
 const contexts = new AsyncLocalStorage<UsageContext>();
 
@@ -28,7 +35,7 @@ async function trackOperation<T>(
   send: () => Promise<T>,
   getStatus: (response: T) => number | null,
   inspect?: (response: T) => Promise<Usage & { providerError?: boolean }>,
-  options?: { inference?: boolean; model?: string },
+  options?: TrackOptions,
 ) {
   const organizationId = maybeCurrentOrganizationId();
   if (!organizationId) return send();
@@ -41,7 +48,9 @@ async function trackOperation<T>(
   let latencyMs = 0;
 
   try {
-    if (options?.inference) await enforceInferenceBudget(provider, context?.agent);
+    if (options?.inference || options?.paid) {
+      await enforceBudget({ provider, agent: context?.agent, kind: options.inference ? "inference" : "paid" });
+    }
     const response = await send();
     latencyMs = Date.now() - startedAt.getTime();
     httpStatus = getStatus(response);
@@ -104,7 +113,7 @@ export function trackApiRequest(
   action: string,
   send: () => Promise<Response>,
   inspect?: (response: Response) => Promise<Usage & { providerError?: boolean }>,
-  options?: { inference?: boolean; model?: string },
+  options?: TrackOptions,
 ) {
   return trackOperation(provider, action, send, (response) => response.status, inspect, options);
 }

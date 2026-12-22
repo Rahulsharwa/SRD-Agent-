@@ -3,11 +3,13 @@ name: Scheduled
 # Nightly: the whole e2e suite against the throwaway staging stack, the
 # database image's backup and point-in-time restore, and the
 # security scans over main (a new advisory can appear without a code change).
-# The weekly AI evaluation is added in scripts/eval (docs/deploy-oci.md).
+# Weekly: the AI evaluation (scripts/eval), on its own OpenRouter key and
+# under a hard call and USD limit.
 
 on:
   schedule:
-    - cron: "30 20 * * *" # 02:00 IST
+    - cron: "30 20 * * *" # 02:00 IST, nightly
+    - cron: "30 21 * * 0" # 03:00 IST Monday, weekly
   workflow_dispatch:
 
 permissions:
@@ -16,6 +18,7 @@ permissions:
 jobs:
   staging:
     name: Staging (full suite)
+    if: github.event.schedule != '30 21 * * 0'
     uses: ./.github/workflows/staging.yml
     with:
       suite: full
@@ -25,6 +28,7 @@ jobs:
 
   backups:
     name: Backups and point-in-time restore (pgBackRest)
+    if: github.event.schedule != '30 21 * * 0'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -34,6 +38,7 @@ jobs:
 
   security:
     name: Security scan
+    if: github.event.schedule != '30 21 * * 0'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -50,3 +55,32 @@ jobs:
         run: |
           git fetch --unshallow --quiet || true
           docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1 git . --no-banner --redact
+
+  ai-eval:
+    name: AI evaluation (reply classification)
+    if: github.event.schedule == '30 21 * * 0' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # A key used only here, with its own credit limit set at OpenRouter.
+      EVAL_OPENROUTER_API_KEY: ${{ secrets.EVAL_OPENROUTER_API_KEY }}
+      EVAL_MAX_CALLS: "60"
+      EVAL_MAX_USD: "0.50"
+      EVAL_MIN_ACCURACY: "0.85"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Reply classification
+        run: |
+          if [ -z "$EVAL_OPENROUTER_API_KEY" ]; then
+            echo "::notice::EVAL_OPENROUTER_API_KEY is not set; the AI evaluation is skipped."
+            exit 0
+          fi
+          bun run --conditions=react-server scripts/eval/classification.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: eval-results/
+          if-no-files-found: ignore

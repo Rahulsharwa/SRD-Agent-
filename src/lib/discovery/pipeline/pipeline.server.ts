@@ -10,7 +10,7 @@ import { baserowConnection, crmTable, withCrmWrite } from "@/lib/imported-leads/
 import { contactFields, linkedinUrl as profileUrl, normalizedEmail, website, type Lead } from "@/lib/imported-leads/config";
 import { ImportedLeadError } from "@/lib/imported-leads/errors";
 import { researchReportFields } from "@/lib/imported-leads/operations";
-import { verifyEmailStatus } from "@/lib/imported-leads/research-providers";
+import { BUDGET_PAUSED, verifyEmailStatus } from "@/lib/imported-leads/research-providers";
 import { upsertCompany } from "@/lib/leads/records";
 import { people } from "@/lib/leads/schema";
 import { researchPerson } from "@/lib/research/run";
@@ -94,6 +94,10 @@ async function enrich(lead: LeadRow): Promise<StepResult> {
     case "rate_limited":
       await update(lead, { enrichStatus: "pending", nextAttemptAt: new Date(Date.now() + 60_000), leaseUntil: null });
       return "waiting";
+    case "budget":
+      await update(lead, { enrichStatus: "pending", leaseUntil: null });
+      await pausePipeline(lead.campaignId, BUDGET_PAUSED("SignalHire"));
+      return "paused";
     case "error":
       return failed(lead, "enrich", answer.message, "enrich_failed");
     case "missing_row":
@@ -137,6 +141,11 @@ async function verify(lead: LeadRow): Promise<StepResult> {
       await update(lead, { emailChecks: checks });
     } catch (error) {
       const message = error instanceof ImportedLeadError ? error.message : "Email verification failed.";
+      if (error instanceof ImportedLeadError && error.code === "budget_limit") {
+        await update(lead, { verifyStatus: "pending", leaseUntil: null });
+        await pausePipeline(lead.campaignId, message);
+        return "paused";
+      }
       if (/Connect EmailVerify/.test(message)) {
         await update(lead, { verifyStatus: "pending", leaseUntil: null });
         await pausePipeline(lead.campaignId, "Connect EmailVerify in Settings to verify emails.");

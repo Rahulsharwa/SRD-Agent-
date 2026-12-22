@@ -1,5 +1,6 @@
 import { v2DraftStatus } from "../v2/status";
 import { crmConversations, crmConversationMessages } from "@/lib/crm/schema";
+import { isBudgetPause } from "@/lib/api-usage/budgets";
 import { withApiUsage } from "@/lib/api-usage/track";
 import "server-only";
 
@@ -269,7 +270,9 @@ async function claimGeneration(context: Context) {
 async function releaseClaim(context: Context, claimId: string, error: unknown, cancelled: boolean) {
   const attempts = context.failures + 1;
   const message = error instanceof IntelligenceError || error instanceof ImportedLeadError ? error.message : "The model could not write a valid email.";
-  await db.update(outreachEmailDrafts).set(cancelled ? { status: "superseded", lastError: "Cancelled.", updatedAt: new Date() } : {
+  // A cancellation or a budget pause is not a failed attempt: it leaves no failure behind to count toward review.
+  const notFailed = cancelled ? "Cancelled." : isBudgetPause(error) ? "Paused by an API usage budget." : null;
+  await db.update(outreachEmailDrafts).set(notFailed ? { status: "superseded", lastError: notFailed, updatedAt: new Date() } : {
     status: "failed", lastError: message.slice(0, 500), nextAttemptAt: nextAttemptAt(attempts), updatedAt: new Date(),
   }).where(and(inOrg(outreachEmailDrafts), eq(outreachEmailDrafts.id, claimId), eq(outreachEmailDrafts.status, "generating")));
 }

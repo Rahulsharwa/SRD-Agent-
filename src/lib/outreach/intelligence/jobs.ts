@@ -4,6 +4,7 @@ import { and, asc, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentOrganizationId, inOrg, runInOrganization } from "@/lib/tenancy/scope";
 import { ensurePersonResearch } from "@/lib/research/run";
+import { BUDGET_PAUSE_RETRY_MS, isBudgetPause } from "@/lib/api-usage/budgets";
 import { outreachCampaigns, outreachGenerationJobItems as items, outreachGenerationJobs as jobs, outreachLeads, type GenerationItemStatus } from "../schema";
 import { ImportedLeadError } from "@/lib/imported-leads/errors";
 import { IntelligenceError, shownError } from "./errors";
@@ -254,10 +255,15 @@ async function worker(job: typeof jobs.$inferSelect, signal: AbortSignal) {
     } catch (error) {
       if (signal.aborted) { await settle(job.id, item.leadId, item.step, "skipped", "Cancelled."); continue; }
       const message = itemErrorMessage(error, job.kind);
-      // Another writer holds this lead's claim: check again shortly without counting it as a failure.
-      if (error instanceof IntelligenceError && error.status === 409) {
-        await db.update(items).set({ status: "pending", attempts: sql`${items.attempts} - 1`, nextAttemptAt: new Date(Date.now() + 15_000), updatedAt: new Date() })
-          .where(and(inOrg(items), eq(items.jobId, job.id), eq(items.leadId, item.leadId), eq(items.step, item.step)));
+      // Another writer holds this lead's claim, or an API usage budget paused AI calls:
+      // check again later without counting it as a failure.
+      const paused = isBudgetPause(error);
+      if (paused || (error instanceof IntelligenceError && error.status === 409)) {
+        await db.update(items).set({
+          status: "pending", attempts: sql`${items.attempts} - 1`, updatedAt: new Date(),
+          nextAttemptAt: new Date(Date.now() + (paused ? BUDGET_PAUSE_RETRY_MS : 15_000)),
+          ...(paused ? { lastError: "Paused by an API usage budget. Raise it on API Usage; this resumes on its own." } : {}),
+        }).where(and(inOrg(items), eq(items.jobId, job.id), eq(items.leadId, item.leadId), eq(items.step, item.step)));
         continue;
       }
       const retryAt = nextAttemptAt(item.attempts);

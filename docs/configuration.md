@@ -371,6 +371,16 @@ mailboxes, which send through Gmail. Setup steps:
 | **How to get it** | `openssl rand -hex 32`, kept in Vault. |
 | **Read in** | `src/app/api/metrics/route.ts` |
 
+### `PLATFORM_MONTHLY_AI_CAP_USD`
+
+| | |
+|---|---|
+| **Required?** | No. Unset means no platform-wide cap; each organization's own budgets (API Usage page) still apply. |
+| **Default** | None. |
+| **What it does** | A safety net over every organization together: once recorded model spend this calendar month (UTC) reaches it, every AI call is refused before it is made (recorded as `blocked`), until the month turns or the cap is raised. Monitoring warns at 80% and is critical at 100% (`spend.platform_cap`). Spend is re-read at most once a minute per process, so a burst can pass the cap by about a minute's calls. |
+| **Example** | `PLATFORM_MONTHLY_AI_CAP_USD=200` |
+| **Read in** | `src/lib/api-usage/budgets.ts` |
+
 ## Google sign-in
 
 Adds a "Continue with Google" button. Setup steps:

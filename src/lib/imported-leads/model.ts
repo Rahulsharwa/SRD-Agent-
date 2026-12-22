@@ -89,7 +89,7 @@ export async function prepareLeadAgent(agent: AgentId, organizationName: string,
             return contract.parse(JSON.parse(result.text)) as never;
           } catch (error) {
             if (signal.aborted) throw error;
-            if (error instanceof ApiBudgetExceeded) throw new ImportedLeadError("The workspace AI budget is paused or exhausted. Check API Usage.", 409);
+            if (error instanceof ApiBudgetExceeded) throw new ImportedLeadError("The workspace AI budget is paused or exhausted. Check API Usage.", 409, "budget_limit");
             const status = typeof error === "object" && error !== null && "status" in error ? error.status : undefined;
             const providerError = error instanceof StructuredProviderResponseError ? error : error instanceof Error
               && error.cause instanceof StructuredProviderResponseError ? error.cause : null;

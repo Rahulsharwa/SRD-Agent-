@@ -21,6 +21,8 @@ const RUNBOOK: Record<string, string> = {
   [CHECKS.backup.key]: "WAL archive failing / Backup too old",
   [CHECKS.restoreDrill.key]: "WAL archive failing / Backup too old",
   [CHECKS.storage.key]: "Disk / Object Storage over 80 %",
+  [CHECKS.spendBudget.key]: "Spend at 80 % / 100 %",
+  [CHECKS.platformCap.key]: "Spend at 80 % / 100 %",
 };
 
 export type AlertItem = { status: MonitoringStatus; message: string; organization: string | null };

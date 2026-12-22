@@ -24,3 +24,35 @@ export function budgetWindow(period: BudgetRule["period"], now: Date) {
   if (period === "monthly") start.setUTCDate(1);
   return start;
 }
+
+/**
+ * What a budget-checked call is: a model call ("inference"), or another
+ * provider that bills per call ("paid": Apify actors, SignalHire, EmailVerify).
+ */
+export type BudgetedCall = { provider: string; agent?: string | null; kind: "inference" | "paid" };
+
+/**
+ * Whether a rule, once its limit is reached, refuses this call. "notify"
+ * never refuses; "pause_ai" refuses every model call and no other kind;
+ * "pause_scope" and "approval" refuse what they cover, approval until a
+ * person resumes it for the current period.
+ */
+export function ruleRefuses(rule: BudgetRule, call: BudgetedCall, resumed: boolean) {
+  if (rule.action === "notify" || (rule.action === "approval" && resumed)) return false;
+  if (rule.action === "pause_ai") return call.kind === "inference";
+  return rule.scope === "all" || (rule.scope === "provider" && rule.target === call.provider)
+    || (rule.scope === "agent" && rule.target === call.agent);
+}
+
+/** PLATFORM_MONTHLY_AI_CAP_USD: model spend across every organization this calendar month (UTC); unset or invalid means none. */
+export function platformCapUsd(raw: string | undefined) {
+  const value = Number(raw?.trim() || NaN);
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/** 80% of a limit is a warning, the limit itself is reached. */
+export function spendLevel(spent: number, limit: number): "ok" | "warning" | "reached" {
+  if (!(limit > 0)) return "ok";
+  if (spent >= limit) return "reached";
+  return spent >= limit * 0.8 ? "warning" : "ok";
+}

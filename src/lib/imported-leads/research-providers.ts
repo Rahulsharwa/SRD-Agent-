@@ -2,10 +2,14 @@ import "server-only";
 
 import { get } from "node:https";
 import { z } from "zod";
+import { ApiBudgetExceeded } from "@/lib/api-usage/budgets";
 import { trackApiRequest } from "@/lib/api-usage/track";
 import { loadProviderConnection } from "@/lib/v2/provider-config";
 import { identityText, linkedinUrl, normalizedEmail, website, type Lead } from "./config";
 import { ImportedLeadError } from "./errors";
+
+/** What a caller shows when an API usage budget refused a paid provider call. */
+export const BUDGET_PAUSED = (provider: string) => `An API usage budget paused ${provider}. Raise it on API Usage, then try again.`;
 
 export type SourceEvidence = { label: string; url?: string; text: string };
 const bounded = (value: unknown, limit = 400) => typeof value === "string" ? value.trim().slice(0, limit) : "";
@@ -14,7 +18,7 @@ async function post(provider: "apify" | "signalhire", action: string, url: strin
   const response = await trackApiRequest(provider, action, () => fetch(url, {
     method: "POST", headers: { ...headers, Accept: "application/json", "Content-Type": "application/json" },
     body: JSON.stringify(input), signal: AbortSignal.timeout(timeout), cache: "no-store", redirect: "error",
-  }), inspect);
+  }), inspect, { paid: true });
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});
     throw new ImportedLeadError(`${provider === "apify" ? "Apify" : "SignalHire"} returned HTTP ${response.status}.`);
@@ -140,7 +144,10 @@ export async function verifyEmailStatus(email: string) {
       });
     });
     request.on("error", reject);
-  })).catch(() => { throw new ImportedLeadError("EmailVerify could not be reached."); });
+  }), undefined, { paid: true }).catch((error: unknown) => {
+    if (error instanceof ApiBudgetExceeded) throw new ImportedLeadError(BUDGET_PAUSED("EmailVerify"), 409, "budget_limit");
+    throw new ImportedLeadError("EmailVerify could not be reached.");
+  });
   if (!response.ok) throw new ImportedLeadError(`EmailVerify returned HTTP ${response.status}.`);
   const parsed = z.object({ email: z.string(), status: z.string(), sub_status: z.string().max(80) }).safeParse(await response.json().catch(() => null));
   if (!parsed.success || normalizedEmail(parsed.data.email) !== email) throw new ImportedLeadError("EmailVerify returned an unexpected result.");

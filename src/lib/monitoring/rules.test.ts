@@ -103,3 +103,28 @@ describe("database backups", () => {
     expect(rules.restoreDrill({ ok: false, finishedAt: hoursAgo(1) }, now).status).toBe("critical");
   });
 });
+
+describe("spend checks", () => {
+  const budget = (spent: number, over: Partial<{ refuses: boolean; resumed: boolean }> = {}) =>
+    ({ name: "monthly openrouter budget", spent, limit: 10, refuses: true, resumed: false, ...over });
+
+  test("an organization's budgets warn from 80% and are critical at the limit", () => {
+    expect(rules.spendBudget([budget(5)]).status).toBe("ok");
+    expect(rules.spendBudget([budget(8.5)])).toMatchObject({ status: "warning", value: 85 });
+    const reached = rules.spendBudget([budget(2), budget(10)]);
+    expect(reached).toMatchObject({ status: "critical", value: 100 });
+    expect(reached.message).toContain("calls it covers are refused");
+    expect(rules.spendBudget([budget(10, { refuses: false })]).message).not.toContain("refused");
+  });
+
+  test("a resumed approval budget only warns", () => {
+    expect(rules.spendBudget([budget(12, { resumed: true })]).status).toBe("warning");
+  });
+
+  test("the platform cap is unknown when unset and critical once reached", () => {
+    expect(rules.platformCap(3, null).status).toBe("unknown");
+    expect(rules.platformCap(50, 100).status).toBe("ok");
+    expect(rules.platformCap(80, 100).status).toBe("warning");
+    expect(rules.platformCap(100, 100)).toMatchObject({ status: "critical", value: 100 });
+  });
+});

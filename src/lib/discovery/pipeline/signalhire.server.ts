@@ -1,5 +1,6 @@
 import "server-only";
 
+import { ApiBudgetExceeded } from "@/lib/api-usage/budgets";
 import { trackApiRequest } from "@/lib/api-usage/track";
 import { loadProviderConnection } from "@/lib/v2/provider-config";
 import { creditsLeftHeader, rowFor, signalHireResponse, type SignalHireRow } from "./signalhire";
@@ -12,6 +13,7 @@ export type SignalHireAnswer =
   | { kind: "not_connected" }
   | { kind: "rejected"; status: number }
   | { kind: "rate_limited" }
+  | { kind: "budget" }
   | { kind: "error"; message: string };
 
 /**
@@ -33,8 +35,9 @@ export async function lookUpProfile(linkedinUrl: string): Promise<SignalHireAnsw
       const parsed = signalHireResponse.safeParse(await answer.clone().json().catch(() => null));
       const matched = parsed.success ? parsed.data.filter((row) => row.status === "success" && row.candidate).length : null;
       return { credits: matched === null ? null : String(matched), providerError: !parsed.success };
-    });
+    }, { paid: true });
   } catch (error) {
+    if (error instanceof ApiBudgetExceeded) return { kind: "budget" };
     return { kind: "error", message: error instanceof Error && error.name === "TimeoutError" ? "SignalHire timed out." : "SignalHire could not be reached." };
   }
   if (response.status === 429) { await response.body?.cancel().catch(() => {}); return { kind: "rate_limited" }; }

@@ -248,7 +248,8 @@ reach whichever app instance is healthy.
 
 ## 6. GitHub
 
-Repository secrets for `.github/workflows/deploy.yml` and `backup.yml`:
+Repository secrets for `.github/workflows/deploy.yml`, `backup.yml` and
+`scheduled.yml`:
 
 | Secret | Value |
 | --- | --- |
@@ -257,6 +258,7 @@ Repository secrets for `.github/workflows/deploy.yml` and `backup.yml`:
 | `OCI_APP_INSTANCE_OCID`, `OCI_APP_PRIVATE_IP` | the app VM |
 | `OCI_APP_HOST_KEY` | from §4 |
 | `OCI_DB_INSTANCE_OCID`, `OCI_DB_PRIVATE_IP`, `OCI_DB_HOST_KEY` | the DB VM, for the weekly restore drill (`backup.yml`) |
+| `EVAL_OPENROUTER_API_KEY` | optional: an OpenRouter key used only by the weekly AI evaluation (`scripts/eval`), with a small credit limit set on the key at OpenRouter. Without it the evaluation is skipped. The run also stops itself at 60 calls or $0.50. |
 
 The repository is private on GitHub Free, so branch protection and
 deployment environments are unavailable. The gate is the workflow itself:
@@ -345,7 +347,9 @@ risky work.
   emails you when it stops answering.
 - **The app's own checks** (Settings → Monitoring, every minute): stuck,
   uncertain or duplicate sends, dead letters, workers, Baserow, connections,
-  storage, WAL archive, backups, the restore drill. When one gets worse, the
+  storage, WAL archive, backups, the restore drill, each organization's API
+  usage budgets (80% warns, 100% is critical) and the platform AI cap
+  (`PLATFORM_MONTHLY_AI_CAP_USD`). When one gets worse, the
   address in `ALERT_EMAIL_TO` is emailed (through Resend or Emailit, at most
   once an hour per check), naming the runbook row below. The same page shows
   each organization's Emailit delivery per day.
@@ -378,6 +382,7 @@ risky work.
   | Queue too old | `queue_oldest_minutes[5m].max() > 60` | warning |
   | 5xx rate | `request_errors_5m[5m].max() > 20` | warning |
   | AI spend | `ai_cost_usd_last_hour[1h].max() > <your hourly budget>` | warning |
+  | Spend cap | `check_severity[5m]{check = "spend.platform_cap"}.max() >= 1` | warning |
 
   Add the free VM metrics too (namespace `oci_computeagent`: disk, memory)
   at 80 %.
@@ -393,7 +398,7 @@ risky work.
 | **WAL archive failing** / **Backup too old** | On the DB VM: `docker compose … exec db pgbackrest --stanza=agentsdr check`; usually Object Storage credentials or a full bucket. |
 | **Disk / Object Storage over 80 %** | Prune with `pgbackrest expire`, lower retention, or add storage (paid; ask first). |
 | **5xx rate** | The app log in OCI Logging (search `"level":"error"`); roll back if a deploy caused it. |
-| **Spend at 80 % / 100 %** | A provider's monthly cap (Sending rules) is near or reached; AI and enrichment jobs pause at 100 %. Raise the cap only on purpose. |
+| **Spend at 80 % / 100 %** | `spend.budget`: an organization's budget on its API Usage page is near or at its limit. At 100 % the calls it covers are refused (model calls, and Apify, SignalHire and EmailVerify calls), recorded as `blocked`; Lead Discovery pauses with a note, and an approval budget waits for an owner to resume it. `spend.platform_cap`: model spend across every organization reached `PLATFORM_MONTHLY_AI_CAP_USD` and every AI call is refused until the month turns or the cap is raised. Raise either only on purpose. |
 
 ### Emergency pause
 

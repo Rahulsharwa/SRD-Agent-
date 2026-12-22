@@ -1,3 +1,4 @@
+import { spendLevel } from "@/lib/api-usage/budget-config";
 import type { MonitoringStatus } from "./schema";
 
 /**
@@ -23,6 +24,8 @@ export const CHECKS = {
   restoreDrill: { key: "database.restore_drill", label: "Restore drill", days: 8 },
   credentials: { key: "credentials.failed", label: "Provider credentials" },
   rowLimit: { key: "baserow.row_limit", label: "Baserow rows", percent: 90 },
+  spendBudget: { key: "spend.budget", label: "API usage budgets" },
+  platformCap: { key: "spend.platform_cap", label: "Platform AI spending cap" },
 } as const;
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -135,4 +138,35 @@ export function rowLimit(workspaces: { name: string; used: number; limit: number
   if (fullest.used >= fullest.limit) return { status: "critical", value: percent, message: `${fullest.name} is at its Baserow row limit (${fullest.used} of ${fullest.limit}); new rows are waiting.`, detail };
   if (percent >= CHECKS.rowLimit.percent) return { status: "warning", value: percent, message: `${fullest.name} has used ${percent}% of its Baserow rows (${fullest.used} of ${fullest.limit}).`, detail };
   return { status: "ok", value: percent, message: `Baserow rows: ${percent}% used at most.`, detail };
+}
+
+const usd = (n: number) => `$${n.toFixed(2)}`;
+
+/**
+ * An organization's API usage budgets (API Usage page): a warning from 80% of
+ * a limit, critical once one is reached. A reached rule that pauses calls says
+ * so; a resumed approval budget only warns.
+ */
+export function spendBudget(budgets: { name: string; spent: number; limit: number; refuses: boolean; resumed: boolean }[]): CheckResult {
+  const rated = budgets.map((b) => ({ ...b, level: spendLevel(b.spent, b.limit), percent: Math.round((b.spent / b.limit) * 1000) / 10 }))
+    .sort((a, b) => b.percent - a.percent);
+  const detail = { budgets: rated.map(({ name, spent, limit, level }) => ({ name, spent, limit, level })) };
+  const reached = rated.filter((b) => b.level === "reached" && !b.resumed);
+  if (reached.length) {
+    const paused = reached.filter((b) => b.refuses).length;
+    return { status: "critical", value: reached[0].percent, detail,
+      message: `${reached.map((b) => `${b.name} reached (${usd(b.spent)} of ${usd(b.limit)})`).join("; ")}${paused ? ": calls it covers are refused." : "."}` };
+  }
+  const near = rated.filter((b) => b.level !== "ok");
+  if (near.length) return { status: "warning", value: near[0].percent, detail, message: near.map((b) => `${b.name}: ${b.percent}% used (${usd(b.spent)} of ${usd(b.limit)})`).join("; ") + "." };
+  return { status: "ok", value: rated[0]?.percent ?? 0, detail, message: rated.length ? "Every budget is under 80%." : "No budget is set." };
+}
+
+/** PLATFORM_MONTHLY_AI_CAP_USD against model spend this month across every organization. */
+export function platformCap(spent: number, cap: number | null): CheckResult {
+  if (cap === null) return { status: "unknown", value: null, message: `Model spend this month: ${usd(spent)}. No platform cap is set (PLATFORM_MONTHLY_AI_CAP_USD).` };
+  const percent = Math.round((spent / cap) * 1000) / 10;
+  const level = spendLevel(spent, cap);
+  if (level === "reached") return { status: "critical", value: percent, message: `Model spend this month is ${usd(spent)}, at the platform cap of ${usd(cap)}: every AI call is refused.` };
+  return { status: level === "warning" ? "warning" : "ok", value: percent, message: `Model spend this month: ${usd(spent)} of the ${usd(cap)} cap (${percent}%).` };
 }
