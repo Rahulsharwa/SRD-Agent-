@@ -9,7 +9,7 @@ are listed under "What does not work on Vercel".
 
 | # | Requirement | Where |
 | --- | --- | --- |
-| 1 | A hosted PostgreSQL 15+ that Vercel can reach over TLS (pooled URL) | §1 |
+| 1 | A hosted PostgreSQL 16+ that Vercel can reach over TLS (pooled URL) | §1 |
 | 2 | The schema loaded into it, or a copy of the existing data | §1 |
 | 3 | A Vercel project on the **Pro** plan for real use (Hobby is non-commercial only, and its cron runs once a day) | §2 |
 | 4 | Build settings: Bun install, `bun run build`, Node 24 | §2 |
@@ -22,7 +22,7 @@ are listed under "What does not work on Vercel".
 
 ## 1. PostgreSQL
 
-Required: PostgreSQL 15 or newer, reachable from the public internet over TLS
+Required: PostgreSQL 16 or newer, reachable from the public internet over TLS
 (`src/lib/db.ts` connects with `ssl: "require"` unless `DATABASE_SSL=disable`).
 
 - Use the provider's **pooled** connection string as `DATABASE_URL`, and set
