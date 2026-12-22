@@ -111,8 +111,12 @@ Each phase ends with the checks listed under it; nothing is pushed.
 - `ci.yml`: typecheck, lint, unit tests, production build,
   fresh-database setup + audit on PostgreSQL 16/17/18, and
   one `required` job to protect `main` with.
-- `codeql.yml`, `dependency-review.yml`, `docker.yml` (build on PRs, publish
-  to GHCR on version tags), `stale.yml`.
+- `docker.yml` (build on PRs, publish to GHCR on version tags), `stale.yml`.
+  `codeql.yml` and `dependency-review.yml` were removed in December 2026
+  when the repository went private (both need GitHub Advanced Security
+  there); `ci.yml` runs Trivy and Semgrep CE instead, and `scheduled.yml`
+  adds gitleaks over the history. Deployment is `deploy.yml`
+  (`docs/deploy-oci.md`).
 - Check: `actionlint` on every workflow; every command a job runs is run
   locally first.
 

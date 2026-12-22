@@ -65,13 +65,21 @@ function cookiesFrom(res: Response, previous = ""): string {
   return [...jar.values()].join("; ");
 }
 
+// A production build rate-limits sign-in and sign-up (Better Auth: a few per
+// 10 s per address), and this test makes several in a row. Wait as the
+// server asks rather than fail; the limit itself stays on.
 async function authPost(path: string, body: unknown, cookie = ""): Promise<Response> {
-  return fetch(`${BASE}/api/auth${path}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", origin: BASE, cookie },
-    body: JSON.stringify(body),
-    redirect: "manual",
-  });
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(`${BASE}/api/auth${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: BASE, cookie },
+      body: JSON.stringify(body),
+      redirect: "manual",
+    });
+    if (res.status !== 429 || attempt >= 5) return res;
+    const seconds = Number(res.headers.get("x-retry-after") ?? res.headers.get("retry-after")) || 10;
+    await new Promise((resolve) => setTimeout(resolve, (seconds + 1) * 1000));
+  }
 }
 
 async function signIn(email: string, password: string, label: string): Promise<Session> {
@@ -157,8 +165,23 @@ async function foreignKeyColumn(child: string, parent: string): Promise<string |
  */
 function leaksIn(body: string, markers: Set<string>, requestedUrl = ""): string[] {
   const found: string[] = [];
-  for (const marker of markers) if (body.includes(marker) && !requestedUrl.includes(marker)) found.push(marker);
+  for (const marker of markers) if (containsToken(body, marker) && !requestedUrl.includes(marker)) found.push(marker);
   return found;
+}
+
+/**
+ * `marker` as a whole token: not inside a longer word, and for a domain not
+ * as part of another host. A's demo company `microsoft.com` is not leaked by
+ * the `schemas.microsoft.com` namespace every .xlsx file carries, while
+ * `x@microsoft.com` or `https://microsoft.com` still count.
+ */
+function containsToken(body: string, marker: string): boolean {
+  for (let at = body.indexOf(marker); at !== -1; at = body.indexOf(marker, at + 1)) {
+    const before = at === 0 ? "" : body[at - 1];
+    const after = body[at + marker.length] ?? "";
+    if (!/[A-Za-z0-9.]/.test(before) && !/[A-Za-z0-9]/.test(after)) return true;
+  }
+  return false;
 }
 
 // --------------------------------------------------------------- routes

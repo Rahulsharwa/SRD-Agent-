@@ -1,0 +1,42 @@
+name: Scheduled
+
+# Nightly: the whole e2e suite against the throwaway staging stack, and the
+# security scans over main (a new advisory can appear without a code change).
+# The weekly AI evaluation is added in scripts/eval (docs/deploy-oci.md).
+
+on:
+  schedule:
+    - cron: "30 20 * * *" # 02:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  staging:
+    name: Staging (full suite)
+    uses: ./.github/workflows/staging.yml
+    with:
+      suite: full
+    permissions:
+      contents: read
+      packages: read
+
+  security:
+    name: Security scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Dependencies (Trivy, bun.lock)
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src aquasec/trivy:0.77.0 fs --scanners vuln --ignore-unfixed \
+            --severity HIGH,CRITICAL --exit-code 1 --no-progress .
+      - name: Code (Semgrep CE)
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.190.0 semgrep scan --metrics=off \
+            --config p/typescript --config p/react --config p/nextjs --config p/secrets \
+            --severity ERROR --error --exclude node_modules --exclude docs --exclude graphify-out
+      - name: Secrets over the whole history (gitleaks)
+        run: |
+          git fetch --unshallow --quiet || true
+          docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1 git . --no-banner --redact

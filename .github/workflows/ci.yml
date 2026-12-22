@@ -90,6 +90,10 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Create the schema in an empty database
         run: bun run db:setup
+      - name: Apply the schema migrations (re-runnable on the snapshot)
+        run: bun run db:migrate
+      - name: A second migrate is a no-op
+        run: bun run db:migrate | grep -q "Schema up to date"
       - name: A second run refuses a non-empty database
         run: "! bun run db:setup"
       - name: Tenancy audit (every table classified, scoped, indexed)
@@ -124,6 +128,51 @@ jobs:
           docker compose config --quiet
           test "$(docker compose config --services | sort | tr '\n' ' ')" = "app "
 
+  migrations:
+    name: Migrations are expand-only
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - run: bun run db:migrate:lint
+
+  workflows:
+    name: Workflow lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color
+
+  security:
+    name: Security scan (free tools)
+    runs-on: ubuntu-latest
+    # CodeQL and dependency review need GitHub Advanced Security on a private
+    # repository; these run anywhere. Trivy reads bun.lock for known
+    # vulnerabilities (fixed ones only, so a finding is always actionable);
+    # Semgrep CE checks the code against its open rules for TypeScript, React
+    # and Next.js and fails on ERROR findings.
+    steps:
+      - uses: actions/checkout@v7
+      - name: Dependencies (Trivy, bun.lock)
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src aquasec/trivy:0.77.0 fs --scanners vuln --ignore-unfixed \
+            --severity HIGH,CRITICAL --exit-code 1 --no-progress .
+      - name: Code (Semgrep CE)
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.190.0 semgrep scan --metrics=off \
+            --config p/typescript --config p/react --config p/nextjs --config p/secrets \
+            --severity ERROR --error --exclude node_modules --exclude docs --exclude graphify-out
+
+  staging:
+    name: Staging
+    uses: ./.github/workflows/staging.yml
+    with:
+      suite: core
+    permissions:
+      contents: read
+      packages: read
+
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest
@@ -137,7 +186,7 @@ jobs:
   required:
     name: required
     if: always()
-    needs: [typecheck, lint, test, build, database, compose, secrets]
+    needs: [typecheck, lint, test, build, database, compose, secrets, migrations, workflows, security, staging]
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed

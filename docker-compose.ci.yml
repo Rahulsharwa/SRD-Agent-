@@ -1,0 +1,44 @@
+# Throwaway staging for CI (.github/workflows/staging.yml): the production
+# image and PostgreSQL 17, started per run and deleted afterwards. Every
+# secret here is a CI-only placeholder; email test mode is forced on and the
+# e2e scripts stub every provider, so nothing leaves the runner.
+#
+# The container runs no background loops (BACKGROUND_WORKERS=false): the e2e
+# scripts drive the real loops themselves, in their own processes with the
+# providers stubbed, and a live loop in the container would race them for
+# the rows they create. Set CI_BACKGROUND_WORKERS=true to run them.
+#
+#   AGENTSDR_CI_IMAGE=agentsdr:ci docker compose -f docker-compose.ci.yml up -d --wait
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: agentsdr
+      POSTGRES_PASSWORD: agentsdr
+      POSTGRES_DB: agentsdr
+    # Published on the runner's loopback so the e2e scripts can reach it.
+    ports: ["127.0.0.1:5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentsdr -d agentsdr"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  app:
+    image: ${AGENTSDR_CI_IMAGE:-agentsdr:ci}
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://agentsdr:agentsdr@db:5432/agentsdr
+      DATABASE_SSL: disable
+      APP_URL: http://localhost:3000
+      BETTER_AUTH_SECRET: ci-only-not-a-secret-ci-only-not-a-secret
+      INTEGRATION_CREDENTIALS_KEY: ci-only-not-a-secret-ci-only-not-a-secret
+      UNSUBSCRIBE_SECRET: ci-only-not-a-secret-ci-only-not-a-secret
+      OUTBOUND_TEST_MODE: "true"
+      AUTH_SIGNUP: open
+      AGENTSDR_SKIP_DB_SETUP: ${AGENTSDR_SKIP_DB_SETUP:-false}
+      BACKGROUND_WORKERS: ${CI_BACKGROUND_WORKERS:-false}
+    ports: ["127.0.0.1:3000:3000"]
+    stop_grace_period: 60s
