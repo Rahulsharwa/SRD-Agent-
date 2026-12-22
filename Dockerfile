@@ -27,6 +27,10 @@ LABEL org.opencontainers.image.title="AgentSDR" \
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
+# Reported by /api/health/ready, so a deploy can confirm which build answers.
+ARG APP_VERSION=dev
+ARG GIT_COMMIT=unknown
+ENV APP_VERSION=$APP_VERSION GIT_COMMIT=$GIT_COMMIT
 
 # The scheduled jobs run inside the app. curl stays for an external cron that
 # calls their endpoints from inside this container (Dokploy Schedule Jobs,
@@ -58,6 +62,11 @@ RUN chmod 755 /usr/local/bin/agentsdr-entrypoint
 
 USER nextjs
 EXPOSE 3000
+
+# Liveness only: no database call, so a database outage never restarts a
+# healthy container. Readiness (/api/health/ready) is the load balancer's.
+HEALTHCHECK --interval=15s --timeout=3s --start-period=40s --retries=3 \
+  CMD curl -fsS http://127.0.0.1:3000/api/health/live >/dev/null || exit 1
 
 ENTRYPOINT ["agentsdr-entrypoint"]
 CMD ["bun", "server.js"]

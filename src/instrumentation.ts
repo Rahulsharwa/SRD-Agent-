@@ -7,6 +7,10 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return; // skip edge runtime invocations
 
+  // Readiness (/api/health/ready) waits for this process to say its loops
+  // have started, or that it deliberately runs none.
+  const { markWorkersStarted } = await import("./lib/runtime/lifecycle");
+
   // The public demo is read-only fictional data: nothing may send, sync,
   // enrich or call a model, so none of the loops below start
   // (src/lib/demo/mode.ts). Only its clock runs, keeping the data current.
@@ -14,6 +18,7 @@ export async function register() {
   if (isDemoMode()) {
     const { startDemoClock } = await import("./lib/demo/clock");
     startDemoClock();
+    markWorkersStarted(false);
     return;
   }
 
@@ -26,6 +31,7 @@ export async function register() {
   if (!backgroundWorkersEnabled()) {
     const { registerDefaultCrmJobHandlers } = await import("./lib/crm/handlers");
     registerDefaultCrmJobHandlers();
+    markWorkersStarted(false);
     return;
   }
 
@@ -76,4 +82,6 @@ export async function register() {
   registerDefaultCrmJobHandlers();
   const { startCrmWorker } = await import("./lib/crm/worker");
   startCrmWorker();
+
+  markWorkersStarted(true);
 }

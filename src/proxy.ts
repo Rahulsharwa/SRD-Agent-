@@ -53,6 +53,10 @@ const PUBLIC = [
   // OAuth discovery for MCP clients (RFC 9728 / RFC 8414): public metadata only.
   "/.well-known/oauth-",
   "/.well-known/openid-configuration",
+  // Liveness and readiness for Docker, the load balancer and the deploy
+  // script: this process's own state only, never organization data.
+  "/api/health/live",
+  "/api/health/ready",
 ];
 
 /**
