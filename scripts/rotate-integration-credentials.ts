@@ -44,7 +44,7 @@ function decrypt(payload: string, secret: string): string {
   if (version !== FORMAT_VERSION || !ivPart || !tagPart || !encryptedPart) {
     throw new Error("Unsupported credential payload format");
   }
-  const decipher = createDecipheriv("aes-256-gcm", derivedKey(secret), Buffer.from(ivPart, "base64url"));
+  const decipher = createDecipheriv("aes-256-gcm", derivedKey(secret), Buffer.from(ivPart, "base64url"), { authTagLength: 16 });
   decipher.setAuthTag(Buffer.from(tagPart, "base64url"));
   return Buffer.concat([
     decipher.update(Buffer.from(encryptedPart, "base64url")),
