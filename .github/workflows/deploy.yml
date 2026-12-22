@@ -94,44 +94,20 @@ jobs:
           cache-from: type=gha,scope=arm64
           cache-to: type=gha,scope=arm64,mode=max
 
-      - name: OCI CLI and a Bastion session to the app VM
+      - name: A Bastion session to the app VM
         id: bastion
-        env:
-          OCI_CLI_USER: ${{ secrets.OCI_USER_OCID }}
-          OCI_CLI_TENANCY: ${{ secrets.OCI_TENANCY_OCID }}
-          OCI_CLI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
-          OCI_CLI_REGION: ${{ secrets.OCI_REGION }}
-          OCI_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
-        run: |
-          pipx install oci-cli >/dev/null
-          mkdir -p ~/.oci ~/.ssh && chmod 700 ~/.oci ~/.ssh
-          printf '%s\n' "$OCI_KEY" > ~/.oci/key.pem && chmod 600 ~/.oci/key.pem
-          export OCI_CLI_KEY_FILE=~/.oci/key.pem
-          echo "OCI_CLI_KEY_FILE=$HOME/.oci/key.pem" >> "$GITHUB_ENV"
-          ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/deploy
-          session="$(oci bastion session create-managed-ssh \
-            --bastion-id "${{ secrets.OCI_BASTION_OCID }}" \
-            --target-resource-id "${{ secrets.OCI_APP_INSTANCE_OCID }}" \
-            --target-private-ip "${{ secrets.OCI_APP_PRIVATE_IP }}" \
-            --target-os-username opc \
-            --ssh-public-key-file ~/.ssh/deploy.pub \
-            --session-ttl 1800 \
-            --wait-for-state SUCCEEDED --query 'data.resources[0].identifier' --raw-output)"
-          for _ in $(seq 1 30); do
-            state="$(oci bastion session get --session-id "$session" --query 'data."lifecycle-state"' --raw-output)"
-            [ "$state" = ACTIVE ] && break; sleep 5
-          done
-          test "$state" = ACTIVE
-          echo "session=$session" >> "$GITHUB_OUTPUT"
-          printf '%s %s\n' "${{ secrets.OCI_APP_PRIVATE_IP }}" "${{ secrets.OCI_APP_HOST_KEY }}" > ~/.ssh/known_hosts
-          cat > ~/.ssh/config <<CONFIG
-          Host app
-            HostName ${{ secrets.OCI_APP_PRIVATE_IP }}
-            User opc
-            IdentityFile ~/.ssh/deploy
-            StrictHostKeyChecking yes
-            ProxyCommand ssh -i ~/.ssh/deploy -o StrictHostKeyChecking=accept-new -W %h:%p -p 22 $session@host.bastion.$OCI_CLI_REGION.oci.oraclecloud.com
-          CONFIG
+        uses: ./.github/actions/oci-bastion
+        with:
+          alias: app
+          instance-ocid: ${{ secrets.OCI_APP_INSTANCE_OCID }}
+          private-ip: ${{ secrets.OCI_APP_PRIVATE_IP }}
+          host-key: ${{ secrets.OCI_APP_HOST_KEY }}
+          bastion-ocid: ${{ secrets.OCI_BASTION_OCID }}
+          user-ocid: ${{ secrets.OCI_USER_OCID }}
+          tenancy-ocid: ${{ secrets.OCI_TENANCY_OCID }}
+          fingerprint: ${{ secrets.OCI_FINGERPRINT }}
+          region: ${{ secrets.OCI_REGION }}
+          private-key: ${{ secrets.OCI_PRIVATE_KEY }}
 
       - name: Ship the compose file and scripts
         run: |
@@ -158,8 +134,5 @@ jobs:
       - name: Close the Bastion session
         if: always() && steps.bastion.outputs.session != ''
         env:
-          OCI_CLI_USER: ${{ secrets.OCI_USER_OCID }}
-          OCI_CLI_TENANCY: ${{ secrets.OCI_TENANCY_OCID }}
-          OCI_CLI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
-          OCI_CLI_REGION: ${{ secrets.OCI_REGION }}
-        run: oci bastion session delete --session-id "${{ steps.bastion.outputs.session }}" --force || true
+          SESSION: ${{ steps.bastion.outputs.session }}
+        run: oci bastion session delete --session-id "$SESSION" --force || true

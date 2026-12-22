@@ -19,6 +19,8 @@ export const CHECKS = {
   connections: { key: "database.connections", label: "Database connections", percent: 80 },
   storage: { key: "database.storage", label: "Database storage", percent: 80 },
   walArchive: { key: "database.wal_archive", label: "WAL archive" },
+  backup: { key: "database.backup", label: "Database backup", warnHours: 26, criticalHours: 50 },
+  restoreDrill: { key: "database.restore_drill", label: "Restore drill", days: 8 },
   credentials: { key: "credentials.failed", label: "Provider credentials" },
   rowLimit: { key: "baserow.row_limit", label: "Baserow rows", percent: 90 },
 } as const;
@@ -86,6 +88,36 @@ export function walArchive(input: { mode: string | null; lastArchivedAt: Date | 
     return { status: "critical", value: input.failedCount, message: "The last WAL archive attempt failed." };
   }
   return { status: "ok", value: input.failedCount, message: "WAL archiving is working." };
+}
+
+type Recorded = { ok: boolean; finishedAt: Date } | null;
+
+const hoursBetween = (from: Date, to: Date) => Math.round(((to.getTime() - from.getTime()) / 3_600_000) * 10) / 10;
+
+/**
+ * The newest good backup and the newest attempt (database_backups, written
+ * by the database server's pgBackRest scripts). Nothing recorded means this
+ * install does not use them: unknown, not an alarm.
+ */
+export function backup(lastGood: Recorded, lastAttempt: Recorded, now: Date): CheckResult {
+  if (!lastAttempt) return { status: "unknown", value: null, message: "No backup has been recorded here (the OCI database server records each pgBackRest backup; docs/deploy-oci.md §8)." };
+  if (!lastGood) return { status: "critical", value: null, message: "No backup has succeeded yet." };
+  const hours = hoursBetween(lastGood.finishedAt, now);
+  if (!lastAttempt.ok && lastAttempt.finishedAt > lastGood.finishedAt) {
+    return { status: "critical", value: hours, message: `The last backup failed; the newest good one is ${hours} h old.` };
+  }
+  if (hours > CHECKS.backup.criticalHours) return { status: "critical", value: hours, message: `The newest backup is ${hours} h old.` };
+  if (hours > CHECKS.backup.warnHours) return { status: "warning", value: hours, message: `The newest backup is ${hours} h old.` };
+  return { status: "ok", value: hours, message: `The newest backup is ${hours} h old.` };
+}
+
+/** The newest restore drill (backup.yml, weekly): it must have passed, within CHECKS.restoreDrill.days. */
+export function restoreDrill(last: Recorded, now: Date): CheckResult {
+  if (!last) return { status: "unknown", value: null, message: "No restore drill has been recorded here (backup.yml runs one weekly on OCI)." };
+  const days = Math.round((hoursBetween(last.finishedAt, now) / 24) * 10) / 10;
+  if (!last.ok) return { status: "critical", value: days, message: "The last restore drill failed: the backups may not restore." };
+  if (days > CHECKS.restoreDrill.days) return { status: "warning", value: days, message: `The last restore drill was ${days} days ago.` };
+  return { status: "ok", value: days, message: `The last restore drill passed ${days} days ago.` };
 }
 
 export function credentials(failed: string[]): CheckResult {

@@ -3004,6 +3004,23 @@ CREATE TABLE public.crm_webhook_events (
 );
 
 --
+-- Name: database_backups; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.database_backups (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    kind text NOT NULL,
+    ok boolean NOT NULL,
+    label text,
+    started_at timestamp with time zone,
+    finished_at timestamp with time zone DEFAULT now() NOT NULL,
+    size_bytes bigint,
+    repo_size_bytes bigint,
+    detail jsonb,
+    CONSTRAINT database_backups_kind_check CHECK ((kind = ANY (ARRAY['full'::text, 'diff'::text, 'incr'::text, 'restore_drill'::text])))
+);
+
+--
 -- Name: discovery_attributions; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -4537,6 +4554,16 @@ CREATE TABLE public.scheduled_job_runs (
 );
 
 --
+-- Name: schema_migrations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.schema_migrations (
+    name text NOT NULL,
+    checksum text NOT NULL,
+    applied_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
 -- Name: sessions; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5800,6 +5827,13 @@ ALTER TABLE ONLY public.crm_webhook_events
     ADD CONSTRAINT crm_webhook_events_pkey PRIMARY KEY (id);
 
 --
+-- Name: database_backups database_backups_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.database_backups
+    ADD CONSTRAINT database_backups_pkey PRIMARY KEY (id);
+
+--
 -- Name: discovery_attributions discovery_attributions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -6414,6 +6448,13 @@ ALTER TABLE ONLY public.recovery_holds
 
 ALTER TABLE ONLY public.scheduled_job_runs
     ADD CONSTRAINT scheduled_job_runs_pkey PRIMARY KEY (job, slot);
+
+--
+-- Name: schema_migrations schema_migrations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.schema_migrations
+    ADD CONSTRAINT schema_migrations_pkey PRIMARY KEY (name);
 
 --
 -- Name: sessions sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -7490,6 +7531,12 @@ CREATE INDEX crm_webhook_events_organization_idx ON public.crm_webhook_events US
 --
 
 CREATE UNIQUE INDEX crm_webhook_events_provider_key_uq ON public.crm_webhook_events USING btree (organization_id, provider_event_key);
+
+--
+-- Name: database_backups_kind_finished_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX database_backups_kind_finished_idx ON public.database_backups USING btree (kind, finished_at DESC);
 
 --
 -- Name: discovery_campaigns_org_updated_idx; Type: INDEX; Schema: public; Owner: -

@@ -1,0 +1,12 @@
+# A differential backup Monday to Saturday at 01:30 UTC (WAL fills the gaps).
+[Unit]
+Description=Daily differential AgentSDR database backup
+
+[Timer]
+OnCalendar=Mon..Sat *-*-* 01:30:00 UTC
+Persistent=true
+RandomizedDelaySec=10m
+Unit=agentsdr-backup@diff.service
+
+[Install]
+WantedBy=timers.target

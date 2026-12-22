@@ -18,8 +18,9 @@ import { monitoringChecks, type MonitoringCheckRow } from "./schema";
  * for the worse is logged as an alert; Settings → Monitoring shows the rows
  * (the platform operator sees all of them, an organization's admins theirs).
  *
- * Read-only on business data. Not checked here: backups (outside the
- * database) and the tenant isolation test, which gates deployment.
+ * Read-only on business data. Backups are checked from what the database
+ * server's pgBackRest scripts record in database_backups. Not checked here:
+ * the tenant isolation test, which gates deployment.
  */
 
 type Measured = { key: string; organizationId: string | null; result: CheckResult };
@@ -132,6 +133,23 @@ export async function runMonitoringChecks(now = new Date()): Promise<{ checked: 
     mode: wal?.mode ?? null, lastArchivedAt: wal?.lastArchivedAt ? new Date(wal.lastArchivedAt) : null,
     lastFailedAt: wal?.lastFailedAt ? new Date(wal.lastFailedAt) : null, failedCount: wal?.failedCount ?? 0,
   }));
+
+  // Backups and drills the database server recorded (docker/postgres/bin/pgbackrest-record).
+  const [backups] = await db.execute<{ goodAt: Date | null; lastAt: Date | null; lastOk: boolean | null; drillAt: Date | null; drillOk: boolean | null }>(sql`
+    select
+      (select max(finished_at) from database_backups where kind <> 'restore_drill' and ok) as "goodAt",
+      last.finished_at as "lastAt", last.ok as "lastOk", drill.finished_at as "drillAt", drill.ok as "drillOk"
+    from (select 1) as one
+    left join lateral (select finished_at, ok from database_backups where kind <> 'restore_drill' order by finished_at desc limit 1) as last on true
+    left join lateral (select finished_at, ok from database_backups where kind = 'restore_drill' order by finished_at desc limit 1) as drill on true`)
+    .catch(() => [] as never[]);
+  const at = (value: Date | null | undefined) => (value ? new Date(value) : null);
+  platform(CHECKS.backup.key, rules.backup(
+    backups?.goodAt ? { ok: true, finishedAt: new Date(backups.goodAt) } : null,
+    backups?.lastAt ? { ok: Boolean(backups.lastOk), finishedAt: at(backups.lastAt)! } : null,
+    now,
+  ));
+  platform(CHECKS.restoreDrill.key, rules.restoreDrill(backups?.drillAt ? { ok: Boolean(backups.drillOk), finishedAt: at(backups.drillAt)! } : null, now));
 
   return store(measured, now);
 }

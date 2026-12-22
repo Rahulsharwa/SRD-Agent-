@@ -1,0 +1,83 @@
+#!/bin/sh
+# Restore drill: recover the newest backups to a point in time into a
+# throwaway data directory, start PostgreSQL on it with no network and no
+# WAL archiving, check the copy, then delete it. Run in a one-off container
+# of this image as the postgres user (scripts/oci/restore-drill.sh does):
+#
+#   docker compose -f docker-compose.oci-db.yml run --rm --no-deps -u postgres \
+#     -v /srv/pgdata/drill:/var/lib/postgresql/drill db pgbackrest-drill ["2026-12-20 03:00:00+00"]
+#
+# The target defaults to an hour ago. Passing proves: the backup decrypts and
+# restores, WAL replays up to the target (the last replayed transaction is
+# within DRILL_MAX_GAP_MINUTES of it, default 30), every table and index
+# passes pg_amcheck, and the schema is AgentSDR's. DRILL_ASSERT_SQL, if set,
+# is one more query that must return true on the copy. The last line is
+# `DRILL_RESULT <json>` for the caller to record.
+#
+# The copy never archives: restore writes archive_mode=off, and the server is
+# started with it too, so it cannot push a second timeline into the
+# repository production uses.
+set -eu
+dir="${DRILL_DIR:-/var/lib/postgresql/drill}"
+target="${1:-$(date -u -d '1 hour ago' '+%Y-%m-%d %H:%M:%S+00')}"
+max_gap="${DRILL_MAX_GAP_MINUTES:-30}"
+port=5499
+socket=/tmp
+data="$dir/data"
+export PGBACKREST_PG1_USER="${PGBACKREST_PG1_USER:-${POSTGRES_USER:-postgres}}"
+user="$PGBACKREST_PG1_USER"
+db="${POSTGRES_DB:-postgres}"
+started="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+
+result() { # ok message [extra json fields]
+  printf 'DRILL_RESULT {"ok":%s,"target":"%s","started_at":"%s","message":"%s"%s}\n' "$1" "$target" "$started" "$2" "${3:-}"
+}
+stop() { pg_ctl -D "$data" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$data"; }
+fail() { echo "Drill FAILED: $1" >&2; stop; result false "$1"; exit 1; }
+
+[ -d "$dir" ] && [ -w "$dir" ] || fail "$dir is not a writable directory"
+[ ! -e "$data" ] || [ -z "$(ls -A "$data")" ] || fail "$data is not empty; delete the last drill's copy first"
+mkdir -p "$data" && chmod 700 "$data"
+
+echo "1. Restoring to $target"
+pgbackrest --stanza=agentsdr --pg1-path="$data" --type=time --target="$target" \
+  --target-action=promote --archive-mode=off --delta=n restore || fail "pgbackrest restore failed"
+
+echo "2. Replaying WAL to the target"
+pg_ctl -D "$data" -l "$dir/drill.log" -t 3600 -w \
+  -o "-c port=$port -c listen_addresses='' -c unix_socket_directories=$socket -c archive_mode=off -c shared_preload_libraries=''" \
+  start || { tail -20 "$dir/drill.log" >&2; fail "PostgreSQL did not start on the restored copy"; }
+q() { psql -X -A -t -q -h "$socket" -p "$port" -U "$user" -d "$db" -c "$1"; }
+i=0
+while [ "$(q 'select pg_is_in_recovery()' 2>/dev/null || echo t)" != "f" ]; do
+  i=$((i + 1))
+  [ "$i" -le 1800 ] || fail "recovery did not finish within an hour"
+  pg_ctl -D "$data" status >/dev/null 2>&1 || { tail -20 "$dir/drill.log" >&2; fail "recovery stopped before the target (missing WAL?)"; }
+  sleep 2
+done
+
+gap="$(q "select coalesce(round(extract(epoch from ('$target'::timestamptz - pg_last_xact_replay_timestamp())) / 60)::int, -1)")"
+echo "   Last replayed transaction: $gap minutes before the target."
+[ "$gap" -ge 0 ] || fail "no transaction was replayed from WAL"
+[ "$gap" -le "$max_gap" ] || fail "the last replayed transaction is $gap minutes before the target (over $max_gap): WAL is missing or archiving lags"
+
+echo "3. Checking every table and index (pg_amcheck)"
+pg_amcheck -h "$socket" -p "$port" -U "$user" --install-missing --database="$db" >"$dir/amcheck.log" 2>&1 \
+  || { tail -20 "$dir/amcheck.log" >&2; fail "pg_amcheck found corruption"; }
+
+echo "4. The schema is AgentSDR's"
+[ "$(q "select to_regclass('public.organizations') is not null and to_regclass('public.schema_migrations') is not null")" = "t" ] \
+  || fail "organizations or schema_migrations is missing from the copy"
+if [ -n "${DRILL_ASSERT_SQL:-}" ]; then
+  [ "$(q "$DRILL_ASSERT_SQL")" = "t" ] || fail "DRILL_ASSERT_SQL is not true on the copy"
+  echo "   DRILL_ASSERT_SQL holds."
+fi
+counts="$(q "select json_object_agg(t, (xpath('/row/n/text()', query_to_xml(format('select count(*) as n from %I', t), false, true, '')))[1]::text::bigint)
+  from unnest(array['organizations','users','people','outreach_campaigns','outreach_emails','crm_records','schema_migrations']) as t
+  where to_regclass(t) is not null")"
+echo "   Row counts: $counts"
+size="$(q "select pg_database_size(current_database())")"
+
+stop
+echo "Drill passed."
+result true "restored, replayed to within $gap min of the target, amcheck clean" ",\"gap_minutes\":$gap,\"size_bytes\":$size,\"counts\":$counts"

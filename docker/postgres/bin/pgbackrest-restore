@@ -1,0 +1,27 @@
+#!/bin/sh
+# A real recovery (README.md, docs/deploy-oci.md §8): restore the database's
+# data directory from the repository, to the end of the archived WAL
+# ("latest") or to a point in time, then promote. Run with the database
+# stopped and its old data directory moved aside, in a one-off container:
+#
+#   docker compose -f docker-compose.oci-db.yml run --rm --no-deps -u postgres db \
+#     pgbackrest-restore latest | "2026-12-20 03:00:00+00"
+#
+# Unlike the drill, WAL archiving stays on: once started, the recovered
+# database archives its new timeline into the same repository, as it should.
+set -eu
+target="${1:?usage: pgbackrest-restore latest | \"<timestamp with zone>\"}"
+data="${PGDATA:-/var/lib/postgresql/data}"
+export PGBACKREST_PG1_USER="${PGBACKREST_PG1_USER:-${POSTGRES_USER:-postgres}}"
+
+if [ -n "$(ls -A "$data" 2>/dev/null)" ]; then
+  echo "$data is not empty. Move the old cluster aside first (README.md, \"Recover\"); nothing was changed." >&2
+  exit 1
+fi
+
+if [ "$target" = latest ]; then
+  pgbackrest --stanza=agentsdr --pg1-path="$data" --delta=n restore
+else
+  pgbackrest --stanza=agentsdr --pg1-path="$data" --delta=n --type=time --target="$target" --target-action=promote restore
+fi
+echo "Restored to $target. Start the database (docker compose -f docker-compose.oci-db.yml up -d db) and check it before starting the app."

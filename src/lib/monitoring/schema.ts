@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { doublePrecision, index, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, doublePrecision, index, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { organizations } from "@/lib/auth/schema";
 
 /**
@@ -38,3 +38,22 @@ export const monitoringChecks = pgTable("monitoring_checks", {
 ]);
 
 export type MonitoringCheckRow = typeof monitoringChecks.$inferSelect;
+
+export type DatabaseBackupKind = "full" | "diff" | "incr" | "restore_drill";
+
+/**
+ * Backups and restore drills of the database server, written by its
+ * pgBackRest scripts (docker/postgres/bin/pgbackrest-record), never by the
+ * app; db/migrations/202612221600-database-backups.sql.
+ */
+export const databaseBackups = pgTable("database_backups", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind").notNull().$type<DatabaseBackupKind>(),
+  ok: boolean("ok").notNull(),
+  label: text("label"),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  finishedAt: timestamp("finished_at", { withTimezone: true }).notNull().defaultNow(),
+  sizeBytes: bigint("size_bytes", { mode: "number" }),
+  repoSizeBytes: bigint("repo_size_bytes", { mode: "number" }),
+  detail: jsonb("detail"),
+}, (t) => [index("database_backups_kind_finished_idx").on(t.kind, t.finishedAt.desc())]);

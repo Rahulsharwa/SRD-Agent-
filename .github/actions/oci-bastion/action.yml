@@ -1,0 +1,81 @@
+name: OCI Bastion SSH session
+description: >
+  Installs the OCI CLI, opens a managed SSH session through OCI Bastion to a
+  private VM (30 minutes, a throwaway key) and writes ~/.ssh/config so that
+  `ssh <alias>` reaches it with its host key pinned. Close the session with
+  `oci bastion session delete --session-id <outputs.session> --force`
+  (OCI_CLI_* are exported for later steps). docs/deploy-oci.md §6.
+
+inputs:
+  alias: { description: "ssh host alias to write (app, db)", required: true }
+  instance-ocid: { description: "target instance OCID", required: true }
+  private-ip: { description: "target private IP", required: true }
+  host-key: { description: "the target's ed25519 host key (ssh-keyscan output without the host name)", required: true }
+  bastion-ocid: { required: true, description: "Bastion OCID" }
+  user-ocid: { required: true, description: "OCI API user OCID" }
+  tenancy-ocid: { required: true, description: "tenancy OCID" }
+  fingerprint: { required: true, description: "API key fingerprint" }
+  region: { required: true, description: "OCI region, e.g. ap-mumbai-1" }
+  private-key: { required: true, description: "API private key (PEM)" }
+
+outputs:
+  session:
+    description: The Bastion session OCID
+    value: ${{ steps.open.outputs.session }}
+
+runs:
+  using: composite
+  steps:
+    - id: open
+      shell: bash
+      env:
+        ALIAS: ${{ inputs.alias }}
+        INSTANCE: ${{ inputs.instance-ocid }}
+        TARGET_IP: ${{ inputs.private-ip }}
+        HOST_KEY: ${{ inputs.host-key }}
+        BASTION: ${{ inputs.bastion-ocid }}
+        OCI_CLI_USER: ${{ inputs.user-ocid }}
+        OCI_CLI_TENANCY: ${{ inputs.tenancy-ocid }}
+        OCI_CLI_FINGERPRINT: ${{ inputs.fingerprint }}
+        OCI_CLI_REGION: ${{ inputs.region }}
+        OCI_KEY: ${{ inputs.private-key }}
+      run: |
+        set -euo pipefail
+        command -v oci >/dev/null || pipx install oci-cli >/dev/null
+        mkdir -p ~/.oci ~/.ssh && chmod 700 ~/.oci ~/.ssh
+        printf '%s\n' "$OCI_KEY" > ~/.oci/key.pem && chmod 600 ~/.oci/key.pem
+        export OCI_CLI_KEY_FILE="$HOME/.oci/key.pem"
+        {
+          echo "OCI_CLI_KEY_FILE=$OCI_CLI_KEY_FILE"
+          echo "OCI_CLI_USER=$OCI_CLI_USER"
+          echo "OCI_CLI_TENANCY=$OCI_CLI_TENANCY"
+          echo "OCI_CLI_FINGERPRINT=$OCI_CLI_FINGERPRINT"
+          echo "OCI_CLI_REGION=$OCI_CLI_REGION"
+        } >> "$GITHUB_ENV"
+        key="$HOME/.ssh/bastion-$ALIAS"
+        rm -f "$key" "$key.pub"
+        ssh-keygen -q -t ed25519 -N '' -f "$key"
+        session="$(oci bastion session create-managed-ssh \
+          --bastion-id "$BASTION" \
+          --target-resource-id "$INSTANCE" \
+          --target-private-ip "$TARGET_IP" \
+          --target-os-username opc \
+          --ssh-public-key-file "$key.pub" \
+          --session-ttl 1800 \
+          --wait-for-state SUCCEEDED --query 'data.resources[0].identifier' --raw-output)"
+        echo "session=$session" >> "$GITHUB_OUTPUT"
+        state=""
+        for _ in $(seq 1 30); do
+          state="$(oci bastion session get --session-id "$session" --query 'data."lifecycle-state"' --raw-output)"
+          [ "$state" = ACTIVE ] && break; sleep 5
+        done
+        test "$state" = ACTIVE
+        printf '%s %s\n' "$TARGET_IP" "$HOST_KEY" >> ~/.ssh/known_hosts
+        cat >> ~/.ssh/config <<CONFIG
+        Host $ALIAS
+          HostName $TARGET_IP
+          User opc
+          IdentityFile $key
+          StrictHostKeyChecking yes
+          ProxyCommand ssh -i $key -o StrictHostKeyChecking=accept-new -W %h:%p -p 22 $session@host.bastion.$OCI_CLI_REGION.oci.oraclecloud.com
+        CONFIG

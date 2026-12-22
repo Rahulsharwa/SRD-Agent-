@@ -8,14 +8,14 @@ open question is the NAT and service gateways, which an Always Free-only
 tenancy may not be allowed (§0 says how to check, and what to do if not).
 
 You create the cloud resources in the OCI Console; this repository holds
-the files they run (`docker-compose.oci.yml`, `scripts/oci/`,
-`.github/workflows/deploy.yml`).
+the files they run (`docker-compose.oci.yml`, `docker-compose.oci-db.yml`,
+`docker/postgres/`, `scripts/oci/`, `.github/workflows/deploy.yml` and
+`backup.yml`).
 
-> **Status (22 Dec 2026).** The app VM, deploy and rollback are in place.
-> The database VM's image with pgBackRest (`docker-compose.oci-db.yml`,
-> `docker/postgres/`), `backup.yml`, `/api/metrics` with
-> `scripts/oci/post-metrics.sh`, and the alert emails are being built next;
-> the sections that use them say so until they land.
+> **Status (22 Dec 2026).** The app VM, deploy and rollback, and the
+> database VM with its backups, drill and recovery are in place.
+> `/api/metrics` with `scripts/oci/post-metrics.sh` and the alert emails
+> are being built next; §9 says so until they land.
 
 ```
 Internet ── Cloudflare (DNS, WAF, TLS) ── OCI Load Balancer (public subnet, 443)
@@ -96,6 +96,20 @@ for 7 days (below 20 % CPU, network and memory), which matters for the DB VM.
   ```
   The deploy user can open a Bastion session and nothing else: it cannot
   read secrets, change networks or create instances.
+- **Backup bucket** `agentsdr-backups` (Object Storage, Standard, private,
+  versioning off) and a **backup user** `agentsdr-backup` (no console
+  password, no API key) in group `agentsdr-backups`, whose only right is
+  that bucket. Create a *Customer secret key* for it (user → Customer secret
+  keys); the key and secret go into Vault as `PGBACKREST_REPO1_S3_KEY` and
+  `PGBACKREST_REPO1_S3_KEY_SECRET` (§2). pgBackRest uses OCI's
+  S3-compatible API, which signs with such a key:
+  ```
+  Allow group agentsdr-backups to read buckets in compartment agentsdr where target.bucket.name='agentsdr-backups'
+  Allow group agentsdr-backups to manage objects in compartment agentsdr where target.bucket.name='agentsdr-backups'
+  ```
+  The S3 API puts new buckets in the root compartment unless the tenancy's
+  *Object Storage settings* name another; create the bucket in the Console,
+  in `agentsdr`, before the first backup.
 
 ## 2. Vault and secrets
 
@@ -168,15 +182,31 @@ sudo mkdir -p /opt/agentsdr && sudo chmod 750 /opt/agentsdr
 
 ### DB VM
 
-> *Coming next:* the files this section uses are not in the repository yet.
-
-1. Attach a 100 GB block volume, format it and mount it at `/srv/pgdata` (fstab with `_netdev,nofail`).
-2. Copy `docker-compose.oci-db.yml` and `docker/postgres/` to `/opt/agentsdr/`, write `secrets.list`, then:
+1. Attach a 100 GB block volume, format it and mount it at `/srv/pgdata`
+   (fstab with `_netdev,nofail`); `sudo install -d -o 999 -g 999 -m 700 /srv/pgdata/data`
+   (999 is the image's postgres user).
+2. Copy `docker-compose.oci-db.yml`, `docker/postgres/` and, from
+   `scripts/oci/`, `fetch-secrets.sh`, `db-backup.sh`, `restore-drill.sh`
+   and `systemd/` to `/opt/agentsdr/`.
+3. `/opt/agentsdr/.env` (read by compose): `DB_LISTEN_ADDRESS=<this VM's private IP>`.
+   `/opt/agentsdr/app.config`: the `PGBACKREST_REPO1_S3_ENDPOINT`, `_REGION`
+   and `_BUCKET` settings (`docker/postgres/README.md`). `secrets.list`:
+   `POSTGRES_PASSWORD` and the three `PGBACKREST_*` secrets (§2).
+4. Start it, create the backup stanza, take the first backup and turn on
+   the schedule:
    ```sh
-   sudo /opt/agentsdr/fetch-secrets.sh
-   sudo docker compose -f /opt/agentsdr/docker-compose.oci-db.yml up -d --build
+   cd /opt/agentsdr
+   sudo ./fetch-secrets.sh
+   sudo docker compose -f docker-compose.oci-db.yml up -d --build
+   sudo docker compose -f docker-compose.oci-db.yml exec -u postgres db pgbackrest-init
+   sudo ./db-backup.sh full
+   sudo cp systemd/* /etc/systemd/system/ && sudo systemctl daemon-reload
+   sudo systemctl enable --now agentsdr-backup-full.timer agentsdr-backup-diff.timer
    ```
-   Backups and point-in-time recovery: §8.
+5. Record the VM's SSH host key for GitHub, as for the app VM:
+   `ssh-keyscan -t ed25519 localhost` → `OCI_DB_HOST_KEY` (§6).
+
+Backups, the weekly drill and recovery: §8 and `docker/postgres/README.md`.
 
 ### App VM
 
@@ -217,7 +247,7 @@ reach whichever app instance is healthy.
 
 ## 6. GitHub
 
-Repository secrets for `.github/workflows/deploy.yml`:
+Repository secrets for `.github/workflows/deploy.yml` and `backup.yml`:
 
 | Secret | Value |
 | --- | --- |
@@ -225,6 +255,7 @@ Repository secrets for `.github/workflows/deploy.yml`:
 | `OCI_BASTION_OCID` | the Bastion |
 | `OCI_APP_INSTANCE_OCID`, `OCI_APP_PRIVATE_IP` | the app VM |
 | `OCI_APP_HOST_KEY` | from §4 |
+| `OCI_DB_INSTANCE_OCID`, `OCI_DB_PRIVATE_IP`, `OCI_DB_HOST_KEY` | the DB VM, for the weekly restore drill (`backup.yml`) |
 
 The repository is private on GitHub Free, so branch protection and
 deployment environments are unavailable. The gate is the workflow itself:
@@ -267,23 +298,43 @@ With two VMs, deploy them one at a time (§12) and there is none.
 
 ## 8. Backups and point-in-time recovery
 
-> *Coming next:* the files this section uses are not in the repository yet.
+On the DB VM, pgBackRest (in the Postgres image, `docker/postgres/`)
+archives every WAL segment to Object Storage as it fills, and at least every
+15 minutes. It takes a full backup every Sunday and a differential on the
+other days (01:30 UTC, systemd timers), and keeps two full backups with
+their WAL: two to three weeks in which the database can be recovered to any
+second. Everything is encrypted (AES-256) and compressed before it leaves
+the VM. Keep a copy of the cipher passphrase outside OCI.
 
-On the DB VM, pgBackRest (in the Postgres image, `docker/postgres/`) archives
-every WAL segment to Object Storage as it is written, takes a full backup
-weekly and a differential daily, and keeps two full backups with their WAL
-(about 14 days of recovery to any second). Everything is encrypted
-(AES-256) and compressed before it leaves the VM. The logical backup
-(`scripts/backup-database.ts`) also runs weekly, as an independent copy.
+Every backup is recorded in `database_backups`; Settings → Monitoring shows
+**Database backup** (warning after 26 h, critical after 50 h or a failed
+attempt) and **WAL archive** (critical when the last push failed).
 
-`.github/workflows/backup.yml` (weekly) restores the newest backup on the DB
-VM into a throwaway container to a point in time one hour back, runs the
-restore drill's checks on it (`scripts/restore-drill.ts`) and deletes it. A
-backup older than 26 h or a failing WAL archive raises an alert (§9).
+**The weekly drill.** `.github/workflows/backup.yml` (Sundays 04:00 UTC, or
+by hand with a target time) opens a Bastion session to the DB VM and runs
+`restore-drill.sh`. It restores the newest backups to one hour ago in a
+throwaway container with no published port and WAL archiving off, then
+checks the copy:
+- WAL replayed to within 30 minutes of the target;
+- `pg_amcheck` passes on every table and index;
+- the schema is AgentSDR's.
 
-**To recover** (to time T): stop the app; on the DB VM run
-`docker compose -f docker-compose.oci-db.yml run --rm db pgbackrest-restore "<T>"`
-(see `docker/postgres/README.md`), start Postgres, check, start the app.
+It then deletes the copy and records the result as **Restore drill**. A
+failure fails the workflow (GitHub emails you) and turns the check
+critical.
+
+The restored copy needs as much space as the database, under
+`/srv/pgdata/drill` on the data volume.
+
+**To recover** (to the latest WAL, or to a time T): follow "Recover" in
+`docker/postgres/README.md`. In short: stop the app, stop the database, set
+its data directory aside, run `pgbackrest-restore latest` (or `"<T>"`),
+start the database, check it, then start the app.
+
+`scripts/e2e/pgbackrest-pitr.ts` proves all of this nightly against an
+S3-compatible stand-in. The logical backup (`scripts/backup-database.ts`)
+remains available as a portable, independent copy, taken by hand before
+risky work.
 
 ## 9. Monitoring and alerts
 

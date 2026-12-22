@@ -1,0 +1,11 @@
+#!/bin/sh
+# Create the pgBackRest stanza and prove WAL reaches the repository. Run once
+# after the database first starts, as the postgres user:
+#   docker compose -f docker-compose.oci-db.yml exec -u postgres db pgbackrest-init
+# Safe to re-run: an existing, matching stanza is left as it is.
+set -eu
+export PGBACKREST_PG1_USER="${PGBACKREST_PG1_USER:-${POSTGRES_USER:-postgres}}"
+pgbackrest --stanza=agentsdr stanza-create
+# `check` switches WAL and waits for that segment to arrive in the repository.
+pgbackrest --stanza=agentsdr check
+echo "pgBackRest stanza ready; WAL archiving works."

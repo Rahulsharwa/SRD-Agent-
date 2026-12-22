@@ -74,3 +74,32 @@ describe("Baserow row limit", () => {
     expect(rules.rowLimit([{ name: "Campaigns", used: 1000, limit: 1000 }]).status).toBe("critical");
   });
 });
+
+describe("database backups", () => {
+  const now = new Date("2026-12-22T12:00:00Z");
+  const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000);
+
+  test("nothing recorded is unknown; attempts with no success are critical", () => {
+    expect(rules.backup(null, null, now).status).toBe("unknown");
+    expect(rules.backup(null, { ok: false, finishedAt: hoursAgo(1) }, now).status).toBe("critical");
+  });
+
+  test("age: ok to 26 h, warning to 50 h, critical after", () => {
+    const at = (h: number) => rules.backup({ ok: true, finishedAt: hoursAgo(h) }, { ok: true, finishedAt: hoursAgo(h) }, now);
+    expect(at(10)).toMatchObject({ status: "ok", value: 10 });
+    expect(at(27).status).toBe("warning");
+    expect(at(51).status).toBe("critical");
+  });
+
+  test("a failure after the newest good backup is critical; an older failure is not", () => {
+    expect(rules.backup({ ok: true, finishedAt: hoursAgo(20) }, { ok: false, finishedAt: hoursAgo(2) }, now).status).toBe("critical");
+    expect(rules.backup({ ok: true, finishedAt: hoursAgo(2) }, { ok: true, finishedAt: hoursAgo(2) }, now).status).toBe("ok");
+  });
+
+  test("restore drill: must have passed, within 8 days", () => {
+    expect(rules.restoreDrill(null, now).status).toBe("unknown");
+    expect(rules.restoreDrill({ ok: true, finishedAt: hoursAgo(24) }, now)).toMatchObject({ status: "ok", value: 1 });
+    expect(rules.restoreDrill({ ok: true, finishedAt: hoursAgo(24 * 9) }, now).status).toBe("warning");
+    expect(rules.restoreDrill({ ok: false, finishedAt: hoursAgo(1) }, now).status).toBe("critical");
+  });
+});

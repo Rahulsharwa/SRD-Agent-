@@ -1,6 +1,7 @@
 name: Scheduled
 
-# Nightly: the whole e2e suite against the throwaway staging stack, and the
+# Nightly: the whole e2e suite against the throwaway staging stack, the
+# database image's backup and point-in-time restore, and the
 # security scans over main (a new advisory can appear without a code change).
 # The weekly AI evaluation is added in scripts/eval (docs/deploy-oci.md).
 
@@ -21,6 +22,15 @@ jobs:
     permissions:
       contents: read
       packages: read
+
+  backups:
+    name: Backups and point-in-time restore (pgBackRest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - run: bun run scripts/e2e/pgbackrest-pitr.ts
 
   security:
     name: Security scan

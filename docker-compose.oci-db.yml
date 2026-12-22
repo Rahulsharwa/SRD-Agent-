@@ -1,0 +1,56 @@
+# PostgreSQL 17 with pgBackRest on the OCI database VM (docs/deploy-oci.md
+# §4, §8). Lives in /opt/agentsdr beside docker/postgres/.
+#
+#   sudo /opt/agentsdr/fetch-secrets.sh
+#   sudo docker compose -f /opt/agentsdr/docker-compose.oci-db.yml up -d --build
+#   sudo docker compose -f /opt/agentsdr/docker-compose.oci-db.yml exec -u postgres db pgbackrest-init   # once
+#
+# /run/agentsdr/app.env (written by fetch-secrets.sh from app.config and Vault)
+# carries POSTGRES_PASSWORD and the PGBACKREST_* repository settings and keys.
+# /opt/agentsdr/.env (read by compose itself) sets DB_LISTEN_ADDRESS, this
+# VM's private IP: the port is published on that address only, and the
+# network security group admits the app subnet alone.
+services:
+  db:
+    build: ./docker/postgres
+    image: agentsdr-postgres:17
+    restart: unless-stopped
+    env_file: /run/agentsdr/app.env
+    environment:
+      POSTGRES_USER: agentsdr
+      POSTGRES_DB: agentsdr
+      PGBACKREST_PG1_USER: agentsdr
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=pgbackrest --stanza=agentsdr archive-push %p
+      # A WAL segment is archived at least every 15 minutes, so at most 15
+      # minutes of writes are at risk. Shorter costs Object Storage requests
+      # (50,000 a month are free).
+      - -c
+      - archive_timeout=900
+      - -c
+      - max_wal_size=2GB
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - max_connections=100
+    ports:
+      - "${DB_LISTEN_ADDRESS:?set DB_LISTEN_ADDRESS to this VM's private IP}:5432:5432"
+    volumes:
+      - /srv/pgdata/data:/var/lib/postgresql/data
+    shm_size: 256mb
+    # Long enough for a fast shutdown to finish its checkpoint.
+    stop_grace_period: 120s
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentsdr -d agentsdr"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    logging:
+      driver: json-file
+      options: { max-size: 20m, max-file: "5" }

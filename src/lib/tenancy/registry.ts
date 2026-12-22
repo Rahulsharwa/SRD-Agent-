@@ -211,6 +211,9 @@ export const GLOBAL: readonly string[] = [
   // operator, and by an organization's admins for their own rows only.
   "worker_heartbeats",
   "monitoring_checks",
+  // Backups and restore drills of the database server, recorded by its
+  // pgBackRest scripts (docker/postgres/); platform-wide.
+  "database_backups",
   // Phase 12 (scripts/create-recovery-offboarding-tables.ts): the recovery
   // hold after a restore, and organization deletion jobs. A deletion job names
   // its organization without a foreign key so it outlives it; only the
