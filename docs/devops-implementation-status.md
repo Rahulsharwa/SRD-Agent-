@@ -1,9 +1,29 @@
 # AgentSDR on OCI: what is done
 
-Status on 22 Dec 2026, branch `campaign-types-v2`. Everything below is
-committed locally, **not pushed**, and **nothing has run on OCI yet**.
+Status on 23 Dec 2026, branch `campaign-types-v2`. Everything below is
+committed locally (22 commits ahead of the remote), **not pushed**, and
+**nothing has run on OCI yet**.
 
 Legend: ✅ done and verified · 🟡 partly done or with a caveat · ⏳ waiting on you
+
+## At a glance: the launch checklist
+
+| Priority | Item | Status |
+| --- | --- | --- |
+| P0 | Review the API Usage dashboard | ✅ headless browser, 3 widths; wording fixed |
+| P0 | Verify the first CI runs | 🟡 run locally in full; one nightly bug found and fixed. GitHub CI needs the push |
+| P0 | Review knip's unused exports | ✅ 55 dead removed, the rest confirmed in use |
+| P0 | SignalHire credit-based spend | ✅ budgets in credits, shown beside dollars |
+| P0 | Backup passphrase recovery | ✅ offline record documented; recovery with no original server tested |
+| P1 | OCI account: gateway limits, PAYG, VCN, VMs, LB, Vault, Object Storage, Bastion | ⏳ you |
+| P2 | Private repo, GitHub secrets, Cloudflare, UptimeRobot, `ALERT_EMAIL_TO`, `METRICS_TOKEN`, eval key | ⏳ you |
+| P3 | Push, GitHub CI, manual deploy, checks on OCI, controlled launch | ⏳ your go-ahead |
+
+| Improvement | Status |
+| --- | --- |
+| 1. SignalHire credits tracked apart from money | ✅ `18f9524` |
+| 2. Passphrase outside OCI; recovery tested without the original VM | ✅ `e57f524` |
+| 3. Weekly eval covers the First-touch and Follow-up writers | 🟡 `a9c06d3`; built and checked, not yet run on a real model (needs the eval key) |
 
 ## Step 0. Fix the send-safety failure ✅ `728c4e9`
 - Root cause found and fixed; the duplicate-send check was not weakened.
@@ -28,10 +48,12 @@ Legend: ✅ done and verified · 🟡 partly done or with a caveat · ⏳ waitin
 - Vulnerable dependencies updated.
 - Encryption tag length fixed.
 
-## Step 4. CI, throwaway staging, free security scans ✅ `68899bc`
+## Step 4. CI, throwaway staging, free security scans ✅ `68899bc`, `244c813`
 - CI builds the image and runs a throwaway staging stack with the core e2e set.
 - Free scans: Trivy, Semgrep, gitleaks and Dependabot. The paid CodeQL is removed.
 - Nightly run: the full e2e suite plus the security scans.
+- Fix: two e2e scripts that only accept their own throwaway database now
+  get one in the nightly job (they would have failed every night).
 
 ## Step 5. OCI deploy and runbook 🟡 `c0d7c67`
 - Manual deploy only runs for a commit on `main` that passed CI.
