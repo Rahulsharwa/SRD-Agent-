@@ -18,7 +18,7 @@ export function CampaignConfiguration({ campaignId, updatedAt, children }: { cam
   const uri = `/api/outreach/campaigns/${campaignId}/emailit`;
   useEffect(() => {
     const controller = new AbortController();
-    void crmRequest<Config>(uri, { signal: controller.signal }).then((data) => {
+    void crmRequest<Config>(uri).then((data) => {
       if (!controller.signal.aborted) setConfig(data);
     }).catch((error: unknown) => {
       if (!controller.signal.aborted) setNotice(error instanceof Error ? error.message : "Could not load campaign email configuration.");

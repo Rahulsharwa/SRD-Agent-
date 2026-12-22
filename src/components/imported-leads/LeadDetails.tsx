@@ -78,7 +78,7 @@ export function LeadDetails({ id, canEdit, canResearch }: { id: number; canEdit:
 
   useEffect(() => {
     const controller = new AbortController();
-    crmRequest<Details>(`${crmApi}/${id}`, { signal: controller.signal })
+    crmRequest<Details>(`${crmApi}/${id}`)
       .then((result) => { if (!controller.signal.aborted) setData(result); })
       .catch((cause) => { if (!controller.signal.aborted) setError(cause.message); });
     return () => controller.abort();

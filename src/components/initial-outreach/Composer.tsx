@@ -41,7 +41,7 @@ export function Composer({ id, canSend }: { id: number; canSend: boolean }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    crmRequest<ComposerState>(endpoint, { signal: controller.signal })
+    crmRequest<ComposerState>(endpoint)
       .then((data) => {
         if (controller.signal.aborted) return;
         setState(data);

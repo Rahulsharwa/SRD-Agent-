@@ -53,7 +53,7 @@ export function ImportedLeads({ queue, canImport, canResearch, viewKey }: {
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({ view: JSON.stringify(view), page: String(page), queue: queue ? "research" : "" });
-    crmRequest<Page>(`${crmApi}?${params}`, { signal: controller.signal })
+    crmRequest<Page>(`${crmApi}?${params}`)
       .then((result) => { if (!controller.signal.aborted) setData(result); })
       .catch((cause) => { if (!controller.signal.aborted) { setError(String(cause.message)); setData(undefined); } })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
