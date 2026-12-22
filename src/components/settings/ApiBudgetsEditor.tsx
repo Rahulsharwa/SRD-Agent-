@@ -1,15 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { budgetRulesSchema, type BudgetRule, type BudgetStatus } from "@/lib/api-usage/budget-config";
+import { budgetRulesSchema, budgetUnit, formatBudgetAmount, type BudgetRule, type BudgetStatus } from "@/lib/api-usage/budget-config";
 import { buttonClass, inputClass, primaryClass } from "@/components/v2/controls";
 import { useDialogs } from "@/components/DialogProvider";
 
 const actions: Record<BudgetRule["action"], string> = {
-  notify: "Show alert only", pause_scope: "Pause matching AI requests",
+  notify: "Show alert only", pause_scope: "Pause matching requests",
   pause_ai: "Pause all AI requests", approval: "Require admin approval to resume",
 };
-const fields = ({ period, scope, target, limit, action }: BudgetStatus): BudgetRule => ({ period, scope, target, limit, action });
+const fields = ({ period, scope, target, limit, action, unit }: BudgetStatus): BudgetRule => ({ period, scope, target, limit, action, ...(unit ? { unit } : {}) });
 
 export function ApiBudgetsEditor({ initial }: { initial: BudgetStatus[] }) {
   const [statuses, setStatuses] = useState(initial);
@@ -57,7 +57,7 @@ export function ApiBudgetsEditor({ initial }: { initial: BudgetStatus[] }) {
           return (
             <div key={status.key} className="flex flex-wrap items-center justify-between gap-2 border-t border-stroke-soft-200 py-2 text-paragraph-sm">
               <span className="capitalize">{status.period} · {status.scope === "all" ? "Workspace" : `${status.scope} · ${status.target}`}</span>
-              <span>${status.spent.toFixed(4)} / ${status.limit.toFixed(2)} · {status.resumed ? "Resume approved" : level}</span>
+              <span>{formatBudgetAmount(status.spent, budgetUnit(status), 4)} / {formatBudgetAmount(status.limit, budgetUnit(status))} · {status.resumed ? "Resume approved" : level}</span>
               {percentage >= 100 && status.action === "approval" && !status.resumed &&
                 <button className={buttonClass} type="button" disabled={working} onClick={async () => {
                   if (await dialogs.confirm({ title: "Resume AI requests?", description: "AI requests continue for the rest of this budget period, past its limit.", confirmLabel: "Resume" })) void request(status.key);
@@ -67,8 +67,9 @@ export function ApiBudgetsEditor({ initial }: { initial: BudgetStatus[] }) {
         })}
       </section>}
       <fieldset disabled={working} className="space-y-3 rounded-xl border border-stroke-soft-200 p-4">
-        <h3 className="text-label-md text-text-strong-950">Budget rules (USD)</h3>
-        <p className="text-paragraph-sm text-text-sub-600">Controls use costs recorded for the current UTC period. Requests already running can finish.</p>
+        <h3 className="text-label-md text-text-strong-950">Budget rules</h3>
+        <p className="text-paragraph-sm text-text-sub-600">Controls use costs recorded for the current UTC period. Requests already running can finish.
+          SignalHire and EmailVerify report credits, not prices: limit them with a Provider rule measured in credits.</p>
         {rules.length === 0 && <p className="rounded-lg border border-dashed border-stroke-soft-200 px-3 py-4 text-center text-paragraph-sm text-text-sub-600">No limits yet, so AI requests are never paused for cost. Add a rule to be warned or to pause at a daily or monthly amount.</p>}
         {rules.map((rule, index) => <div key={index} className="grid gap-2 border-t border-stroke-soft-200 pt-3 sm:grid-cols-3">
           <label className="text-label-xs">Period
@@ -77,16 +78,22 @@ export function ApiBudgetsEditor({ initial }: { initial: BudgetStatus[] }) {
             </select>
           </label>
           <label className="text-label-xs">Scope
-            <select className={inputClass} value={rule.scope} onChange={(event) => edit(index, { scope: event.target.value as BudgetRule["scope"], target: "" })}>
+            <select className={inputClass} value={rule.scope} onChange={(event) => edit(index, { scope: event.target.value as BudgetRule["scope"], target: "", unit: undefined })}>
               <option value="all">Workspace</option><option value="agent">Agent</option><option value="provider">Provider</option>
             </select>
           </label>
-          <label className="text-label-xs">Limit (USD)
-            <input className={inputClass} type="number" min="0.01" step="0.01" value={rule.limit} onChange={(event) => edit(index, { limit: Number(event.target.value) })} />
+          <label className="text-label-xs">Limit ({budgetUnit(rule) === "credits" ? "credits" : "USD"})
+            <input className={inputClass} type="number" min="0.01" step={budgetUnit(rule) === "credits" ? "1" : "0.01"} value={rule.limit}
+              onChange={(event) => edit(index, { limit: Number(event.target.value) })} />
           </label>
+          {rule.scope === "provider" && <label className="text-label-xs">Measured in
+            <select className={inputClass} value={budgetUnit(rule)} onChange={(event) => edit(index, { unit: event.target.value === "credits" ? "credits" : undefined })}>
+              <option value="usd">USD (reported cost)</option><option value="credits">Provider credits</option>
+            </select>
+          </label>}
           {rule.scope !== "all" && <label className="text-label-xs">{rule.scope === "agent" ? "Agent key" : "Provider key"}
             <input className={inputClass} value={rule.target} onChange={(event) => edit(index, { target: event.target.value })}
-              placeholder={rule.scope === "agent" ? "research, outreach, followUp, reply, configurator" : "openrouter"} />
+              placeholder={rule.scope === "agent" ? "research, outreach, followUp, reply, configurator" : "openrouter, apify, signalhire, emailverify"} />
           </label>}
           <label className="text-label-xs">At the limit
             <select className={inputClass} value={rule.action} onChange={(event) => edit(index, { action: event.target.value as BudgetRule["action"] })}>

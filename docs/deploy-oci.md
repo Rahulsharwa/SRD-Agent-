@@ -398,7 +398,7 @@ risky work.
 | **WAL archive failing** / **Backup too old** | On the DB VM: `docker compose … exec db pgbackrest --stanza=agentsdr check`; usually Object Storage credentials or a full bucket. |
 | **Disk / Object Storage over 80 %** | Prune with `pgbackrest expire`, lower retention, or add storage (paid; ask first). |
 | **5xx rate** | The app log in OCI Logging (search `"level":"error"`); roll back if a deploy caused it. |
-| **Spend at 80 % / 100 %** | `spend.budget`: an organization's budget on its API Usage page is near or at its limit. At 100 % the calls it covers are refused (model calls, and Apify, SignalHire and EmailVerify calls), recorded as `blocked`; Lead Discovery pauses with a note, and an approval budget waits for an owner to resume it. `spend.platform_cap`: model spend across every organization reached `PLATFORM_MONTHLY_AI_CAP_USD` and every AI call is refused until the month turns or the cap is raised. Raise either only on purpose. |
+| **Spend at 80 % / 100 %** | `spend.budget`: an organization's budget on its API Usage page is near or at its limit. At 100 % the calls it covers are refused (model calls, and Apify, SignalHire and EmailVerify calls), recorded as `blocked`; SignalHire and EmailVerify bill in credits, so their budgets are Provider rules measured in credits; Lead Discovery pauses with a note, and an approval budget waits for an owner to resume it. `spend.platform_cap`: model spend across every organization reached `PLATFORM_MONTHLY_AI_CAP_USD` and every AI call is refused until the month turns or the cap is raised. Raise either only on purpose. |
 
 ### Slow queries
 

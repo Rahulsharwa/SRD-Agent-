@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { gridProviders } from "@/lib/grid/schema";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 import {
-  budgetKey, budgetRulesSchema, budgetWindow, platformCapUsd, ruleRefuses,
+  budgetKey, budgetRulesSchema, budgetUnit, budgetWindow, platformCapUsd, ruleRefuses,
   type BudgetedCall, type BudgetRule, type BudgetStatus,
 } from "./budget-config";
 import { apiUsageEvents as events } from "./schema";
@@ -41,11 +41,14 @@ function parse(config?: Record<string, unknown>) {
   return { rules: parsed.success ? parsed.data : [], resumes };
 }
 
+/** Spent in the rule's current period: reported USD, or for a credit rule the provider's credits. */
 async function usage(rule: BudgetRule, now: Date) {
+  const credits = budgetUnit(rule) === "credits";
   const [{ spent }] = await db.select({
-    spent: sql<string | null>`sum(coalesce(${events.actualCost}, ${events.estimatedCost}))::text`,
+    spent: credits ? sql<string | null>`sum(${events.credits})::text`
+      : sql<string | null>`sum(coalesce(${events.actualCost}, ${events.estimatedCost}))::text`,
   }).from(events).where(and(
-    inOrg(events), eq(events.currency, "USD"), gte(events.occurredAt, budgetWindow(rule.period, now)),
+    inOrg(events), credits ? undefined : eq(events.currency, "USD"), gte(events.occurredAt, budgetWindow(rule.period, now)),
     rule.scope === "provider" ? eq(events.provider, rule.target) : undefined,
     rule.scope === "agent" ? eq(events.agent, rule.target) : undefined,
   ));

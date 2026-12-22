@@ -118,8 +118,8 @@ export async function runMonitoringChecks(now = new Date()): Promise<{ checked: 
     select organization_id as "organizationId" from grid_providers where key = 'api-usage-budgets'`)) {
     const statuses = await runInOrganization(row.organizationId, budgetStatuses).catch(() => null);
     if (statuses?.length) org(CHECKS.spendBudget.key, row.organizationId, rules.spendBudget(statuses.map((b) => ({
-      name: `${b.period} ${b.scope === "all" ? "total" : b.target} budget`, spent: b.spent, limit: b.limit,
-      refuses: b.action !== "notify", resumed: b.resumed,
+      name: `${b.period} ${b.scope === "all" ? "total" : b.target} ${b.unit === "credits" ? "credit " : ""}budget`, spent: b.spent, limit: b.limit,
+      refuses: b.action !== "notify", resumed: b.resumed, unit: b.unit ?? "usd",
     }))));
   }
 

@@ -117,6 +117,12 @@ describe("spend checks", () => {
     expect(rules.spendBudget([budget(10, { refuses: false })]).message).not.toContain("refused");
   });
 
+  test("a credit budget reports credits, not dollars", () => {
+    const result = rules.spendBudget([{ name: "monthly signalhire credit budget", spent: 100, limit: 100, refuses: true, resumed: false, unit: "credits" }]);
+    expect(result.status).toBe("critical");
+    expect(result.message).toContain("100 credits of 100 credits");
+  });
+
   test("a resumed approval budget only warns", () => {
     expect(rules.spendBudget([budget(12, { resumed: true })]).status).toBe("warning");
   });

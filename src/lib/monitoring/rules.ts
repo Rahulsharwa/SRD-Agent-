@@ -1,4 +1,4 @@
-import { spendLevel } from "@/lib/api-usage/budget-config";
+import { formatBudgetAmount, spendLevel } from "@/lib/api-usage/budget-config";
 import type { MonitoringStatus } from "./schema";
 
 /**
@@ -147,18 +147,19 @@ const usd = (n: number) => `$${n.toFixed(2)}`;
  * a limit, critical once one is reached. A reached rule that pauses calls says
  * so; a resumed approval budget only warns.
  */
-export function spendBudget(budgets: { name: string; spent: number; limit: number; refuses: boolean; resumed: boolean }[]): CheckResult {
+export function spendBudget(budgets: { name: string; spent: number; limit: number; refuses: boolean; resumed: boolean; unit?: "usd" | "credits" }[]): CheckResult {
   const rated = budgets.map((b) => ({ ...b, level: spendLevel(b.spent, b.limit), percent: Math.round((b.spent / b.limit) * 1000) / 10 }))
     .sort((a, b) => b.percent - a.percent);
-  const detail = { budgets: rated.map(({ name, spent, limit, level }) => ({ name, spent, limit, level })) };
+  const amount = (b: (typeof rated)[number], value: number) => formatBudgetAmount(value, b.unit ?? "usd");
+  const detail = { budgets: rated.map(({ name, spent, limit, level, unit }) => ({ name, spent, limit, level, unit: unit ?? "usd" })) };
   const reached = rated.filter((b) => b.level === "reached" && !b.resumed);
   if (reached.length) {
     const paused = reached.filter((b) => b.refuses).length;
     return { status: "critical", value: reached[0].percent, detail,
-      message: `${reached.map((b) => `${b.name} reached (${usd(b.spent)} of ${usd(b.limit)})`).join("; ")}${paused ? ": calls it covers are refused." : "."}` };
+      message: `${reached.map((b) => `${b.name} reached (${amount(b, b.spent)} of ${amount(b, b.limit)})`).join("; ")}${paused ? ": calls it covers are refused." : "."}` };
   }
   const near = rated.filter((b) => b.level !== "ok");
-  if (near.length) return { status: "warning", value: near[0].percent, detail, message: near.map((b) => `${b.name}: ${b.percent}% used (${usd(b.spent)} of ${usd(b.limit)})`).join("; ") + "." };
+  if (near.length) return { status: "warning", value: near[0].percent, detail, message: near.map((b) => `${b.name}: ${b.percent}% used (${amount(b, b.spent)} of ${amount(b, b.limit)})`).join("; ") + "." };
   return { status: "ok", value: rated[0]?.percent ?? 0, detail, message: rated.length ? "Every budget is under 80%." : "No budget is set." };
 }
 

@@ -47,3 +47,26 @@ describe("spendLevel", () => {
     expect(spendLevel(5, 0)).toBe("ok");
   });
 });
+
+describe("credit budgets", () => {
+  test("count one provider's credits, never a whole workspace's", async () => {
+    const { budgetRulesSchema } = await import("./budget-config");
+    const credits = rule({ scope: "provider", target: "signalhire", unit: "credits" });
+    expect(budgetRulesSchema.safeParse([credits]).success).toBe(true);
+    expect(budgetRulesSchema.safeParse([rule({ unit: "credits" })]).success).toBe(false);
+    // A USD and a credit limit on the same provider may coexist.
+    expect(budgetRulesSchema.safeParse([credits, { ...credits, unit: undefined }]).success).toBe(true);
+  });
+
+  test("a USD rule keeps the key it had before units existed", async () => {
+    const { budgetKey } = await import("./budget-config");
+    expect(budgetKey(rule({ scope: "provider", target: "signalhire" }))).toBe('["monthly","provider","signalhire"]');
+    expect(budgetKey(rule({ scope: "provider", target: "signalhire", unit: "credits" }))).toBe('["monthly","provider","signalhire","credits"]');
+  });
+
+  test("amounts read in their unit", async () => {
+    const { formatBudgetAmount } = await import("./budget-config");
+    expect(formatBudgetAmount(1.5, "usd")).toBe("$1.50");
+    expect(formatBudgetAmount(120, "credits")).toBe("120 credits");
+  });
+});

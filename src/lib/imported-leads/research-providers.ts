@@ -144,7 +144,8 @@ export async function verifyEmailStatus(email: string) {
       });
     });
     request.on("error", reject);
-  }), undefined, { paid: true }).catch((error: unknown) => {
+    // EmailVerify bills one credit per address checked and reports no price.
+  }), async () => ({ credits: "1" }), { paid: true }).catch((error: unknown) => {
     if (error instanceof ApiBudgetExceeded) throw new ImportedLeadError(BUDGET_PAUSED("EmailVerify"), 409, "budget_limit");
     throw new ImportedLeadError("EmailVerify could not be reached.");
   });

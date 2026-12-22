@@ -5,7 +5,8 @@
  *   1. an organization's provider budget at its limit refuses a paid call
  *      (SignalHire) before it is made, and records it as "blocked";
  *   2. another organization, and a provider the budget does not cover, are
- *      not affected;
+ *      not affected; a budget measured in a provider's credits refuses at
+ *      its credit limit;
  *   3. a "pause AI" budget refuses model calls and no paid call;
  *   4. PLATFORM_MONTHLY_AI_CAP_USD refuses model calls in every organization
  *      once spend across all of them reaches it;
@@ -106,6 +107,16 @@ async function run() {
   check(await blocked(orgA, "signalhire") === 1, "the refusal is recorded as blocked / budget_limit");
   check(await attempt(orgA, "apify", "paid") === "called", "A's Apify call, not covered by that budget, goes through");
   check(await attempt(orgB, "signalhire", "paid") === "called", "B, with no budget, is not affected");
+
+  console.log("\n2b. A credit budget (SignalHire bills in credits, not dollars)");
+  await db.execute(sql`insert into api_usage_events (organization_id, provider, action, status, latency_ms, credits, occurred_at)
+    values (${orgB}::uuid, 'signalhire', 'enrich', 'success', 0, 5, now())`);
+  await runInOrganization(orgB, () => saveBudgetRules([{ period: "monthly", scope: "provider", target: "signalhire", limit: 10, action: "pause_scope", unit: "credits" }]));
+  check(await attempt(orgB, "signalhire", "paid") === "called", "B under its 10-credit SignalHire limit (5 used): the call goes through");
+  await db.execute(sql`insert into api_usage_events (organization_id, provider, action, status, latency_ms, credits, occurred_at)
+    values (${orgB}::uuid, 'signalhire', 'enrich', 'success', 0, 5, now())`);
+  check(await attempt(orgB, "signalhire", "paid") === "refused", "at 10 credits used, B's next SignalHire call is refused");
+  await runInOrganization(orgB, () => saveBudgetRules([]));
 
   console.log("\n3. A pause-AI budget");
   await runInOrganization(orgA, () => saveBudgetRules([{ period: "monthly", scope: "all", target: "", limit: 0.5, action: "pause_ai" }]));
