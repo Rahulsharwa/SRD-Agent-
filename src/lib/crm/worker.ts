@@ -9,6 +9,7 @@ import {
   type CrmJob,
 } from "./queue";
 import { beat } from "@/lib/monitoring/heartbeat";
+import { unlessShuttingDown } from "@/lib/runtime/shutdown";
 
 export function crmWorkerPositiveInteger(
   value: string | undefined,
@@ -169,10 +170,10 @@ export function startCrmWorker(): void {
       clearInterval(timer);
       return;
     }
-    void drain();
+    void unlessShuttingDown(drain);
   }, POLL_INTERVAL_MS);
   workerGlobal[WORKER_STATE_KEY] = { owner: workerOwner, timer };
-  void drain();
+  void unlessShuttingDown(drain);
 }
 
 /** Runs one synchronous pass for operational endpoints and tests. */

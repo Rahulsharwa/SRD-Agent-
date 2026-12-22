@@ -17,10 +17,12 @@ the step-by-step guides are linked in [Choose your path](#choose-your-path).
 | In-process workers | Started inside the app when it boots (`src/instrumentation.ts`): the email send loop, the Tables enrichment worker and the CRM worker. Nothing to configure. See [Scheduled jobs](#scheduled-jobs). |
 | Scheduled jobs | Also inside the app in production: the daily rollover, CRM follow-ups, Lead Discovery, monitoring and history pruning. No cron container. |
 
-The app is designed to run as a **single instance**. The outreach sender loop
-has no distributed lock; two instances would each send. Do not scale `app` to
-more than one replica. (The enrichment and CRM workers are safe to overlap;
-the outreach scheduler is not.)
+One instance is enough for most installs, and more than one is safe: every
+background loop, the outreach sender included, claims its work in the database,
+so two instances never send the same email (`scripts/e2e/multi-instance-send.ts`).
+Keep `DB_POOL_MAX` × instances under PostgreSQL's `max_connections`. On
+SIGTERM an instance stops taking work and lets running work finish (up to
+`SHUTDOWN_GRACE_MS`, 45 s) before exiting; give it a 60 s stop grace period.
 
 ## Requirements
 

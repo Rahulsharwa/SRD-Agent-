@@ -131,8 +131,11 @@ The full rules are in [multi-tenancy/conventions.md](multi-tenancy/conventions.m
 
 Workers and webhooks have no session. They resolve the organization **from the
 data** (mailbox, Emailit sender, grid job, CRM job) and run each
-item inside `runInOrganization`. The outreach scheduler has no distributed lock,
-so the app must run as a single instance.
+item inside `runInOrganization`. Every loop claims its work in the database
+(the outreach scheduler through each mailbox's compare-and-set turn, `SKIP LOCKED`
+queue rows and the unique (lead, step) claim), so several app instances may run
+at once; `scripts/e2e/multi-instance-send.ts` proves no email goes twice. On
+SIGTERM an instance stops taking work and drains it (`src/lib/runtime/shutdown.ts`).
 
 ## Auth and tenancy
 

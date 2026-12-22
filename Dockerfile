@@ -31,6 +31,9 @@ ENV HOSTNAME=0.0.0.0
 ARG APP_VERSION=dev
 ARG GIT_COMMIT=unknown
 ENV APP_VERSION=$APP_VERSION GIT_COMMIT=$GIT_COMMIT
+# SIGTERM is handled by the app (src/lib/runtime/shutdown.ts): background
+# work stops and drains before exit, instead of Next exiting at once.
+ENV NEXT_MANUAL_SIG_HANDLE=true
 
 # The scheduled jobs run inside the app. curl stays for an external cron that
 # calls their endpoints from inside this container (Dokploy Schedule Jobs,

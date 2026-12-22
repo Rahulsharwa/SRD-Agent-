@@ -12,6 +12,7 @@ import { runBaserowSyncTick } from "./engine.server";
 import { drainBaserowEvents } from "./inbox.server";
 import { runBaserowReconcile } from "./reconcile.server";
 import { beat } from "@/lib/monitoring/heartbeat";
+import { unlessShuttingDown } from "@/lib/runtime/shutdown";
 
 const TICK_INTERVAL_MS = Number(process.env.BASEROW_SYNC_TICK_INTERVAL_MS ?? 15_000);
 
@@ -51,6 +52,6 @@ export function startBaserowSyncLoop() {
   if (started) return;
   started = true;
   const interval = Number.isFinite(TICK_INTERVAL_MS) && TICK_INTERVAL_MS >= 1000 ? TICK_INTERVAL_MS : 15_000;
-  setInterval(safeTick, interval);
-  setTimeout(safeTick, 11_000);
+  setInterval(() => void unlessShuttingDown(safeTick), interval);
+  setTimeout(() => void unlessShuttingDown(safeTick), 11_000);
 }

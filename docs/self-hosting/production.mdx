@@ -86,7 +86,7 @@ Started from `src/instrumentation.ts` when the server boots:
 
 | Worker | What it does | Notes |
 |---|---|---|
-| Outreach scheduler | Sends the next queued email for each mailbox every minute (`OUTREACH_TICK_INTERVAL_MS`, default 60000). | **Production only** (`NODE_ENV=production`). Single instance only. |
+| Outreach scheduler | Sends the next queued email for each mailbox every minute (`OUTREACH_TICK_INTERVAL_MS`, default 60000). | **Production only** (`NODE_ENV=production`). Safe on several instances: sends are claimed in the database. |
 | Enrichment (grid) worker | Runs queued cells of Tables. | Safe with several instances (`FOR UPDATE SKIP LOCKED`). Also runs in development. |
 | CRM worker | Classifies replies and drafts responses from the durable job queue. | Safe with several instances. |
 

@@ -19,6 +19,8 @@ import {
 import type { CellResult, CellValues, PendingCellResult } from "./types";
 import { isMigrationControlPaused } from "@/lib/migration/controls";
 import { beat } from "@/lib/monitoring/heartbeat";
+import { isShuttingDown } from "@/lib/runtime/lifecycle";
+import { unlessShuttingDown } from "@/lib/runtime/shutdown";
 
 /**
  * In-process worker pool draining grid_jobs.
@@ -256,7 +258,7 @@ async function drain(): Promise<void> {
     for (;;) {
       // Stop claiming when paused, or when dev HMR has handed the worker to a
       // newer module; what is already running finishes below.
-      if (isMigrationControlPaused("gridWorker")) break;
+      if (isMigrationControlPaused("gridWorker") || isShuttingDown()) break;
       const state = workerGlobal[WORKER_STATE_KEY];
       if (state && state.owner !== workerOwner) break;
       if (Date.now() - startedAt > MAX_DRAIN_MS) break;
@@ -310,11 +312,11 @@ export function startGridWorker(): void {
       clearInterval(timer);
       return;
     }
-    void drain();
+    void unlessShuttingDown(drain);
   }, POLL_INTERVAL_MS);
   workerGlobal[WORKER_STATE_KEY] = { owner: workerOwner, timer };
 
-  void drain();
+  void unlessShuttingDown(drain);
 }
 
 /** Runs one pass synchronously. Used by tests and the manual-run endpoint. */
