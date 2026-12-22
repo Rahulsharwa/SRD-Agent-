@@ -577,18 +577,26 @@ Adding a `db` import to one of the client-safe modules breaks the build with
 sibling instead. A `import type` from a query module is always safe; it
 erases at compile time.
 
-## Work on `main`, commit freely, push only when asked
+## Branch, PR, CI, then deploy by hand; push only when asked
 
-Commit directly to `main`. Do not open a feature branch, and do not open a
-PR — the branch-then-PR flow is not wanted here, and review happens on `main`
-after the fact if at all.
+Changes reach `main` through a pull request whose CI is green (`ci.yml`;
+its `required` job needs every other job, including the throwaway staging
+stack in `staging.yml`). No human review is required while there is one
+developer. The repository is private on GitHub Free, so branch protection
+is not available: the gate is `deploy.yml`, which deploys a commit only if
+it is on `main` and its `required` check run succeeded for that exact SHA.
 
-**Do not push.** Every push to `main` triggers a deployment, so pushes are
-batched: commit as you go and leave them local until the user explicitly asks
-to push, then send them all at once. Committing itself needs no confirmation.
+Production deploys are manual (`deploy.yml`, workflow_dispatch with the
+SHA; `rollback` redeploys the previous image digest). On OCI nothing
+deploys on push. The runbook is `docs/deploy-oci.md`. Until production
+has moved there, a host with a Git integration (Vercel, a VPS hook) may
+still deploy every push to `main`.
 
-Keep `npx tsc --noEmit` passing before each commit, since nothing else gates
-what lands.
+**Do not push** until the user explicitly asks; then push everything at
+once. Committing itself needs no confirmation. Never force-push or delete
+`main`.
+
+Keep `npx tsc --noEmit` passing before each commit.
 
 ## Responsive layout
 

@@ -2,7 +2,7 @@ name: Docker image
 
 on:
   pull_request:
-    paths: ["Dockerfile", ".dockerignore", "package.json", "bun.lock", "next.config.ts", "db/**", "scripts/db/setup.ts", "scripts/create-scheduled-job-runs.ts", "docker/**"]
+    paths: ["Dockerfile", ".dockerignore", "package.json", "bun.lock", "next.config.ts", "db/**", "scripts/db/setup.ts", "scripts/db/migrate.ts", "scripts/create-scheduled-job-runs.ts", "docker/**"]
   push:
     tags: ["v*.*.*"]
 
@@ -17,6 +17,9 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
+      # Releases are built for arm64 too: Oracle Cloud's Ampere A1 VMs (docs/deploy-oci.md).
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
       - uses: docker/metadata-action@v6
         id: meta
@@ -36,6 +39,10 @@ jobs:
         with:
           context: .
           push: ${{ startsWith(github.ref, 'refs/tags/v') }}
+          platforms: ${{ startsWith(github.ref, 'refs/tags/v') && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
+          build-args: |
+            APP_VERSION=${{ github.ref_name }}
+            GIT_COMMIT=${{ github.sha }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha

@@ -1,0 +1,21 @@
+# AgentSDR on an Oracle Cloud application VM (docs/deploy-oci.md). Only the
+# app: PostgreSQL runs on its own private VM (docker-compose.oci-db.yml), and
+# the OCI load balancer terminates TLS in front of port 3000.
+#
+# The image is always pinned by digest (AGENTSDR_IMAGE=ghcr.io/…@sha256:…),
+# set by scripts/oci/deploy-remote.sh; a rollback is the previous digest.
+# Secrets come from OCI Vault into a tmpfs file (scripts/oci/fetch-secrets.sh),
+# never from this file or the image.
+services:
+  app:
+    image: ${AGENTSDR_IMAGE:?set by scripts/oci/deploy-remote.sh}
+    restart: unless-stopped
+    env_file: /run/agentsdr/app.env
+    # Reachable inside the VCN only: the security list admits the load
+    # balancer's subnet to 3000 and nothing else.
+    ports: ["3000:3000"]
+    # SIGTERM drains background work for up to 45 s (src/lib/runtime/shutdown.ts).
+    stop_grace_period: 60s
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }

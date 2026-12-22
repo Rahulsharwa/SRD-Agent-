@@ -1,0 +1,348 @@
+# Deploying on Oracle Cloud (OCI)
+
+AgentSDR in production on Oracle Cloud Infrastructure: one application VM
+behind an OCI load balancer, PostgreSQL 17 on its own private VM, backups in
+Object Storage, secrets in Vault, SSH only through Bastion, Cloudflare in
+front. Every resource here is within OCI's Always Free limits. The one
+open question is the NAT and service gateways, which an Always Free-only
+tenancy may not be allowed (§0 says how to check, and what to do if not).
+
+You create the cloud resources in the OCI Console; this repository holds
+the files they run (`docker-compose.oci.yml`, `scripts/oci/`,
+`.github/workflows/deploy.yml`).
+
+> **Status (22 Dec 2026).** The app VM, deploy and rollback are in place.
+> The database VM's image with pgBackRest (`docker-compose.oci-db.yml`,
+> `docker/postgres/`), `backup.yml`, `/api/metrics` with
+> `scripts/oci/post-metrics.sh`, and the alert emails are being built next;
+> the sections that use them say so until they land.
+
+```
+Internet ── Cloudflare (DNS, WAF, TLS) ── OCI Load Balancer (public subnet, 443)
+                                               │  :3000, /api/health/ready
+                                        App VM (private subnet)
+                                               │  :5432
+                                        DB VM (private subnet) ── Object Storage (WAL + backups)
+          NAT gateway: outbound for the private subnets (GHCR, OpenRouter, Emailit, …)
+          Service gateway: Object Storage, Vault, Logging, Monitoring without the internet
+          Bastion: the only way in over SSH (deploys and you)
+```
+
+## 0. Before you create anything
+
+### Free-tier limits (checked 22 Dec 2026, Oracle's Always Free page)
+
+| Resource | Always Free | This setup |
+| --- | --- | --- |
+| Ampere A1 | 2 OCPU, 12 GB in total (1,500 OCPU-h, 9,000 GB-h a month) | app VM 1 OCPU / 6 GB, DB VM 1 OCPU / 6 GB — the whole allowance |
+| Block storage | 200 GB, 5 volume backups | 2 × 50 GB boot + 100 GB DB data volume |
+| Object Storage | 20 GB (Always Free only) or 10 GB Standard (paid account) | WAL + backups, about 14 days |
+| Flexible Load Balancer | 1, 10 Mbps | 1 |
+| Vault | software keys free, 150 secrets | about 12 secrets |
+| Bastion | free | 1 |
+| Monitoring / Notifications | 500 M data points / 1,000 emails a month | app metrics every minute, alarms by email |
+| Logging | 10 GB a month | app and Postgres logs |
+| Outbound data | 10 TB a month | |
+
+A second application VM does **not** fit the free A1 allowance; add it only
+when needed, and approve the cost first. The app is ready for it (see §12).
+
+### Check the gateway limits (decides the network layout)
+
+Console → Governance → **Limits, Quotas and Usage**, service *Networking*,
+look for `nat-gateway-count` and `service-gateway-count`.
+
+- **1 or more**: follow this guide as written (private subnets).
+- **0** (an Always Free-only tenancy): either upgrade to *Pay As You Go*
+  (Always Free resources stay free; a card is required; do it only with
+  approval) or use the **fallback** in §3: the app VM in a public subnet that
+  admits only the load balancer, the DB VM private with no internet.
+
+Upgrading also stops Oracle from reclaiming an Always Free VM that is idle
+for 7 days (below 20 % CPU, network and memory), which matters for the DB VM.
+
+### Guard against charges
+
+1. **Compartment** `agentsdr` for everything below.
+2. **Budget** on it (Billing → Budgets): amount ₹1, alert at 100 % of actual
+   spend, to your email. Any charge at all emails you.
+3. **Quotas** (Governance → Quotas) so nothing larger can be created by mistake:
+   ```
+   zero compute-core quotas in compartment agentsdr
+   set compute-core quota standard-a1-core-count to 2 in compartment agentsdr
+   set compute-memory quota standard-a1-memory-count to 12 in compartment agentsdr
+   ```
+
+## 1. Identity
+
+- **Dynamic group** `agentsdr-vms`: `ALL {instance.compartment.id = '<agentsdr compartment OCID>'}`.
+- **Deploy user** `agentsdr-deploy` (an API key only, no console password), in group `agentsdr-deployers`.
+- **Policies** (compartment `agentsdr`):
+  ```
+  Allow dynamic-group agentsdr-vms to read secret-bundles in compartment agentsdr
+  Allow dynamic-group agentsdr-vms to use metrics in compartment agentsdr where target.metrics.namespace='agentsdr'
+  Allow dynamic-group agentsdr-vms to use log-content in compartment agentsdr
+  Allow dynamic-group agentsdr-vms to read objectstorage-namespaces in compartment agentsdr
+
+  Allow group agentsdr-deployers to use bastion in compartment agentsdr
+  Allow group agentsdr-deployers to manage bastion-session in compartment agentsdr
+  Allow group agentsdr-deployers to read instances in compartment agentsdr
+  Allow group agentsdr-deployers to read instance-agent-plugins in compartment agentsdr
+  Allow group agentsdr-deployers to read subnets in compartment agentsdr
+  Allow group agentsdr-deployers to read vcn in compartment agentsdr
+  Allow group agentsdr-deployers to read vnic-attachments in compartment agentsdr
+  Allow group agentsdr-deployers to read vnics in compartment agentsdr
+  Allow group agentsdr-deployers to inspect work-requests in compartment agentsdr
+  ```
+  The deploy user can open a Bastion session and nothing else: it cannot
+  read secrets, change networks or create instances.
+
+## 2. Vault and secrets
+
+Create a Vault (software-protected keys are free) and a master key, then one
+secret per value. Generate random values with `openssl rand -hex 32`.
+
+| Secret | Used by | Notes |
+| --- | --- | --- |
+| `DATABASE_URL` | app | `postgres://agentsdr:<password>@<DB VM private IP>:5432/agentsdr` |
+| `POSTGRES_PASSWORD` | DB VM | the same password |
+| `BETTER_AUTH_SECRET`, `INTEGRATION_CREDENTIALS_KEY`, `UNSUBSCRIBE_SECRET` | app | **the current production values** when moving an existing install: the data is encrypted with them |
+| `RESEND_API_KEY` | app | sign-in emails and alerts |
+| `BACKUP_ENCRYPTION_KEY` | DB VM | logical backups (`scripts/backup-database.ts`) |
+| `PGBACKREST_REPO1_CIPHER_PASS` | DB VM | pgBackRest encryption |
+| `PGBACKREST_REPO1_S3_KEY`, `PGBACKREST_REPO1_S3_KEY_SECRET` | DB VM | a *Customer secret key* (S3-compatible) of a user that may write only the backup bucket |
+| `METRICS_TOKEN` | app, metrics timer | protects `/api/metrics` |
+
+Then on each VM, `/opt/agentsdr/secrets.list` maps env names to secret OCIDs
+(`ENV_NAME ocid1.vaultsecret…`, one per line) and
+`scripts/oci/fetch-secrets.sh` writes them to `/run/agentsdr/app.env` (tmpfs,
+mode 600) before each start. Nothing secret is stored on disk.
+
+## 3. Network
+
+**VCN** `agentsdr-vcn`, `10.0.0.0/16`:
+
+| Subnet | CIDR | Type | Route table |
+| --- | --- | --- | --- |
+| `lb` | 10.0.1.0/24 | public | internet gateway |
+| `app` | 10.0.2.0/24 | private | 0.0.0.0/0 → NAT gateway; *All <region> services* → service gateway |
+| `db` | 10.0.3.0/24 | private | the same as `app` |
+
+**Network security groups** (rules on NSGs, not security lists):
+
+| NSG | Ingress | Egress |
+| --- | --- | --- |
+| `nsg-lb` | TCP 443 from each [Cloudflare IP range](https://www.cloudflare.com/ips/) | TCP 3000 to `nsg-app` |
+| `nsg-app` | TCP 3000 from `nsg-lb`; TCP 22 from the Bastion's private IP | all (via NAT / service gateway) |
+| `nsg-db` | TCP 5432 from `nsg-app`; TCP 22 from the Bastion | all (via NAT / service gateway) |
+
+Nothing else is reachable from anywhere. Update `nsg-lb` when Cloudflare
+publishes new ranges.
+
+**Bastion** `agentsdr-bastion` on the `app` subnet, CIDR allow-list = your
+own IP plus `0.0.0.0/0` only if GitHub-hosted runners must deploy (their IPs
+change; the session itself still needs an OCI API key and is limited to the
+app VM). Enable the *Bastion* plugin of the Oracle Cloud Agent on both VMs.
+
+**Fallback (no NAT gateway):** put the app VM in the public `lb` subnet with
+a public IP, `nsg-app` unchanged (still only 3000 from `nsg-lb`), and give
+the DB subnet no route out. The DB VM then needs its images and packages
+copied over through Bastion, and pgBackRest reaches Object Storage only
+through the service gateway; if that is also 0, backups run from the app VM.
+Prefer the upgrade.
+
+## 4. The two VMs
+
+Both: shape `VM.Standard.A1.Flex`, 1 OCPU, 6 GB, **Oracle Linux 9** (user
+`opc`, which `deploy.yml` uses), boot volume 50 GB, no public IP, in their
+subnet and NSG. On each:
+
+```sh
+sudo dnf install -y dnf-plugins-core python3-pip
+sudo dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo
+sudo dnf install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+sudo systemctl enable --now docker
+sudo pip3 install oci-cli          # fetch-secrets.sh and the metrics timer use the instance principal
+sudo mkdir -p /opt/agentsdr && sudo chmod 750 /opt/agentsdr
+```
+
+### DB VM
+
+> *Coming next:* the files this section uses are not in the repository yet.
+
+1. Attach a 100 GB block volume, format it and mount it at `/srv/pgdata` (fstab with `_netdev,nofail`).
+2. Copy `docker-compose.oci-db.yml` and `docker/postgres/` to `/opt/agentsdr/`, write `secrets.list`, then:
+   ```sh
+   sudo /opt/agentsdr/fetch-secrets.sh
+   sudo docker compose -f /opt/agentsdr/docker-compose.oci-db.yml up -d --build
+   ```
+   Backups and point-in-time recovery: §8.
+
+### App VM
+
+1. Log Docker in to GHCR with a **read-only** token (a fine-grained token
+   with *packages: read*, kept in Vault):
+   `sudo docker login ghcr.io -u <github user> --password-stdin`.
+2. `/opt/agentsdr/app.config` (plain settings):
+   ```
+   NODE_ENV=production
+   APP_URL=https://app.example.com
+   DATABASE_SSL=disable
+   DB_POOL_MAX=8
+   AUTH_EMAIL_FROM=AgentSDR <no-reply@example.com>
+   ALERT_EMAIL_TO=you@example.com
+   ```
+   (`DATABASE_SSL=disable` because the DB is reached only inside the VCN.)
+3. `/opt/agentsdr/secrets.list` with the app's secrets (§2).
+4. Record the VM's SSH host key for GitHub: `ssh-keyscan -t ed25519 localhost`
+   (on the VM) → the `OCI_APP_HOST_KEY` secret, without the leading host name.
+
+The first deploy (§7) brings the app up.
+
+## 5. Load balancer and Cloudflare
+
+1. **Load balancer**: Flexible, 10 Mbps min and max, public, subnet `lb`, NSG `nsg-lb`.
+   - Backend set: policy *Least connections*; health check HTTP, port 3000,
+     path `/api/health/ready`, status 200, interval 10 s, timeout 3 s, retries 3.
+   - Backend: the app VM's private IP, port 3000.
+   - Certificate: a **Cloudflare origin certificate** for your host name
+     (Cloudflare → SSL/TLS → Origin Server), uploaded to the load balancer.
+   - Listener: HTTPS 443 with that certificate. No HTTP listener.
+2. **Cloudflare**: an `A` record for `app.example.com` → the load balancer's
+   public IP, **proxied**; SSL/TLS mode **Full (strict)**; *Always Use HTTPS*
+   on; the managed WAF rules on (free plan).
+
+Webhooks (Emailit, Cal.com, Better Auth OAuth) use this host name, so they
+reach whichever app instance is healthy.
+
+## 6. GitHub
+
+Repository secrets for `.github/workflows/deploy.yml`:
+
+| Secret | Value |
+| --- | --- |
+| `OCI_USER_OCID`, `OCI_TENANCY_OCID`, `OCI_FINGERPRINT`, `OCI_PRIVATE_KEY`, `OCI_REGION` | the deploy user's API key |
+| `OCI_BASTION_OCID` | the Bastion |
+| `OCI_APP_INSTANCE_OCID`, `OCI_APP_PRIVATE_IP` | the app VM |
+| `OCI_APP_HOST_KEY` | from §4 |
+
+The repository is private on GitHub Free, so branch protection and
+deployment environments are unavailable. The gate is the workflow itself:
+it deploys only a commit that is on `main` and whose CI `required` check
+passed (§7). Work goes branch → pull request → CI green → merge.
+
+## 7. Deploy and roll back
+
+Actions → **Deploy to production (OCI)** → *Run workflow*:
+
+- **deploy**, with the full commit SHA from `main`. The workflow refuses a
+  commit that is not on `main` or whose `required` check did not pass; builds
+  the arm64 image (emulated, so allow 20–40 minutes); pushes it to GHCR; opens
+  a 30-minute Bastion session with a key made for this run; and runs
+  `scripts/oci/deploy-remote.sh` on the VM. That fetches secrets, starts the
+  image **by digest** (its entrypoint applies schema migrations first) and
+  waits up to 120 s for `/api/health/ready` to report ready *for this
+  commit*. If it does not, the VM starts the previous digest again and the
+  run fails.
+- **rollback**: starts the previous release's digest. Migrations are
+  expand-only (CLAUDE.md), so no database change is needed. Running it again
+  switches back.
+
+Every outcome is a line in `/opt/agentsdr/releases.log` on the VM.
+
+With one app VM a deploy has a short gap (the old container drains for up to
+45 s, then the new one starts); the load balancer answers 502 meanwhile.
+With two VMs, deploy them one at a time (§12) and there is none.
+
+### Moving the existing production database
+
+1. Pause sending on the current deployment (`PAUSE_EMAIL_OUTBOUND=true`,
+   `PAUSE_CRM_AUTOSEND=true`) and stop its background work.
+2. `pg_dump -Fc` the current database; copy it to the DB VM through Bastion.
+3. `pg_restore --no-owner -d agentsdr` into the new PostgreSQL; then
+   `bun run db:migrate` and `bun run db:check` against it (from the app VM).
+4. Deploy (above), sign in, check Settings → Monitoring, then unpause.
+5. Point Cloudflare at the load balancer; update the Emailit and Cal.com
+   webhook URLs if the host name changed.
+
+## 8. Backups and point-in-time recovery
+
+> *Coming next:* the files this section uses are not in the repository yet.
+
+On the DB VM, pgBackRest (in the Postgres image, `docker/postgres/`) archives
+every WAL segment to Object Storage as it is written, takes a full backup
+weekly and a differential daily, and keeps two full backups with their WAL
+(about 14 days of recovery to any second). Everything is encrypted
+(AES-256) and compressed before it leaves the VM. The logical backup
+(`scripts/backup-database.ts`) also runs weekly, as an independent copy.
+
+`.github/workflows/backup.yml` (weekly) restores the newest backup on the DB
+VM into a throwaway container to a point in time one hour back, runs the
+restore drill's checks on it (`scripts/restore-drill.ts`) and deletes it. A
+backup older than 26 h or a failing WAL archive raises an alert (§9).
+
+**To recover** (to time T): stop the app; on the DB VM run
+`docker compose -f docker-compose.oci-db.yml run --rm db pgbackrest-restore "<T>"`
+(see `docker/postgres/README.md`), start Postgres, check, start the app.
+
+## 9. Monitoring and alerts
+
+> *Coming next:* the files this section uses are not in the repository yet.
+
+- **Health**: the load balancer checks `/api/health/ready`; UptimeRobot (free)
+  checks `https://app.example.com/api/health/live` every 5 minutes from outside.
+- **App metrics**: a systemd timer on the app VM (`scripts/oci/post-metrics.sh`)
+  reads `/api/metrics` every minute and posts it to OCI Monitoring, namespace
+  `agentsdr` (queue depths and ages, sends by outcome, uncertain sends,
+  dead letters, AI calls, errors and cost, 5xx count).
+- **Logs**: the Oracle Cloud Agent's *Custom Logs Monitoring* plugin (the
+  unified agent) ships `/var/lib/docker/containers/*/*-json.log` to a log
+  group `agentsdr`. The app writes one JSON line per server error.
+- **Alarms** (OCI Monitoring → Notifications topic `agentsdr-alerts`, your
+  email) and the app's own checks (Settings → Monitoring, emailed through
+  Resend to `ALERT_EMAIL_TO` when one gets worse). Each alert names the
+  section below that says what to do.
+
+### Runbook
+
+| Alert | What to do |
+| --- | --- |
+| **Not ready** (load balancer backend unhealthy over 2 min) | Bastion to the app VM; `docker compose -f /opt/agentsdr/docker-compose.oci.yml logs --tail 200 app`; `curl -s localhost:3000/api/health/ready` names the failing check (database, schema, workers). Database → the DB VM. Schema → a migration failed at start: read the log, fix forward or roll back. |
+| **Send stuck** / **Uncertain emails** | Settings → Monitoring → the held sends. The reconciler settles them; anything still held after 30 minutes waits for a person to say "it was sent" or "it was not sent". Never resend by hand. |
+| **Duplicate send** (critical) | Pause sending at once (`PAUSE_EMAIL_OUTBOUND=true` in `app.config`, `fetch-secrets.sh`, `up -d`), then investigate the two attempts in `outreach_send_attempts`. |
+| **Queue too old** | A background loop is stuck or paused: check worker heartbeats in Settings → Monitoring and the app log; restart the app if a loop died. |
+| **WAL archive failing** / **Backup too old** | On the DB VM: `docker compose … exec db pgbackrest --stanza=agentsdr check`; usually Object Storage credentials or a full bucket. |
+| **Disk / Object Storage over 80 %** | Prune with `pgbackrest expire`, lower retention, or add storage (paid; ask first). |
+| **5xx rate** | The app log in OCI Logging (search `"level":"error"`); roll back if a deploy caused it. |
+| **Spend at 80 % / 100 %** | A provider's monthly cap (Sending rules) is near or reached; AI and enrichment jobs pause at 100 %. Raise the cap only on purpose. |
+
+### Emergency pause
+
+Everything that sends can be paused without a deploy: put the flags in
+`/opt/agentsdr/app.config`, then `sudo /opt/agentsdr/fetch-secrets.sh && sudo
+docker compose -f /opt/agentsdr/docker-compose.oci.yml up -d`:
+`PAUSE_EMAIL_OUTBOUND`, `PAUSE_CRM_AUTOSEND`, `PAUSE_CRM_FOLLOWUP_DRAFTS`,
+`PAUSE_CAMPAIGN_MUTATIONS`, `PAUSE_GRID_WORKER`, `PAUSE_BASEROW_SYNC`.
+
+## 10. Baserow
+
+Lead Discovery syncs to Baserow. On OCI, keep using **Baserow Cloud** (the
+free VMs have no room for a self-hosted Baserow, which wants about 2 GB on
+its own); nothing in this guide changes the sync.
+
+## 11. What is not here
+
+- Prometheus and Grafana: OCI Monitoring covers the metrics.
+- Redis: the job queues are PostgreSQL tables with `SKIP LOCKED` and leases.
+- A long-lived staging server: CI starts a throwaway stack of the production
+  image for every pull request (`.github/workflows/staging.yml`).
+
+## 12. A second application VM (later, paid)
+
+The app is safe on several instances: every background loop claims its work
+in the database, `scripts/e2e/multi-instance-send.ts` proves no email goes
+twice with two instances (including one stopped mid-send), and on SIGTERM an
+instance drains its work. To add one: create it like §4, add it to the load
+balancer's backend set, keep `DB_POOL_MAX` × instances under Postgres's
+`max_connections`, and deploy to one VM at a time (drain it in the backend
+set, deploy, wait for ready, put it back).
