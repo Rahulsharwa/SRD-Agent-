@@ -3,8 +3,9 @@ name: Scheduled
 # Nightly: the whole e2e suite against the throwaway staging stack, the
 # database image's backup and point-in-time restore, and the
 # security scans over main (a new advisory can appear without a code change).
-# Weekly: the AI evaluation (scripts/eval), on its own OpenRouter key and
-# under a hard call and USD limit.
+# Weekly: the AI evaluation (scripts/eval: reply classification, and the
+# First-touch and Follow-up writers against the live draft checks), on its
+# own OpenRouter key and under a hard call and USD limit per eval.
 
 on:
   schedule:
@@ -57,27 +58,39 @@ jobs:
           docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1 git . --no-banner --redact
 
   ai-eval:
-    name: AI evaluation (reply classification)
+    name: AI evaluation (reply classification, email writers)
     if: github.event.schedule == '30 21 * * 0' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     env:
       # A key used only here, with its own credit limit set at OpenRouter.
       EVAL_OPENROUTER_API_KEY: ${{ secrets.EVAL_OPENROUTER_API_KEY }}
-      EVAL_MAX_CALLS: "60"
-      EVAL_MAX_USD: "0.50"
-      EVAL_MIN_ACCURACY: "0.85"
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - name: Reply classification
+        env:
+          EVAL_MAX_CALLS: "60"
+          EVAL_MAX_USD: "0.50"
+          EVAL_MIN_ACCURACY: "0.85"
         run: |
           if [ -z "$EVAL_OPENROUTER_API_KEY" ]; then
             echo "::notice::EVAL_OPENROUTER_API_KEY is not set; the AI evaluation is skipped."
             exit 0
           fi
           bun run --conditions=react-server scripts/eval/classification.ts
+      - name: First-touch and Follow-up writers
+        # Runs even when the classification step failed, so one report shows both.
+        if: ${{ !cancelled() }}
+        env:
+          EVAL_MAX_CALLS: "30"
+          EVAL_MAX_USD: "0.50"
+          EVAL_DRAFT_REPEATS: "2"
+          EVAL_MIN_DRAFT_PASS: "0.75"
+        run: |
+          if [ -z "$EVAL_OPENROUTER_API_KEY" ]; then exit 0; fi
+          bun run --conditions=react-server scripts/eval/drafts.ts
       - uses: actions/upload-artifact@v4
         if: always()
         with:

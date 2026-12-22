@@ -258,7 +258,7 @@ Repository secrets for `.github/workflows/deploy.yml`, `backup.yml` and
 | `OCI_APP_INSTANCE_OCID`, `OCI_APP_PRIVATE_IP` | the app VM |
 | `OCI_APP_HOST_KEY` | from §4 |
 | `OCI_DB_INSTANCE_OCID`, `OCI_DB_PRIVATE_IP`, `OCI_DB_HOST_KEY` | the DB VM, for the weekly restore drill (`backup.yml`) |
-| `EVAL_OPENROUTER_API_KEY` | optional: an OpenRouter key used only by the weekly AI evaluation (`scripts/eval`), with a small credit limit set on the key at OpenRouter. Without it the evaluation is skipped. The run also stops itself at 60 calls or $0.50. |
+| `EVAL_OPENROUTER_API_KEY` | optional: an OpenRouter key used only by the weekly AI evaluation (`scripts/eval`), with a small credit limit set on the key at OpenRouter. Without it the evaluation is skipped. It covers reply classification (stops itself at 60 calls or $0.50) and the First-touch and Follow-up writers, whose drafts must pass the same checks as a live draft (30 calls or $0.50). At most about $1 a week. |
 
 The repository is private on GitHub Free, so branch protection and
 deployment environments are unavailable. The gate is the workflow itself:

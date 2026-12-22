@@ -22,15 +22,15 @@
  */
 import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { OPENROUTER_MANAGED_PROVIDER, openRouterTextRouting } from "@/lib/ai/openrouter-types";
-import { createOpenRouterClient } from "@/lib/ai/server/openrouter";
-import { completeStructuredWithOpenRouter, type StructuredCompletionRuntime } from "@/lib/ai/server/structuredCompletion";
+import { OPENROUTER_MANAGED_PROVIDER } from "@/lib/ai/openrouter-types";
+import { completeStructuredWithOpenRouter } from "@/lib/ai/server/structuredCompletion";
 import { classifyCrmReply } from "@/lib/crm/ai/classify";
 import type { ClassificationCategory, ClassificationSubcategory, ClassifyCrmReplyInput } from "@/lib/crm/ai/types";
 import { slugifySubcategoryKey } from "@/lib/crm/categories";
 import { DEFAULT_SUBCATEGORIES } from "@/lib/crm/defaults";
 import { getPrompt } from "@/lib/observability/langfuse";
-import { EvalBudget, EvalBudgetReached, limitFromEnv } from "./budget";
+import { EvalBudget, limitFromEnv } from "./budget";
+import { budgetStop, evalRuntime } from "./runtime";
 import { CLASSIFICATION_CASES, OUR_EMAIL, type ClassificationCase } from "./classification-cases";
 
 const key = process.env.EVAL_OPENROUTER_API_KEY?.trim();
@@ -54,20 +54,7 @@ const subcategories: ClassificationSubcategory[] = DEFAULT_SUBCATEGORIES.map((en
   reviewRequired: false, stageRank: entry.stageRank,
 }));
 
-// The app's completion path, with the eval key and the budget in front of every call (retries included).
-const runtime: StructuredCompletionRuntime = async (requested, timeoutMs) => {
-  const client = createOpenRouterClient(key, timeoutMs);
-  return {
-    client: { chat: { completions: { create: async (request: never, options: { signal?: AbortSignal }) => {
-      budget.beforeCall();
-      const response = await client.chat.completions.create(request, options) as unknown as { usage?: { cost?: number } };
-      budget.record(response.usage?.cost);
-      return response as never;
-    } } } },
-    selection: requested ?? { provider: OPENROUTER_MANAGED_PROVIDER, modelId: model },
-    provider: openRouterTextRouting(OPENROUTER_MANAGED_PROVIDER),
-  };
-};
+const runtime = evalRuntime(key, model, budget);
 
 function input(testCase: ClassificationCase): ClassifyCrmReplyInput {
   const sent = new Date(Date.UTC(2026, 11, 1, 9));
@@ -103,10 +90,8 @@ async function main() {
       const correct = result.categoryKey === testCase.category && (!testCase.subcategory || result.subcategoryKey === testCase.subcategory);
       outcomes.push({ id: testCase.id, expected, got, correct, confidence: result.confidence });
     } catch (error) {
-      if (error instanceof EvalBudgetReached || error instanceof Error && error.cause instanceof EvalBudgetReached) {
-        stoppedBy = error instanceof EvalBudgetReached ? error.message : (error.cause as Error).message;
-        break;
-      }
+      stoppedBy = budgetStop(error);
+      if (stoppedBy) break;
       outcomes.push({ id: testCase.id, expected, got: null, correct: false, error: error instanceof Error ? error.message.slice(0, 200) : String(error) });
     }
   }
