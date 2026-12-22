@@ -63,8 +63,6 @@ jobs:
           node-version-file: .nvmrc
       - run: bun install --frozen-lockfile
       - run: bun run build
-      - name: Call-recorder extension
-        run: bun run build:recorder
 
   database:
     name: Fresh install (PostgreSQL ${{ matrix.postgres }})
