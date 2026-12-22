@@ -102,7 +102,9 @@ function checkDraft(agent: "v2FirstTouch" | "v2FollowUp" | "v2Reply", draft: Non
     else if (draft.To.toLowerCase() !== (record.person.email ?? "").toLowerCase()) errors.push("To is not the record's verified address.");
   } else if (draft.To && draft.To.toLowerCase() !== (record.person.email ?? "").toLowerCase()) errors.push("To is not the record's address.");
 
-  if (!v2HtmlMatchesText(draft.Body_HTML, draft.Body_Text)) errors.push("Body_HTML does not render the same text as Body_Text.");
+  // The HTML that is sent is always rendered from Body_Text (html.ts), never
+  // the model's: a different Body_HTML is noted, not a reason to refuse.
+  if (!v2HtmlMatchesText(draft.Body_HTML, draft.Body_Text)) warnings.push("The model's Body_HTML differs from the server's rendering of Body_Text; the rendering is what is sent.");
   if (/[*_#`]{2,}|^#+\s/m.test(draft.Body_Text)) errors.push("Body_Text must not contain Markdown.");
 
   const footer = record.company_knowledge.required_footer;

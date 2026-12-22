@@ -111,10 +111,12 @@ describe("deliberate corruptions are rejected", () => {
     expect(errorsOf("v2FirstTouch", output, record).join()).toContain("must not carry a draft");
   });
 
-  test("HTML that differs from the text", () => {
+  test("HTML that differs from the text is noted, never sent: the server renders Body_Text", () => {
     const { record, output } = first();
     output.history_draft!.Body_HTML = output.history_draft!.Body_HTML.replace("Dear Sanjana,", "Dear Sanjana, <b>special offer</b>");
-    expect(errorsOf("v2FirstTouch", output, record).join()).toContain("Body_HTML");
+    const result = validateV2Output("v2FirstTouch", output, record);
+    expect(result.errors.join()).not.toContain("Body_HTML");
+    expect(result.warnings.join()).toContain("Body_HTML");
   });
 
   test("an identity the model changed", () => {
