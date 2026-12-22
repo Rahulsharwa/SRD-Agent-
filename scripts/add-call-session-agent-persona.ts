@@ -1,7 +1,7 @@
 /**
  * AI voice agent: adds call_sessions.agent_name / agent_voice (the persona the
  * call was placed with) and agent_outcome (what the agent's record_outcome tool
- * reported). Matches src/lib/calls/schema.ts.
+ * reported). Matches src/lib/retired/calls.ts.
  *
  * Run with:  bun run scripts/add-call-session-agent-persona.ts
  *

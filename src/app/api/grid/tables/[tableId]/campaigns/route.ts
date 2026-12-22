@@ -10,8 +10,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tab
         const { tableId } = await params;
         if (!isUuid(tableId)) return NextResponse.json({ error: "table not found" }, { status: 404 });
         const body = await req.json() as Omit<CreateGridCampaignInput, "tableId">;
-        if (body.channel !== "email" && body.channel !== "linkedin") {
-          return NextResponse.json({ error: "channel must be email or linkedin" }, { status: 400 });
+        if (body.channel !== "email") {
+          return NextResponse.json({ error: "channel must be email" }, { status: 400 });
         }
         if (!Array.isArray(body.rowIds) || body.rowIds.length === 0 || body.rowIds.length > 5000) {
           return NextResponse.json({ error: "Select between 1 and 5000 rows" }, { status: 400 });

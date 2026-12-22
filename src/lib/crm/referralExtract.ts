@@ -25,7 +25,7 @@ import { normalizeLinkedinSlug } from "@/lib/leads/identity";
 import { completeStructuredWithOpenRouter } from "@/lib/ai/server/structuredCompletion";
 import { getPrompt, getPromptTemplate } from "@/lib/observability/langfuse";
 import { fillPrompt } from "@/lib/prompts/template";
-import { organizationPhoneCountry } from "@/lib/calls/phone.server";
+import { organizationPhoneCountry } from "@/lib/leads/phone.server";
 import { inOrg } from "@/lib/tenancy/scope";
 import { withoutQuotedHistory } from "./context";
 import { messageParticipants } from "./participants";

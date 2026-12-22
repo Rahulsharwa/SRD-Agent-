@@ -1,8 +1,7 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { outreachLeads, outreachMailboxQueue, type OutreachLeadStatus } from "@/lib/outreach/schema";
 import { leadsInOrg } from "@/lib/outreach/orgScope";
-import { whatsappCampaignLeads, whatsappCampaigns } from "@/lib/whatsapp/schema";
-import type { WhatsappCampaignLeadStatus } from "@/lib/whatsapp/campaigns/contract";
+import { whatsappCampaignLeads, whatsappCampaigns, type WhatsappCampaignLeadStatus } from "@/lib/retired/whatsapp";
 import { wallTime, wallTimeToInstant } from "@/lib/scheduler/slots";
 import { inOrg } from "@/lib/tenancy/scope";
 import { appendCrmEvent } from "./events";

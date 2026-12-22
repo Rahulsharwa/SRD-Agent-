@@ -444,11 +444,6 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
     updateSettings({ defaultModel: selected ? selected : null });
   }
 
-  function setTranscriptionModel(value: string) {
-    const selected = selectedPairs.find((item) => pairKey(item.provider, item.modelId) === value);
-    updateSettings({ transcriptionModel: selected ? selected : null });
-  }
-
   async function refreshDiscovery() {
     setRefreshing(true);
     setError(null);
@@ -540,7 +535,6 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
 
   const selectedConnection = connections.find((connection) => connection.id === settings.connectionId);
   const stepsDone = [Boolean(selectedConnection), selectedPairs.length > 0, Boolean(settings.defaultModel)];
-  const transcriptionValue = settings.transcriptionModel ? pairKey(settings.transcriptionModel.provider, settings.transcriptionModel.modelId) : "";
   const defaultValue = settings.defaultModel ? pairKey(settings.defaultModel.provider, settings.defaultModel.modelId) : "";
 
   return (
@@ -706,30 +700,6 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
             <Select.Content>
               <Select.Item value="">Select a default model</Select.Item>
               {defaultPairs.map((item) => {
-                const provider = catalog.find((candidate) => candidate.slug === item.provider);
-                const model = provider?.models.find((candidate) => candidate.id === item.modelId);
-                return (
-                  <Select.Item key={pairKey(item.provider, item.modelId)} value={pairKey(item.provider, item.modelId)}>
-                    {provider?.name ?? item.provider} · {model?.name ?? item.modelId}
-                  </Select.Item>
-                );
-              })}
-            </Select.Content>
-          </Select.Root>
-        </Field>
-        <Field
-          label="Call transcription model"
-          description="Used to transcribe WhatsApp call recordings. Pick a model that accepts audio (e.g. a Gemini model)."
-          className="mt-4 max-w-xl"
-        >
-          <Select.Root size="small" value={transcriptionValue} onValueChange={(value) => setTranscriptionModel(value)} disabled={!selectedPairs.length && !transcriptionValue}>
-            <Select.Trigger aria-label="Call transcription model">
-              <Select.Value placeholder="Off" />
-            </Select.Trigger>
-            <Select.Content>
-              <Select.Item value="">Off</Select.Item>
-              {selectedPairs.filter((item) => catalog.find((provider) => provider.slug === item.provider)
-                ?.models.find((model) => model.id === item.modelId)?.inputModalities?.includes("audio")).map((item) => {
                 const provider = catalog.find((candidate) => candidate.slug === item.provider);
                 const model = provider?.models.find((candidate) => candidate.id === item.modelId);
                 return (

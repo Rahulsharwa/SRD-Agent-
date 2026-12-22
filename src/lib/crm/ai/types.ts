@@ -44,8 +44,8 @@ export type ClassificationCompanyProfile = {
 export type ClassificationMessage = {
   id: string;
   /**
-   * "whatsapp_call" is a call's transcript standing in for a reply
-   * (src/lib/calls/leadStage.ts); it is only ever classified, never drafted to.
+   * "whatsapp_call" was a call's transcript standing in for a reply (retired
+   * calling); old messages may still carry it. Never drafted to.
    */
   channel: CrmChannel | "whatsapp_call";
   direction: "inbound" | "outbound";

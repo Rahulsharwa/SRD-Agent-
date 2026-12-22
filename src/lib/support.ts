@@ -25,15 +25,7 @@ export const DOCS_URL: string | undefined = normalizeBase(process.env.NEXT_PUBLI
 export const DOCS_PAGES = [
   "email/connect#add-a-mailbox",
   "integrations/google-workspace",
-  "integrations/unipile",
-  "integrations/cloudflare-r2",
   "integrations/langfuse",
-  "linkedin/accounts#add-a-linkedin-account",
-  "whatsapp/accounts",
-  "whatsapp/accounts#link-a-number",
-  "whatsapp/calling#what-you-need",
-  "whatsapp/calling#install-the-extension",
-  "whatsapp/calling#update-the-extension",
   "integrations/openrouter#set-it-up",
   "integrations/enrichment-providers#connect-a-provider-account",
 ] as const;
@@ -41,7 +33,7 @@ export const DOCS_PAGES = [
 export type DocsPage = (typeof DOCS_PAGES)[number];
 
 /**
- * The URL of one docs page, e.g. `docsPageUrl("integrations/unipile")`, or
+ * The URL of one docs page, e.g. `docsPageUrl("integrations/langfuse")`, or
  * undefined when no docs site is configured (the link is then not shown).
  */
 export function docsPageUrl(page: DocsPage, base: string | undefined = DOCS_URL): string | undefined {

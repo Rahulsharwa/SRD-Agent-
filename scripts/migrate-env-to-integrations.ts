@@ -30,23 +30,16 @@ import { isPlatformConnected, savePlatformIntegration } from "@/lib/platform/cre
 const apply = process.argv.includes("--apply");
 const overwrite = process.argv.includes("--overwrite");
 
-/** Platform field → the env var that used to hold it (GoLogin, Cal.com and ElevenLabs never lived in env). */
-const FROM_ENV: Record<Exclude<PlatformKey, "gologin" | "calcom" | "elevenlabs">, Record<string, string>> = {
-  unipile: {
-    baseUrl: "UNIPILE_BASE_URL",
-    apiKey: "UNIPILE_API_KEY",
-    notifySecret: "UNIPILE_NOTIFY_SECRET",
-  },
+/**
+ * Platform field → the env var that used to hold it (Cal.com never lived in env).
+ * Unipile and R2 were also moved by this script; both integrations were retired
+ * with LinkedIn, WhatsApp and calling (docs/cleanup-plan.md).
+ */
+const FROM_ENV: Record<Exclude<PlatformKey, "calcom">, Record<string, string>> = {
   google: {
     clientEmail: "GOOGLE_SERVICE_ACCOUNT_CLIENT_EMAIL",
     privateKey: "GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY",
     gmailWatchTopic: "OUTREACH_GMAIL_WATCH_TOPIC",
-  },
-  r2: {
-    accountId: "R2_ACCOUNT_ID",
-    accessKeyId: "R2_ACCESS_KEY_ID",
-    secretAccessKey: "R2_SECRET_ACCESS_KEY",
-    bucket: "R2_BUCKET",
   },
   langfuse: {
     baseUrl: "LANGFUSE_BASE_URL",

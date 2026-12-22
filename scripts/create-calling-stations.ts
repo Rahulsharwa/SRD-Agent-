@@ -1,7 +1,7 @@
 /**
  * Cloud calling: creates calling_stations (one WhatsApp number whose WhatsApp
  * Web runs in a remote browser) and adds the cloud-call columns to
- * call_sessions. Matches src/lib/calls/schema.ts; see
+ * call_sessions. Matches src/lib/retired/calls.ts; see
  * src/lib/calls/stationContract.ts.
  *
  * Run with:  bun run scripts/create-calling-stations.ts

@@ -1,7 +1,7 @@
 /**
  * Adds call_campaign_contacts.call_status and .unanswered_attempts — where
  * calling a lead stands, and how far along the retry schedule they are.
- * Matches src/lib/calls/schema.ts.
+ * Matches src/lib/retired/calls.ts.
  *
  * Run with:  bun run scripts/add-contact-call-status.ts
  *

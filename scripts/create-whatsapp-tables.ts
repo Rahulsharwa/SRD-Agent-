@@ -1,6 +1,6 @@
 /**
  * Creates whatsapp_accounts, whatsapp_chats and whatsapp_messages — WhatsApp
- * messaging through Unipile. Matches src/lib/whatsapp/schema.ts.
+ * messaging through Unipile. Matches src/lib/retired/whatsapp.ts.
  *
  * Run with:  bun run scripts/create-whatsapp-tables.ts
  *

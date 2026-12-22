@@ -5,8 +5,8 @@
  *
  * Outreach history is read from the channel's own store, never written by
  * it: `outreach_emails` (src/lib/outreach/schema.ts) for email, the
- * LinkedIn "Message" table (src/lib/linkedin/schema.ts) for LinkedIn, and
- * `whatsapp_messages` (src/lib/whatsapp/schema.ts) for WhatsApp — what the
+ * LinkedIn "Message" table (src/lib/retired/linkedin.ts) for LinkedIn, and
+ * `whatsapp_messages` (src/lib/retired/whatsapp.ts) for WhatsApp — what the
  * rep sent in the chat before the lead's first reply reached the CRM. Each
  * row is inserted into `crm_conversation_messages` as an outbound message
  * through the same `insertConversationMessageInTransaction` idempotent
@@ -19,10 +19,10 @@ import {
   leads as linkedinLeads,
   messages as linkedinMessages,
   type MessageType as LinkedinMessageType,
-} from "@/lib/linkedin/schema";
+} from "@/lib/retired/linkedin";
 import { mailboxes, outreachCampaigns, outreachEmails, outreachLeads } from "@/lib/outreach/schema";
 import { inOrg } from "@/lib/tenancy/scope";
-import { whatsappAccounts, whatsappChats, whatsappMessages } from "@/lib/whatsapp/schema";
+import { whatsappAccounts, whatsappChats, whatsappMessages } from "@/lib/retired/whatsapp";
 import { htmlToPlainText, looksLikeHtml } from "@/lib/email/htmlToText";
 import {
   insertConversationMessageInTransaction,

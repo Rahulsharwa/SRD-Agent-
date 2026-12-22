@@ -4,11 +4,8 @@ import type { FetchLike } from "@/lib/baserow/client";
 import { BaserowError } from "@/lib/baserow/client";
 import { baserowClientFor } from "@/lib/baserow/connections.server";
 import { baserowConnections, baserowTables, baserowWorkspaces } from "@/lib/baserow/schema";
-import { callingStations, callSessions } from "@/lib/calls/schema";
-import { deleteObject, headRecording } from "@/lib/calls/storage";
+import { callingStations, callSessions } from "@/lib/retired/calls";
 import { db } from "@/lib/db";
-import { getPlatformCredentials, isPlatformConnected } from "@/lib/platform/credentials";
-import { unregisterUnipileWebhooks } from "@/lib/platform/unipileWebhooks";
 import { inOrg } from "@/lib/tenancy/scope";
 
 /**
@@ -21,9 +18,13 @@ import { inOrg } from "@/lib/tenancy/scope";
  *    connection needed), otherwise disconnected — our webhooks removed, the
  *    workspace left to the customer. Verified by listing workspaces.
  *  - baserow_webhook: each table webhook AgentSDR registered; deleted.
- *  - unipile_webhooks: this organization's registrations at Unipile; deleted.
- *  - r2_object: call recordings and calling-number browser profiles; deleted,
- *    verified by a HEAD that finds nothing.
+ *  - r2_object: call recordings and calling-number browser profiles left from
+ *    before calling was retired (docs/cleanup-plan.md). The R2 integration is
+ *    gone, so they are listed and must be deleted from the bucket by hand;
+ *    a caller that still has a client passes it as `deps.r2`.
+ *  (Unipile webhook registrations were removed here too until LinkedIn and
+ *  WhatsApp were retired; Unipile refuses deliveries for a deleted
+ *  organization either way.)
  *
  * Whatever lives in the customer's own accounts (their Langfuse project, their
  * Gmail and Emailit mailboxes, their Zernio profiles) is theirs: we only drop
@@ -46,8 +47,7 @@ export async function inventoryExternal(deleteBaserowWorkspaces: boolean): Promi
   const hooks = await db.select({ id: baserowTables.id, webhookId: baserowTables.webhookId, name: baserowTables.name }).from(baserowTables)
     .where(and(inOrg(baserowTables), isNotNull(baserowTables.webhookId)));
   for (const hook of hooks) out.push({ kind: "baserow_webhook", ref: hook.id, label: `Baserow webhook #${hook.webhookId} (${hook.name})`, action: "delete" });
-  if (await isPlatformConnected("unipile")) out.push({ kind: "unipile_webhooks", ref: "unipile", label: "Unipile webhook registrations", action: "delete" });
-  if (await isPlatformConnected("r2")) {
+  {
     const recordings = await db.select({ key: callSessions.recordingKey }).from(callSessions).where(and(inOrg(callSessions), isNotNull(callSessions.recordingKey)));
     const profiles = await db.select({ key: callingStations.profileKey }).from(callingStations).where(and(inOrg(callingStations), isNotNull(callingStations.profileKey)));
     for (const { key } of [...recordings, ...profiles]) if (key) out.push({ kind: "r2_object", ref: key, label: "Stored file (call recording or browser profile)", action: "delete" });
@@ -84,13 +84,9 @@ export async function processExternal(resource: ResourceSpec, deps: ExternalDeps
         try { await found.client.deleteWebhook(table.webhookId); } catch (error) { if (!gone(error)) throw error; }
         return { status: "done", detail: null };
       }
-      case "unipile_webhooks": {
-        const credentials = await getPlatformCredentials("unipile");
-        if (credentials) await unregisterUnipileWebhooks((await import("@/lib/tenancy/scope")).currentOrganizationId(), credentials);
-        return { status: "done", detail: "This organization's registrations removed (best effort; deliveries for it are refused either way)." };
-      }
       case "r2_object": {
-        await (deps.r2?.delete ?? deleteObject)(resource.ref);
+        if (!deps.r2) return { status: "skipped", detail: "Calling was retired with its R2 integration: delete this object from the recordings bucket by hand." };
+        await deps.r2.delete(resource.ref);
         return { status: "done", detail: null };
       }
       default:
@@ -113,7 +109,8 @@ export async function verifyExternal(resource: ResourceSpec, deps: ExternalDeps 
         return { ok: !still, detail: still ? "Baserow still lists the workspace." : null };
       }
       case "r2_object": {
-        const head = await (deps.r2?.head ?? headRecording)(resource.ref);
+        if (!deps.r2) return { ok: true, detail: null };
+        const head = await deps.r2.head(resource.ref);
         return { ok: head === null, detail: head === null ? null : "The object is still there." };
       }
       default:

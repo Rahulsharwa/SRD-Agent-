@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import {
   RiArrowDownSLine, RiArrowLeftSLine, RiArrowRightSLine, RiArrowUpSLine, RiBookmarkLine,
-  RiBuilding2Line, RiDownload2Line, RiHistoryLine, RiInformationLine, RiLinkedinBoxLine, RiSearchLine, RiUserSearchLine,
+  RiBuilding2Line, RiDownload2Line, RiHistoryLine, RiInformationLine, RiSearchLine, RiUserSearchLine,
 } from "@remixicon/react";
 import * as Badge from "@/components/alignui/badge";
 import { Field } from "@/components/settings/SettingsKit";
@@ -180,7 +180,7 @@ export function LeadDiscovery({ initial, sources }: {
             <div className="grid grid-cols-2 gap-2 lg:grid-cols-3 2xl:grid-cols-5">
               {DISCOVERY_SOURCES.map((source) => {
                 const status = sources.find((option) => option.id === source.id)?.status ?? "disconnected";
-                const Icon = source.id === "linkedin" ? RiLinkedinBoxLine : source.id === "companyenrich" ? RiBuilding2Line : RiSearchLine;
+                const Icon = source.id === "companyenrich" ? RiBuilding2Line : RiSearchLine;
                 return (
                   <div key={source.id} className={`rounded-lg border p-2.5 ${source.id === criteria.source ? "border-primary-base bg-primary-alpha-10" : "border-stroke-soft-200"}`}>
                     <label className="flex cursor-pointer items-start gap-2 text-label-sm text-text-strong-950">

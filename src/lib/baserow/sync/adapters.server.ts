@@ -2,7 +2,7 @@ import "server-only";
 
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { normalizePhone } from "@/lib/calls/phone";
+import { normalizePhone } from "@/lib/leads/phone";
 import { crmPersonContactPolicies } from "@/lib/crm/schema";
 import { normalizeDomainForTargeting } from "@/lib/leads/domain";
 import { normalizeEmail, normalizeLinkedinSlug } from "@/lib/leads/identity";

@@ -1,6 +1,5 @@
 "use client";
 
-import { AI_CALLING_AVAILABLE } from "@/lib/calls/aiCalling";
 /* eslint-disable react-hooks/set-state-in-effect */
 
 import { useCallback, useEffect, useState } from "react";
@@ -15,9 +14,8 @@ import {
 } from "@/components/crm/CrmAiInstructions";
 import { asObject, crmFetch, errorMessage } from "@/components/crm/crm-utils";
 import type { AiInstructionBlock } from "@/lib/crm/ai/instructions";
-import { DEFAULT_CALLING_INSTRUCTIONS } from "@/lib/calls/callingInstructions";
 
-type Saved = Record<InstructionField, AiInstructionBlock[]> & { callingInstructionsCustomized: boolean };
+type Saved = Record<InstructionField, AiInstructionBlock[]>;
 
 function parseBlocks(value: unknown): AiInstructionBlock[] {
   if (!Array.isArray(value)) return [];
@@ -29,8 +27,7 @@ function parseBlocks(value: unknown): AiInstructionBlock[] {
   });
 }
 
-// Calling instructions steer the AI voice agent only; hidden while AI calling is off (the saved text is kept).
-const FIELDS = (Object.keys(INSTRUCTION_SECTIONS) as InstructionField[]).filter((field) => AI_CALLING_AVAILABLE || field !== "callingInstructions");
+const FIELDS = Object.keys(INSTRUCTION_SECTIONS) as InstructionField[];
 
 export default function InstructionsSettings() {
   const [pipelineId, setPipelineId] = useState("");
@@ -47,8 +44,6 @@ export default function InstructionsSettings() {
       setSaved({
         draftInstructions: parseBlocks(data.draftInstructions),
         classificationInstructions: parseBlocks(data.classificationInstructions),
-        callingInstructions: parseBlocks(data.callingInstructions),
-        callingInstructionsCustomized: data.callingInstructionsCustomized === true,
       });
     } catch (cause) {
       setError(errorMessage(cause));
@@ -100,9 +95,6 @@ export default function InstructionsSettings() {
             saved={saved[field]}
             pipelineId={pipelineId}
             onSaved={(blocks) => setSaved((current) => (current ? { ...current, [field]: blocks } : current))}
-            {...(field === "callingInstructions"
-              ? { defaults: DEFAULT_CALLING_INSTRUCTIONS, customized: saved.callingInstructionsCustomized }
-              : {})}
           />
         </SegmentedControl.Content>
       ))}

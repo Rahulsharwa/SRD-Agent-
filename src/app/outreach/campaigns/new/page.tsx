@@ -5,7 +5,7 @@ import { can, requirePageOrgContext } from "@/lib/auth/context";
 import { listEmailitConnections } from "@/lib/outreach/emailit/connections";
 import { runInOrganization } from "@/lib/tenancy/scope";
 import { approvedOrganizationProfile } from "@/lib/organization-intelligence/store";
-import { organizationTimeZone } from "@/lib/calls/agentContext";
+import { organizationTimeZone } from "@/lib/analytics/metrics.server";
 
 export default async function NewCampaignPage() {
   const org = await requirePageOrgContext();

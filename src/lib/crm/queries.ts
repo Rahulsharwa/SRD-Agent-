@@ -4,9 +4,9 @@ import { draftInOrg } from "./records";
 import { db } from "@/lib/db";
 import { inboxContacts, inboxMessages } from "@/lib/inbox/schema";
 import { companies, people } from "@/lib/leads/schema";
-import { linkedInAccounts, leads as linkedinLeads, messages as linkedinMessages } from "@/lib/linkedin/schema";
+import { linkedInAccounts, leads as linkedinLeads, messages as linkedinMessages } from "@/lib/retired/linkedin";
 import { mailboxes, outreachEmails, outreachLeads } from "@/lib/outreach/schema";
-import { whatsappAccounts } from "@/lib/whatsapp/schema";
+import { whatsappAccounts } from "@/lib/retired/whatsapp";
 import {
   crmClassifications,
   crmConversationMessages,
@@ -38,8 +38,8 @@ import { referralsWithEmailOptions } from "./referrals";
 import type { ReferralSummary } from "./referralTypes";
 import { crmActionableSql, crmActionGroupSql } from "./actionGroups.server";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
-import { callSessions } from "@/lib/calls/schema";
-import { TERMINAL_CALL_STATUSES } from "@/lib/calls/contract";
+import { callSessions } from "@/lib/retired/calls";
+import { TERMINAL_CALL_STATUSES } from "@/lib/retired/callLabels";
 import { isCallFollowUpRecord, lastCallOf, type LastCall } from "./lastCall";
 import { buildLeadProfile } from "./leadProfile";
 import { discoveryCampaigns } from "@/lib/discovery/schema";
@@ -464,7 +464,7 @@ export async function listCrmActions(input: CrmActionFilters = {}) {
   const lastRunByRecord = new Map(lastRuns.map((row) => [row.recordId, row]));
   const referralByRecord = new Map<string, ReferralSummary>(pendingReferrals.map(({ recordId, ...summary }) => [recordId, summary as ReferralSummary]));
   const dueMeetingByRecord = new Map(dueMeetings.map((row) => [row.recordId, { id: row.id, startAt: row.startAt, endAt: row.endAt }]));
-  // Call-only records (calls/crmFollowUp.ts) have no reply to quote; the row shows the call instead.
+  // Call-only records (retired calling) have no reply to quote; the row shows the call instead.
   const [followUpNotes, lastCalls] = await Promise.all([
     latestFollowUpNotes(rows.map((row) => row.record.id)),
     loadLastCalls(rows.flatMap((row) => isCallFollowUpRecord(row.record) ? [row.record.personId] : [])),
@@ -530,7 +530,7 @@ export async function listCrmActions(input: CrmActionFilters = {}) {
             // A draft written from a scheduled follow-up's note has no step.
             ? draftStep?.stepType === "follow_up" || (followUp && !draft.sequenceStepRunId) ? "Follow-up review" : "Reply review"
             : row.record.nextActionAt && row.record.nextActionAt <= new Date()
-              // Due from WhatsApp Calling (calls/crmFollowUp.ts) — a call-only
+              // Due from WhatsApp Calling (retired calling) — a call-only
               // record, with no reply on it: the rep calls or messages them;
               // there is no draft to review. A WhatsApp reply makes the record
               // inbound-driven, and it is labelled like any other from then on.
@@ -723,7 +723,7 @@ export async function getCrmRecordWorkspace(recordId: string) {
   ]);
   const header = headers[0];
   if (!header) throw new CrmNotFoundError("CRM record", recordId);
-  // A call-only record (calls/crmFollowUp.ts) follows up a call, not a reply.
+  // A call-only record (retired calling) follows up a call, not a reply.
   const lastCall = isCallFollowUpRecord(header.record)
     ? (await loadLastCalls([header.record.personId])).get(header.record.personId) ?? null
     : null;

@@ -1,6 +1,5 @@
 import "server-only";
 
-import { randomBytes } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { gridProviderCredentials, gridProviders } from "@/lib/grid/schema";
@@ -16,10 +15,8 @@ import {
   type PlatformKey,
   type LangfusePromptUpload,
   type PlatformStatus,
-  type UnipileWebhookRegistration,
 } from "./catalog";
 import { uploadMissingLangfusePrompts } from "@/lib/observability/langfusePrompts";
-import { registerUnipileWebhooks, unipileWebhookEndpoints, unregisterUnipileWebhooks, type UnipileWebhookEndpoint } from "./unipileWebhooks";
 import { verifyPlatformCredentials } from "./verify";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 
@@ -33,8 +30,8 @@ import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
  * row's config carries `platformKey`, so neither the integrations nor the AI
  * listings (which filter on their own markers) ever pick it up.
  *
- * Reads are cached in-process for CACHE_TTL_MS: the Unipile client and the
- * Gmail sender sit on hot paths, and a DB round trip plus an AES-GCM decrypt
+ * Reads are cached in-process for CACHE_TTL_MS: the Gmail sender sits on a
+ * hot path, and a DB round trip plus an AES-GCM decrypt
  * per call is waste. Saving or disconnecting clears this process's cache;
  * another instance picks the change up within the TTL.
  *
@@ -59,8 +56,6 @@ type PlatformConfig = {
   values: Record<string, string>;
   secretsSet: string[];
   verifiedAt: string;
-  /** Unipile only: the last webhook registration (unipileWebhooks.ts). */
-  webhooks?: UnipileWebhookRegistration;
   /** Langfuse only: the prompt upload on the last save (langfusePrompts.ts). */
   prompts?: LangfusePromptUpload;
 };
@@ -132,7 +127,6 @@ export async function listPlatformStatus(): Promise<PlatformStatus[]> {
       values: config?.values ?? {},
       secretsSet: config?.secretsSet ?? [],
       verifiedAt: config?.verifiedAt ?? null,
-      webhooks: config?.webhooks ?? null,
       prompts: config?.prompts ?? null,
     };
   });
@@ -164,8 +158,6 @@ export async function savePlatformIntegration(key: PlatformKey, input: Record<st
   }
   const missing = integration.fields.find((field) => field.required && !merged[field.key]);
   if (missing) throw new Error(`${missing.label} is required`);
-  // Unipile's webhook secret is ours to make: nobody should have to invent one.
-  if (key === "unipile" && !merged.notifySecret) merged.notifySecret = randomBytes(32).toString("base64url");
 
   const credentials = normalize(key, merged);
   await verifyPlatformCredentials(key, credentials);
@@ -200,14 +192,8 @@ export async function savePlatformIntegration(key: PlatformKey, input: Record<st
   });
 
   cache.delete(cacheKey(key));
-  const webhooks =
-    key === "unipile"
-      ? await storeWebhookRegistration(
-          await registerUnipileWebhooks(currentOrganizationId(), credentials as PlatformCredentials["unipile"]),
-        )
-      : null;
-  // Like Unipile's webhooks: the project gets AgentSDR's prompts on save. A
-  // failure is shown on the card, never fails the save.
+  // The Langfuse project gets AgentSDR's prompts on save. A failure is
+  // shown on the card, never fails the save.
   let prompts: LangfusePromptUpload | null = null;
   if (key === "langfuse") {
     prompts = await uploadMissingLangfusePrompts(credentials as PlatformCredentials["langfuse"]);
@@ -219,13 +205,12 @@ export async function savePlatformIntegration(key: PlatformKey, input: Record<st
     values: config.values,
     secretsSet: config.secretsSet,
     verifiedAt: config.verifiedAt,
-    webhooks,
     prompts,
   };
 }
 
-/** Record the outcome of a step run after saving (webhooks, prompts) on the integration's row, for Settings to show. */
-async function storeConfigOutcome(key: PlatformKey, outcome: Pick<PlatformConfig, "webhooks" | "prompts">): Promise<void> {
+/** Record the outcome of a step run after saving (prompts) on the integration's row, for Settings to show. */
+async function storeConfigOutcome(key: PlatformKey, outcome: Pick<PlatformConfig, "prompts">): Promise<void> {
   const [row] = await db
     .select({ id: gridProviders.id, config: gridProviders.config })
     .from(gridProviders)
@@ -239,43 +224,15 @@ async function storeConfigOutcome(key: PlatformKey, outcome: Pick<PlatformConfig
   }
 }
 
-/** Record a Unipile webhook registration on the integration's row, for Settings to show. */
-async function storeWebhookRegistration(registration: UnipileWebhookRegistration): Promise<UnipileWebhookRegistration> {
-  await storeConfigOutcome("unipile", { webhooks: registration });
-  return registration;
-}
-
-/** Register Unipile's webhooks again (Settings → LinkedIn → Connection → Register again). */
-export async function reregisterUnipileWebhooks(): Promise<UnipileWebhookRegistration> {
-  const credentials = await requirePlatformCredentials("unipile");
-  return storeWebhookRegistration(await registerUnipileWebhooks(currentOrganizationId(), credentials));
-}
-
-/**
- * The webhook URLs and the secret, for an admin who chose to reveal them —
- * to register them by hand when automatic registration cannot run. The
- * only place a stored secret leaves the server; the route gates it on the
- * integrations permission.
- */
-export async function revealUnipileWebhookSetup(): Promise<{ endpoints: UnipileWebhookEndpoint[] | null; secret: string }> {
-  const credentials = await requirePlatformCredentials("unipile");
-  return { endpoints: unipileWebhookEndpoints(currentOrganizationId()), secret: credentials.notifySecret };
-}
-
 /** Deletes the row and its credentials (cascade). Features depending on it stop at once in this process. */
 export async function disconnectPlatformIntegration(key: PlatformKey): Promise<void> {
-  if (key === "unipile") {
-    const credentials = await getPlatformCredentials("unipile");
-    if (credentials) await unregisterUnipileWebhooks(currentOrganizationId(), credentials);
-  }
   await db.delete(gridProviders).where(and(inOrg(gridProviders), eq(gridProviders.key, rowKey(key))));
   cache.delete(cacheKey(key));
 }
 
 /**
  * Organizations that have `key` connected — for webhooks and workers that
- * must find which organization owns an inbound event (e.g. whose Unipile
- * notify secret matches). Runs outside any scope; callers then resolve the
+ * must find which organization owns an inbound event. Runs outside any scope; callers then resolve the
  * credentials per organization inside runInOrganization(orgId, …).
  */
 export async function listOrganizationsWithPlatform(key: PlatformKey): Promise<string[]> {
@@ -288,30 +245,12 @@ export async function listOrganizationsWithPlatform(key: PlatformKey): Promise<s
 
 function normalize<K extends PlatformKey>(key: K, raw: Record<string, string>): PlatformCredentials[K] {
   const text = (name: string) => (raw[name] ?? "").trim();
-  if (key === "unipile") {
-    // The dashboard shows the DSN without a scheme; accept it as shown.
-    const dsn = text("baseUrl").replace(/\/+$/, "");
-    const baseUrl = dsn && !/^[a-z]+:\/\//i.test(dsn) ? `https://${dsn}` : dsn;
-    if (baseUrl && !/^https:\/\/[^\s/]+$/.test(baseUrl)) {
-      throw new Error("Unipile DSN must look like api8.unipile.com:13851");
-    }
-    const value: PlatformCredentials["unipile"] = {
-      baseUrl,
-      apiKey: text("apiKey"),
-      notifySecret: text("notifySecret"),
-    };
-    return value as PlatformCredentials[K];
-  }
   if (key === "google") {
     const value: PlatformCredentials["google"] = {
       clientEmail: text("clientEmail"),
       privateKey: text("privateKey"),
       gmailWatchTopic: text("gmailWatchTopic"),
     };
-    return value as PlatformCredentials[K];
-  }
-  if (key === "gologin") {
-    const value: PlatformCredentials["gologin"] = { apiToken: text("apiToken") };
     return value as PlatformCredentials[K];
   }
   if (key === "calcom") {
@@ -328,15 +267,5 @@ function normalize<K extends PlatformKey>(key: K, raw: Record<string, string>): 
     const value: PlatformCredentials["langfuse"] = { baseUrl, publicKey: text("publicKey"), secretKey: text("secretKey") };
     return value as PlatformCredentials[K];
   }
-  if (key === "elevenlabs") {
-    const value: PlatformCredentials["elevenlabs"] = { apiKey: text("apiKey") };
-    return value as PlatformCredentials[K];
-  }
-  const value: PlatformCredentials["r2"] = {
-    accountId: text("accountId"),
-    accessKeyId: text("accessKeyId"),
-    secretAccessKey: text("secretAccessKey"),
-    bucket: text("bucket"),
-  };
-  return value as PlatformCredentials[K];
+  throw new Error("Unknown integration");
 }

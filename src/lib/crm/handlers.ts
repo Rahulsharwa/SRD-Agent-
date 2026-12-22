@@ -13,7 +13,7 @@ import type {
 import { generateDraftForStep, generateFallbackDraft } from "./drafts";
 import { draftNow, loadDraftNow } from "./draftSender";
 import { resumeOutreachAfterOutOfOfficeInTransaction } from "./outOfOffice";
-import { OUT_OF_OFFICE_SUBCATEGORY_KEY } from "./stateMachine";
+import { InvalidCrmTransitionError, OUT_OF_OFFICE_SUBCATEGORY_KEY } from "./stateMachine";
 import { loadCallContextMessages } from "./callHistory";
 import { appendCrmEvent } from "./events";
 import { inboundAnsweredFromCrm, inboundAnsweredSince, settleAnsweredRecordInTransaction } from "./manualOutbound";
@@ -36,7 +36,7 @@ import {
   crmSubcategories,
   type CrmCategoryKey,
 } from "./schema";
-import { startFollowUpsInTransaction, startSequenceRunInTransaction } from "./sequences";
+import { pauseSequence, startFollowUpsInTransaction, startSequenceRunInTransaction } from "./sequences";
 import { PermanentCrmJobError, registerCrmJobHandlers } from "./worker";
 import { extractReferralsForMessage } from "./referralExtract";
 import { emailitEnrollmentFromThread, emailitReplyContext } from "@/lib/outreach/emailit/replyContext";
@@ -471,13 +471,34 @@ export async function handleInitialDraftJob(job: CrmJob): Promise<void> {
 }
 
 export async function handleDueFollowupDraftJob(job: CrmJob): Promise<void> {
-  const [scope] = await db.select({ dueAt: crmSequenceStepRuns.dueAt, status: crmSequenceStepRuns.status })
+  const [scope] = await db.select({
+    dueAt: crmSequenceStepRuns.dueAt,
+    status: crmSequenceStepRuns.status,
+    recordId: crmSequenceRuns.crmRecordId,
+    channel: crmConversations.channel,
+    stepChannel: crmSequenceSteps.channel,
+  })
     .from(crmSequenceStepRuns)
     .innerJoin(crmSequenceRuns, eq(crmSequenceRuns.id, crmSequenceStepRuns.sequenceRunId))
+    .innerJoin(crmConversations, eq(crmConversations.id, crmSequenceRuns.conversationId))
+    .innerJoin(crmSequenceSteps, eq(crmSequenceSteps.id, crmSequenceStepRuns.sequenceStepId))
     .where(and(inOrg(crmSequenceRuns), eq(crmSequenceStepRuns.id, job.entityId))).limit(1);
   if (!scope) throw new PermanentCrmJobError("Due CRM sequence step was not found");
   if (scope.status !== "scheduled") return;
   if (scope.dueAt > new Date()) throw new CrmConflictError("Follow-up sequence step is not due yet");
+  // LinkedIn and WhatsApp sending were retired: a run still on one of those
+  // conversations could only write drafts that cannot be sent. Pause it for a
+  // person (the record leaves the queue as "paused") instead of spending a
+  // model call. An 'other' step on an old LinkedIn run may still move to
+  // email (stepChannel.ts), so that one is let through.
+  if (scope.channel !== "email" && scope.stepChannel !== "other") {
+    await pauseSequence({ recordId: scope.recordId, actorRef: `system: ${scope.channel} sending was retired` })
+      .catch((error) => {
+        // Nothing active to pause, or the record's state cannot pause: either way, no draft.
+        if (!(error instanceof CrmConflictError || error instanceof InvalidCrmTransitionError)) throw error;
+      });
+    return;
+  }
   await generateDraftForStep(job.entityId);
 }
 

@@ -1,5 +1,4 @@
 import {
-  RiApps2Line,
   RiBookOpenLine,
   RiBuilding2Line,
   RiCpuLine,
@@ -12,19 +11,15 @@ import {
   RiRobot2Line,
   RiTeamLine,
   RiLayoutColumnLine,
-  RiLinkedinBoxLine,
   RiMailLine,
-  RiPhoneLine,
   RiPlugLine,
   RiPaletteLine,
   RiPriceTag3Line,
   RiPulseLine,
   RiQuillPenLine,
-  RiWhatsappLine,
   type RemixiconComponentType,
 } from "@remixicon/react";
 
-import { isPathVisible, type ModuleState } from "@/lib/modules/modules";
 
 export type SettingsTab = { href: string; label: string; icon: RemixiconComponentType };
 
@@ -47,7 +42,6 @@ export const SETTINGS_NAV: { label: string; items: SettingsNavItem[] }[] = [
       { href: "/settings/organization", label: "General", icon: RiBuilding2Line },
       { href: "/settings/organization-intelligence", label: "Organization intelligence", icon: RiBuilding2Line },
       { href: "/settings/members", label: "Members", icon: RiGroupLine },
-      { href: "/settings/modules", label: "Modules", icon: RiApps2Line },
       { href: "/settings/teams", label: "Teams", icon: RiTeamLine },
       { href: "/settings/api-keys", label: "API keys", icon: RiKey2Line },
       { href: "/settings/ai-assistants", label: "AI assistants", icon: RiRobot2Line },
@@ -69,27 +63,6 @@ export const SETTINGS_NAV: { label: string; items: SettingsNavItem[] }[] = [
           { href: "/settings/email-providers", label: "Providers", icon: RiPlugLine },
           { href: "/settings/initial-outreach", label: "Initial outreach", icon: RiEqualizerLine },
           { href: "/settings/email-rules", label: "Sending rules", icon: RiEqualizerLine },
-        ],
-      },
-      {
-        href: "/settings/linkedin-accounts",
-        label: "LinkedIn",
-        icon: RiLinkedinBoxLine,
-        tabs: [
-          { href: "/settings/linkedin-accounts", label: "Accounts", icon: RiLinkedinBoxLine },
-          { href: "/settings/linkedin-connection", label: "Connection", icon: RiPlugLine },
-          { href: "/settings/linkedin-rules", label: "Sending rules", icon: RiEqualizerLine },
-        ],
-      },
-      {
-        href: "/settings/whatsapp-accounts",
-        label: "WhatsApp",
-        icon: RiWhatsappLine,
-        tabs: [
-          { href: "/settings/whatsapp-accounts", label: "Numbers", icon: RiWhatsappLine },
-          { href: "/settings/whatsapp-stations", label: "Calling numbers", icon: RiPhoneLine },
-          { href: "/settings/whatsapp-connection", label: "Integrations", icon: RiPlugLine },
-          { href: "/settings/whatsapp-rules", label: "Sending rules", icon: RiEqualizerLine },
         ],
       },
       { href: "/settings/social-media", label: "Social Media", icon: RiShareLine },
@@ -140,19 +113,3 @@ export const SETTINGS_NAV: { label: string; items: SettingsNavItem[] }[] = [
 export const SETTINGS_HOME = SETTINGS_NAV[0].items[0].href;
 
 
-/**
- * The settings rail an organization sees: the sections of a hidden module
- * (src/lib/modules/modules.ts) are left out, along with any row whose tabs
- * all belong to one.
- */
-export function visibleSettingsNav(modules: ModuleState): typeof SETTINGS_NAV {
-  return SETTINGS_NAV.map((group) => ({
-    ...group,
-    items: group.items.flatMap((item): SettingsNavItem[] => {
-      if (!item.tabs) return isPathVisible(item.href, modules) ? [item] : [];
-      const tabs = item.tabs.filter((tab) => isPathVisible(tab.href, modules));
-      if (!tabs.length) return [];
-      return [tabs.length === item.tabs.length ? item : { ...item, href: tabs[0].href, tabs }];
-    }),
-  })).filter((group) => group.items.length);
-}

@@ -3,9 +3,9 @@ import "server-only";
 /**
  * Meetings for every lead in the CRM, from Cal.com (`crm_meetings`).
  *
- * The Cal.com webhook (src/lib/calls/aiCampaigns/booking.ts, already inside
- * the organization's scope) hands each booking event here after the AI
- * calling campaigns have had theirs. A booking finds its CRM record by:
+ * The Cal.com webhook (/api/webhooks/calcom, already inside the
+ * organization's scope) hands each booking event here after the AI-campaign
+ * handling. A booking finds its CRM record by:
  *   1. the record's booking code (`metadata[c]`, a `{{booking_link}}` sent
  *      from the CRM — src/lib/crm/bookingLink.ts);
  *   2. the Cal.com booking uid of a meeting already held (a reschedule or
@@ -26,8 +26,8 @@ import "server-only";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { people } from "@/lib/leads/schema";
-import { callCampaignContacts, callCampaigns } from "@/lib/calls/schema";
-import type { CalcomBookingEvent } from "@/lib/calls/aiCampaigns/engineRules";
+import { callCampaignContacts, callCampaigns } from "@/lib/retired/calls";
+import type { CalcomBookingEvent } from "@/lib/calcom/events";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 import {
   bookedDecision,

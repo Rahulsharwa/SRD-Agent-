@@ -7,13 +7,11 @@ import {
   RiCheckboxCircleLine,
   RiDraftLine,
   RiInboxLine,
-  RiLinkedinBoxLine,
   RiMailForbidLine,
   RiReplyLine,
   RiThumbUpLine,
   RiTimerLine,
   RiTrophyLine,
-  RiWhatsappLine,
 } from "@remixicon/react";
 import * as Table from "@/components/alignui/table";
 import type { AnalyticsView, OverviewAnalytics } from "@/lib/analytics/contract";
@@ -27,8 +25,6 @@ import { SectionHeading } from "../kit/SectionHeading";
 import { CHANNEL_META, formatCompact, formatMinutes, formatPercent } from "../theme";
 import { ConversionCard } from "./ConversionCard";
 import { SocialEngagementCard } from "./SocialEngagementCard";
-import { useModules } from "@/components/modules/useModules";
-import type { ModuleKey } from "@/lib/modules/modules";
 import { AiAssistantCard, PipelineCard, SentimentCard, StageMovesCard, WorkflowCard } from "./CrmCards";
 import type { ViewProps } from "./types";
 
@@ -89,10 +85,10 @@ export function OverviewView({ data, loading, onSelectView }: ViewProps<"overvie
   );
 }
 
-/** LinkedIn and WhatsApp are modules; a channel whose module is off is not shown. */
+/** LinkedIn and WhatsApp were retired (docs/cleanup-plan.md); only their old rows could report them. */
+const RETIRED_CHANNELS = new Set(["linkedin", "whatsapp"]);
 function useVisibleChannel() {
-  const modules = useModules();
-  return (channel: string) => !(channel in modules) || modules[channel as ModuleKey];
+  return (channel: string) => !RETIRED_CHANNELS.has(channel);
 }
 
 function ChannelTable({ data, loading, onSelectView }: { data: OverviewAnalytics; loading: boolean; onSelectView?: (view: AnalyticsView) => void }) {
@@ -120,9 +116,9 @@ function ChannelTable({ data, loading, onSelectView }: { data: OverviewAnalytics
             const meta = CHANNEL_META[row.channel];
             const Icon = meta.icon;
             return (
-              <Table.Row key={row.channel} className="cursor-pointer" onClick={() => onSelectView?.(row.channel)}>
+              <Table.Row key={row.channel} className="cursor-pointer" onClick={() => onSelectView?.("email")}>
                 <Table.Cell className="h-12">
-                  <button type="button" onClick={(e) => { e.stopPropagation(); onSelectView?.(row.channel); }} className="flex items-center gap-2.5 rounded-md text-label-sm text-text-strong-950 outline-none focus-visible:ring-2 focus-visible:ring-primary-base">
+                  <button type="button" onClick={(e) => { e.stopPropagation(); onSelectView?.("email"); }} className="flex items-center gap-2.5 rounded-md text-label-sm text-text-strong-950 outline-none focus-visible:ring-2 focus-visible:ring-primary-base">
                     <span className="flex size-6 items-center justify-center rounded-md" style={{ backgroundColor: meta.color }}>
                       <Icon className="size-4 text-white" />
                     </span>
@@ -151,20 +147,17 @@ function ChannelTable({ data, loading, onSelectView }: { data: OverviewAnalytics
   );
 }
 
-type AttentionItem = { key: keyof OverviewAnalytics["attention"]; module?: ModuleKey; label: string; hint: string; href: string; icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>; tone: ProgressTone };
+type AttentionItem = { key: keyof OverviewAnalytics["attention"]; label: string; hint: string; href: string; icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>; tone: ProgressTone };
 
 const ATTENTION: AttentionItem[] = [
   { key: "actionRequired", label: "Action required", hint: "Conversations waiting on you", href: "/crm/actions", icon: RiInboxLine, tone: "serious" },
   { key: "overdue", label: "Follow-ups due", hint: "Follow-ups drafted or past their time", href: "/crm/actions", icon: RiAlarmWarningLine, tone: "critical" },
   { key: "draftsAwaitingReview", label: "Drafts to review", hint: "AI replies waiting for approval", href: "/crm/actions", icon: RiDraftLine, tone: "warning" },
   { key: "mailboxesFailing", label: "Failing mailboxes", hint: "Email accounts that can't send", href: "/outreach/emailit", icon: RiMailForbidLine, tone: "critical" },
-  { key: "linkedinDisconnected", module: "linkedin", label: "LinkedIn disconnected", hint: "Accounts that need reconnecting", href: "/settings/linkedin-accounts", icon: RiLinkedinBoxLine, tone: "critical" },
-  { key: "whatsappDisconnected", module: "whatsapp", label: "WhatsApp disconnected", hint: "Numbers that need relinking", href: "/settings/whatsapp-accounts", icon: RiWhatsappLine, tone: "critical" },
 ];
 
 function AttentionCard({ attention, loading }: { attention: OverviewAnalytics["attention"]; loading: boolean }) {
-  const modules = useModules();
-  const items = ATTENTION.filter((item) => !item.module || modules[item.module]);
+  const items = ATTENTION;
   const anyOpen = items.some((item) => attention[item.key] > 0);
   return (
     <Frame className="lg:col-span-4">

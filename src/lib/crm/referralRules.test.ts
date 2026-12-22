@@ -172,7 +172,8 @@ describe("request parsing", () => {
   test("start needs a campaign for at least one known channel", () => {
     const id = "6f1c2d3e-4b5a-4c6d-8e9f-0a1b2c3d4e5f";
     const none = { sameMailbox: false, sameThread: false, ccReferrer: false, bccReferrer: false };
-    expect(parseReferralStart({ channels: { email: id, linkedin: "cm0abc123def456" } })).toEqual({ channels: { email: id, linkedin: "cm0abc123def456" }, email: none });
+    expect(parseReferralStart({ channels: { email: id } })).toEqual({ channels: { email: id }, email: none });
+    expect(() => parseReferralStart({ channels: { email: id, linkedin: "cm0abc123def456" } })).toThrow();
     expect(() => parseReferralStart({ channels: {} })).toThrow();
     expect(() => parseReferralStart({ channels: { fax: id } })).toThrow();
     expect(() => parseReferralStart({ channels: { email: "nope" } })).toThrow();

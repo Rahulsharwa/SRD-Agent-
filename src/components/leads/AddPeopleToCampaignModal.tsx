@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@/utils/cn";
 import { useEffect, useState } from "react";
 import { RiSearchLine, RiUserAddLine } from "@remixicon/react";
 import * as Button from "@/components/alignui/button";
@@ -8,7 +9,6 @@ import * as Input from "@/components/alignui/input";
 import * as Modal from "@/components/alignui/modal";
 import type { AssignmentResult } from "@/lib/leads/campaignAssignments";
 import { AudiencePicker } from "@/components/outreach/AudiencePicker";
-import { FormError } from "@/components/calls/fields";
 
 type PersonRow = {
   person: { id: string; email: string | null; linkedinUrl: string | null; phone?: string | null; fullName: string | null; title: string | null };
@@ -23,7 +23,7 @@ function ChannelPeoplePicker({
   onAdded,
 }: {
   campaignId: string;
-  channel: "email" | "linkedin" | "whatsapp";
+  channel: "email";
   /** Where to POST the chosen people, for a campaign kind with its own route (AI calling campaigns; it answers like the WhatsApp one). */
   endpoint?: string;
   onClose: () => void;
@@ -46,7 +46,7 @@ function ChannelPeoplePicker({
         if (query.trim()) params.set("q", query.trim());
         // Only people the channel can reach: filtering the first page here instead
         // left a WhatsApp picker empty when few people had a phone (10 of 43k, 2 Nov 2026).
-        params.set(channel === "email" ? "hasEmail" : channel === "whatsapp" ? "hasPhone" : "hasLinkedin", "true");
+        params.set("hasEmail", "true");
         const response = await fetch(`/api/leads/people?${params}`, { signal: controller.signal });
         const body = await response.json();
         if (!response.ok) throw new Error(body.error ?? "Could not load people");
@@ -67,27 +67,15 @@ function ChannelPeoplePicker({
     setSaving(true);
     setError(null);
     try {
-      const url = endpoint ?? (channel === "whatsapp" ? `/api/whatsapp/campaigns/${campaignId}/leads` : `/api/${channel === "email" ? "outreach" : "linkedin"}/campaigns/${campaignId}/people`);
+      const url = endpoint ?? `/api/outreach/campaigns/${campaignId}/people`;
       const response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        // Sequence templates belong to the campaign editor. Including blank
-        // template fields here would clear an existing LinkedIn sequence.
         body: JSON.stringify({ personIds: [...selected] }),
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "Could not add people");
-      onAdded(
-        channel === "whatsapp"
-          ? {
-              requested: selected.size,
-              added: Number(body.added ?? 0),
-              skippedMissingIdentity: Number(body.skippedMissingPhone ?? 0),
-              skippedDuplicate: Number(body.skippedDuplicate ?? 0),
-              skippedSuppressed: 0,
-            }
-          : body,
-      );
+      onAdded(body);
       onClose();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not add people");
@@ -96,7 +84,7 @@ function ChannelPeoplePicker({
     }
   }
 
-  const identity = (person: PersonRow["person"]) => (channel === "email" ? person.email : channel === "whatsapp" ? person.phone : person.linkedinUrl);
+  const identity = (person: PersonRow["person"]) => person.email;
   const eligible = rows.filter(({ person }) => identity(person));
   const toggle = (id: string) =>
     setSelected((current) => {
@@ -111,7 +99,7 @@ function ChannelPeoplePicker({
         <Modal.Header icon={RiUserAddLine}>
           <Modal.Title>Add from People</Modal.Title>
           <Modal.Description>
-            Only people with a {channel === "email" ? "valid email" : channel === "whatsapp" ? "phone number" : "LinkedIn profile"} can be selected.
+            Only people with a valid email can be selected.
           </Modal.Description>
         </Modal.Header>
         <div className="border-b border-stroke-soft-200 px-5 pb-4">
@@ -163,4 +151,12 @@ export default function AddPeopleToCampaignModal(props: Parameters<typeof Channe
   return props.channel === "email" && !props.endpoint
     ? <AudiencePicker campaignId={props.campaignId} onClose={props.onClose} onAdded={props.onAdded} />
     : <ChannelPeoplePicker {...props} />;
+}
+
+function FormError({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <div role="alert" className={cn("rounded-lg bg-error-lighter px-3 py-2 text-paragraph-xs text-error-dark ring-1 ring-inset ring-error-light", className)}>
+      {children}
+    </div>
+  );
 }

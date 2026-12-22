@@ -48,7 +48,7 @@ const READ_ONLY_POSTS: RegExp[] = [
   /^\/api\/grid\/tables\/[^/]+\/export$/,
   /^\/api\/grid\/tables\/[^/]+\/formula-preview$/,
   // A campaign step rendered for one lead (merge fields filled in); nothing is saved.
-  /^\/api\/(outreach|linkedin|whatsapp)\/campaigns\/[^/]+\/preview$/,
+  /^\/api\/outreach\/campaigns\/[^/]+\/preview$/,
 ];
 
 /**
@@ -58,7 +58,6 @@ const READ_ONLY_POSTS: RegExp[] = [
  */
 const SILENT_WRITES: RegExp[] = [
   /^\/api\/outreach\/inbox\/messages\/[^/]+\/opened$/,
-  /^\/api\/whatsapp\/chats\/[^/]+\/read$/,
 ];
 
 /**

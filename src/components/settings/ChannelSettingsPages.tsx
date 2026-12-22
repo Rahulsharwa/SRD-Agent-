@@ -8,7 +8,7 @@ import { channelRulesForSettings } from "@/lib/channels/rules.server";
 import type { PlatformKey } from "@/lib/platform/catalog";
 import { listPlatformStatus } from "@/lib/platform/credentials";
 import { runInOrganization } from "@/lib/tenancy/scope";
-import { calcomWebhookUrl } from "@/lib/calls/aiCampaigns/booking";
+import { calcomWebhookUrl } from "@/lib/calcom/calcom.server";
 import { listMailboxes } from "@/lib/outreach/mailboxes";
 
 /** The URL a platform's own webhook settings take, for the platforms that need one pasted. */

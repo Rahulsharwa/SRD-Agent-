@@ -146,8 +146,8 @@ export const crmSettings = pgTable(
     /** Operator guidance appended to every classification prompt, as titled blocks. */
     classificationInstructions: jsonb("classification_instructions").$type<AiInstructionBlock[]>(),
     /**
-     * How the AI voice agent runs a call, as titled blocks; null = the defaults
-     * in src/lib/calls/callingInstructions.ts. scripts/add-crm-calling-instructions.ts.
+     * How the AI voice agent ran a call, as titled blocks. Retired with
+     * calling (December 2026): kept, never read. scripts/add-crm-calling-instructions.ts.
      */
     callingInstructions: jsonb("calling_instructions").$type<AiInstructionBlock[]>(),
     /**

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { listCalcomBookingLinks } from "@/lib/calls/aiCampaigns/bookingLinks.server";
+import { listCalcomBookingLinks } from "@/lib/calcom/bookingLinks.server";
 import { getPlatformCredentials } from "@/lib/platform/credentials";
 import { currentOrganizationId } from "@/lib/tenancy/scope";
 import { formatSlot, parseCalcomSlots, pickTwoSlots } from "./calendarSlots";

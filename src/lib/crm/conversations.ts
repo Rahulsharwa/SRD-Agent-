@@ -1,8 +1,8 @@
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
-import { leads as linkedinLeads } from "@/lib/linkedin/schema";
-import { whatsappCampaignLeads, whatsappCampaigns } from "@/lib/whatsapp/schema";
-import { callCampaignContacts, callCampaigns } from "@/lib/calls/schema";
-import { AI_OPEN_STATUSES } from "@/lib/calls/aiCampaigns/contract";
+import { leads as linkedinLeads } from "@/lib/retired/linkedin";
+import { whatsappCampaignLeads, whatsappCampaigns } from "@/lib/retired/whatsapp";
+import { callCampaignContacts, callCampaigns } from "@/lib/retired/calls";
+import { AI_OPEN_STATUSES } from "@/lib/retired/callLabels";
 import { outreachCampaigns, outreachLeads, outreachMailboxQueue } from "@/lib/outreach/schema";
 import {
   crmConversationMessages,

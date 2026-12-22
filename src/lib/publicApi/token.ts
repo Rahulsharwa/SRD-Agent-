@@ -2,8 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 /**
  * The shape of an API key. The database only ever holds its SHA-256 hash
- * (api_keys.key_hash), the same rule as the recorder's per-call token
- * (src/lib/calls/token.ts): a database read alone can never call the API.
+ * (api_keys.key_hash): a database read alone can never call the API.
  */
 
 /** Marks the string as an AgentSDR key, so a leaked one is recognisable in logs and secret scanners. */

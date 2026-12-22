@@ -26,7 +26,7 @@ import "server-only";
  * referrer's own "ask for the contact" follow-ups (ASK_FOR_CONTACT_STAGES).
  */
 import { personVariables, variableValue } from "@/lib/leads/variables";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { companies, people } from "@/lib/leads/schema";
 import { createProvisionalPerson, upsertPerson, withLeadTransaction, type LeadTransaction } from "@/lib/leads/records";
@@ -36,15 +36,8 @@ import { isSuppressed } from "@/lib/outreach/suppression";
 import { mailboxes, outreachCampaigns, outreachLeads, type OutreachLeadReplyThread } from "@/lib/outreach/schema";
 import { campaignMayUseMailbox } from "@/lib/outreach/campaignMailboxes";
 import { leadsInOrg } from "@/lib/outreach/orgScope";
-import { whatsappCampaigns } from "@/lib/whatsapp/schema";
-import { addPeopleToWhatsappCampaign } from "@/lib/whatsapp/campaigns/campaigns.server";
-import { campaigns as linkedinCampaigns } from "@/lib/linkedin/schema";
-import { importLeads, IMPORT_FAILURE, type MappedLeadRow } from "@/lib/linkedin/importLeads";
-import { callCampaignContacts, callCampaigns } from "@/lib/calls/schema";
-import { addPeopleToAiCampaign, updateAiLead } from "@/lib/calls/aiCampaigns/campaigns.server";
-import { contactInOrg } from "@/lib/calls/campaigns";
-import { normalizePhone } from "@/lib/calls/phone";
-import { organizationPhoneCountry } from "@/lib/calls/phone.server";
+import { normalizePhone } from "@/lib/leads/phone";
+import { organizationPhoneCountry } from "@/lib/leads/phone.server";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 import { appendCrmEvent } from "./events";
 import { isEmailDoNotContact, isPersonDoNotContact } from "./policies";
@@ -94,19 +87,11 @@ async function loadReferralRow(executor: Pick<CrmTransaction, "select">, id: str
 
 /** The campaigns a referral can be enrolled in, per channel. `suggested`: the name says "referral". */
 export async function listReferralTargets(): Promise<ReferralTargetsResponse> {
-  const [email, whatsapp, linkedin, call] = await Promise.all([
-    db.select({ id: outreachCampaigns.id, name: outreachCampaigns.name, status: outreachCampaigns.status }).from(outreachCampaigns)
-      .where(and(inOrg(outreachCampaigns), sql`${outreachCampaigns.status} <> 'completed'`)).orderBy(asc(outreachCampaigns.name)),
-    db.select({ id: whatsappCampaigns.id, name: whatsappCampaigns.name, status: whatsappCampaigns.status }).from(whatsappCampaigns)
-      .where(and(inOrg(whatsappCampaigns), isNull(whatsappCampaigns.archivedAt))).orderBy(asc(whatsappCampaigns.name)),
-    db.select({ id: linkedinCampaigns.id, name: linkedinCampaigns.name, status: linkedinCampaigns.status }).from(linkedinCampaigns)
-      .where(inOrg(linkedinCampaigns)).orderBy(asc(linkedinCampaigns.name)),
-    db.select({ id: callCampaigns.id, name: callCampaigns.name, status: callCampaigns.status }).from(callCampaigns)
-      .where(and(inOrg(callCampaigns), eq(callCampaigns.runBy, "ai"), isNull(callCampaigns.archivedAt))).orderBy(asc(callCampaigns.name)),
-  ]);
+  const email = await db.select({ id: outreachCampaigns.id, name: outreachCampaigns.name, status: outreachCampaigns.status }).from(outreachCampaigns)
+    .where(and(inOrg(outreachCampaigns), sql`${outreachCampaigns.status} <> 'completed'`)).orderBy(asc(outreachCampaigns.name));
   const shape = (rows: { id: string; name: string; status: string }[]) =>
     rows.map((row) => ({ id: row.id, name: row.name, status: row.status.toLowerCase(), suggested: isSuggestedReferralCampaign(row.name) }));
-  return { email: shape(email), whatsapp: shape(whatsapp), linkedin: shape(linkedin), call: shape(call) };
+  return { email: shape(email) };
 }
 
 /** A record's referrals, newest first (the workspace read is in queries.ts; this is for the routes). */
@@ -446,14 +431,8 @@ async function createReferredPerson(referral: ReferralRow, referrer: ReferrerPro
   });
 }
 
-async function campaignName(channel: ReferralChannel, id: string): Promise<string | null> {
-  const [row] = channel === "email"
-    ? await db.select({ name: outreachCampaigns.name }).from(outreachCampaigns).where(and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, id))).limit(1)
-    : channel === "whatsapp"
-    ? await db.select({ name: whatsappCampaigns.name }).from(whatsappCampaigns).where(and(inOrg(whatsappCampaigns), eq(whatsappCampaigns.id, id))).limit(1)
-    : channel === "linkedin"
-    ? await db.select({ name: linkedinCampaigns.name }).from(linkedinCampaigns).where(and(inOrg(linkedinCampaigns), eq(linkedinCampaigns.id, id))).limit(1)
-    : await db.select({ name: callCampaigns.name }).from(callCampaigns).where(and(inOrg(callCampaigns), eq(callCampaigns.id, id), eq(callCampaigns.runBy, "ai"))).limit(1);
+async function campaignName(id: string): Promise<string | null> {
+  const [row] = await db.select({ name: outreachCampaigns.name }).from(outreachCampaigns).where(and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, id))).limit(1);
   return row?.name ?? null;
 }
 
@@ -463,13 +442,11 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong";
 }
 
-async function enrollChannel(
-  channel: ReferralChannel,
+async function enrollEmail(
   campaign: { id: string; name: string },
   referral: ReferralRow,
   person: Enrollee,
   referrer: ReferrerProfile,
-  actorName: string,
   emailChoice: ReferralEmailChoice,
 ): Promise<ReferralChannelResult> {
   const result = (outcome: ReferralChannelResult["outcome"], message: string | null): ReferralChannelResult => ({
@@ -486,7 +463,6 @@ async function enrollChannel(
     referrerPersonId: referrer.personId,
     anonymous: referral.anonymous,
   });
-  if (channel === "email") {
     if (!person.email) return result("skipped", "No email address");
     if (await isSuppressed(person.email)) return result("skipped", "On the suppression list");
     const row: ParsedRow = {
@@ -513,63 +489,7 @@ async function enrollChannel(
     if (outcome.imported > 0) return result("enrolled", sending.summary.length ? `Added: ${sending.summary.join(", ")}.` : "Added.");
     if (outcome.skippedSuppressed > 0) return result("skipped", "On the suppression list");
     if (outcome.skippedDuplicate > 0) return result("skipped", "Already in this campaign");
-    return result("failed", outcome.failed[0]?.error ?? "Not added");
-  }
-  if (channel === "whatsapp") {
-    if (!person.phone) return result("skipped", "No phone number");
-    const outcome = await addPeopleToWhatsappCampaign(campaign.id, [person.id]);
-    if (outcome.added > 0) return result("enrolled", null);
-    if (outcome.skippedDuplicate > 0) return result("skipped", "Already in this campaign");
-    return result("skipped", "No usable phone number");
-  }
-  if (channel === "linkedin") {
-    if (!person.linkedinUrl) return result("skipped", "No LinkedIn profile");
-    const row: MappedLeadRow = {
-      linkedinUrl: referral.linkedinUrl ?? person.linkedinUrl,
-      email: person.email,
-      firstName: person.firstName,
-      lastName: person.lastName,
-      name: person.fullName,
-      headline: person.title,
-      location: null,
-      profilePictureUrl: null,
-      companyName: referrer.company?.name ?? referral.companyName,
-      companyDomain: referrer.company?.domain ?? null,
-      companyLinkedinUrl: referrer.company?.linkedinUrl ?? null,
-      campaignId: campaign.id,
-      campaignName: null,
-      invitationMessage: null,
-      acceptanceMessage: null,
-      followUp1Message: null,
-      followUp2Message: null,
-      followUp3Message: null,
-    };
-    const outcome = await importLeads([row], { campaignId: campaign.id, attachCampaignToExisting: true });
-    if (outcome.created + outcome.attached > 0) return result("enrolled", null);
-    const reason = outcome.errors[0] ?? "Not added";
-    return result(reason === IMPORT_FAILURE.ALREADY_EXISTS ? "skipped" : "failed", reason === IMPORT_FAILURE.ALREADY_EXISTS ? "Already in this campaign" : reason);
-  }
-  if (!person.phone) return result("skipped", "No phone number");
-  const outcome = await addPeopleToAiCampaign(campaign.id, [person.id]);
-  if (outcome.added === 0) {
-    return result("skipped", outcome.skippedDuplicate > 0 ? "Already in this campaign" : "No usable phone number");
-  }
-  if (!referral.anonymous && referrer.name) {
-    // The lead's own instructions tell the agent who sent us; failing to set them never undoes the enrollment.
-    try {
-      const [contact] = await db.select({ id: callCampaignContacts.id }).from(callCampaignContacts)
-        .where(and(contactInOrg(), eq(callCampaignContacts.campaignId, campaign.id), eq(callCampaignContacts.personId, person.id)))
-        .limit(1);
-      if (contact) {
-        const said = referral.context ? `: ${referral.context}` : "";
-        const instructions = `Referred by ${referrer.name}${referrer.company?.name ? ` at ${referrer.company.name}` : ""}${said}`.slice(0, 1_900);
-        await updateAiLead(campaign.id, contact.id, { instructions }, actorName);
-      }
-    } catch (error) {
-      return result("enrolled", `Added, but the referrer note was not saved: ${errorMessage(error)}`);
-    }
-  }
-  return result("enrolled", null);
+  return result("failed", outcome.failed[0]?.error ?? "Not added");
 }
 
 /** How the referred person's campaign emails go out, from the choice and what the referral allows; or why a chosen option cannot be honoured. */
@@ -646,7 +566,7 @@ export async function startReferral(id: string, body: unknown, actorName: string
   const chosen = REFERRAL_CHANNELS.filter((channel) => channels[channel]);
   const usable = chosen.filter((channel) => referralChannelAvailable(referral, channel));
   if (!usable.length) {
-    throw new CrmConfigurationValidationError(`The details this referral has do not allow ${chosen.map((channel) => REFERRAL_CHANNEL_LABELS[channel]).join(" or ")}. Add the missing email, phone or LinkedIn profile first.`);
+    throw new CrmConfigurationValidationError(`The details this referral has do not allow ${chosen.map((channel) => REFERRAL_CHANNEL_LABELS[channel]).join(" or ")}. Add an email address first.`);
   }
 
   // An email option the referral cannot honour is refused before anything
@@ -681,17 +601,17 @@ export async function startReferral(id: string, body: unknown, actorName: string
   const results: Partial<Record<ReferralChannel, ReferralChannelResult>> = {};
   for (const channel of chosen) {
     const campaignId = channels[channel]!;
-    const name = await campaignName(channel, campaignId).catch(() => null);
+    const name = await campaignName(campaignId).catch(() => null);
     if (name === null) {
       results[channel] = { campaignId, campaignName: "", outcome: "failed", message: "Campaign not found" };
       continue;
     }
     if (!usable.includes(channel)) {
-      results[channel] = { campaignId, campaignName: name, outcome: "skipped", message: channel === "email" ? "No email address" : channel === "linkedin" ? "No LinkedIn profile" : "No phone number" };
+      results[channel] = { campaignId, campaignName: name, outcome: "skipped", message: "No email address" };
       continue;
     }
     try {
-      results[channel] = await enrollChannel(channel, { id: campaignId, name }, claimed, person, referrer, actorName, emailChoice);
+      results[channel] = await enrollEmail({ id: campaignId, name }, claimed, person, referrer, emailChoice);
     } catch (error) {
       console.error(`[referrals] ${channel} enrollment failed:`, error);
       results[channel] = { campaignId, campaignName: name, outcome: "failed", message: errorMessage(error) };

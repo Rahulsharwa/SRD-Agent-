@@ -617,8 +617,8 @@ function draftStateOf({ editable, draftFull, status, dnc, sendable, actionText }
     case "Classification review": return { label: "Needs classification", tone: "warning", icon: RiPriceTag3Line, hint: "Confirm the classification first" };
     case "No sequence assigned": return { label: "No sequence", tone: "neutral", icon: RiLinkUnlink, hint: "Nothing runs for this classification" };
     case "Delivery reconciliation": return { label: "Confirm delivery", tone: "warning", icon: RiQuestionLine, hint: "Open the record to confirm the last send" };
-    // A call-only record (calls/crmFollowUp.ts): nothing to draft, a call to make.
-    case "Follow-up call due": return { label: "Follow-up call due", tone: "info", icon: RiPhoneLine, hint: "Call them, or message them on WhatsApp" };
+    // A call-only record (retired calling): nothing to draft, a call to make.
+    case "Follow-up call due": return { label: "Follow-up call due", tone: "info", icon: RiPhoneLine, hint: "Calling was retired; follow up by email" };
     case "Reply review":
     case "Human review": return { label: "Needs a reply", tone: "info", icon: RiReplyLine, hint: "No draft yet — write one on the record" };
     default: return { label: actionText, tone: "neutral", icon: RiTimeLine };

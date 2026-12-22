@@ -15,7 +15,6 @@ describe("CRM prompts", () => {
       "crm/classify-channel-notes": ["whatsapp", "whatsapp_call_background"],
       "crm/classify-user": ["channel_notes", "context"],
       "crm/classify-tool": [],
-      "crm/classify-call-transcript": ["summary", "transcript"],
       "crm/referral-extract-system": [],
       "crm/referral-extract-user": ["context_json"],
       "crm/referral-extract-tool": [],
@@ -80,12 +79,6 @@ describe("CRM prompts", () => {
     expect(fill("crm/classify-user", { channel_notes: "", context: "CTX" }))
       .toBe("Classify the latest inbound message using this CRM context:\n\nCTX");
     expect(fill("crm/classify-user", { channel_notes: "NOTE", context: "CTX" })).toMatch(/^NOTE\n\nClassify/);
-  });
-
-  test("a call transcript as the message classified", () => {
-    const text = fill("crm/classify-call-transcript", { summary: "Wants a demo.", transcript: "Rep: Hi\nLead: Hello" });
-    expect(text).toContain("not a written reply");
-    expect(text).toContain("Summary: Wants a demo.\n\nTranscript:\nRep: Hi\nLead: Hello");
   });
 
   test("tool descriptions", () => {

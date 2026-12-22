@@ -3,8 +3,6 @@ import { connection } from "next/server";
 import { Instrument_Serif, Inter as FontSans } from "next/font/google";
 import AppShell from "@/components/AppShell";
 import DialogProvider from "@/components/DialogProvider";
-import { DialerOverlay } from "@/components/calling/ai/DialerOverlay";
-import { RemoteRepCallBar } from "@/components/calls/RemoteRepCallBar";
 import { DemoProvider } from "@/components/demo/DemoProvider";
 import { PopUpFallbackRecovery } from "@/components/PopUpFallbackRecovery";
 import { Toaster } from "@/components/system/toast";
@@ -68,9 +66,8 @@ export default async function RootLayout({
   // and ThemeProvider keeps it in sync after hydration. data-theme also stops
   // the OS-preference dark block from applying on its own.
   //
-  // suppressHydrationWarning: that script, and the call-recorder extension
-  // (data-agentsdr-recorder, RECORDER_INSTALLED_ATTRIBUTE in
-  // src/lib/calls/contract.ts), change <html> attributes before React loads.
+  // suppressHydrationWarning: that script changes <html> attributes before
+  // React loads.
   // It covers this element's own attributes only, not its children.
   return (
     <html
@@ -93,10 +90,6 @@ export default async function RootLayout({
               {modal}
               {/* A record or Settings page that fell back to a full page (a deploy since this tab opened) reopens as its pop-up. */}
               <PopUpFallbackRecovery />
-              {/* A call the rep talks on through a calling number: survives navigation. */}
-              <RemoteRepCallBar />
-              {/* The rep dialer's wrap-up and pop-out window: the dialer keeps going on every page. */}
-              <DialerOverlay />
               {/* App-wide toasts (toast.success / toast.error from @/components/system/toast). */}
               <Toaster />
             </DemoProvider>

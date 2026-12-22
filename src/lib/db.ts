@@ -11,14 +11,9 @@ import * as schema from "./schema";
 // database credentials (the Docker build context carries no .env). A
 // missing DATABASE_URL still fails loudly — at the first query.
 
-/**
- * DATABASE_URL, else NETLIFY_DB_URL: the connection string Netlify sets
- * itself for a site with Netlify Database (docs/deploy-netlify.md). An
- * explicit DATABASE_URL always wins, so moving to another host is only a
- * matter of setting it.
- */
+/** DATABASE_URL, the one connection string this app reads. */
 export function databaseUrl(env: Record<string, string | undefined> = process.env): string | undefined {
-  return env.DATABASE_URL || env.NETLIFY_DB_URL || undefined;
+  return env.DATABASE_URL || undefined;
 }
 
 function createDb() {
@@ -65,4 +60,10 @@ export const db: Db = new Proxy({} as Db, {
 export function sqlClient(): Db["$client"] {
   instance ??= createDb();
   return instance.$client;
+}
+
+/** A unique-constraint violation (Postgres 23505), from postgres.js or wrapped by Drizzle. */
+export function isUniqueViolation(error: unknown): boolean {
+  const value = error as { code?: unknown; cause?: { code?: unknown } } | null;
+  return value?.code === "23505" || value?.cause?.code === "23505";
 }

@@ -1,7 +1,7 @@
 import { pgTable, text, numeric, bigint, boolean } from "drizzle-orm/pg-core";
 
-// Brand qualification pipeline tables (campaigns, targeted_domains, qualification_jobs).
-export * from "./qualification/schema";
+// Retired domain qualification (docs/cleanup-plan.md): tables kept, no feature code.
+export * from "./retired/qualification";
 
 // Canonical CRM workflow, classification, sequence, and conversation tables.
 export * from "./crm/schema";
@@ -15,11 +15,10 @@ export * from "./outreach/schema";
 // Enrichment grid tables (grid_tables, grid_columns, grid_rows, grid_jobs, ...).
 export * from "./grid/schema";
 
-// WhatsApp calls placed from the app and their recordings (call_sessions).
-export * from "./calls/schema";
+// Retired channels (docs/cleanup-plan.md): tables kept, no feature code.
+export * from "./retired/calls";
 
-// WhatsApp messaging through Unipile: linked numbers, chats, messages.
-export * from "./whatsapp/schema";
+export * from "./retired/whatsapp";
 
 // Sending rules per organization and channel (src/lib/channels/rules.ts).
 export * from "./channels/schema";
@@ -41,8 +40,8 @@ export * from "./analytics/schema";
 // Audit trail (audit_events)
 export * from "./audit/schema";
 
-// Optional modules each organization shows (src/lib/modules/).
-export * from "./modules/schema";
+// Retired: the LinkedIn/WhatsApp module switch (docs/cleanup-plan.md); table kept.
+export * from "./retired/modules";
 export * from "./v2/schema";
 export * from "./organization-intelligence/schema";
 export * from "./api-usage/schema";

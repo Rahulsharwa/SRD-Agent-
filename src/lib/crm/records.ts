@@ -125,7 +125,7 @@ export async function getOrCreateCrmRecordForInbound(
 
 /**
  * The other way a person earns a CRM record: a rep spoke to them on a call
- * (src/lib/calls/leadStage.ts) — setting their stage by hand, or the call's
+ * (the retired calling feature) — setting their stage by hand, or the call's
  * transcript classifying them. Unlike the inbound path, whose caller emits
  * `record.created` alongside its reply bookkeeping, this emits it here, since
  * a call has nothing else to record in the CRM. A record created this way has

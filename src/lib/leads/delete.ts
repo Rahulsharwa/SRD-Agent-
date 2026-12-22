@@ -5,7 +5,7 @@ import { crmReferrals } from "@/lib/crm/schema";
 import { db } from "@/lib/db";
 import { companies, people } from "@/lib/leads/schema";
 import { inOrg } from "@/lib/tenancy/scope";
-import { whatsappCampaignLeads, whatsappChats } from "@/lib/whatsapp/schema";
+import { whatsappCampaignLeads, whatsappChats } from "@/lib/retired/whatsapp";
 
 export async function deleteLeadRecord(entity: "people" | "companies", id: string): Promise<"deleted" | "missing" | "linked"> {
   try {

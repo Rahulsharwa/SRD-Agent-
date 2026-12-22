@@ -1,7 +1,7 @@
 /**
  * Incoming calls: adds call_sessions.direction — 'outbound' (AgentSDR placed
  * the call; every call before this) or 'inbound' (a lead called a calling
- * station and the AI agent answered). Matches src/lib/calls/schema.ts.
+ * station and the AI agent answered). Matches src/lib/retired/calls.ts.
  *
  * Run with:  bun run scripts/add-call-session-direction.ts
  *

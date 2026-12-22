@@ -15,7 +15,7 @@ import {
   connections as linkedinConnections,
   leads as linkedinLeads,
   linkedInAccounts,
-} from "@/lib/linkedin/schema";
+} from "@/lib/retired/linkedin";
 import { mailboxes, outreachCampaigns, outreachEmails, outreachLeads, suppressionList } from "@/lib/outreach/schema";
 import { inOrg } from "@/lib/tenancy/scope";
 import { upsertConversationInTransaction, type CrmConversation } from "./conversations";

@@ -1,7 +1,7 @@
 /**
  * AI calling campaigns: the short code a lead's booking link carries
  * (call_campaign_contacts.ai_booking_code, `metadata[c]=k7p2`), unique across
- * organizations. Matches src/lib/calls/schema.ts.
+ * organizations. Matches src/lib/retired/calls.ts.
  *
  * Run with:  bun run scripts/add-ai-booking-code.ts
  *

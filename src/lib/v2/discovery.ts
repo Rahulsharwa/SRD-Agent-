@@ -2,7 +2,6 @@ import { z } from "zod";
 
 export const DISCOVERY_SOURCES = [
   { id: "apify", name: "Apify", description: "Lead discovery", href: "/settings/tools" },
-  { id: "linkedin", name: "LinkedIn", description: "Professional profiles", href: "/settings/linkedin-connection" },
   { id: "signalhire", name: "SignalHire", description: "Contact enrichment", href: "/settings/tools" },
   { id: "apollo", name: "Apollo", description: "Existing Tables integration", href: "/tables" },
   { id: "companyenrich", name: "CompanyEnrich", description: "Existing Tables integration", href: "/tables" },
@@ -21,6 +20,7 @@ export const CRITERIA = [
 
 const text = z.string().trim().max(120);
 export const criteriaSchema = z.object({
+  // "linkedin" stays readable for searches saved before LinkedIn was retired; it is no longer offered.
   name: text, source: z.enum(["apify", "linkedin", "signalhire", "apollo", "companyenrich"]),
   industry: text, jobTitle: text, country: text, location: text,
   company: text, website: text, size: text, keywords: text,

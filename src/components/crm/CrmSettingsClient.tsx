@@ -21,7 +21,7 @@ import * as Table from "@/components/alignui/table";
 import * as Textarea from "@/components/alignui/textarea";
 import { Frame, FrameHeader, FramePanel } from "@/components/analytics/kit/Frame";
 import { CRM_CATEGORY_COLOR } from "@/components/analytics/theme";
-import { BookingLinkField } from "@/components/calling/ai/BookingLinkField";
+import { BookingLinkField } from "./BookingLinkField";
 import { EmptyState } from "@/components/page/EmptyState";
 import { Callout, Field } from "@/components/settings/SettingsKit";
 import { CategoriesSkeleton } from "@/components/settings/SettingsSkeletons";

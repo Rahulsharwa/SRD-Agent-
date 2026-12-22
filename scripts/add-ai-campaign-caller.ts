@@ -2,7 +2,7 @@
  * Who talks on an AI calling campaign's calls: call_campaigns.ai_caller
  * ('agent', the default: the AI agent places and talks on every call; 'rep':
  * a person works it through the dialer, src/lib/calls/aiCampaigns/dialer.ts).
- * Matches src/lib/calls/schema.ts.
+ * Matches src/lib/retired/calls.ts.
  *
  * Run with:  bun run scripts/add-ai-campaign-caller.ts
  *

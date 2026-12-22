@@ -13,8 +13,8 @@ import "server-only";
  * (recordBookingLinkSentInTransaction).
  */
 import { and, eq, sql } from "drizzle-orm";
-import { bookingLinkFor, newBookingCode } from "@/lib/calls/aiCampaigns/engineRules";
-import { isUniqueViolation } from "@/lib/whatsapp/messages";
+import { bookingLinkFor, newBookingCode } from "@/lib/calcom/events";
+import { isUniqueViolation } from "@/lib/db";
 import { inOrg } from "@/lib/tenancy/scope";
 import {
   BOOKING_LINK_TOKEN,

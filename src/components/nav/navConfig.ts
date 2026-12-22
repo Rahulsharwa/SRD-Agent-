@@ -3,21 +3,14 @@ import {
   RiBarChartBoxLine,
   RiBookOpenLine,
   RiBuilding2Line,
-  RiChat3Line,
   RiGlobalLine,
   RiMailLine,
   RiHistoryLine,
   RiInboxLine,
   RiLinkM,
-  RiMegaphoneLine,
-  RiChatSmile2Line,
-  RiPhoneLine,
   RiSearchLine,
   RiSendPlaneLine,
-  RiWebhookLine,
-  RiCodeSSlashLine,
   RiGridLine,
-  RiLinkedinBoxFill,
   RiMailFill,
   RiRouteLine,
   RiSettings3Line,
@@ -27,13 +20,11 @@ import {
   RiTimeLine,
   RiTodoLine,
   RiUserSearchLine,
-  RiWhatsappFill,
   type RemixiconComponentType,
 } from "@remixicon/react";
 import { HUE } from "@/components/analytics/theme";
 import type { HelpLink } from "@/lib/support";
-import { SETTINGS_HOME, SETTINGS_NAV, visibleSettingsNav } from "@/components/settings/settingsNav";
-import { isPathVisible, type ModuleState } from "@/lib/modules/modules";
+import { SETTINGS_HOME, SETTINGS_NAV } from "@/components/settings/settingsNav";
 
 /**
  * The app's navigation, shared by the sidebar and the ⌘K palette.
@@ -48,9 +39,8 @@ import { isPathVisible, type ModuleState } from "@/lib/modules/modules";
 /** Live counts from GET /api/nav/badges. */
 export type NavBadges = {
   actionRequired: number;
-  whatsappUnread: number;
   draftsAwaitingReview: number;
-  /** Failing mailboxes + disconnected LinkedIn and WhatsApp accounts. */
+  /** Failing mailboxes. */
   accountsNeedingAttention: number;
 };
 export type NavBadgeKey = keyof NavBadges;
@@ -140,30 +130,6 @@ export const NAV_SECTIONS: NavSection[] = [
           link("/outreach/emailit", "Email connections", RiLinkM),
         ],
       },
-      {
-        kind: "group",
-        id: "linkedin",
-        label: "LinkedIn",
-        icon: RiLinkedinBoxFill,
-        color: HUE.blue,
-        children: [
-          link("/linkedin/campaigns", "Campaigns", RiMegaphoneLine),
-          link("/linkedin/messages", "Messages", RiChat3Line),
-          link("/linkedin/search", "Search", RiSearchLine),
-        ],
-      },
-      {
-        kind: "group",
-        id: "whatsapp",
-        label: "WhatsApp",
-        icon: RiWhatsappFill,
-        color: HUE.green,
-        children: [
-          link("/whatsapp/campaigns", "Message campaigns", RiChatSmile2Line, { match: ["/whatsapp/"] }),
-          link("/calling/campaigns", "Call campaigns", RiPhoneLine, { match: ["/calling/"] }),
-          link("/calling/messages", "Messages", RiChat3Line, { badge: "whatsappUnread" }),
-        ],
-      },
     ],
   },
   {
@@ -183,41 +149,8 @@ export const NAV_SECTIONS: NavSection[] = [
 ];
 
 export const NAV_FOOTER: NavEntry[] = [
-  {
-    kind: "group",
-    id: "developers",
-    label: "Developers",
-    icon: RiCodeSSlashLine,
-    children: [
-      link("/linkedin/connections", "Connections", RiLinkM),
-      link("/linkedin/jobs", "Job history", RiHistoryLine),
-      link("/linkedin/webhooks", "LinkedIn webhooks", RiWebhookLine),
-    ],
-  },
   link(SETTINGS_HOME, "Settings", RiSettings3Line, { match: ["/settings"], badge: "accountsNeedingAttention", badgeStyle: "dot" }),
 ];
-
-/**
- * The entries an organization sees: links of a hidden module (LinkedIn,
- * WhatsApp; src/lib/modules/modules.ts) are dropped, and so is a group left
- * with no links.
- */
-export function visibleEntries(entries: NavEntry[], modules: ModuleState): NavEntry[] {
-  const out: NavEntry[] = [];
-  for (const entry of entries) {
-    if (entry.kind === "link") {
-      if (isPathVisible(entry.href, modules)) out.push(entry);
-      continue;
-    }
-    const children = entry.children.filter((child) => isPathVisible(child.href, modules));
-    if (children.length) out.push(children.length === entry.children.length ? entry : { ...entry, children });
-  }
-  return out;
-}
-
-export function visibleSections(modules: ModuleState): NavSection[] {
-  return NAV_SECTIONS.map((section) => ({ ...section, entries: visibleEntries(section.entries, modules) })).filter((section) => section.entries.length);
-}
 
 export function allLinks(): NavLink[] {
   const entries = [...NAV_SECTIONS.flatMap((s) => s.entries), ...NAV_FOOTER];
@@ -268,13 +201,8 @@ export const HELP_ICONS: Record<HelpLink["kind"], RemixiconComponentType> = {
   support: RiMailLine,
 };
 
-/** Every palette destination; with `modules`, none of a hidden module. `help` is the Help menu's links (helpLinks()). */
-export function paletteItems(modules?: ModuleState, help: HelpLink[] = []): PaletteItem[] {
-  const all = allPaletteItems(modules, help);
-  return modules ? all.filter((item) => item.external || isPathVisible(item.href, modules)) : all;
-}
-
-function allPaletteItems(modules: ModuleState | undefined, help: HelpLink[]): PaletteItem[] {
+/** Every palette destination. `help` is the Help menu's links (helpLinks()). */
+export function paletteItems(help: HelpLink[] = []): PaletteItem[] {
   const items: PaletteItem[] = [];
   for (const section of NAV_SECTIONS) {
     for (const e of section.entries) {
@@ -287,7 +215,7 @@ function allPaletteItems(modules: ModuleState | undefined, help: HelpLink[]): Pa
   for (const e of NAV_FOOTER) {
     if (e.kind === "group") for (const c of e.children) items.push({ href: c.href, label: c.label, group: e.label, icon: c.icon });
   }
-  for (const g of modules ? visibleSettingsNav(modules) : SETTINGS_NAV) {
+  for (const g of SETTINGS_NAV) {
     for (const s of g.items) {
       if (!s.tabs) items.push({ href: s.href, label: s.label, group: "Settings", icon: s.icon, keywords: g.label });
       else for (const t of s.tabs) items.push({ href: t.href, label: `${s.label} · ${t.label}`, group: "Settings", icon: t.icon, keywords: g.label });
@@ -295,7 +223,6 @@ function allPaletteItems(modules: ModuleState | undefined, help: HelpLink[]): Pa
   }
   items.push(
     { href: "/outreach/campaigns/new", label: "New email campaign", group: "Create", icon: RiMailFill },
-    { href: "/linkedin/campaigns/new", label: "New LinkedIn campaign", group: "Create", icon: RiLinkedinBoxFill },
   );
   for (const link of help) items.push({ href: link.href, label: link.label, group: "Help", icon: HELP_ICONS[link.kind], external: true });
   return items;

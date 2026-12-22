@@ -8,14 +8,14 @@ describe("recovery hold (plan §8)", () => {
     expect(isMigrationControlPaused("emailOutbound", {})).toBe(false);
     setRecoveryHoldOpen(true);
     expect(isRecoveryHeld({})).toBe(true);
-    for (const control of ["emailOutbound", "linkedinOutbound", "whatsappOutbound", "crmAutoSend", "crmFollowUpDrafts"] as const) {
+    for (const control of ["emailOutbound", "crmAutoSend", "crmFollowUpDrafts"] as const) {
       expect(isMigrationControlPaused(control, {})).toBe(true);
     }
   });
 
   test("RECOVERY_HOLD in env holds before the database can be read", () => {
     expect(isRecoveryHeld({ RECOVERY_HOLD: "true" })).toBe(true);
-    expect(isMigrationControlPaused("whatsappOutbound", { RECOVERY_HOLD: "1" })).toBe(true);
+    expect(isMigrationControlPaused("emailOutbound", { RECOVERY_HOLD: "1" })).toBe(true);
     expect(isRecoveryHeld({ RECOVERY_HOLD: "false" })).toBe(false);
   });
 

@@ -9,7 +9,7 @@
  *   the same mailbox, as replies on Priya's Gmail thread, with Priya in Cc →
  *   Rahul replies on the thread → it lands on
  *   Rahul's own record (same thread, a conversation of his own) with the
- *   campaign's emails beside it, and stops his campaign and LinkedIn; Priya
+ *   campaign's emails beside it, and stops his campaign; Priya
  *   writing again on the thread stays on her record. Bcc works like Cc.
  *
  * Also: options the referral does not allow are refused; "same mailbox" alone
@@ -44,7 +44,6 @@ const { runSchedulerTick } = await import("@/lib/outreach/scheduler");
 const { flushSameDayQueueRefreshes } = await import("@/lib/outreach/queueRefresh");
 const { ingestGmailReply } = await import("@/lib/outreach/replyBridge");
 const { createStepLogger } = await import("@/lib/debugLog");
-const { campaigns: linkedinCampaigns, leads: linkedinLeads } = await import("@/lib/linkedin/schema");
 const { runInOrganization } = await import("@/lib/tenancy/scope");
 const { ensureCrmDefaults } = await import("@/lib/crm/defaults");
 const { ingestInboundReply } = await import("@/lib/crm/conversations");
@@ -139,7 +138,6 @@ async function main(orgId: string) {
 
   // The standing Urgent Referral campaigns, and an older Medium one with leads waiting.
   const [referralCampaign] = await db.insert(outreachCampaigns).values({ organizationId: orgId, name: "Referral", status: "active", priority: "urgent", sequence: REFERRAL_SEQUENCE }).returning();
-  const [linkedinCampaign] = await db.insert(linkedinCampaigns).values({ organizationId: orgId, name: "Referral", status: "ACTIVE", priority: "urgent" }).returning();
   const [cold] = await db.insert(outreachCampaigns).values({ organizationId: orgId, name: "Cold", status: "active", priority: "medium", sequence: [{ stepNumber: 1, waitDays: 0, subject: "Cold hello", body: "Cold body" }] }).returning();
   // Priya came from this campaign: that is how the thread started.
   await db.insert(outreachLeads).values({ personId: priya.id, campaignId: cold!.id, mailboxId: mailbox.id, sequenceStatus: "reply_received", currentStep: 1, createdAt: new Date(Date.now() - 20 * DAY) });
@@ -177,9 +175,8 @@ async function main(orgId: string) {
   env.NODE_ENV = "production";
   try {
     await check("approving adds Rahul to the campaign with the mailbox, the thread and the Cc, and starts it today", async () => {
-      const started = await startReferral(rahulReferral.id, { channels: { email: referralCampaign!.id, linkedin: linkedinCampaign!.id }, email: { sameMailbox: true, sameThread: true, ccReferrer: true } }, "Pulkit");
+      const started = await startReferral(rahulReferral.id, { channels: { email: referralCampaign!.id }, email: { sameMailbox: true, sameThread: true, ccReferrer: true } }, "Pulkit");
       assert.equal(started.results.email?.outcome, "enrolled", started.results.email?.message ?? "");
-      assert.equal(started.results.linkedin?.outcome, "enrolled", started.results.linkedin?.message ?? "");
       assert.match(started.results.email?.message ?? "", new RegExp(`replies on the referrer's thread from ${MAILBOX}, Cc ${PRIYA}`));
       const [lead] = await db.select().from(outreachLeads).where(eq(outreachLeads.campaignId, referralCampaign!.id));
       assert(lead);
@@ -268,8 +265,6 @@ async function main(orgId: string) {
     assert.equal(messages.at(-1)!.id, rahulRecord.latestInboundMessageId);
     const [lead] = await db.select().from(outreachLeads).where(eq(outreachLeads.id, rahulLeadId));
     assert.equal(lead!.sequenceStatus, "reply_received", "Rahul's campaign stopped");
-    const [linkedin] = await db.select().from(linkedinLeads).where(eq(linkedinLeads.campaignId, linkedinCampaign!.id));
-    assert.equal(linkedin!.status, "REPLIED", "Rahul's LinkedIn stopped");
   });
 
   await check("Priya writing again on the same thread still lands on Priya's record", async () => {
@@ -333,7 +328,7 @@ await runInOrganization(org.id, async () => {
   await db.insert(mailboxes).values({ organizationId: org.id, emailAddress: MAILBOX, status: "connected", dailySendLimit: 30, workingHours: ALWAYS as never });
   await main(org.id);
 }).then(() => {
-  console.log(`\n${passed} checks passed. Fake AI, Gmail and Unipile only: nothing left this machine.`);
+  console.log(`\n${passed} checks passed. Fake AI and Gmail only: nothing left this machine.`);
   process.exit(0);
 }, (error) => {
   console.error(error);

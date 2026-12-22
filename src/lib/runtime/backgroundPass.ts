@@ -1,20 +1,19 @@
 import "server-only";
 
 import { claimSlot, finishSlot } from "@/lib/scheduler/claims";
-import { serializeError } from "@/lib/linkedin/serializeError";
+import { serializeError } from "@/lib/runtime/serializeError";
 
 /**
  * The background work, as ONE awaited pass, for hosts with no long-lived
- * process: on Netlify the in-process loops are off (backgroundWork.ts), and
- * the scheduled function netlify/functions/background-tick.mts calls
- * POST /api/runtime/background-pass once a minute, which runs this.
+ * process: on Vercel the in-process loops are off (backgroundWork.ts), and a
+ * cron calls /api/runtime/background-pass once a minute, which runs this
+ * (docs/deploy-vercel.md §4).
  *
  * Exactly one pass runs per minute: it claims the minute in
  * scheduled_job_runs (job "background-pass"), the same claim table the
- * scheduler uses. The email and WhatsApp senders have no lock of their own,
- * so passes must not overlap; a pass stops starting new steps after
- * BUDGET_MS, well inside one minute, and Netlify ends a function before the
- * next minute's pass begins.
+ * scheduler uses. The email sender has no lock of its own, so passes must
+ * not overlap; a pass stops starting new steps after BUDGET_MS, well inside
+ * one minute.
  *
  * Each step is what the matching loop in instrumentation.ts does on one
  * tick. Steps run in turn and a failing step never stops the ones after it.
@@ -84,14 +83,6 @@ export async function runBackgroundPass(now = new Date()): Promise<BackgroundPas
         return reconcileUnsettledSends();
       });
     }
-    await step("whatsapp-campaigns", async () => {
-      const { runWhatsappCampaignTick } = await import("@/lib/whatsapp/campaigns/engine");
-      return runWhatsappCampaignTick();
-    });
-    await step("ai-calling", async () => {
-      const { runAiCallingTick } = await import("@/lib/calls/aiCampaigns/engine");
-      return runAiCallingTick();
-    });
     await step("baserow-sync", async () => {
       const { runBaserowSyncPass } = await import("@/lib/baserow/sync/internalScheduler");
       return runBaserowSyncPass();

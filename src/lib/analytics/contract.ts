@@ -12,7 +12,7 @@
  * - "now" snapshots (queues, capacity, pipeline) ignore the range.
  */
 
-export const ANALYTICS_VIEWS = ["overview", "email", "linkedin", "whatsapp"] as const;
+export const ANALYTICS_VIEWS = ["overview", "email"] as const;
 export type AnalyticsView = (typeof ANALYTICS_VIEWS)[number];
 
 export const ANALYTICS_CHANNELS = ["email", "linkedin", "whatsapp"] as const;
@@ -322,7 +322,7 @@ export type CrmSummary = {
   attention: { actionRequired: number; overdue: number };
 };
 
-export type AnalyticsResponse = OverviewAnalytics | EmailAnalytics | LinkedinAnalytics | WhatsappAnalytics;
+export type AnalyticsResponse = OverviewAnalytics | EmailAnalytics;
 
 export type AnalyticsResponseFor<V extends AnalyticsView> = Extract<AnalyticsResponse, { view: V }>;
 

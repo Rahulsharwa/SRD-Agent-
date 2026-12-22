@@ -16,7 +16,6 @@ import {
 } from "@remixicon/react";
 import * as Button from "@/components/alignui/button";
 import * as Dropdown from "@/components/alignui/dropdown";
-import { CallButton } from "@/components/calls/CallButton";
 import { humanize } from "@/components/crm/ActionRowTools";
 import { EmptyState } from "@/components/page/EmptyState";
 import { PageHeader } from "@/components/page/PageHeader";
@@ -56,7 +55,7 @@ import {
 } from "@/components/crm/InboxCrmStrip";
 import { crmFetch } from "@/components/crm/crm-utils";
 import type { InboxMessageRow } from "@/lib/inbox/queries";
-import { inboxCrmStepLabel, type InboxCrmContext } from "@/lib/linkedin/messages/crmContext";
+import { inboxCrmStepLabel, type InboxCrmContext } from "@/lib/crm/inboxContext";
 
 type ThreadResponse = {
   lead: {
@@ -442,7 +441,6 @@ export default function InboxClient() {
             ...(thread ? [{ label: "Messages", value: String(thread.messages.length) }] : []),
             ...(thread && thread.ccs.length > 0 ? [{ label: "Cc", value: thread.ccs.join(", "), title: thread.ccs.join(", ") }] : []),
           ]}
-          actions={record?.personId && record.phone ? <CallButton personId={record.personId} crmRecordId={recordId} phone={record.phone} numberMenu={false} /> : undefined}
         />
       </DetailsPanel>
     ) : undefined;

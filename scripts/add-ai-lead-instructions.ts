@@ -1,6 +1,6 @@
 /**
  * AI calling campaigns: a lead's own instructions for its calls, on top of the
- * campaign's (call_campaign_contacts.ai_instructions). Matches src/lib/calls/schema.ts.
+ * campaign's (call_campaign_contacts.ai_instructions). Matches src/lib/retired/calls.ts.
  *
  * Run with:  bun run scripts/add-ai-lead-instructions.ts
  *

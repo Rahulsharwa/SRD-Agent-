@@ -13,7 +13,7 @@
 export const API_SCOPES = {
   "crm:read": {
     label: "Read the CRM",
-    description: "See the Action required queue and lead records: conversations, details and calls.",
+    description: "See the Action required queue and lead records: conversations and details.",
   },
   "crm:write": {
     label: "Work the CRM",
@@ -21,7 +21,7 @@ export const API_SCOPES = {
   },
   "crm:send": {
     label: "Send messages",
-    description: "Send replies to leads by email, LinkedIn or WhatsApp as you.",
+    description: "Send replies to leads by email as you.",
   },
   "campaigns:read": {
     label: "Read campaigns",

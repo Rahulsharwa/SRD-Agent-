@@ -64,10 +64,9 @@ async function signUpWithOrganization(label: string): Promise<{ cookie: string; 
   const session = cookiesFrom(first);
   const active = await authPost("/organization/set-active", { organizationId: id }, session);
   if (!active.ok) throw new Error(`${label} set-active failed (${active.status}) ${await active.text()}`);
-  // Google and Unipile connected, so the email, LinkedIn and WhatsApp pages and routes are usable.
+  // Google connected, so the email pages and routes are usable.
   for (const [key, credentials] of [
     ["google", { serviceAccountJson: "{}", adminEmail: "admin@e2e.test" }],
-    ["unipile", { apiKey: "fixture", dsn: "https://fixture.e2e.test" }],
   ] as const) {
     const [provider] = await sql<{ id: string }[]>`
       insert into grid_providers (organization_id, key, name, enabled) values (${id}, ${`platform-${key}`}, ${key}, true) returning id`;
@@ -133,75 +132,6 @@ await check("email: the list page shows the priority badge", async () => {
   const detail = await api(a.cookie, "GET", `/outreach/campaigns/${emailId}`);
   assert.equal(detail.status, 200);
   assert.match(detail.text, /Urgent priority/);
-});
-
-// ── LinkedIn ────────────────────────────────────────────────────────────
-console.log("LinkedIn");
-let linkedinId = "";
-await check("linkedin: create with a priority; without one it is Medium; a bad one is a 400", async () => {
-  const high = await api(a.cookie, "POST", "/api/linkedin/campaigns", { name: "LI high", priority: "high" });
-  assert.ok(high.status === 200 || high.status === 201, high.text);
-  const campaign = (high.json.campaign ?? high.json.data) as { id: string; priority: string };
-  assert.equal(campaign.priority, "high");
-  linkedinId = campaign.id;
-  const plain = await api(a.cookie, "POST", "/api/linkedin/campaigns", { name: "LI plain" });
-  assert.equal(((plain.json.campaign ?? plain.json.data) as { priority: string }).priority, "medium");
-  const bad = await api(a.cookie, "POST", "/api/linkedin/campaigns", { name: "LI bad", priority: "top" });
-  assert.equal(bad.status, 400);
-  const nul = await api(a.cookie, "POST", "/api/linkedin/campaigns", { name: "LI null", priority: null });
-  assert.equal(nul.status, 400);
-});
-await check("linkedin: a priority change on a running campaign with no leads is not blocked by the launch checks", async () => {
-  await sql`update "Campaign" set status = 'ACTIVE' where id = ${linkedinId}`;
-  const res = await api(a.cookie, "PATCH", `/api/linkedin/campaigns/${linkedinId}`, { priority: "urgent" });
-  assert.equal(res.status, 200, res.text);
-  const [row] = await sql<{ priority: string; status: string }[]>`select priority, status from "Campaign" where id = ${linkedinId}`;
-  assert.deepEqual(row, { priority: "urgent", status: "ACTIVE" });
-  const list = await api(a.cookie, "GET", "/api/linkedin/campaigns");
-  assert.match(list.text, /"priority":"urgent"/);
-});
-await check("linkedin: another organization cannot change it; the list page shows the badge", async () => {
-  const other = await api(b.cookie, "PATCH", `/api/linkedin/campaigns/${linkedinId}`, { priority: "low" });
-  assert.ok(other.status === 404 || other.status === 403, `got ${other.status}`);
-  const [row] = await sql<{ priority: string }[]>`select priority from "Campaign" where id = ${linkedinId}`;
-  assert.equal(row!.priority, "urgent");
-  const page = await api(a.cookie, "GET", "/linkedin/campaigns");
-  assert.equal(page.status, 200);
-  assert.match(page.text, /Urgent priority/);
-});
-
-// ── WhatsApp ────────────────────────────────────────────────────────────
-console.log("WhatsApp");
-let whatsappId = "";
-await check("whatsapp: create with a priority; without one it is Medium; a bad one is a 400", async () => {
-  const low = await api(a.cookie, "POST", "/api/whatsapp/campaigns", { name: "WA low", priority: "low" });
-  assert.equal(low.status, 201, low.text);
-  const created = (low.json.campaign ?? low.json) as { id: string; priority: string };
-  assert.equal(created.priority, "low");
-  whatsappId = created.id;
-  const plain = await api(a.cookie, "POST", "/api/whatsapp/campaigns", { name: "WA plain" });
-  assert.equal(((plain.json.campaign ?? plain.json) as { priority: string }).priority, "medium");
-  const bad = await api(a.cookie, "POST", "/api/whatsapp/campaigns", { name: "WA bad", priority: "URGENT!" });
-  assert.equal(bad.status, 400);
-});
-await check("whatsapp: a priority change on a running campaign is not blocked by the launch checks", async () => {
-  await sql`update whatsapp_campaigns set status = 'active' where id = ${whatsappId}`;
-  const res = await api(a.cookie, "PATCH", `/api/whatsapp/campaigns/${whatsappId}`, { priority: "urgent" });
-  assert.equal(res.status, 200, res.text);
-  const [row] = await sql<{ priority: string; status: string }[]>`select priority, status from whatsapp_campaigns where id = ${whatsappId}`;
-  assert.deepEqual(row, { priority: "urgent", status: "active" });
-});
-await check("whatsapp: another organization cannot change it; the list returns the priority", async () => {
-  const other = await api(b.cookie, "PATCH", `/api/whatsapp/campaigns/${whatsappId}`, { priority: "low" });
-  assert.equal(other.status, 404);
-  const [row] = await sql<{ priority: string }[]>`select priority from whatsapp_campaigns where id = ${whatsappId}`;
-  assert.equal(row!.priority, "urgent");
-  // The list page loads in the browser from this endpoint.
-  const page = await api(a.cookie, "GET", "/whatsapp/campaigns");
-  assert.equal(page.status, 200);
-  const list = await api(a.cookie, "GET", "/api/whatsapp/campaigns");
-  assert.equal(list.status, 200);
-  assert.match(list.text, new RegExp(`"id":"${whatsappId}"[^}]*"priority":"urgent"`));
 });
 
 console.log(`\n${passed} checks passed.`);

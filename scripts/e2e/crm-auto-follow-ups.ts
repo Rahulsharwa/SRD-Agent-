@@ -25,8 +25,6 @@ const { people } = await import("@/lib/leads/schema");
 const { gridProviders, gridProviderCredentials } = await import("@/lib/grid/schema");
 const { encryptIntegrationCredentials } = await import("@/lib/integrations/credentials");
 const { mailboxes } = await import("@/lib/outreach/schema");
-const { linkedInAccounts } = await import("@/lib/linkedin/schema");
-const { whatsappAccounts } = await import("@/lib/whatsapp/schema");
 const { runInOrganization } = await import("@/lib/tenancy/scope");
 const { ensureCrmDefaults } = await import("@/lib/crm/defaults");
 const { ingestInboundReply } = await import("@/lib/crm/conversations");
@@ -60,7 +58,6 @@ const token = crypto.randomUUID().slice(0, 8);
 const MAILBOX_A = `sales-a-${token}@e2e.test`;
 const MAILBOX_B = `sales-b-${token}@e2e.test`;
 const LINKEDIN_ACCOUNT = `li-account-${token}`;
-const WHATSAPP_ACCOUNT = `wa-account-${token}`;
 const minutesFromNow = (minutes: number) => new Date(Date.now() + minutes * 60_000);
 
 let passed = 0;
@@ -451,17 +448,15 @@ async function main() {
     await takeOverAutoFollowUp({ draftId: followUp.id });
   });
 
-  console.log("LinkedIn and WhatsApp");
-  await check("LinkedIn and WhatsApp follow-ups go out from their own accounts", async () => {
+  console.log("Retired channels");
+  await check("a LinkedIn or WhatsApp follow-up is never sent automatically (those channels were retired)", async () => {
     const li = await repliedLead("linkedin", LINKEDIN_ACCOUNT, "li", demo.key);
-    const wa = await repliedLead("whatsapp", WHATSAPP_ACCOUNT, "wa", demo.key);
     const liDraft = await draftStep(li.recordId, 2);
-    const waDraft = await draftStep(wa.recordId, 2);
-    const summary = await runCrmAutoFollowUps({ send: fakeSend });
-    assert.equal((await draft(liDraft.id)).status, "sent", JSON.stringify(summary));
-    assert.equal((await draft(waDraft.id)).status, "sent", JSON.stringify(summary));
-    const channels = sentDrafts.slice(-2).map((row) => row.channel).sort();
-    assert.deepEqual(channels, ["linkedin", "whatsapp"]);
+    const sentBefore = sentDrafts.length;
+    await runCrmAutoFollowUps({ send: fakeSend });
+    assert.equal(sentDrafts.length, sentBefore, "nothing reached a provider");
+    assert.notEqual((await draft(liDraft.id)).status, "sent");
+    await takeOverAutoFollowUp({ draftId: liDraft.id });
   });
 
   console.log("Stopping");
@@ -607,7 +602,6 @@ assert(org);
 await runInOrganization(org.id, async () => {
   for (const [key, credentials] of [
     ["google", { serviceAccountJson: "{}", adminEmail: "admin@e2e.test" }],
-    ["unipile", { apiKey: "fixture", dsn: "https://fixture.e2e.test" }],
   ] as const) {
     const [provider] = await db.insert(gridProviders).values({
       organizationId: org.id, key: `platform-${key}`, name: key, enabled: true,
@@ -617,8 +611,6 @@ await runInOrganization(org.id, async () => {
   for (const emailAddress of [MAILBOX_A, MAILBOX_B]) {
     await db.insert(mailboxes).values({ organizationId: org.id, emailAddress, status: "connected", dailySendLimit: 30, workingHours: ALWAYS as never });
   }
-  await db.insert(linkedInAccounts).values({ organizationId: org.id, linkedinId: LINKEDIN_ACCOUNT, username: "fixture-rep", status: "CONNECTED" });
-  await db.insert(whatsappAccounts).values({ organizationId: org.id, unipileAccountId: WHATSAPP_ACCOUNT, status: "connected", connectedAt: new Date(Date.now() - 7 * 86_400_000) });
   await main();
 }).then(() => process.exit(0), (error) => {
   console.error(error);

@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, exists, ilike, inArray, ne, or, sql } from "
 import { db } from "@/lib/db";
 import { companies, leadListMemberships, people } from "./schema";
 import { outreachCampaigns, outreachLeads } from "@/lib/outreach/schema";
-import { campaigns as linkedinCampaigns, leads as linkedinLeads } from "@/lib/linkedin/schema";
+import { campaigns as linkedinCampaigns, leads as linkedinLeads } from "@/lib/retired/linkedin";
 import { inferCompanyDomainFromEmail, normalizeCompanyDomain, normalizeEmail, normalizeLinkedinSlug } from "./identity";
 import { personProfile } from "./variables";
 import { crmProjectionForPeople } from "@/lib/crm/queries";
@@ -29,7 +29,7 @@ export type CanonicalPersonInput = {
   fullName?: string | null;
   title?: string | null;
   profilePictureUrl?: string | null;
-  /** E.164, already normalized by @/lib/calls/phone's normalizePhone(). */
+  /** E.164, already normalized by @/lib/leads/phone's normalizePhone(). */
   phone?: string | null;
   company?: {
     domain?: string | null;

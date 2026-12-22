@@ -7,7 +7,7 @@
  * profile URL is written in the reply (or its participants), exactly as the
  * CRM's draft recipients are (draftRecipients.ts).
  */
-import { normalizePhone } from "@/lib/calls/phone";
+import { normalizePhone } from "@/lib/leads/phone";
 import {
   CrmConfigurationValidationError,
   assertExactKeys,
@@ -406,12 +406,9 @@ export function parseReferralStart(value: unknown): { channels: Partial<Record<R
   return { channels: channels satisfies ReferralStartRequest["channels"], email };
 }
 
-/** LinkedIn campaign ids are cuids (text), the others UUIDs. */
+/** Campaign ids are UUIDs (only email campaigns remain a referral target). */
 function parseUuidOrId(value: unknown, label: string, channel: ReferralChannel): string {
-  if (channel === "linkedin") {
-    if (typeof value !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(value)) throw new CrmConfigurationValidationError(`${label} must be a campaign id`);
-    return value;
-  }
+  void channel;
   return parseUuid(value, label);
 }
 

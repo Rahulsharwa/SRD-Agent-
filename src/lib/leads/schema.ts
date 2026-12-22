@@ -100,7 +100,7 @@ export const people = pgTable(
     profilePictureUrl: text("profile_picture_url"),
     /**
      * E.164 ("+919876543210"), normalized by normalizePhone() in
-     * @/lib/calls/phone. What the Call button dials on WhatsApp.
+     * @/lib/leads/phone. What the Call button dials on WhatsApp.
      * scripts/add-people-phone.ts added it.
      */
     phone: text("phone"),

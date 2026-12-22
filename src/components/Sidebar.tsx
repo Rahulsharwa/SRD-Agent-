@@ -25,13 +25,12 @@ import * as Tooltip from "@/components/alignui/tooltip";
 import { SETTINGS_HOME } from "@/components/settings/settingsNav";
 import { CommandPalette } from "@/components/nav/CommandPalette";
 import { ThemeToggleButton } from "@/components/theme/ThemeSwitch";
-import { activeHref, activeHrefFrom, HELP_ICONS, isOpenedFromPage, NAV_FOOTER, visibleEntries, visibleSections, type NavBadges, type NavEntry, type NavGroup, type NavLink } from "@/components/nav/navConfig";
+import { activeHref, activeHrefFrom, HELP_ICONS, isOpenedFromPage, NAV_FOOTER, NAV_SECTIONS, type NavBadges, type NavEntry, type NavGroup, type NavLink } from "@/components/nav/navConfig";
 import { requestOpenView, useFunnelViewList } from "@/components/crm/funnelViewEvents";
 import { VIEW_ICONS } from "@/components/crm/viewIcons";
 import { viewIconKey } from "@/lib/crm/boardViews";
 import { helpLinks } from "@/lib/support";
 import { useDemoMode } from "@/components/demo/DemoProvider";
-import { useModules } from "@/components/modules/useModules";
 import { cn } from "@/utils/cn";
 
 /**
@@ -281,10 +280,8 @@ export default function Sidebar({ mobile = false, onClose }: { mobile?: boolean;
   if (!isOpenedFromPage(pathname) && section?.pathname !== pathname) setSection({ pathname, href: activeHref(pathname) });
   const current = activeHrefFrom(pathname, section?.href);
   const badges = useBadges(pathname);
-  // Hidden modules (LinkedIn, WhatsApp; Settings → Organization → Modules) are left out.
-  const modules = useModules();
-  const sections = visibleSections(modules);
-  const footer = visibleEntries(NAV_FOOTER, modules);
+  const sections = NAV_SECTIONS;
+  const footer = NAV_FOOTER;
   const [storedCollapsed, setCollapsed] = useState(false);
   // A tablet (md up to lg) starts on the icon rail so the page keeps its
   // width; expanding there lasts until the width changes and is not stored.

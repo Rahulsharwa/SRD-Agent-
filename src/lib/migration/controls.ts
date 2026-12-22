@@ -15,29 +15,18 @@ type Environment = Record<string, string | undefined>;
 
 export type MigrationControl =
   | "emailOutbound"
-  | "linkedinOutbound"
-  | "whatsappOutbound"
   | "crmAutoSend"
   | "crmFollowUpDrafts"
-  | "linkedinResolution"
-  | "linkedinSearch"
   | "gridWorker"
-  | "aiCalling"
   | "baserowSync";
 
 const CONTROL_ENV: Record<MigrationControl, string> = {
   emailOutbound: "PAUSE_EMAIL_OUTBOUND",
-  linkedinOutbound: "PAUSE_LINKEDIN_OUTBOUND",
-  whatsappOutbound: "PAUSE_WHATSAPP_OUTBOUND",
   /** Automatic CRM follow-ups (src/lib/crm/autoFollowUps.ts); drafts wait until it is lifted. */
   crmAutoSend: "PAUSE_CRM_AUTOSEND",
   /** Drafting the follow-ups reps scheduled once they come due (src/lib/crm/dueFollowUpDrafts.ts); no model calls while paused. */
   crmFollowUpDrafts: "PAUSE_CRM_FOLLOWUP_DRAFTS",
-  linkedinResolution: "PAUSE_LINKEDIN_RESOLUTION",
-  linkedinSearch: "PAUSE_LINKEDIN_SEARCH",
   gridWorker: "PAUSE_GRID_WORKER",
-  /** AI calling campaigns (src/lib/calls/aiCampaigns/engine.ts): no new calls or messages; open ones still settle. */
-  aiCalling: "PAUSE_AI_CALLING",
   /** Baserow sync (src/lib/baserow/sync/): nothing is written to Baserow and no webhook event is processed; both queues wait. */
   baserowSync: "PAUSE_BASEROW_SYNC",
 };
@@ -78,11 +67,6 @@ export function isMigrationControlPaused(
 
 const BLOCKED_MUTATION_PREFIXES = [
   "/api/grid/tables/", // enrichment runs and grid-to-campaign enrollment
-  "/api/linkedin/campaigns",
-  "/api/linkedin/jobs",
-  "/api/linkedin/leads",
-  "/api/linkedin/messages/send",
-  "/api/linkedin/search",
   "/api/outreach/campaigns",
   "/api/outreach/inbox/", // manual Email replies and draft approvals
   "/api/outreach/mailboxes/", // mailbox edits and test sends

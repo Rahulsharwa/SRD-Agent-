@@ -1,9 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import { channelRules } from "@/lib/channels/rules.server";
-import { linkedInAccounts } from "@/lib/linkedin/schema";
+import { linkedInAccounts } from "@/lib/retired/linkedin";
 import { mailboxes } from "@/lib/outreach/schema";
 import { inOrg } from "@/lib/tenancy/scope";
-import { whatsappAccounts } from "@/lib/whatsapp/schema";
+import { whatsappAccounts } from "@/lib/retired/whatsapp";
 import type { DraftNow, DraftSender } from "./ai/draft";
 import type { CrmExecutor } from "./repository";
 import type { CrmChannel } from "./schema";

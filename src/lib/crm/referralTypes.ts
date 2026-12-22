@@ -20,14 +20,12 @@
 export const REFERRAL_STATUSES = ["pending", "started", "dismissed"] as const;
 export type ReferralStatus = (typeof REFERRAL_STATUSES)[number];
 
-export const REFERRAL_CHANNELS = ["email", "whatsapp", "linkedin", "call"] as const;
+/** Email only since LinkedIn, WhatsApp and calling were retired; older rows may still hold those keys in `channels`. */
+export const REFERRAL_CHANNELS = ["email"] as const;
 export type ReferralChannel = (typeof REFERRAL_CHANNELS)[number];
 
 export const REFERRAL_CHANNEL_LABELS: Record<ReferralChannel, string> = {
   email: "Email",
-  whatsapp: "WhatsApp",
-  linkedin: "LinkedIn",
-  call: "AI call",
 };
 
 /** What a referral needs for each channel to be possible at all. */
@@ -35,9 +33,8 @@ export function referralChannelAvailable(
   referral: Pick<Referral, "email" | "phone" | "linkedinUrl">,
   channel: ReferralChannel,
 ): boolean {
-  if (channel === "email") return Boolean(referral.email);
-  if (channel === "linkedin") return Boolean(referral.linkedinUrl);
-  return Boolean(referral.phone);
+  void channel;
+  return Boolean(referral.email);
 }
 
 /** How the referred person's campaign emails may go out, as far as the referral allows (null = not possible). */

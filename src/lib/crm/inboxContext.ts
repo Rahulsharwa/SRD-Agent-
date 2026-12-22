@@ -1,11 +1,11 @@
 /**
- * What an inbox (LinkedIn or email Master Inbox) shows of a conversation's
+ * What the email Master Inbox shows of a conversation's
  * CRM state.
  *
  * Client-safe: types and pure labelling only. The record-level readers that
  * build these from the database live in ./inboxContext.server; each inbox
- * adds its own channel lookup on top (src/lib/linkedin/messages/crmContext.server,
- * src/lib/inbox/crmContext.server). See connectionList.ts for why the split exists.
+ * adds its own channel lookup on top (src/lib/inbox/crmContext.server), and
+ * the split keeps the postgres driver out of the browser bundle.
  */
 import type { CrmWorkflowState } from "./schema";
 

@@ -45,7 +45,6 @@ describe("AgentSDR MCP server", () => {
     expect(names).toEqual([
       "crm_close_record",
       "crm_discard_draft",
-      "crm_get_call",
       "crm_get_knowledge",
       "crm_get_record",
       "crm_get_writing_guide",
@@ -69,7 +68,6 @@ describe("AgentSDR MCP server", () => {
     const byName = new Map(tools.map((tool) => [tool.name, tool]));
     const readOnly = tools.filter((tool) => tool.annotations.readOnlyHint).map((tool) => tool.name).sort();
     expect(readOnly).toEqual([
-      "crm_get_call",
       "crm_get_knowledge",
       "crm_get_record",
       "crm_get_writing_guide",
@@ -84,7 +82,6 @@ describe("AgentSDR MCP server", () => {
   test("a read-only connection sees and runs only the read tools", async () => {
     const { result } = await rpc("tools/list", {}, { caller: READ_ONLY });
     expect((result!.tools as Tool[]).map((tool) => tool.name).sort()).toEqual([
-      "crm_get_call",
       "crm_get_knowledge",
       "crm_get_record",
       "crm_get_writing_guide",

@@ -1,7 +1,7 @@
 /**
  * AI calling campaigns choose their CRM Knowledge: call_campaigns.ai_knowledge_ids
  * (crm_knowledge_documents ids; null = the organization's "always include"
- * documents). Matches src/lib/calls/schema.ts.
+ * documents). Matches src/lib/retired/calls.ts.
  *
  * Run with:  bun run scripts/add-ai-campaign-knowledge.ts
  *

@@ -1,8 +1,8 @@
 /**
  * Creates whatsapp_campaigns, whatsapp_campaign_accounts,
  * whatsapp_campaign_leads and whatsapp_campaign_sends — WhatsApp message
- * campaigns. Matches src/lib/whatsapp/schema.ts; see
- * docs/whatsapp-campaigns/plan.md.
+ * campaigns. Matches src/lib/retired/whatsapp.ts; see
+ * the (since retired) WhatsApp campaigns design.
  *
  * Run with:  bun run scripts/create-whatsapp-campaign-tables.ts
  *
