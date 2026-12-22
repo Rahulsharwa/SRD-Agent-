@@ -93,34 +93,6 @@ export async function listCampaignsWithStats() {
   });
 }
 
-/** Sitewide summary for the list page's stat row. */
-export async function getOutreachOverview() {
-  const campaigns = await db.select({ status: outreachCampaigns.status }).from(outreachCampaigns).where(inOrg(outreachCampaigns));
-  const activeCampaigns = campaigns.filter((c) => c.status === "active").length;
-
-  const [{ totalLeads = 0 } = {}] = await db.select({ totalLeads: count() }).from(outreachLeads).where(leadsInOrg());
-
-  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-  const sentRows = await db
-    .select({ status: outreachEmails.status, sentAt: outreachEmails.sentAt })
-    .from(outreachEmails)
-    .innerJoin(outreachLeads, eq(outreachEmails.leadId, outreachLeads.id))
-    .where(and(leadsInOrg(), eq(outreachEmails.status, "sent")));
-  const emailsSentLast7d = sentRows.filter((r) => r.sentAt && r.sentAt >= weekAgo).length;
-
-  const [{ totalReplied = 0 } = {}] = await db
-    .select({ totalReplied: count() })
-    .from(outreachLeads)
-    .where(and(leadsInOrg(), eq(outreachLeads.sequenceStatus, "reply_received")));
-
-  return {
-    activeCampaigns,
-    totalLeads,
-    emailsSentLast7d,
-    avgReplyRate: totalLeads > 0 ? totalReplied / totalLeads : null,
-  };
-}
-
 export async function getCampaign(id: string) {
   const [row] = await db.select().from(outreachCampaigns).where(and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, id))).limit(1);
   return row ?? null;

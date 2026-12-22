@@ -131,9 +131,6 @@ export function hashKnowledgeExcerpt(excerpt: string): string {
   return createHash("sha256").update(excerpt, "utf8").digest("hex");
 }
 
-/** Alias kept short for draft-generation call sites. */
-export const hashExcerpt = hashKnowledgeExcerpt;
-
 export function estimateKnowledgeTokens(text: string): number {
   return Math.ceil(text.length / KNOWLEDGE_CHARS_PER_TOKEN);
 }
@@ -228,9 +225,6 @@ export function selectKnowledgeCandidates(
   });
 }
 
-/** More descriptive alias for callers assembling a draft context. */
-export const selectKnowledge = selectKnowledgeCandidates;
-
 /**
  * Query only active documents and the version explicitly declared by latest_version.
  * No mutation is performed; pass a transaction executor when this read participates
@@ -307,5 +301,3 @@ export async function retrieveKnowledge(
   const candidates = await queryKnowledgeCandidates(executor, input);
   return selectKnowledgeCandidates(candidates, input);
 }
-
-export const searchKnowledge = retrieveKnowledge;

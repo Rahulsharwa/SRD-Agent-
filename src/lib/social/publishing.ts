@@ -52,13 +52,6 @@ export function publishProblems(snapshot: DispatchSnapshot): string[] {
   return problems;
 }
 
-/** Soft warnings for the preview (the platform may still accept it). */
-export function publishWarnings(snapshot: DispatchSnapshot): string[] {
-  const info = PLATFORMS[snapshot.platform];
-  const length = composeText(snapshot).length;
-  return info.textLimit && length > info.textLimit ? [`${length} characters; ${info.label} allows ${info.textLimit}.`] : [];
-}
-
 /** POST /v1/posts body for one dispatch: one platform, one account, published now. */
 export function buildCreatePost(snapshot: DispatchSnapshot, zernioAccountId: string): CreatePostBody {
   const platformSpecificData = snapshot.platform === "youtube" && snapshot.title

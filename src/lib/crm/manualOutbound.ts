@@ -1,23 +1,10 @@
 import { and, eq, gt, gte, inArray } from "drizzle-orm";
-import {
-  insertConversationMessageInTransaction,
-  upsertConversationInTransaction,
-  type CrmConversation,
-  type CrmConversationMessage,
-} from "./conversations";
+import type { CrmConversation, CrmConversationMessage } from "./conversations";
 import { appendCrmEvent, type CrmEventActor } from "./events";
 import type { CrmExecutor, CrmTransaction } from "./repository";
-import { draftInOrg, lockCrmRecord, type CrmRecord } from "./records";
-import {
-  crmClassifications,
-  crmConversationMessages,
-  crmConversations,
-  crmDrafts,
-  crmRecords,
-  type CrmChannel,
-  type CrmClassificationStatus,
-} from "./schema";
-import { interruptActiveSequenceRunInTransaction } from "./sequences";
+import { draftInOrg, type CrmRecord } from "./records";
+import { crmClassifications, crmConversationMessages, crmConversations, crmDrafts, crmRecords, type CrmClassificationStatus } from "./schema";
+
 import { inOrg } from "@/lib/tenancy/scope";
 
 /**
@@ -198,99 +185,9 @@ export async function settleAnsweredRecordInTransaction(
   });
 }
 
-function later(current: Date | null, next: Date): Date {
-  return current && current.getTime() > next.getTime() ? current : next;
-}
-
-export type RecordManualOutboundInput = {
-  recordId: string;
-  personId: string;
-  channel: CrmChannel;
-  accountRef: string;
-  providerThreadId?: string | null;
-  providerContactId?: string | null;
-  idempotencyKey: string;
-  providerMessageId?: string | null;
-  bodyText: string;
-  raw?: Record<string, unknown> | null;
-  sentAt: Date;
-  /** The sequence-interruption reason, e.g. "manual_outbound_whatsapp". */
-  reason: string;
-  actorType: CrmEventActor;
-  actorRef?: string | null;
-  /** Free-form audit detail, e.g. { origin: "phone" }. */
-  meta?: Record<string, unknown>;
-};
-
 export type RecordManualOutboundResult = {
   conversation: CrmConversation;
   message: CrmConversationMessage;
   duplicate: boolean;
   decision: ManualOutboundDecision | null;
 };
-
-export async function recordManualOutboundInTransaction(
-  tx: CrmTransaction,
-  input: RecordManualOutboundInput,
-): Promise<RecordManualOutboundResult> {
-  const { conversation } = await upsertConversationInTransaction(tx, {
-    crmRecordId: input.recordId,
-    personId: input.personId,
-    channel: input.channel,
-    accountRef: input.accountRef,
-    providerThreadId: input.providerThreadId,
-    providerContactId: input.providerContactId,
-  });
-  const { message, created } = await insertConversationMessageInTransaction(tx, {
-    conversationId: conversation.id,
-    personId: input.personId,
-    channel: input.channel,
-    accountRef: input.accountRef,
-    direction: "outbound",
-    idempotencyKey: input.idempotencyKey,
-    providerMessageId: input.providerMessageId,
-    subject: null,
-    bodyText: input.bodyText,
-    raw: input.raw,
-    sentAt: input.sentAt,
-  });
-  // Already recorded — by an earlier delivery of this webhook, or by
-  // sendDraft itself (the same provider message id).
-  if (!created) return { conversation, message, duplicate: true, decision: null };
-
-  const record = await lockCrmRecord(tx, input.recordId);
-  const decision = manualOutboundDecision(record, input.sentAt);
-  const now = new Date();
-  const answered = decision === "answered";
-
-  await tx.update(crmRecords).set({
-    lastOutboundAt: later(record.lastOutboundAt, input.sentAt),
-    lastInteractionAt: later(record.lastInteractionAt, input.sentAt),
-    updatedAt: now,
-  }).where(eq(crmRecords.id, record.id));
-
-  await appendCrmEvent(tx, {
-    personId: record.personId,
-    crmRecordId: record.id,
-    pipelineId: record.pipelineId,
-    eventType: "message.recorded",
-    actorType: input.actorType,
-    actorRef: input.actorRef,
-    toData: { messageId: message.id, channel: input.channel, direction: "outbound", sentAt: input.sentAt },
-    meta: { conversationId: conversation.id, decision, idempotencyKey: message.idempotencyKey, ...input.meta },
-    contextVersion: record.contextVersion,
-  });
-  if (answered) {
-    await interruptActiveSequenceRunInTransaction(tx, {
-      recordId: record.id,
-      reason: input.reason,
-      contextVersion: record.contextVersion,
-    });
-    await tx.update(crmDrafts).set({ status: "stale", updatedAt: now }).where(and(
-      eq(crmDrafts.crmRecordId, record.id),
-      inArray(crmDrafts.status, ["generating", "awaiting_review", "failed"]),
-    ));
-    await settleAnsweredRecordInTransaction(tx, record, input);
-  }
-  return { conversation, message, duplicate: false, decision };
-}

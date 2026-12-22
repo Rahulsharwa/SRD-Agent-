@@ -36,14 +36,3 @@ export function crmChannelSendProvider(channel: CrmChannel): "gmail" | "unipile"
       return "unipile";
   }
 }
-
-/** Whether a message on this channel carries a subject line. */
-export function crmChannelHasSubject(channel: CrmChannel): boolean {
-  switch (channel) {
-    case "email":
-      return true;
-    case "linkedin":
-    case "whatsapp":
-      return false;
-  }
-}

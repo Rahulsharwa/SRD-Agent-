@@ -19,9 +19,6 @@ import { cn } from "@/utils/cn";
  * through the prompt registry and traceGeneration like every model call.
  */
 
-export const AI_ICON = RiSparkling2Fill;
-export const AI_ICON_LINE = RiSparkling2Line;
-
 /** Marks content an AI wrote or decided. `detail` (model, time, reason) shows on hover. */
 export function AiBadge({
   label = "AI",

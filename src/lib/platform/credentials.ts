@@ -230,19 +230,6 @@ export async function disconnectPlatformIntegration(key: PlatformKey): Promise<v
   cache.delete(cacheKey(key));
 }
 
-/**
- * Organizations that have `key` connected — for webhooks and workers that
- * must find which organization owns an inbound event. Runs outside any scope; callers then resolve the
- * credentials per organization inside runInOrganization(orgId, …).
- */
-export async function listOrganizationsWithPlatform(key: PlatformKey): Promise<string[]> {
-  const rows = await db
-    .select({ organizationId: gridProviders.organizationId })
-    .from(gridProviders)
-    .where(and(eq(gridProviders.key, rowKey(key)), eq(gridProviders.enabled, true)));
-  return rows.map((row) => row.organizationId);
-}
-
 function normalize<K extends PlatformKey>(key: K, raw: Record<string, string>): PlatformCredentials[K] {
   const text = (name: string) => (raw[name] ?? "").trim();
   if (key === "google") {

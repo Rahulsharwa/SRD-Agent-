@@ -1,5 +1,5 @@
-import type { GridColumn } from "@/lib/grid/schema";
-import type { IntegrationOutputConfig } from "@/lib/grid/types";
+
+
 import { APOLLO } from "./apollo/definition";
 import { CLEANLIST } from "./cleanlist/definition";
 import { COMPANYENRICH } from "./companyenrich/definition";
@@ -17,12 +17,7 @@ import { SEMRUSH } from "./semrush/definition";
 import { ROCKETREACH } from "./rocketreach/definition";
 import { SIMILARWEB } from "./similarweb/definition";
 import { ZEROBOUNCE } from "./zerobounce/definition";
-import type {
-  ActionCategory,
-  InputValueType,
-  IntegrationActionDefinition,
-  IntegrationDefinition,
-} from "./types";
+import type { ActionCategory, InputValueType, IntegrationActionDefinition, IntegrationDefinition } from "./types";
 
 export const ACTION_CATEGORIES: ReadonlyArray<{ key: ActionCategory; name: string }> = [
   { key: "ai", name: "AI" },
@@ -65,21 +60,6 @@ export function getIntegrationAction(
   actionKey: string,
 ): IntegrationActionDefinition | null {
   return getIntegration(integrationKey)?.actions.find((action) => action.key === actionKey) ?? null;
-}
-
-export function compatibleColumns(
-  input: IntegrationActionDefinition["inputs"][number],
-  columns: Pick<GridColumn, "type" | "config">[],
-) {
-  return columns.filter((column) => {
-    if (column.type !== "integration_output") {
-      return input.acceptedColumnTypes.some((type) => type === column.type);
-    }
-    const config = column.config as IntegrationOutputConfig;
-    const valueType = config.valueType ?? getIntegrationAction(config.integrationKey, config.actionKey)
-      ?.outputs.find((output) => output.key === config.outputKey)?.columnType ?? "text";
-    return input.acceptedColumnTypes.some((type) => type === valueType);
-  });
 }
 
 /** Runtime guardrail for row values before any paid provider request is made. */

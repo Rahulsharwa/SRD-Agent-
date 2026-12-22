@@ -397,35 +397,6 @@ export function FilterField({ label, hint, children }: { label: string; hint?: s
   );
 }
 
-/** Removable chips for the filters that are set, so they stay visible with the popover closed. */
-export function ActiveFilterChips({ chips, onClearAll }: { chips: { key: string; label: string; onRemove: () => void }[]; onClearAll?: () => void }) {
-  if (chips.length === 0) return null;
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {chips.map((chip) => (
-        <span key={chip.key} className="inline-flex h-6 max-w-full items-center gap-1 rounded-md bg-bg-weak-50 pl-2 pr-1 text-label-xs text-text-sub-600 ring-1 ring-inset ring-stroke-soft-200">
-          <span className="truncate" title={chip.label}>{chip.label}</span>
-          <button
-            type="button"
-            onClick={chip.onRemove}
-            aria-label={`Remove filter: ${chip.label}`}
-            className="flex size-4 shrink-0 items-center justify-center rounded text-text-soft-400 outline-none transition hover:bg-bg-white-0 hover:text-text-strong-950 focus-visible:ring-2 focus-visible:ring-primary-base"
-          >
-            <svg viewBox="0 0 24 24" fill="none" className="size-3" aria-hidden="true">
-              <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" />
-            </svg>
-          </button>
-        </span>
-      ))}
-      {onClearAll && chips.length > 1 && (
-        <button type="button" onClick={onClearAll} className="h-6 rounded-md px-1.5 text-label-xs text-primary-base outline-none hover:underline focus-visible:underline">
-          Clear all
-        </button>
-      )}
-    </div>
-  );
-}
-
 /** "20 of 1,224" — the list footer's count. */
 export function ListCount({ shown, total, noun, loading }: { shown: number; total?: number | null; noun: string; loading?: boolean }) {
   if (loading && shown === 0) return <Skeleton className="h-3.5 w-20" />;
@@ -605,16 +576,6 @@ export function DraftChip({ label = "AI draft" }: { label?: string }) {
         <path d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9L12 2zm7 12l.9 2.1L22 17l-2.1.9L19 20l-.9-2.1L16 17l2.1-.9L19 14z" />
       </svg>
       {label}
-    </span>
-  );
-}
-
-/** A quiet meta item (step label, mailbox, campaign) beside the chips. */
-export function RowMeta({ icon: Icon, children, title, keep }: { icon?: ComponentType<{ className?: string }>; children: ReactNode; title?: string; /** Keep whole; its neighbours truncate first. */ keep?: boolean }) {
-  return (
-    <span className={cn("inline-flex min-w-0 max-w-full items-center gap-1 text-paragraph-xs text-text-soft-400", keep && "shrink-0")} title={title}>
-      {Icon && <Icon className="size-3.5 shrink-0" aria-hidden="true" />}
-      <span className="truncate">{children}</span>
     </span>
   );
 }

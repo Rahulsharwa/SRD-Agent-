@@ -26,8 +26,3 @@ export function storableV2Output(output: V2Output): StoredV2Output {
     },
   };
 }
-
-/** A sha256 of the approved text, so an edit after approval is detectable (package README, data routing). */
-export function v2TextHash(subject: string, bodyText: string) {
-  return createHash("sha256").update(`${subject}\n\n${bodyText}`).digest("hex");
-}

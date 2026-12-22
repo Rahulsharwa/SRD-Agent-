@@ -127,10 +127,3 @@ export async function crmFetch<T = unknown>(path: string, init?: RequestInit): P
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong. Please try again.";
 }
-
-export function badgeClass(value: string): string {
-  if (value === "customer" || value === "sent") return "bg-success-lighter text-success-dark";
-  if (value === "interested" || value === "draft") return "bg-information-lighter text-information-dark";
-  if (value === "not_interested" || value === "error") return "bg-error-lighter text-error-dark";
-  return "bg-bg-weak-50 text-text-sub-600";
-}

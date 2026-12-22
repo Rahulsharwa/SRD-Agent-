@@ -41,13 +41,6 @@ const httpStatusFromBody = (body: unknown): number | undefined => {
   return undefined;
 };
 
-/** The HTTP status a Unipile SDK or axios error carries, if any. */
-export const httpStatusOf = (err: unknown): number | undefined => {
-  if (!err || typeof err !== "object") return undefined;
-  const withBody = err as ErrorWithBody;
-  return withBody.response?.status ?? httpStatusFromBody(withBody.body);
-};
-
 export function serializeError(err: unknown): string {
   if (!(err instanceof Error)) return String(err);
 

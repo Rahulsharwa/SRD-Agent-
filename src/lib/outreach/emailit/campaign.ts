@@ -72,12 +72,6 @@ export async function recordCampaignConsent(campaignId: string, evidence: string
   return rows.length;
 }
 
-export async function emailitPermissionForCampaign(campaignId: string, email: string) {
-  const [row] = await db.select({ consent: outreachLeads.emailitConsent }).from(outreachLeads).innerJoin(people, eq(people.id, outreachLeads.personId))
-    .where(and(leadsInOrg(), inOrg(people), eq(outreachLeads.campaignId, campaignId), sql`lower(${people.email}) = ${email.trim().toLowerCase()}`));
-  return permittedEmailitRecipient(row?.consent ?? null, email);
-}
-
 export async function findEmailitEnrollment(mailboxId: string, route: string) {
   const [row] = await db.select({ lead: outreachLeads, campaign: outreachCampaigns, email: people.email, company: outreachLeads.company })
     .from(outreachLeads).innerJoin(outreachCampaigns, eq(outreachLeads.campaignId, outreachCampaigns.id))

@@ -348,23 +348,3 @@ export async function answerMeetingOutcome(input: {
     return { meetingId: meeting.id, outcome: input.outcome, stageMoved: move.moved, stageNote: move.moved ? null : move.reason };
   });
 }
-
-/** A record's meetings, newest first, for its page. */
-export async function listRecordMeetings(recordId: string) {
-  return db
-    .select({
-      id: crmMeetings.id,
-      provider: crmMeetings.provider,
-      status: crmMeetings.status,
-      startAt: crmMeetings.startAt,
-      endAt: crmMeetings.endAt,
-      bookedAt: crmMeetings.bookedAt,
-      cancelledAt: crmMeetings.cancelledAt,
-      outcome: crmMeetings.outcome,
-      outcomeAt: crmMeetings.outcomeAt,
-      outcomeBy: crmMeetings.outcomeBy,
-    })
-    .from(crmMeetings)
-    .where(and(inOrg(crmMeetings), eq(crmMeetings.crmRecordId, recordId)))
-    .orderBy(desc(crmMeetings.startAt));
-}

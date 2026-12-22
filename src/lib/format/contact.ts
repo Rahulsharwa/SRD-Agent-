@@ -12,5 +12,3 @@ export function relativeTime(date: string | Date | null): string {
 export function fullName(first: string | null, last: string | null): string {
   return [first, last].filter(Boolean).join(" ") || "—";
 }
-
-export const CONFIDENCE_REVIEW_THRESHOLD_CLIENT = 0.7;

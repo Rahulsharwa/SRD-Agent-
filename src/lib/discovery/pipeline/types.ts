@@ -89,8 +89,6 @@ export type EmailCheck = { email: string; status: string; subStatus: string; che
 
 /** Per-phase switches, stored in the campaign's keyword config. Default: all on. */
 export type PipelineSwitches = Record<PipelinePhase, boolean>;
-export const DEFAULT_SWITCHES: PipelineSwitches = { enrich: true, verify: true, research: true, sync: true };
-
 export function pipelineSwitches(value: unknown): PipelineSwitches {
   const given = value && typeof value === "object" ? value as Partial<Record<PipelinePhase, unknown>> : {};
   return Object.fromEntries(PIPELINE_PHASES.map((phase) => [phase, given[phase] !== false])) as PipelineSwitches;

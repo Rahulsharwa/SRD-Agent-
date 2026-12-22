@@ -69,10 +69,6 @@ export const V2_ACTION_RULES: Record<V2AgentId, Record<string, ActionRule>> = {
   },
 };
 
-/** Actions that produce an email draft, per agent. */
-export const draftAction = (agent: V2AgentId) =>
-  Object.entries(V2_ACTION_RULES[agent]).find(([, rule]) => rule.draft)?.[0] ?? null;
-
 /** Decisions that protect the person and are applied even from a preview-shaped run. */
 export const PROTECTIVE_ACTIONS: ReadonlySet<string> = new Set(["suppress", "block_address", "stop"]);
 

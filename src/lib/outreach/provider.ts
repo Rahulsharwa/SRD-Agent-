@@ -1,13 +1,11 @@
 import "server-only";
 
 import { emailitReplyAddress } from "@/lib/scheduling/emailRouting";
-import { sendEmail, type SendEmailParams } from "./gmail";
+import type { SendEmailParams } from "./gmail";
 import { EmailSendError } from "./sendErrors";
 import { sendEmailit } from "./emailit/api";
 import { usableEmailitMailbox } from "./emailit/campaign";
 import { providerAccountId } from "./sendAttempts";
-
-export const GoogleWorkspaceProvider = { sendEmail, sendReply: sendEmail };
 
 export const EmailitProvider = {
   /** The account a send goes through: mailbox + key fingerprint (sendAttempts.ts). */

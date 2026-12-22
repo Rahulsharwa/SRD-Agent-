@@ -159,11 +159,6 @@ export function parseBoardFilterParams(params: URLSearchParams): BoardFilters {
   });
 }
 
-/** Two configs are the same view (for "unsaved changes"). */
-export function sameViewConfig(a: BoardViewConfig, b: BoardViewConfig): boolean {
-  return JSON.stringify(normalizeViewConfig(a)) === JSON.stringify(normalizeViewConfig(b));
-}
-
 /**
  * The views a new organization starts with, by sub-stage key so they fit
  * any organization's pipeline: leads who are interested but have not booked
