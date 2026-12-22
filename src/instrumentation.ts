@@ -90,3 +90,16 @@ export async function register() {
 
   markWorkersStarted(true);
 }
+
+// Every server error: one JSON line for OCI Logging (route template, digest,
+// commit; no message, which can carry a person's data) and a count for
+// /api/metrics. src/lib/runtime/requestErrors.ts.
+export async function onRequestError(
+  error: unknown,
+  request: { method?: string },
+  context: { routePath?: string; routeType?: string; routerKind?: string },
+) {
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  const { recordRequestError } = await import("./lib/runtime/requestErrors");
+  recordRequestError({ error, method: request.method, routePath: context.routePath, routeType: context.routeType, routerKind: context.routerKind });
+}

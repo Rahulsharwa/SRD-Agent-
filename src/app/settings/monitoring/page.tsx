@@ -2,6 +2,8 @@ import { Callout } from "@/components/settings/SettingsKit";
 import { SettingsPage } from "@/components/settings/SettingsPage";
 import { can, isPlatformOperator, requirePageOrgContext } from "@/lib/auth/context";
 import { monitoringView, type MonitoringViewRow } from "@/lib/monitoring/checks.server";
+import { problemRate, type EmailDay } from "@/lib/monitoring/emailStats";
+import { emailitDays } from "@/lib/monitoring/emailStats.server";
 import { CHECKS } from "@/lib/monitoring/rules";
 import { cn } from "@/utils/cn";
 
@@ -55,6 +57,59 @@ function Checks({ title, rows, showOrganization, empty }: { title: string; rows:
   );
 }
 
+const COLUMNS: { key: keyof Omit<EmailDay, "day">; label: string }[] = [
+  { key: "firstTouch", label: "First emails" },
+  { key: "followUps", label: "Follow-ups" },
+  { key: "delivered", label: "Delivered" },
+  { key: "bounced", label: "Bounced" },
+  { key: "complaints", label: "Complaints" },
+  { key: "replies", label: "Replies" },
+  { key: "unsubscribes", label: "Unsubscribes" },
+  { key: "uncertain", label: "Uncertain" },
+];
+
+function EmailitDelivery({ days }: { days: EmailDay[] }) {
+  const total = (key: (typeof COLUMNS)[number]["key"]) => days.reduce((n, d) => n + d[key], 0);
+  const active = days.filter((d) => COLUMNS.some((c) => d[c.key] > 0));
+  const rate = problemRate(days);
+  return (
+    <section className="space-y-2">
+      <h2 className="text-label-md text-text-strong-950">Emailit delivery, last {days.length} days</h2>
+      {active.length === 0 ? <p className="text-paragraph-sm text-text-sub-600">Nothing was sent through Emailit in this time.</p> : (
+        <>
+          <p className="text-paragraph-sm text-text-sub-600">
+            {total("firstTouch") + total("followUps")} sent, {total("delivered")} delivered
+            {rate === null ? "" : `; bounces and complaints ${rate}% of those reached`}. Days with no activity are left out.
+          </p>
+          <div className="overflow-x-auto rounded-xl ring-1 ring-inset ring-stroke-soft-200">
+            <table className="w-full min-w-[40rem] text-paragraph-sm">
+              <thead className="text-left text-label-xs text-text-sub-600">
+                <tr className="border-b border-stroke-soft-200">
+                  <th scope="col" className="px-3 py-2 font-medium">Day</th>
+                  {COLUMNS.map((c) => <th key={c.key} scope="col" className="px-3 py-2 text-right font-medium">{c.label}</th>)}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stroke-soft-200 tabular-nums">
+                {active.map((d) => (
+                  <tr key={d.day}>
+                    <th scope="row" className="whitespace-nowrap px-3 py-2 text-left font-normal text-text-strong-950">{d.day}</th>
+                    {COLUMNS.map((c) => (
+                      <td key={c.key} className={cn("px-3 py-2 text-right",
+                        d[c.key] === 0 ? "text-text-soft-400" : (c.key === "bounced" || c.key === "complaints" || c.key === "uncertain") ? "text-warning-dark" : "text-text-strong-950")}>
+                        {d[c.key]}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 export default async function Page() {
   const ctx = await requirePageOrgContext();
   if (!can(ctx, { integrations: ["manage"] })) {
@@ -63,12 +118,13 @@ export default async function Page() {
     </SettingsPage>;
   }
   const operator = await isPlatformOperator(ctx);
-  const view = await monitoringView(ctx.organizationId, operator);
+  const [view, emailit] = await Promise.all([monitoringView(ctx.organizationId, operator), emailitDays(14)]);
   return (
-    <SettingsPage title="Monitoring" description="Checked every minute: stuck or duplicate sends, uncertain emails, dead letters, Baserow sync backlog and freshness, failed credentials.">
+    <SettingsPage title="Monitoring" description="Checked every minute: stuck or duplicate sends, uncertain emails, dead letters, Baserow sync backlog and freshness, failed credentials, database backups.">
       <div className="space-y-6">
-        <Callout tone="info">Problems are recorded here and in the server log. Email alerts are not sent.</Callout>
+        <Callout tone="info">Problems are recorded here and in the server log. When the platform has an alert address (ALERT_EMAIL_TO), its operator is emailed when a check gets worse, at most once an hour per check.</Callout>
         <Checks title="This organization" rows={view.organization} empty="No problems found." />
+        <EmailitDelivery days={emailit} />
         {operator && <Checks title="Platform" rows={view.platform} empty="Platform checks have not run yet. They run every minute in production." />}
         {operator && <Checks title="Other organizations" rows={view.others} showOrganization empty="No problems in other organizations." />}
       </div>

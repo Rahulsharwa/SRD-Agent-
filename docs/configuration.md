@@ -349,6 +349,28 @@ mailboxes, which send through Gmail. Setup steps:
 | **Example** | `AUTH_EMAIL_FROM="Workspace <auth@yourdomain.com>"` |
 | **Read in** | `src/lib/auth/email.ts` |
 
+## Monitoring and alerts
+
+### `ALERT_EMAIL_TO`
+
+| | |
+|---|---|
+| **Required?** | No. Without it nobody is emailed; problems still show on Settings → Monitoring and in the log. |
+| **Default** | None. |
+| **What it does** | The platform operator's address. When a monitoring check gets worse (a duplicate send, a stuck send, a failed or old backup, a stopped worker…), one email goes here, at most once an hour per check, naming the runbook row (`docs/deploy-oci.md` §9). Sent like auth email (Emailit or Resend, from `AUTH_EMAIL_FROM`). |
+| **Example** | `ALERT_EMAIL_TO=ops@yourdomain.com` |
+| **Read in** | `src/lib/monitoring/checks.server.ts` |
+
+### `METRICS_TOKEN`
+
+| | |
+|---|---|
+| **Required?** | Only for `/api/metrics` (OCI Monitoring). Without it, or shorter than 24 characters, the endpoint answers 404. |
+| **Default** | None. |
+| **What it does** | The bearer token `scripts/oci/post-metrics.sh` sends to read `/api/metrics`. A request that came through Cloudflare is refused even with it, so the metrics are readable only from inside the network. |
+| **How to get it** | `openssl rand -hex 32`, kept in Vault. |
+| **Read in** | `src/app/api/metrics/route.ts` |
+
 ## Google sign-in
 
 Adds a "Continue with Google" button. Setup steps:

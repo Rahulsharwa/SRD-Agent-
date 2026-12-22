@@ -32,6 +32,8 @@ export const monitoringChecks = pgTable("monitoring_checks", {
   /** When it stopped being ok; null while ok. */
   firstFailedAt: timestamp("first_failed_at", { withTimezone: true }),
   checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+  /** When ALERT_EMAIL_TO was last emailed about this check (src/lib/monitoring/alerts.ts). */
+  lastAlertedAt: timestamp("last_alerted_at", { withTimezone: true }),
 }, (t) => [
   uniqueIndex("monitoring_checks_key_org_uq").on(t.checkKey, sql`coalesce(${t.organizationId}, '00000000-0000-0000-0000-000000000000'::uuid)`),
   index("monitoring_checks_org_idx").on(t.organizationId, t.status),

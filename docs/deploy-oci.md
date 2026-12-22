@@ -12,10 +12,8 @@ the files they run (`docker-compose.oci.yml`, `docker-compose.oci-db.yml`,
 `docker/postgres/`, `scripts/oci/`, `.github/workflows/deploy.yml` and
 `backup.yml`).
 
-> **Status (22 Dec 2026).** The app VM, deploy and rollback, and the
-> database VM with its backups, drill and recovery are in place.
-> `/api/metrics` with `scripts/oci/post-metrics.sh` and the alert emails
-> are being built next; §9 says so until they land.
+> **Status (22 Dec 2026).** Everything here is in the repository; none of
+> it has run on OCI yet. The first real deploy will show what needs tuning.
 
 ```
 Internet ── Cloudflare (DNS, WAF, TLS) ── OCI Load Balancer (public subnet, 443)
@@ -176,6 +174,7 @@ sudo dnf install -y dnf-plugins-core python3-pip
 sudo dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo
 sudo dnf install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
 sudo systemctl enable --now docker
+sudo dnf install -y jq            # post-metrics.sh and the backup scripts read JSON
 sudo pip3 install oci-cli          # fetch-secrets.sh and the metrics timer use the instance principal
 sudo mkdir -p /opt/agentsdr && sudo chmod 750 /opt/agentsdr
 ```
@@ -227,7 +226,9 @@ Backups, the weekly drill and recovery: §8 and `docker/postgres/README.md`.
 4. Record the VM's SSH host key for GitHub: `ssh-keyscan -t ed25519 localhost`
    (on the VM) → the `OCI_APP_HOST_KEY` secret, without the leading host name.
 
-The first deploy (§7) brings the app up.
+The first deploy (§7) brings the app up and copies `post-metrics.sh` and
+`systemd/` to `/opt/agentsdr`. Then turn on the metrics (§9):
+`sudo cp /opt/agentsdr/systemd/agentsdr-metrics.* /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now agentsdr-metrics.timer`.
 
 ## 5. Load balancer and Cloudflare
 
@@ -338,21 +339,48 @@ risky work.
 
 ## 9. Monitoring and alerts
 
-> *Coming next:* the files this section uses are not in the repository yet.
-
-- **Health**: the load balancer checks `/api/health/ready`; UptimeRobot (free)
-  checks `https://app.example.com/api/health/live` every 5 minutes from outside.
-- **App metrics**: a systemd timer on the app VM (`scripts/oci/post-metrics.sh`)
-  reads `/api/metrics` every minute and posts it to OCI Monitoring, namespace
-  `agentsdr` (queue depths and ages, sends by outcome, uncertain sends,
-  dead letters, AI calls, errors and cost, 5xx count).
+- **Health**: the load balancer checks `/api/health/ready`. UptimeRobot
+  (free; create the monitor yourself) checks
+  `https://app.example.com/api/health/live` every 5 minutes from outside and
+  emails you when it stops answering.
+- **The app's own checks** (Settings → Monitoring, every minute): stuck,
+  uncertain or duplicate sends, dead letters, workers, Baserow, connections,
+  storage, WAL archive, backups, the restore drill. When one gets worse, the
+  address in `ALERT_EMAIL_TO` is emailed (through Resend or Emailit, at most
+  once an hour per check), naming the runbook row below. The same page shows
+  each organization's Emailit delivery per day.
+- **App metrics**: `agentsdr-metrics.timer` on the app VM runs
+  `scripts/oci/post-metrics.sh` every minute. It reads `/api/metrics` (the
+  `METRICS_TOKEN` bearer; refused through Cloudflare) and posts it to OCI
+  Monitoring, namespace `agentsdr`, with the instance principal:
+  - `queue_pending` and `queue_oldest_minutes` per queue;
+  - `sends_last_hour` per outcome;
+  - AI calls, errors and USD cost per provider in the last hour (`ai_*`);
+  - `check_severity` (0 ok, 1 warning, 2 critical) and `check_failing` per
+    check;
+  - `request_errors_5m`, `ready`, `database_up` and `metrics_scrape_ok`.
 - **Logs**: the Oracle Cloud Agent's *Custom Logs Monitoring* plugin (the
   unified agent) ships `/var/lib/docker/containers/*/*-json.log` to a log
-  group `agentsdr`. The app writes one JSON line per server error.
-- **Alarms** (OCI Monitoring → Notifications topic `agentsdr-alerts`, your
-  email) and the app's own checks (Settings → Monitoring, emailed through
-  Resend to `ALERT_EMAIL_TO` when one gets worse). Each alert names the
-  section below that says what to do.
+  group `agentsdr`. The app writes one JSON line per server error
+  (`"event":"request_error"`, the route template, digest and commit; never the
+  message).
+- **Alarms** (OCI Monitoring → Alarm definitions, all to the Notifications
+  topic `agentsdr-alerts` with your email). Suggested, each pointing at the
+  runbook row:
+
+  | Alarm | Query (namespace `agentsdr`) | Severity |
+  | --- | --- | --- |
+  | Not ready | `ready[1m].max() < 1` for 2 min, or `metrics_scrape_ok[1m].absent()` | critical |
+  | Duplicate send | `check_severity[1m]{check = "email.duplicate_send"}.max() >= 2` | critical |
+  | Send stuck | `check_severity[1m]{check = "email.stuck_send"}.max() >= 2` | critical |
+  | Backup too old | `check_severity[5m]{check = "database.backup"}.max() >= 1` | warning |
+  | WAL archive failing | `check_severity[5m]{check = "database.wal_archive"}.max() >= 2` | critical |
+  | Queue too old | `queue_oldest_minutes[5m].max() > 60` | warning |
+  | 5xx rate | `request_errors_5m[5m].max() > 20` | warning |
+  | AI spend | `ai_cost_usd_last_hour[1h].max() > <your hourly budget>` | warning |
+
+  Add the free VM metrics too (namespace `oci_computeagent`: disk, memory)
+  at 80 %.
 
 ### Runbook
 

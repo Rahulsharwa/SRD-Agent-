@@ -93,7 +93,7 @@ jobs:
         if: inputs.suite == 'full'
         run: |
           for script in v2-reply-agent v2-campaign-live referral-campaign-thread crm-auto-follow-ups follow-up-min-gap \
-                        imports-lists recovery-offboarding suppression-scopes meeting-scheduling discovery-execution; do
+                        imports-lists recovery-offboarding suppression-scopes meeting-scheduling discovery-execution monitoring-alerts; do
             echo "::group::$script"
             bun run --conditions=react-server "scripts/e2e/$script.ts"
             echo "::endgroup::"

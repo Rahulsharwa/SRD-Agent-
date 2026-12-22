@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { suppressionFreshness } from "@/lib/suppression/freshness.server";
 import { runInOrganization } from "@/lib/tenancy/scope";
 import * as rules from "./rules";
+import { ALERT_INTERVAL_MINUTES, alertEmail } from "./alerts";
 import { CHECKS, type CheckResult } from "./rules";
 import { monitoringChecks, type MonitoringCheckRow } from "./schema";
 
@@ -156,6 +157,7 @@ export async function runMonitoringChecks(now = new Date()): Promise<{ checked: 
 
 async function store(measured: Measured[], now: Date) {
   let alerts = 0;
+  const worsened: Measured[] = [];
   const existing = await db.select().from(monitoringChecks);
   const keyOf = (key: string, organizationId: string | null) => `${key}|${organizationId ?? ""}`;
   const before = new Map(existing.map((row) => [keyOf(row.checkKey, row.organizationId), row]));
@@ -169,10 +171,12 @@ async function store(measured: Measured[], now: Date) {
     const failing = result.status === "warning" || result.status === "critical";
     if (failing && worse(result.status, previous)) {
       alerts += 1;
+      worsened.push({ key, organizationId, result });
       console.error(`[monitoring] ${result.status.toUpperCase()} ${key}${organizationId ? ` org=${organizationId}` : ""}: ${result.message}`);
     }
     await upsert(key, organizationId, result, failing ? (previous?.firstFailedAt ?? now) : null, now);
   }
+  await emailAlerts(worsened);
   // An organization's failing row whose condition cleared (it no longer measures anything) goes back to ok.
   for (const row of existing) {
     if (!row.organizationId || !PER_ORG.includes(row.checkKey) || seen.has(keyOf(row.checkKey, row.organizationId)) || row.status === "ok") continue;
@@ -181,6 +185,44 @@ async function store(measured: Measured[], now: Date) {
   }
   const failing = measured.filter((m) => m.result.status === "warning" || m.result.status === "critical").length;
   return { checked: measured.length, failing, alerts };
+}
+
+/**
+ * One email per worsened check to ALERT_EMAIL_TO, at most once an hour per
+ * check across every organization and instance: the hour is claimed in the
+ * database before sending. Sent through the platform mailer (Emailit or
+ * Resend; the log when neither is set). A failed send is logged, never thrown.
+ */
+async function emailAlerts(worsened: Measured[]) {
+  const to = process.env.ALERT_EMAIL_TO?.trim();
+  if (!to || !worsened.length) return;
+  const byKey = new Map<string, Measured[]>();
+  for (const item of worsened) byKey.set(item.key, [...(byKey.get(item.key) ?? []), item]);
+  const orgIds = [...new Set(worsened.map((w) => w.organizationId).filter((id): id is string => Boolean(id)))];
+  const names = new Map(orgIds.length
+    ? (await db.select({ id: organizations.id, name: organizations.name }).from(organizations).where(inArray(organizations.id, orgIds))).map((o) => [o.id, o.name])
+    : []);
+  const { sendAuthEmail } = await import("@/lib/auth/email");
+  for (const [key, items] of byKey) {
+    // Claim the hour: stamp this check's rows unless one was stamped within it.
+    const claimed = await db.execute<{ id: string }>(sql`
+      update monitoring_checks set last_alerted_at = now()
+      where check_key = ${key}
+        and not exists (select 1 from monitoring_checks recent where recent.check_key = ${key}
+                        and recent.last_alerted_at > now() - make_interval(mins => ${ALERT_INTERVAL_MINUTES}))
+      returning id`);
+    if (!claimed.length) continue;
+    const label = Object.values(CHECKS).find((c) => c.key === key)?.label ?? key;
+    const email = alertEmail({
+      key, label, appUrl: process.env.NEXT_PUBLIC_APP_URL ?? process.env.APP_URL ?? null,
+      items: items.map((i) => ({ status: i.result.status, message: i.result.message, organization: i.organizationId ? (names.get(i.organizationId) ?? "an organization") : null })),
+    });
+    try {
+      await sendAuthEmail({ to, ...email });
+    } catch (error) {
+      console.error(`[monitoring] alert email for ${key} failed: ${error instanceof Error ? error.message : error}`);
+    }
+  }
 }
 
 const RANK = { ok: 0, unknown: 0, warning: 1, critical: 2 } as const;

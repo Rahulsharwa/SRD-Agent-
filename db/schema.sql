@@ -3996,6 +3996,7 @@ CREATE TABLE public.monitoring_checks (
     detail jsonb,
     first_failed_at timestamp with time zone,
     checked_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_alerted_at timestamp with time zone,
     CONSTRAINT monitoring_checks_status_check CHECK ((status = ANY (ARRAY['ok'::text, 'warning'::text, 'critical'::text, 'unknown'::text])))
 );
 

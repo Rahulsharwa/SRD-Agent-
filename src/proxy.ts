@@ -57,6 +57,8 @@ const PUBLIC = [
   // script: this process's own state only, never organization data.
   "/api/health/live",
   "/api/health/ready",
+  // Token-checked and refused through Cloudflare (src/app/api/metrics/route.ts).
+  "/api/metrics",
 ];
 
 /**

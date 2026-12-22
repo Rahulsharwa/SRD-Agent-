@@ -111,7 +111,7 @@ jobs:
 
       - name: Ship the compose file and scripts
         run: |
-          tar -czf - docker-compose.oci.yml -C scripts/oci deploy-remote.sh fetch-secrets.sh \
+          tar -czf - docker-compose.oci.yml -C scripts/oci deploy-remote.sh fetch-secrets.sh post-metrics.sh systemd \
             | ssh app 'sudo mkdir -p /opt/agentsdr && sudo tar -xzf - -C /opt/agentsdr'
 
       - name: Deploy by digest (the VM rolls back itself on failure)
