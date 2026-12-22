@@ -8,7 +8,8 @@ import { runBackgroundPass } from "@/lib/runtime/backgroundPass";
  * scheduled function netlify/functions/background-tick.mts with
  * `Authorization: Bearer <CRON_SECRET>`; proxy.ts lets that header through
  * (CRON_PATHS) and this checks it again. Without CRON_SECRET it refuses
- * everyone. A second call in the same minute does nothing.
+ * everyone. A second call in the same minute does nothing. Vercel Cron
+ * calls with GET and the same Bearer header (docs/deploy-vercel.md).
  */
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -27,3 +28,6 @@ export async function POST(request: NextRequest) {
   if (result.ran && result.steps.some((s) => !s.ok)) console.error("[background-pass]", JSON.stringify(result));
   return NextResponse.json(result);
 }
+
+/** Vercel Cron sends GET; the same secret, the same pass. */
+export const GET = POST;

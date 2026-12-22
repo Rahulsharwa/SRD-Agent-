@@ -17,6 +17,7 @@ describe("background work", () => {
       { NETLIFY: "true" },
       { AWS_LAMBDA_FUNCTION_NAME: "___netlify-server-handler" },
       { NETLIFY_FUNCTIONS_TOKEN: "x" },
+      { VERCEL: "1" },
       { SITE_ID: "abc", DEPLOY_ID: "def" },
     ]) {
       expect(isServerlessRuntime(env)).toBe(true);

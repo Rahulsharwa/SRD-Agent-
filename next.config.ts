@@ -5,7 +5,8 @@ const nextConfig: NextConfig = {
   // The Docker image runs the standalone server. Netlify's Next.js runtime
   // packages the app itself and must not get a standalone build
   // (docs/deploy-netlify.md); Netlify sets NETLIFY=true during its builds.
-  output: process.env.NETLIFY === "true" ? undefined : "standalone",
+  // Vercel packages its own functions the same way (docs/deploy-vercel.md).
+  output: process.env.NETLIFY === "true" || process.env.VERCEL === "1" ? undefined : "standalone",
 
   // A second dev server beside the usual one (e.g. the demo, DEMO_MODE=true,
   // on its own database) needs its own build directory: two `next dev` in one

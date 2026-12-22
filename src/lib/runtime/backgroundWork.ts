@@ -10,7 +10,8 @@
  *
  * - detected: Netlify functions (`NETLIFY`, `NETLIFY_FUNCTIONS_TOKEN`,
  *   `SITE_ID` with `DEPLOY_ID`) and any AWS Lambda (`AWS_LAMBDA_FUNCTION_NAME`,
- *   which Netlify functions also set);
+ *   which Netlify functions also set), and Vercel (`VERCEL`, set in its
+ *   builds and functions);
  * - explicit: `BACKGROUND_WORKERS=false` on any deployment that leaves the
  *   work to another instance (docs/deploy-netlify.md: Netlify serves the
  *   web app, a worker container runs the loops).
@@ -30,7 +31,8 @@ export function isServerlessRuntime(env: Environment = process.env): boolean {
     env.AWS_LAMBDA_FUNCTION_NAME
       || env.NETLIFY_FUNCTIONS_TOKEN
       || (env.NETLIFY && env.NETLIFY !== "false")
-      || (env.SITE_ID && env.DEPLOY_ID),
+      || (env.SITE_ID && env.DEPLOY_ID)
+      || (env.VERCEL && env.VERCEL !== "0"),
   );
 }
 
