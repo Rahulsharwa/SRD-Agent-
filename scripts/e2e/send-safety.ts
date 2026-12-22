@@ -96,7 +96,7 @@ async function main() {
     const campaign = async (org: string, name: string, extra: Partial<typeof outreachCampaigns.$inferInsert> = {}) =>
       (await db.insert(outreachCampaigns).values({ organizationId: org, name: `${name} ${tag}`, status: "active", sequence: SEQUENCE, ...extra }).returning())[0];
     const lead = async (org: string, campaignId: string, name: string, extra: Partial<typeof outreachLeads.$inferInsert> = {}) => {
-      const [person] = await db.insert(people).values({ organizationId: org, email: `${name}-${tag}@example.com`, firstName: name, fullName: name, source: "e2e" }).returning();
+      const [person] = await db.insert(people).values({ organizationId: org, email: `${name}-${tag}@send-safety.test`, firstName: name, fullName: name, source: "e2e" }).returning();
       return (await db.insert(outreachLeads).values({ personId: person.id, campaignId, sequenceStatus: "pending", ...extra }).returning())[0];
     };
     const queue = (mailboxId: string, leadId: string) => db.insert(outreachMailboxQueue).values({ mailboxId, leadId, position: 1 });
@@ -132,7 +132,7 @@ async function main() {
       assert.deepEqual({ ...seen!, worker: Boolean(seen!.worker) }, { attempts: 1, outcome: null, hash: (await emailOf(first.id)).payloadHash, status: "scheduled", worker: true });
       const email = await emailOf(first.id);
       assert.equal(email.status, "sent");
-      assert.equal(email.recipient, `first-${tag}@example.com`);
+      assert.equal(email.recipient, `first-${tag}@send-safety.test`);
       const [attempt] = await attemptsOf(email.id);
       assert.equal(attempt.outcome, "accepted");
       assert.equal(attempt.idempotencyKey, email.id);
@@ -190,7 +190,7 @@ async function main() {
 
     /** A send that went to Emailit `minutesAgo` and timed out, exactly as the scheduler leaves it. */
     const uncertainEmailitSend = async (name: string, minutesAgo: number, accountId = account) => {
-      const address = `${name}-${tag}@example.com`;
+      const address = `${name}-${tag}@send-safety.test`;
       const enrolled = await lead(orgA.id, viaEmailit.id, name, { emailitRoute: randomUUID(), mailboxId: emailitBox.id,
         emailitConsent: { email: address, evidence: "e2e", recordedAt: new Date().toISOString(), actorId: "e2e" } });
       const at = new Date(Date.now() - minutesAgo * MINUTE);
@@ -225,7 +225,7 @@ async function main() {
       assert.equal(posts.length, 1);
       assert.equal(posts[0].idempotencyKey, replay.email.id);
       assert.equal(posts[0].key, `Bearer ${KEY}`);
-      assert.deepEqual([posts[0].body?.to].flat(), [`replay-${tag}@example.com`]);
+      assert.deepEqual([posts[0].body?.to].flat(), [`replay-${tag}@send-safety.test`]);
       assert.equal(posts[0].body?.subject, "Hello replay");
       assert.equal(posts[0].body?.text, "First email for replay");
       assert.deepEqual(posts[0].body?.meta, { agentsdr_campaign_send_id: replay.email.id });
@@ -239,13 +239,13 @@ async function main() {
     });
     await check("plan §12 #29: the person's email changed after the timeout: nothing goes to either address, a person decides on the frozen send", async () => {
       const moved = await uncertainEmailitSend("moved", 10);
-      await db.update(people).set({ email: `moved-changed-${tag}@example.com` }).where(eq(people.id, moved.lead.personId!));
+      await db.update(people).set({ email: `moved-changed-${tag}@send-safety.test` }).where(eq(people.id, moved.lead.personId!));
       emailitCalls.length = 0;
       await reconcile();
       assert.equal(emailitCalls.filter((call) => call.method === "POST").length, 0, "no replay to the old address, no send to the new one");
       const email = await emailOf(moved.lead.id);
       assert.equal(email.status, "manual_review");
-      assert.equal(email.recipient, `moved-${tag}@example.com`, "the frozen recipient is kept");
+      assert.equal(email.recipient, `moved-${tag}@send-safety.test`, "the frozen recipient is kept");
       assert.equal((await leadOf(moved.lead.id)).currentStep, 0, "the lead does not move on a send nobody can confirm");
     });
     await check("a replay that times out again stays uncertain and is not sent a third time in the same pass", async () => {

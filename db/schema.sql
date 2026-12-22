@@ -107,6 +107,96 @@ CREATE TYPE public."SearchQueryStatus" AS ENUM (
 );
 
 --
+-- Name: api_usage_daily_baserow_enqueue(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.api_usage_daily_baserow_enqueue() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+   DECLARE r api_usage_daily%ROWTYPE;
+   BEGIN
+     IF TG_OP = 'DELETE' THEN r := OLD; ELSE r := NEW; END IF;
+     IF TG_OP = 'UPDATE' AND NEW.version = OLD.version THEN RETURN NULL; END IF;
+     PERFORM baserow_enqueue(r.organization_id, 'api_usage', 'campaigns',
+       'usage:' || r.provider || ':' || r.action || ':' || to_char(r.day, 'YYYY-MM-DD'),
+       CASE WHEN TG_OP = 'DELETE' THEN r.version + 1 ELSE r.version END,
+       CASE WHEN TG_OP = 'DELETE' THEN 'delete' ELSE 'upsert' END);
+     RETURN NULL;
+   END $$;
+
+--
+-- Name: baserow_bump_version(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.baserow_bump_version() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+   BEGIN
+     IF row(NEW.*) IS DISTINCT FROM row(OLD.*) AND NEW.version IS NOT DISTINCT FROM OLD.version THEN
+       NEW.version := OLD.version + 1;
+     END IF;
+     RETURN NEW;
+   END $$;
+
+--
+-- Name: baserow_enqueue(uuid, text, text, text, bigint, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.baserow_enqueue(p_org uuid, p_key text, p_purpose text, p_entity text, p_version bigint, p_op text) RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+   BEGIN
+     IF p_org IS NULL THEN RETURN; END IF;
+     INSERT INTO baserow_sync_outbox (organization_id, table_id, entity_id, operation, desired_version, status, next_attempt_at)
+     SELECT p_org, t.id, p_entity, p_op, p_version, 'pending', now()
+       FROM baserow_tables t
+       JOIN baserow_workspaces w ON w.organization_id = t.organization_id AND w.id = t.workspace_id
+      WHERE t.organization_id = p_org AND t.key = p_key AND w.purpose = p_purpose AND w.sync_enabled
+        AND t.baserow_table_id IS NOT NULL AND t.direction IN ('push', 'both')
+     ON CONFLICT (organization_id, table_id, entity_id) DO UPDATE SET
+       desired_version = greatest(baserow_sync_outbox.desired_version, excluded.desired_version),
+       operation = excluded.operation,
+       status = CASE WHEN baserow_sync_outbox.status IN ('synced', 'dead_letter') THEN 'pending' ELSE baserow_sync_outbox.status END,
+       attempts = CASE WHEN baserow_sync_outbox.status IN ('synced', 'dead_letter') THEN 0 ELSE baserow_sync_outbox.attempts END,
+       next_attempt_at = CASE WHEN baserow_sync_outbox.status IN ('synced', 'dead_letter') THEN now() ELSE baserow_sync_outbox.next_attempt_at END,
+       updated_at = now();
+   END $$;
+
+--
+-- Name: campaign_daily_metrics_baserow_enqueue(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.campaign_daily_metrics_baserow_enqueue() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+   DECLARE r campaign_daily_metrics%ROWTYPE;
+   BEGIN
+     IF TG_OP = 'DELETE' THEN r := OLD; ELSE r := NEW; END IF;
+     IF TG_OP = 'UPDATE' AND NEW.version = OLD.version THEN RETURN NULL; END IF;
+     PERFORM baserow_enqueue(r.organization_id, 'daily_analytics', 'campaigns',
+       'daily:' || r.campaign_id || ':' || r.channel || ':' || to_char(r.day, 'YYYY-MM-DD'),
+       CASE WHEN TG_OP = 'DELETE' THEN r.version + 1 ELSE r.version END,
+       CASE WHEN TG_OP = 'DELETE' THEN 'delete' ELSE 'upsert' END);
+     RETURN NULL;
+   END $$;
+
+--
+-- Name: companies_baserow_enqueue(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.companies_baserow_enqueue() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+     DECLARE r companies%ROWTYPE;
+     BEGIN
+       IF TG_OP = 'DELETE' THEN r := OLD; ELSE r := NEW; END IF;
+       PERFORM baserow_enqueue(r.organization_id, 'companies', 'leads_crm', r.id::text,
+         CASE WHEN TG_OP = 'DELETE' THEN r.version + 1 ELSE r.version END,
+         CASE WHEN TG_OP = 'DELETE' THEN 'delete' ELSE 'upsert' END);
+       RETURN NULL;
+     END $$;
+
+--
 -- Name: crm_categories_protect_system_rows(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -369,6 +459,18 @@ BEGIN
   RETURN NULL;
 END;
 $$;
+
+--
+-- Name: crm_person_contact_policies_baserow_touch(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.crm_person_contact_policies_baserow_touch() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+   BEGIN
+     UPDATE people SET version = version + 1 WHERE id = coalesce(NEW.person_id, OLD.person_id);
+     RETURN NULL;
+   END $$;
 
 --
 -- Name: crm_records_validate_latest_inbound(); Type: FUNCTION; Schema: public; Owner: -
@@ -658,6 +760,394 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
+END;
+$$;
+
+--
+-- Name: discovery_campaigns_baserow_enqueue(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.discovery_campaigns_baserow_enqueue() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+   DECLARE r discovery_campaigns%ROWTYPE;
+   BEGIN
+     IF TG_OP = 'DELETE' THEN r := OLD; ELSE r := NEW; END IF;
+     PERFORM baserow_enqueue(r.organization_id, 'discovery_campaigns', 'leads_crm', r.id::text,
+       CASE WHEN TG_OP = 'DELETE' THEN r.version + 1 ELSE r.version END,
+       CASE WHEN TG_OP = 'DELETE' THEN 'delete' ELSE 'upsert' END);
+     RETURN NULL;
+   END $$;
+
+--
+-- Name: discovery_executions_baserow_touch(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.discovery_executions_baserow_touch() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+   BEGIN
+     IF TG_OP = 'INSERT' OR NEW.status IS DISTINCT FROM OLD.status THEN
+       UPDATE discovery_campaigns SET version = version + 1 WHERE organization_id = NEW.organization_id AND id = NEW.campaign_id;
+     END IF;
+     RETURN NULL;
+   END $$;
+
+--
+-- Name: discovery_leads_baserow_bump(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.discovery_leads_baserow_bump() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+   BEGIN
+     IF row(NEW.campaign_id, NEW.execution_id, NEW.person_id, NEW.linkedin_url, NEW.stage, NEW.stop_reason, NEW.enrich_status, NEW.verify_status, NEW.research_status, NEW.sync_status, NEW.enrichment, NEW.enriched_at, NEW.credits_left, NEW.email_checks, NEW.outreach_email, NEW.verified_at, NEW.researched_at, NEW.crm_record_id, NEW.synced_at, NEW.last_error) IS DISTINCT FROM row(OLD.campaign_id, OLD.execution_id, OLD.person_id, OLD.linkedin_url, OLD.stage, OLD.stop_reason, OLD.enrich_status, OLD.verify_status, OLD.research_status, OLD.sync_status, OLD.enrichment, OLD.enriched_at, OLD.credits_left, OLD.email_checks, OLD.outreach_email, OLD.verified_at, OLD.researched_at, OLD.crm_record_id, OLD.synced_at, OLD.last_error) AND NEW.version IS NOT DISTINCT FROM OLD.version THEN
+       NEW.version := OLD.version + 1;
+     END IF;
+     RETURN NEW;
+   END $$;
+
+--
+-- Name: discovery_leads_baserow_enqueue(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.discovery_leads_baserow_enqueue() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+   DECLARE r discovery_leads%ROWTYPE;
+   BEGIN
+     IF TG_OP = 'DELETE' THEN r := OLD; ELSE r := NEW; END IF;
+     IF TG_OP = 'UPDATE' AND NEW.version IS NOT DISTINCT FROM OLD.version THEN RETURN NULL; END IF;
+     PERFORM baserow_enqueue(r.organization_id, 'discovered_leads', 'leads_crm', r.id::text,
+       CASE WHEN TG_OP = 'DELETE' THEN r.version + 1 ELSE r.version END,
+       CASE WHEN TG_OP = 'DELETE' THEN 'delete' ELSE 'upsert' END);
+     -- A delete is a cascade (campaign or person going): their own triggers handle them.
+     IF TG_OP = 'INSERT' OR (TG_OP = 'UPDATE' AND NEW.stage IS DISTINCT FROM OLD.stage) THEN
+       UPDATE discovery_campaigns SET version = version + 1 WHERE organization_id = r.organization_id AND id = r.campaign_id;
+     END IF;
+     IF TG_OP = 'UPDATE' AND (NEW.verify_status IS DISTINCT FROM OLD.verify_status OR NEW.outreach_email IS DISTINCT FROM OLD.outreach_email) THEN
+       UPDATE people SET version = version + 1 WHERE id = r.person_id;
+     END IF;
+     RETURN NULL;
+   END $$;
+
+--
+-- Name: discovery_record_deleted_identity(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.discovery_record_deleted_identity() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $_$
+DECLARE
+  identity_key text;
+  evidence text[];
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('discovery-identity:' || OLD.organization_id::text, 0));
+  IF TG_TABLE_NAME = 'people' THEN
+    evidence := ARRAY['email:' || lower(btrim(OLD.email)), 'linkedin:' || OLD.linkedin_url];
+  ELSE
+    evidence := ARRAY['email:' || lower(btrim(OLD.email))];
+  END IF;
+  EXECUTE format(
+    'UPDATE %I.discovery_identity_keys k SET deleted = true FROM %I.discovery_identities i
+       WHERE i.organization_id = $1 AND i.%I = $2 AND k.organization_id = i.organization_id AND k.identity_id = i.id',
+    TG_TABLE_SCHEMA, TG_TABLE_SCHEMA, CASE WHEN TG_TABLE_NAME = 'people' THEN 'person_id' ELSE 'legacy_crm_id' END
+  ) USING OLD.organization_id, OLD.id;
+  FOREACH identity_key IN ARRAY evidence LOOP
+    IF identity_key IS NOT NULL THEN
+      EXECUTE format(
+        'INSERT INTO %I.discovery_identity_keys (organization_id, key_hash, deleted) VALUES ($1, $2, true)
+         ON CONFLICT (organization_id, key_hash) DO UPDATE SET deleted = true', TG_TABLE_SCHEMA
+      ) USING OLD.organization_id, encode(sha256(convert_to(identity_key, 'UTF8')), 'hex');
+    END IF;
+  END LOOP;
+  RETURN OLD;
+END;
+$_$;
+
+--
+-- Name: import_runs_baserow_enqueue(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.import_runs_baserow_enqueue() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+     DECLARE r import_runs%ROWTYPE;
+     BEGIN
+       IF TG_OP = 'DELETE' THEN r := OLD; ELSE r := NEW; END IF;
+       PERFORM baserow_enqueue(r.organization_id, 'import_history', 'leads_crm', r.id::text,
+         CASE WHEN TG_OP = 'DELETE' THEN r.version + 1 ELSE r.version END,
+         CASE WHEN TG_OP = 'DELETE' THEN 'delete' ELSE 'upsert' END);
+       RETURN NULL;
+     END $$;
+
+--
+-- Name: lead_duplicate_review_open(uuid, uuid, uuid[], text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.lead_duplicate_review_open(p_org uuid, p_id uuid, p_matches uuid[], p_reason text) RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+   BEGIN
+     IF p_matches IS NULL OR cardinality(p_matches) = 0 THEN RETURN; END IF;
+     INSERT INTO lead_duplicate_reviews (organization_id, person_id, matched_person_ids, reason)
+     VALUES (p_org, p_id, p_matches, p_reason)
+     ON CONFLICT (organization_id, person_id, reason) DO UPDATE
+       SET matched_person_ids = EXCLUDED.matched_person_ids, updated_at = now()
+       WHERE lead_duplicate_reviews.status = 'open';
+   END $$;
+
+--
+-- Name: lead_identities_companies_trg(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.lead_identities_companies_trg() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+   BEGIN
+     PERFORM lead_identities_refresh(p.id) FROM people p WHERE p.company_id = NEW.id;
+     RETURN NULL;
+   END $$;
+
+--
+-- Name: lead_identities_people_trg(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.lead_identities_people_trg() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+   BEGIN
+     PERFORM lead_identities_refresh(NEW.id);
+     RETURN NULL;
+   END $$;
+
+--
+-- Name: lead_identities_refresh(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.lead_identities_refresh(p_id uuid) RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+   DECLARE p people%ROWTYPE; v_key text; v_inserted int; v_matches uuid[];
+   BEGIN
+     SELECT * INTO p FROM people WHERE id = p_id;
+     IF NOT FOUND THEN RETURN; END IF;
+     DELETE FROM lead_identities WHERE person_id = p_id;
+
+     IF nullif(btrim(p.email), '') IS NOT NULL THEN
+       INSERT INTO lead_identities (organization_id, person_id, type, value)
+       VALUES (p.organization_id, p_id, 'email', left(lower(btrim(p.email)), 1000)) ON CONFLICT DO NOTHING;
+       GET DIAGNOSTICS v_inserted = ROW_COUNT;
+       IF v_inserted = 0 THEN
+         SELECT array_agg(person_id) INTO v_matches FROM lead_identities
+          WHERE organization_id = p.organization_id AND type = 'email' AND value = left(lower(btrim(p.email)), 1000) AND person_id <> p_id;
+         PERFORM lead_duplicate_review_open(p.organization_id, p_id, v_matches, 'same_email');
+       END IF;
+     END IF;
+
+     IF nullif(btrim(p.linkedin_url), '') IS NOT NULL THEN
+       INSERT INTO lead_identities (organization_id, person_id, type, value)
+       VALUES (p.organization_id, p_id, 'linkedin', left(lower(btrim(p.linkedin_url)), 1000)) ON CONFLICT DO NOTHING;
+       GET DIAGNOSTICS v_inserted = ROW_COUNT;
+       IF v_inserted = 0 THEN
+         SELECT array_agg(person_id) INTO v_matches FROM lead_identities
+          WHERE organization_id = p.organization_id AND type = 'linkedin' AND value = left(lower(btrim(p.linkedin_url)), 1000) AND person_id <> p_id;
+         PERFORM lead_duplicate_review_open(p.organization_id, p_id, v_matches, 'same_linkedin');
+       END IF;
+     END IF;
+
+     v_key := lead_name_company_key(p.full_name, p.first_name, p.last_name, p.company_id, p.raw);
+     IF v_key IS NOT NULL THEN
+       INSERT INTO lead_identities (organization_id, person_id, type, value) VALUES (p.organization_id, p_id, 'name_company', v_key);
+       -- Only the newer of a pair is reviewed, so one pair makes one review.
+       SELECT array_agg(i.person_id ORDER BY i.person_id) INTO v_matches FROM lead_identities i JOIN people o ON o.id = i.person_id
+        WHERE i.organization_id = p.organization_id AND i.type = 'name_company' AND i.value = v_key AND i.person_id <> p_id
+          AND (o.created_at, o.id) < (p.created_at, p.id);
+       IF v_matches IS NOT NULL THEN
+         PERFORM lead_duplicate_review_open(p.organization_id, p_id, v_matches, 'same_name_company');
+       END IF;
+     END IF;
+   END $$;
+
+--
+-- Name: lead_list_memberships_baserow_touch(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.lead_list_memberships_baserow_touch() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+   BEGIN
+     UPDATE people SET version = version + 1 WHERE id = coalesce(NEW.person_id, OLD.person_id);
+     UPDATE lead_lists SET version = version + 1 WHERE id = coalesce(NEW.list_id, OLD.list_id);
+     RETURN NULL;
+   END $$;
+
+--
+-- Name: lead_lists_baserow_enqueue(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.lead_lists_baserow_enqueue() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+     DECLARE r lead_lists%ROWTYPE;
+     BEGIN
+       IF TG_OP = 'DELETE' THEN r := OLD; ELSE r := NEW; END IF;
+       PERFORM baserow_enqueue(r.organization_id, 'lead_lists', 'leads_crm', r.id::text,
+         CASE WHEN TG_OP = 'DELETE' THEN r.version + 1 ELSE r.version END,
+         CASE WHEN TG_OP = 'DELETE' THEN 'delete' ELSE 'upsert' END);
+       RETURN NULL;
+     END $$;
+
+--
+-- Name: lead_name_company_key(text, text, text, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.lead_name_company_key(p_full text, p_first text, p_last text, p_company_id uuid, p_raw jsonb) RETURNS text
+    LANGUAGE plpgsql STABLE
+    AS $$
+   DECLARE v_name text; v_company text;
+   BEGIN
+     v_name := lower(regexp_replace(btrim(coalesce(nullif(btrim(p_full), ''), concat_ws(' ', nullif(btrim(p_first), ''), nullif(btrim(p_last), '')), '')), '\s+', ' ', 'g'));
+     IF length(v_name) < 3 THEN RETURN NULL; END IF;
+     IF p_company_id IS NOT NULL THEN
+       SELECT coalesce(nullif(lower(btrim(c.domain)), ''), nullif(lower(regexp_replace(btrim(c.name), '\s+', ' ', 'g')), '')) INTO v_company FROM companies c WHERE c.id = p_company_id;
+     END IF;
+     v_company := coalesce(v_company, nullif(lower(regexp_replace(btrim(coalesce(p_raw->>'companyName', p_raw->>'company', '')), '\s+', ' ', 'g')), ''));
+     IF v_company IS NULL THEN RETURN NULL; END IF;
+     RETURN left(v_name || '|' || v_company, 1000);
+   END $$;
+
+--
+-- Name: lead_research_baserow_touch(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.lead_research_baserow_touch() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+   BEGIN
+     IF NEW.person_id IS NOT NULL THEN UPDATE people SET version = version + 1 WHERE id = NEW.person_id; END IF;
+     RETURN NULL;
+   END $$;
+
+--
+-- Name: outreach_campaign_revisions_append_only(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_campaign_revisions_append_only() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+   BEGIN
+     RAISE EXCEPTION 'outreach_campaign_revisions is append-only; UPDATE is not permitted';
+   END $$;
+
+--
+-- Name: outreach_campaigns_baserow_enqueue(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_campaigns_baserow_enqueue() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+     DECLARE r outreach_campaigns%ROWTYPE;
+     BEGIN
+       IF TG_OP = 'DELETE' THEN r := OLD; ELSE r := NEW; END IF;
+       PERFORM baserow_enqueue(r.organization_id, 'campaigns', 'campaigns', r.id::text,
+         CASE WHEN TG_OP = 'DELETE' THEN r.version + 1 ELSE r.version END,
+         CASE WHEN TG_OP = 'DELETE' THEN 'delete' ELSE 'upsert' END);
+       RETURN NULL;
+     END $$;
+
+--
+-- Name: outreach_emails_baserow_enqueue(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_emails_baserow_enqueue() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+     DECLARE r outreach_emails%ROWTYPE;
+     BEGIN
+       IF TG_OP = 'DELETE' THEN r := OLD; ELSE r := NEW; END IF;
+       PERFORM baserow_enqueue((SELECT c.organization_id FROM outreach_leads l JOIN outreach_campaigns c ON c.id = l.campaign_id WHERE l.id = r.lead_id), 'emails', 'campaigns', r.id::text,
+         CASE WHEN TG_OP = 'DELETE' THEN r.version + 1 ELSE r.version END,
+         CASE WHEN TG_OP = 'DELETE' THEN 'delete' ELSE 'upsert' END);
+       RETURN NULL;
+     END $$;
+
+--
+-- Name: outreach_leads_baserow_enqueue(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_leads_baserow_enqueue() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+     DECLARE r outreach_leads%ROWTYPE;
+     BEGIN
+       IF TG_OP = 'DELETE' THEN r := OLD; ELSE r := NEW; END IF;
+       PERFORM baserow_enqueue((SELECT c.organization_id FROM outreach_campaigns c WHERE c.id = r.campaign_id), 'enrollments', 'campaigns', r.id::text,
+         CASE WHEN TG_OP = 'DELETE' THEN r.version + 1 ELSE r.version END,
+         CASE WHEN TG_OP = 'DELETE' THEN 'delete' ELSE 'upsert' END);
+       RETURN NULL;
+     END $$;
+
+--
+-- Name: outreach_leads_stamp_revision(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_leads_stamp_revision() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+   BEGIN
+     IF NEW.campaign_revision IS NULL THEN
+       SELECT max(r.revision) INTO NEW.campaign_revision FROM outreach_campaign_revisions r WHERE r.campaign_id = NEW.campaign_id;
+     END IF;
+     RETURN NEW;
+   END $$;
+
+--
+-- Name: outreach_suppression_list_baserow_enqueue(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_suppression_list_baserow_enqueue() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+     DECLARE r outreach_suppression_list%ROWTYPE;
+     BEGIN
+       IF TG_OP = 'DELETE' THEN r := OLD; ELSE r := NEW; END IF;
+       PERFORM baserow_enqueue(r.organization_id, 'suppressions', 'leads_crm', r.id::text,
+         CASE WHEN TG_OP = 'DELETE' THEN r.version + 1 ELSE r.version END,
+         CASE WHEN TG_OP = 'DELETE' THEN 'delete' ELSE 'upsert' END);
+       RETURN NULL;
+     END $$;
+
+--
+-- Name: people_baserow_enqueue(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.people_baserow_enqueue() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+     DECLARE r people%ROWTYPE;
+     BEGIN
+       IF TG_OP = 'DELETE' THEN r := OLD; ELSE r := NEW; END IF;
+       PERFORM baserow_enqueue(r.organization_id, 'leads', 'leads_crm', r.id::text,
+         CASE WHEN TG_OP = 'DELETE' THEN r.version + 1 ELSE r.version END,
+         CASE WHEN TG_OP = 'DELETE' THEN 'delete' ELSE 'upsert' END);
+       RETURN NULL;
+     END $$;
+
+--
+-- Name: protect_discovery_config_version(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.protect_discovery_config_version() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.organization_id = OLD.organization_id AND NEW.campaign_id = OLD.campaign_id
+    AND NEW.revision = OLD.revision AND NEW.config = OLD.config AND NEW.created_at = OLD.created_at
+    AND (NEW.created_by IS NOT DISTINCT FROM OLD.created_by OR NEW.created_by IS NULL) THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'Discovery configuration revisions are immutable' USING ERRCODE = '23514';
 END;
 $$;
 
@@ -1007,6 +1497,24 @@ CREATE TABLE public.api_keys (
 );
 
 --
+-- Name: api_usage_daily; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.api_usage_daily (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    day date NOT NULL,
+    provider text NOT NULL,
+    action text NOT NULL,
+    requests integer DEFAULT 0 NOT NULL,
+    errors integer DEFAULT 0 NOT NULL,
+    cost_usd numeric(20,6) DEFAULT 0 NOT NULL,
+    version bigint DEFAULT 1 NOT NULL,
+    computed_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
 -- Name: api_usage_events; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1039,6 +1547,342 @@ CREATE TABLE public.api_usage_events (
     error_code text,
     retry_count integer DEFAULT 0 NOT NULL,
     occurred_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: audit_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.audit_events (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    actor text,
+    action text NOT NULL,
+    target_type text NOT NULL,
+    target_id text,
+    details jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: baserow_connections; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.baserow_connections (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    provider_key text NOT NULL,
+    storage text NOT NULL,
+    name text NOT NULL,
+    purpose text DEFAULT 'general'::text NOT NULL,
+    origin text NOT NULL,
+    deployment text NOT NULL,
+    auth_method text NOT NULL,
+    account_email text,
+    is_default boolean DEFAULT false NOT NULL,
+    quota_group_id uuid NOT NULL,
+    status text DEFAULT 'unchecked'::text NOT NULL,
+    last_checked_at timestamp with time zone,
+    last_success_at timestamp with time zone,
+    consecutive_failures integer DEFAULT 0 NOT NULL,
+    last_error text,
+    last_http_status integer,
+    created_by text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    disconnected_at timestamp with time zone,
+    CONSTRAINT baserow_connections_auth_method_check CHECK ((auth_method = ANY (ARRAY['token'::text, 'password'::text]))),
+    CONSTRAINT baserow_connections_default_is_general CHECK (((NOT is_default) OR ((purpose = 'general'::text) AND (disconnected_at IS NULL)))),
+    CONSTRAINT baserow_connections_deployment_check CHECK ((deployment = ANY (ARRAY['cloud'::text, 'self_hosted'::text]))),
+    CONSTRAINT baserow_connections_purpose_check CHECK ((purpose = ANY (ARRAY['general'::text, 'social'::text, 'provisioning'::text]))),
+    CONSTRAINT baserow_connections_status_check CHECK ((status = ANY (ARRAY['unchecked'::text, 'healthy'::text, 'failing'::text, 'auth_failed'::text, 'disconnected'::text]))),
+    CONSTRAINT baserow_connections_storage_check CHECK ((storage = ANY (ARRAY['native'::text, 'social'::text, 'imported_leads'::text]))),
+    CONSTRAINT baserow_connections_storage_key CHECK ((((storage = 'native'::text) AND (provider_key = ('baserow-conn-'::text || (id)::text))) OR ((storage = 'social'::text) AND (provider_key = 'social-baserow'::text)) OR ((storage = 'imported_leads'::text) AND (provider_key = 'v2-provider-baserow'::text))))
+);
+
+--
+-- Name: baserow_credential_versions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.baserow_credential_versions (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    connection_id uuid NOT NULL,
+    version integer NOT NULL,
+    source text NOT NULL,
+    auth_method text NOT NULL,
+    key_hint text,
+    origin text NOT NULL,
+    changed_by text,
+    credential_updated_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    revoked_at timestamp with time zone,
+    CONSTRAINT baserow_credential_versions_auth_method_check CHECK ((auth_method = ANY (ARRAY['token'::text, 'password'::text]))),
+    CONSTRAINT baserow_credential_versions_source_check CHECK ((source = ANY (ARRAY['created'::text, 'rotated'::text, 'legacy_settings'::text, 'backfill'::text, 'revoked'::text]))),
+    CONSTRAINT baserow_credential_versions_version_check CHECK ((version > 0))
+);
+
+--
+-- Name: baserow_field_backups; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.baserow_field_backups (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    migration_id uuid NOT NULL,
+    table_id uuid NOT NULL,
+    field_key text NOT NULL,
+    baserow_row_id integer NOT NULL,
+    entity_id text,
+    old_type text NOT NULL,
+    old_value jsonb NOT NULL,
+    converted jsonb,
+    outcome text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT baserow_field_backups_baserow_row_id_check CHECK ((baserow_row_id > 0)),
+    CONSTRAINT baserow_field_backups_outcome_check CHECK ((outcome = ANY (ARRAY['converted'::text, 'lost'::text])))
+);
+
+--
+-- Name: baserow_fields; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.baserow_fields (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    table_id uuid NOT NULL,
+    key text NOT NULL,
+    name text NOT NULL,
+    kind text NOT NULL,
+    expected_type text NOT NULL,
+    expected jsonb DEFAULT '{}'::jsonb NOT NULL,
+    baserow_field_id integer,
+    actual_name text,
+    actual_type text,
+    required boolean DEFAULT false NOT NULL,
+    owner text NOT NULL,
+    status text DEFAULT 'unchecked'::text NOT NULL,
+    detail text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT baserow_fields_baserow_field_id_check CHECK ((baserow_field_id > 0)),
+    CONSTRAINT baserow_fields_owner_check CHECK ((owner = ANY (ARRAY['agentsdr'::text, 'baserow'::text, 'both'::text]))),
+    CONSTRAINT baserow_fields_status_check CHECK ((status = ANY (ARRAY['unchecked'::text, 'ok'::text, 'compatible'::text, 'missing'::text, 'wrong_type'::text, 'missing_options'::text, 'wrong_link'::text])))
+);
+
+--
+-- Name: baserow_quota_groups; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.baserow_quota_groups (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    name text NOT NULL,
+    origin text NOT NULL,
+    scope text DEFAULT 'account'::text NOT NULL,
+    max_concurrency integer DEFAULT 8 NOT NULL,
+    cooldown_until timestamp with time zone,
+    circuit_state text DEFAULT 'closed'::text NOT NULL,
+    circuit_opened_at timestamp with time zone,
+    consecutive_failures integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT baserow_quota_groups_circuit_state_check CHECK ((circuit_state = ANY (ARRAY['closed'::text, 'open'::text, 'half_open'::text]))),
+    CONSTRAINT baserow_quota_groups_max_concurrency_check CHECK (((max_concurrency >= 1) AND (max_concurrency <= 100))),
+    CONSTRAINT baserow_quota_groups_scope_check CHECK ((scope = ANY (ARRAY['account'::text, 'workspace'::text, 'instance'::text])))
+);
+
+--
+-- Name: baserow_rate_slots; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.baserow_rate_slots (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    quota_group_id uuid NOT NULL,
+    slot integer NOT NULL,
+    holder text,
+    lease_until timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT baserow_rate_slots_slot_check CHECK ((slot > 0))
+);
+
+--
+-- Name: baserow_reconcile_cursors; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.baserow_reconcile_cursors (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    table_id uuid NOT NULL,
+    cursor_at timestamp with time zone,
+    last_incremental_at timestamp with time zone,
+    last_full_at timestamp with time zone,
+    rows_checked integer DEFAULT 0 NOT NULL,
+    drift_found integer DEFAULT 0 NOT NULL,
+    last_error text,
+    lease_holder text,
+    lease_until timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: baserow_row_map; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.baserow_row_map (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    table_id uuid NOT NULL,
+    entity_id text NOT NULL,
+    baserow_row_id integer,
+    local_version bigint DEFAULT 0 NOT NULL,
+    last_synced_version bigint DEFAULT 0 NOT NULL,
+    last_synced_hash text,
+    last_synced_values jsonb DEFAULT '{}'::jsonb NOT NULL,
+    remote_modified_at timestamp with time zone,
+    last_synced_at timestamp with time zone,
+    tombstoned_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: baserow_schema_migrations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.baserow_schema_migrations (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    blueprint_key text NOT NULL,
+    from_version text,
+    to_version text NOT NULL,
+    kind text DEFAULT 'fix'::text NOT NULL,
+    status text DEFAULT 'running'::text NOT NULL,
+    differences jsonb DEFAULT '{}'::jsonb NOT NULL,
+    plan jsonb DEFAULT '{}'::jsonb NOT NULL,
+    results jsonb DEFAULT '[]'::jsonb NOT NULL,
+    error text,
+    started_by text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    applied_at timestamp with time zone,
+    verified_at timestamp with time zone,
+    table_key text,
+    field_key text,
+    CONSTRAINT baserow_schema_migrations_kind_check CHECK ((kind = ANY (ARRAY['fix'::text, 'upgrade'::text, 'conversion'::text]))),
+    CONSTRAINT baserow_schema_migrations_status_check CHECK ((status = ANY (ARRAY['running'::text, 'applied'::text, 'partial'::text, 'failed'::text])))
+);
+
+--
+-- Name: baserow_sync_conflicts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.baserow_sync_conflicts (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    table_id uuid NOT NULL,
+    entity_id text,
+    baserow_row_id integer,
+    field text,
+    kind text NOT NULL,
+    base_value jsonb,
+    agentsdr_value jsonb,
+    baserow_value jsonb,
+    rule text NOT NULL,
+    detail text,
+    status text DEFAULT 'open'::text NOT NULL,
+    resolution text,
+    resolved_by text,
+    resolved_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT baserow_sync_conflicts_status_check CHECK ((status = ANY (ARRAY['open'::text, 'resolved'::text])))
+);
+
+--
+-- Name: baserow_sync_outbox; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.baserow_sync_outbox (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    table_id uuid NOT NULL,
+    entity_id text NOT NULL,
+    operation text DEFAULT 'upsert'::text NOT NULL,
+    desired_version bigint DEFAULT 0 NOT NULL,
+    claimed_version bigint,
+    completed_version bigint DEFAULT 0 NOT NULL,
+    lease_version bigint DEFAULT 0 NOT NULL,
+    lease_until timestamp with time zone,
+    request_started_at timestamp with time zone,
+    status text DEFAULT 'pending'::text NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    next_attempt_at timestamp with time zone DEFAULT now() NOT NULL,
+    repair boolean DEFAULT false NOT NULL,
+    error_code text,
+    error text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT baserow_sync_outbox_operation_check CHECK ((operation = ANY (ARRAY['upsert'::text, 'delete'::text]))),
+    CONSTRAINT baserow_sync_outbox_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'processing'::text, 'uncertain'::text, 'reconciling'::text, 'synced'::text, 'retry_wait'::text, 'conflict'::text, 'manual_review'::text, 'blocked'::text, 'dead_letter'::text])))
+);
+
+--
+-- Name: baserow_tables; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.baserow_tables (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    key text NOT NULL,
+    name text NOT NULL,
+    baserow_table_id integer,
+    direction text NOT NULL,
+    customer_creates text NOT NULL,
+    optional boolean DEFAULT false NOT NULL,
+    status text DEFAULT 'unchecked'::text NOT NULL,
+    row_count integer,
+    sync_status text DEFAULT 'not_started'::text NOT NULL,
+    last_checked_at timestamp with time zone,
+    last_synced_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_reconciled_at timestamp with time zone,
+    webhook_id integer,
+    webhook_secret text,
+    CONSTRAINT baserow_tables_baserow_table_id_check CHECK ((baserow_table_id > 0)),
+    CONSTRAINT baserow_tables_customer_creates_check CHECK ((customer_creates = ANY (ARRAY['yes'::text, 'validated'::text, 'draft'::text, 'no'::text]))),
+    CONSTRAINT baserow_tables_direction_check CHECK ((direction = ANY (ARRAY['push'::text, 'pull'::text, 'both'::text]))),
+    CONSTRAINT baserow_tables_status_check CHECK ((status = ANY (ARRAY['unchecked'::text, 'ok'::text, 'missing_fields'::text, 'broken'::text, 'missing'::text])))
+);
+
+--
+-- Name: baserow_workspaces; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.baserow_workspaces (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    connection_id uuid NOT NULL,
+    purpose text NOT NULL,
+    name text NOT NULL,
+    baserow_workspace_id integer,
+    database_id integer,
+    blueprint_key text,
+    blueprint_version text,
+    status text DEFAULT 'unchecked'::text NOT NULL,
+    rows_used integer,
+    row_limit integer,
+    rows_checked_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    checked_at timestamp with time zone,
+    sync_enabled boolean DEFAULT false NOT NULL,
+    sync_enabled_at timestamp with time zone,
+    sync_enabled_by text,
+    CONSTRAINT baserow_workspaces_purpose_check CHECK ((purpose = ANY (ARRAY['access'::text, 'leads_crm'::text, 'campaigns'::text, 'social'::text, 'custom'::text])))
 );
 
 --
@@ -1276,6 +2120,31 @@ CREATE TABLE public.calling_stations (
 );
 
 --
+-- Name: campaign_daily_metrics; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.campaign_daily_metrics (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    campaign_id uuid NOT NULL,
+    channel text DEFAULT 'email'::text NOT NULL,
+    day date NOT NULL,
+    sent integer DEFAULT 0 NOT NULL,
+    delivered integer DEFAULT 0 NOT NULL,
+    unique_opens integer DEFAULT 0 NOT NULL,
+    unique_clicks integer DEFAULT 0 NOT NULL,
+    replies integer DEFAULT 0 NOT NULL,
+    positive_replies integer DEFAULT 0 NOT NULL,
+    bounces integer DEFAULT 0 NOT NULL,
+    unsubscribes integer DEFAULT 0 NOT NULL,
+    meetings integer DEFAULT 0 NOT NULL,
+    version bigint DEFAULT 1 NOT NULL,
+    computed_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT campaign_daily_metrics_channel_check CHECK ((channel = ANY (ARRAY['email'::text, 'linkedin'::text, 'whatsapp'::text, 'calling'::text, 'social'::text])))
+);
+
+--
 -- Name: campaigns; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1343,7 +2212,8 @@ CREATE TABLE public.companies (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     organization_id uuid NOT NULL,
-    custom jsonb DEFAULT '{}'::jsonb NOT NULL
+    custom jsonb DEFAULT '{}'::jsonb NOT NULL,
+    version bigint DEFAULT 1 NOT NULL
 );
 
 --
@@ -1702,9 +2572,13 @@ CREATE TABLE public.crm_meetings (
     outcome_by text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    provider_target text,
+    join_url text,
+    reschedule_url text,
+    meeting_timezone text,
     CONSTRAINT crm_meetings_outcome_at_chk CHECK (((outcome IS NULL) = (outcome_at IS NULL))),
     CONSTRAINT crm_meetings_outcome_chk CHECK (((outcome IS NULL) OR (outcome = ANY (ARRAY['showed'::text, 'no_show'::text])))),
-    CONSTRAINT crm_meetings_provider_chk CHECK ((provider = 'calcom'::text)),
+    CONSTRAINT crm_meetings_provider_chk CHECK ((provider = ANY (ARRAY['calcom'::text, 'calendly'::text, 'google'::text]))),
     CONSTRAINT crm_meetings_status_chk CHECK ((status = ANY (ARRAY['booked'::text, 'cancelled'::text]))),
     CONSTRAINT crm_meetings_time_chk CHECK ((end_at >= start_at))
 );
@@ -2130,6 +3004,261 @@ CREATE TABLE public.crm_webhook_events (
 );
 
 --
+-- Name: discovery_attributions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.discovery_attributions (
+    organization_id uuid NOT NULL,
+    execution_id uuid NOT NULL,
+    source_ref text NOT NULL,
+    reference text,
+    identity_id uuid,
+    disposition text NOT NULL,
+    discovered_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: discovery_batches; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.discovery_batches (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    execution_id uuid NOT NULL,
+    "position" integer NOT NULL,
+    source_ref text NOT NULL,
+    reference text,
+    candidate jsonb NOT NULL,
+    normalized_result jsonb,
+    status text DEFAULT 'queued'::text NOT NULL,
+    disposition text,
+    identity_id uuid,
+    attempt integer DEFAULT 0 NOT NULL,
+    operation_version integer DEFAULT 1 NOT NULL,
+    lease_token uuid,
+    lease_until timestamp with time zone,
+    provider_ref text,
+    estimate_micros bigint,
+    held_micros bigint DEFAULT 0 NOT NULL,
+    settled_micros bigint,
+    released_micros bigint DEFAULT 0 NOT NULL,
+    CONSTRAINT discovery_batches_attempt_check CHECK ((attempt >= 0)),
+    CONSTRAINT discovery_batches_check CHECK (((lease_token IS NULL) = (lease_until IS NULL))),
+    CONSTRAINT discovery_batches_check1 CHECK (((held_micros = 0) OR (status = ANY (ARRAY['reserved'::text, 'in_flight'::text, 'reconciling'::text])))),
+    CONSTRAINT discovery_batches_estimate_micros_check CHECK ((estimate_micros >= 0)),
+    CONSTRAINT discovery_batches_held_micros_check CHECK ((held_micros >= 0)),
+    CONSTRAINT discovery_batches_operation_version_check CHECK ((operation_version > 0)),
+    CONSTRAINT discovery_batches_position_check CHECK (("position" > 0)),
+    CONSTRAINT discovery_batches_released_micros_check CHECK ((released_micros >= 0)),
+    CONSTRAINT discovery_batches_settled_micros_check CHECK ((settled_micros >= 0)),
+    CONSTRAINT discovery_batches_status_check CHECK ((status = ANY (ARRAY['queued'::text, 'reserved'::text, 'in_flight'::text, 'reconciling'::text, 'completed'::text, 'skipped'::text, 'failed'::text, 'cancelled'::text])))
+);
+
+--
+-- Name: discovery_campaigns; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.discovery_campaigns (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    method text NOT NULL,
+    name text NOT NULL,
+    revision integer DEFAULT 1 NOT NULL,
+    approval_status text DEFAULT 'draft'::text NOT NULL,
+    approved_revision integer,
+    approved_by uuid,
+    approved_at timestamp with time zone,
+    discovery_status text DEFAULT 'not_started'::text NOT NULL,
+    enrichment_status text DEFAULT 'not_started'::text NOT NULL,
+    synchronization_status text DEFAULT 'not_started'::text NOT NULL,
+    research_status text DEFAULT 'not_started'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    pipeline_paused boolean DEFAULT false NOT NULL,
+    pipeline_note text,
+    pipeline_phases jsonb DEFAULT '{}'::jsonb NOT NULL,
+    version bigint DEFAULT 1 NOT NULL,
+    CONSTRAINT discovery_campaign_approval_ck CHECK (((approval_status = ANY (ARRAY['draft'::text, 'awaiting_approval'::text, 'approved'::text])) AND (((approval_status = 'approved'::text) AND (approved_revision IS NOT NULL) AND (approved_revision = revision) AND (approved_at IS NOT NULL)) OR ((approval_status <> 'approved'::text) AND (approved_revision IS NULL) AND (approved_at IS NULL))))),
+    CONSTRAINT discovery_campaign_method_ck CHECK ((method = ANY (ARRAY['keyword'::text, 'company'::text, 'profile'::text]))),
+    CONSTRAINT discovery_campaign_revision_ck CHECK ((revision > 0))
+);
+
+--
+-- Name: discovery_checkpoints; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.discovery_checkpoints (
+    id bigint NOT NULL,
+    organization_id uuid NOT NULL,
+    execution_id uuid NOT NULL,
+    batch_id uuid,
+    actor_id uuid,
+    event text NOT NULL,
+    details jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: discovery_checkpoints_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.discovery_checkpoints ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.discovery_checkpoints_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+--
+-- Name: discovery_config_versions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.discovery_config_versions (
+    organization_id uuid NOT NULL,
+    campaign_id uuid NOT NULL,
+    revision integer NOT NULL,
+    config jsonb NOT NULL,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT discovery_config_version_revision_ck CHECK ((revision > 0))
+);
+
+--
+-- Name: discovery_executions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.discovery_executions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    campaign_id uuid NOT NULL,
+    revision integer NOT NULL,
+    request_key uuid NOT NULL,
+    mode text DEFAULT 'fixture'::text NOT NULL,
+    status text DEFAULT 'queued'::text NOT NULL,
+    budget_micros bigint,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT discovery_executions_budget_micros_check CHECK ((budget_micros >= 0)),
+    CONSTRAINT discovery_executions_mode_check CHECK (((mode = ANY (ARRAY['fixture'::text, 'live'::text])) OR ((mode = 'live_recovery'::text) AND (status = 'completed'::text)))),
+    CONSTRAINT discovery_executions_status_check CHECK ((status = ANY (ARRAY['queued'::text, 'running'::text, 'paused'::text, 'cancelling'::text, 'cancelled'::text, 'completed'::text, 'failed'::text, 'reconciling'::text])))
+);
+
+--
+-- Name: discovery_identities; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.discovery_identities (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    person_id uuid,
+    legacy_crm_id uuid,
+    enrichment_job_id uuid
+);
+
+--
+-- Name: discovery_identity_keys; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.discovery_identity_keys (
+    organization_id uuid NOT NULL,
+    key_hash text NOT NULL,
+    identity_id uuid,
+    deleted boolean DEFAULT false NOT NULL,
+    CONSTRAINT discovery_identity_keys_check CHECK ((deleted OR (identity_id IS NOT NULL))),
+    CONSTRAINT discovery_identity_keys_key_hash_check CHECK ((length(key_hash) = 64))
+);
+
+--
+-- Name: discovery_leads; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.discovery_leads (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    campaign_id uuid NOT NULL,
+    execution_id uuid,
+    person_id uuid NOT NULL,
+    linkedin_url text NOT NULL,
+    stage text DEFAULT 'enrich'::text NOT NULL,
+    stop_reason text,
+    enrich_status text DEFAULT 'pending'::text NOT NULL,
+    verify_status text DEFAULT 'pending'::text NOT NULL,
+    research_status text DEFAULT 'pending'::text NOT NULL,
+    sync_status text DEFAULT 'pending'::text NOT NULL,
+    enrichment jsonb,
+    enriched_at timestamp with time zone,
+    credits_left integer,
+    email_checks jsonb DEFAULT '[]'::jsonb NOT NULL,
+    outreach_email text,
+    verified_at timestamp with time zone,
+    researched_at timestamp with time zone,
+    crm_record_id uuid,
+    baserow_row_id integer,
+    synced_at timestamp with time zone,
+    last_error text,
+    attempts integer DEFAULT 0 NOT NULL,
+    next_attempt_at timestamp with time zone DEFAULT now() NOT NULL,
+    lease_until timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    version bigint DEFAULT 1 NOT NULL,
+    CONSTRAINT discovery_leads_stage_ck CHECK ((stage = ANY (ARRAY['enrich'::text, 'verify'::text, 'research'::text, 'sync'::text, 'done'::text, 'stopped'::text])))
+);
+
+--
+-- Name: discovery_recommendation_sets; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.discovery_recommendation_sets (
+    organization_id uuid NOT NULL,
+    id uuid NOT NULL,
+    campaign_id uuid NOT NULL,
+    revision integer NOT NULL,
+    prompt_version integer,
+    profile_version integer,
+    model_version integer,
+    model text NOT NULL,
+    provider text NOT NULL,
+    requested_by uuid,
+    payload jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: discovery_search_history; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.discovery_search_history (
+    organization_id uuid NOT NULL,
+    fingerprint text NOT NULL,
+    campaign_id uuid NOT NULL,
+    revision integer NOT NULL,
+    event_key text NOT NULL,
+    execution_id uuid,
+    state text NOT NULL,
+    details jsonb DEFAULT '{"pages": []}'::jsonb NOT NULL,
+    occurred_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT discovery_search_history_check CHECK (((state = 'approved'::text) = (execution_id IS NULL))),
+    CONSTRAINT discovery_search_history_state_check CHECK ((state = ANY (ARRAY['approved'::text, 'partial'::text, 'completed'::text, 'exhausted'::text])))
+);
+
+--
+-- Name: discovery_search_identities; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.discovery_search_identities (
+    organization_id uuid NOT NULL,
+    fingerprint text NOT NULL,
+    kind text NOT NULL,
+    original jsonb NOT NULL,
+    normalized jsonb NOT NULL,
+    CONSTRAINT discovery_search_identities_fingerprint_check CHECK ((length(fingerprint) = 64)),
+    CONSTRAINT discovery_search_identities_kind_check CHECK ((kind = ANY (ARRAY['keyword'::text, 'company'::text])))
+);
+
+--
 -- Name: domains; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2297,6 +3426,44 @@ CREATE TABLE public.domains (
     youtube_url text,
     zip text,
     annual_sales numeric
+);
+
+--
+-- Name: email_engagement; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.email_engagement (
+    organization_id uuid NOT NULL,
+    email_id uuid NOT NULL,
+    campaign_id uuid NOT NULL,
+    first_delivered_at timestamp with time zone,
+    first_opened_at timestamp with time zone,
+    first_clicked_at timestamp with time zone,
+    first_replied_at timestamp with time zone,
+    open_count integer DEFAULT 0 NOT NULL,
+    click_count integer DEFAULT 0 NOT NULL,
+    machine_open_count integer DEFAULT 0 NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: email_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.email_events (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    email_id uuid NOT NULL,
+    campaign_id uuid NOT NULL,
+    channel text DEFAULT 'email'::text NOT NULL,
+    provider text NOT NULL,
+    provider_event_id text NOT NULL,
+    type text NOT NULL,
+    machine boolean DEFAULT false NOT NULL,
+    occurred_at timestamp with time zone NOT NULL,
+    received_at timestamp with time zone DEFAULT now() NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    CONSTRAINT email_events_type_check CHECK ((type = ANY (ARRAY['delivered'::text, 'opened'::text, 'clicked'::text, 'bounced'::text, 'complained'::text, 'unsubscribed'::text, 'replied'::text])))
 );
 
 --
@@ -2479,6 +3646,30 @@ CREATE TABLE public.grid_workbooks (
 );
 
 --
+-- Name: import_chunks; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.import_chunks (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    run_id uuid NOT NULL,
+    chunk_number integer NOT NULL,
+    start_row integer NOT NULL,
+    end_row integer NOT NULL,
+    rows jsonb,
+    status text DEFAULT 'pending'::text NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    lease_holder text,
+    lease_until timestamp with time zone,
+    result jsonb,
+    error text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT import_chunks_chunk_number_check CHECK ((chunk_number >= 0)),
+    CONSTRAINT import_chunks_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'running'::text, 'done'::text, 'failed'::text])))
+);
+
+--
 -- Name: import_runs; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2492,7 +3683,28 @@ CREATE TABLE public.import_runs (
     stats jsonb DEFAULT '{}'::jsonb NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     destination_campaign_id text,
-    organization_id uuid NOT NULL
+    organization_id uuid NOT NULL,
+    status text DEFAULT 'completed'::text NOT NULL,
+    target_key text DEFAULT 'leads'::text NOT NULL,
+    target_list_id uuid,
+    total_rows integer DEFAULT 0 NOT NULL,
+    processed integer DEFAULT 0 NOT NULL,
+    inserted integer DEFAULT 0 NOT NULL,
+    duplicates integer DEFAULT 0 NOT NULL,
+    invalid integer DEFAULT 0 NOT NULL,
+    review integer DEFAULT 0 NOT NULL,
+    file_hash text,
+    file_size integer,
+    headers jsonb,
+    report jsonb,
+    error text,
+    created_by text,
+    started_at timestamp with time zone,
+    finished_at timestamp with time zone,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    version bigint DEFAULT 1 NOT NULL,
+    CONSTRAINT import_runs_status_check CHECK ((status = ANY (ARRAY['uploaded'::text, 'queued'::text, 'running'::text, 'completed'::text, 'completed_with_issues'::text, 'failed'::text, 'cancelled'::text]))),
+    CONSTRAINT import_runs_target_key_check CHECK ((target_key = ANY (ARRAY['leads'::text, 'companies'::text, 'suppressions'::text])))
 );
 
 --
@@ -2606,6 +3818,142 @@ CREATE TABLE public.lead_discovery_searches (
 );
 
 --
+-- Name: lead_duplicate_reviews; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.lead_duplicate_reviews (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    person_id uuid NOT NULL,
+    matched_person_ids uuid[] NOT NULL,
+    reason text NOT NULL,
+    status text DEFAULT 'open'::text NOT NULL,
+    resolved_by text,
+    resolved_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT lead_duplicate_reviews_reason_check CHECK ((reason = ANY (ARRAY['same_name_company'::text, 'same_email'::text, 'same_linkedin'::text]))),
+    CONSTRAINT lead_duplicate_reviews_status_check CHECK ((status = ANY (ARRAY['open'::text, 'not_duplicate'::text, 'duplicate'::text])))
+);
+
+--
+-- Name: lead_identities; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.lead_identities (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    person_id uuid NOT NULL,
+    type text NOT NULL,
+    value text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT lead_identities_type_check CHECK ((type = ANY (ARRAY['email'::text, 'linkedin'::text, 'name_company'::text]))),
+    CONSTRAINT lead_identities_value_check CHECK (((length(value) >= 1) AND (length(value) <= 1000)))
+);
+
+--
+-- Name: lead_list_memberships; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.lead_list_memberships (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    list_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    added_by_type text NOT NULL,
+    added_by text,
+    import_run_id uuid,
+    added_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT lead_list_memberships_added_by_type_check CHECK ((added_by_type = ANY (ARRAY['import'::text, 'person'::text, 'baserow'::text, 'api'::text])))
+);
+
+--
+-- Name: lead_lists; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.lead_lists (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    name text NOT NULL,
+    description text,
+    source text DEFAULT 'manual'::text NOT NULL,
+    created_by text,
+    version bigint DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT lead_lists_name_check CHECK (((length(btrim(name)) >= 1) AND (length(btrim(name)) <= 200))),
+    CONSTRAINT lead_lists_source_check CHECK ((source = ANY (ARRAY['csv'::text, 'excel'::text, 'google_sheet'::text, 'baserow'::text, 'discovery'::text, 'api'::text, 'manual'::text, 'mixed'::text])))
+);
+
+--
+-- Name: lead_research; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.lead_research (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    subject_key text NOT NULL,
+    person_id uuid,
+    origin text NOT NULL,
+    status text NOT NULL,
+    report jsonb,
+    sources jsonb DEFAULT '[]'::jsonb NOT NULL,
+    facts jsonb DEFAULT '[]'::jsonb NOT NULL,
+    confidence text,
+    confidence_score integer,
+    verification text DEFAULT 'needs_review'::text NOT NULL,
+    verified_by uuid,
+    verified_at timestamp with time zone,
+    verified_digest text,
+    verification_notes jsonb DEFAULT '[]'::jsonb NOT NULL,
+    digest text NOT NULL,
+    email_digest text,
+    email_status text,
+    email_checked_at timestamp with time zone,
+    researched_at timestamp with time zone NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    model text,
+    execution_id uuid,
+    agent_prompt_version integer,
+    task_prompt_version integer,
+    profile_version integer,
+    last_error text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT lead_research_confidence_check CHECK ((confidence = ANY (ARRAY['High'::text, 'Medium'::text, 'Low'::text]))),
+    CONSTRAINT lead_research_confidence_score_check CHECK (((confidence_score >= 0) AND (confidence_score <= 100))),
+    CONSTRAINT lead_research_origin_check CHECK ((origin = ANY (ARRAY['agent'::text, 'baserow'::text]))),
+    CONSTRAINT lead_research_status_check CHECK ((status = ANY (ARRAY['complete'::text, 'partial'::text, 'failed'::text]))),
+    CONSTRAINT lead_research_verification_check CHECK ((verification = ANY (ARRAY['verified'::text, 'needs_review'::text, 'rejected'::text])))
+);
+
+--
+-- Name: meeting_proposals; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.meeting_proposals (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    record_id uuid NOT NULL,
+    enrollment_id uuid,
+    provider text NOT NULL,
+    target text NOT NULL,
+    email text NOT NULL,
+    timezone text NOT NULL,
+    slots jsonb NOT NULL,
+    selected jsonb,
+    status text NOT NULL,
+    confirmed_by text,
+    provider_uid text,
+    last_error text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    crm_sync text,
+    CONSTRAINT meeting_proposals_provider_check CHECK ((provider = ANY (ARRAY['calendly'::text, 'google'::text]))),
+    CONSTRAINT meeting_proposals_status_check CHECK ((status = ANY (ARRAY['proposed'::text, 'link'::text, 'submitting'::text, 'uncertain'::text, 'booked'::text, 'closed'::text])))
+);
+
+--
 -- Name: members; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2615,6 +3963,23 @@ CREATE TABLE public.members (
     user_id uuid NOT NULL,
     role text DEFAULT 'member'::text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: monitoring_checks; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.monitoring_checks (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    check_key text NOT NULL,
+    organization_id uuid,
+    status text NOT NULL,
+    value double precision,
+    message text,
+    detail jsonb,
+    first_failed_at timestamp with time zone,
+    checked_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT monitoring_checks_status_check CHECK ((status = ANY (ARRAY['ok'::text, 'warning'::text, 'critical'::text, 'unknown'::text])))
 );
 
 --
@@ -2767,6 +4132,17 @@ CREATE TABLE public.oauth_resources (
 );
 
 --
+-- Name: organization_modules; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.organization_modules (
+    organization_id uuid NOT NULL,
+    modules jsonb DEFAULT '{}'::jsonb NOT NULL,
+    updated_by text,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
 -- Name: organization_profile_versions; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2793,6 +4169,30 @@ CREATE TABLE public.organizations (
 );
 
 --
+-- Name: outreach_campaign_revisions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.outreach_campaign_revisions (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    campaign_id uuid NOT NULL,
+    revision integer NOT NULL,
+    mode text NOT NULL,
+    brief jsonb NOT NULL,
+    steps jsonb NOT NULL,
+    campaign_snapshot jsonb DEFAULT '{}'::jsonb NOT NULL,
+    audience jsonb DEFAULT '{}'::jsonb NOT NULL,
+    prompt_versions jsonb DEFAULT '{}'::jsonb NOT NULL,
+    approved_by text,
+    approved_at timestamp with time zone,
+    source text DEFAULT 'approval'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT outreach_campaign_revisions_mode_check CHECK ((mode = ANY (ARRAY['manual'::text, 'automatic'::text]))),
+    CONSTRAINT outreach_campaign_revisions_revision_check CHECK ((revision > 0)),
+    CONSTRAINT outreach_campaign_revisions_source_check CHECK ((source = ANY (ARRAY['approval'::text, 'backfill'::text])))
+);
+
+--
 -- Name: outreach_campaigns; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2808,7 +4208,48 @@ CREATE TABLE public.outreach_campaigns (
     priority text DEFAULT 'medium'::text NOT NULL,
     emailit_mailbox_id uuid,
     emailit_approval text,
+    scheduling jsonb,
+    intelligence jsonb,
+    version bigint DEFAULT 1 NOT NULL,
     CONSTRAINT outreach_campaigns_priority_chk CHECK ((priority = ANY (ARRAY['urgent'::text, 'high'::text, 'medium'::text, 'low'::text])))
+);
+
+--
+-- Name: outreach_email_drafts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.outreach_email_drafts (
+    organization_id uuid NOT NULL,
+    id uuid NOT NULL,
+    campaign_id uuid NOT NULL,
+    lead_id uuid NOT NULL,
+    step integer NOT NULL,
+    strategy_revision integer NOT NULL,
+    cache_key text NOT NULL,
+    status text NOT NULL,
+    subject text,
+    body text,
+    evidence jsonb DEFAULT '[]'::jsonb NOT NULL,
+    agent text,
+    agent_prompt_version integer,
+    task_prompt_version integer,
+    profile_version integer,
+    model text,
+    execution_id uuid,
+    attempts integer DEFAULT 0 NOT NULL,
+    last_error text,
+    next_attempt_at timestamp with time zone,
+    generated_at timestamp with time zone,
+    approved_at timestamp with time zone,
+    approved_by uuid,
+    edited_by uuid,
+    sent_email_id uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    agent_output jsonb,
+    CONSTRAINT outreach_email_drafts_content_chk CHECK (((step = 0) OR (status = ANY (ARRAY['generating'::text, 'failed'::text, 'superseded'::text])) OR ((subject IS NOT NULL) AND (body IS NOT NULL)))),
+    CONSTRAINT outreach_email_drafts_status_chk CHECK ((status = ANY (ARRAY['generating'::text, 'ready'::text, 'approved'::text, 'needs_review'::text, 'failed'::text, 'superseded'::text, 'sent'::text, 'preview_only'::text]))),
+    CONSTRAINT outreach_email_drafts_step_chk CHECK (((step >= 0) AND (step <= 8)))
 );
 
 --
@@ -2856,7 +4297,59 @@ CREATE TABLE public.outreach_emails (
     emailit_opened_at timestamp with time zone,
     emailit_clicked_at timestamp with time zone,
     body_html text,
-    attempts integer DEFAULT 1 NOT NULL
+    attempts integer DEFAULT 1 NOT NULL,
+    strategy_revision integer,
+    draft_id uuid,
+    recipient text,
+    payload_hash text,
+    lease_version bigint DEFAULT 0 NOT NULL,
+    version bigint DEFAULT 1 NOT NULL,
+    CONSTRAINT outreach_emails_status_check CHECK ((status = ANY (ARRAY['scheduled'::text, 'sent'::text, 'failed'::text, 'uncertain'::text, 'manual_review'::text]))),
+    CONSTRAINT outreach_emails_step_number_chk CHECK ((step_number >= 1))
+);
+
+--
+-- Name: outreach_generation_job_items; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.outreach_generation_job_items (
+    organization_id uuid NOT NULL,
+    job_id uuid NOT NULL,
+    lead_id uuid NOT NULL,
+    step integer NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    next_attempt_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_error text,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT outreach_generation_job_items_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'running'::text, 'done'::text, 'review'::text, 'failed'::text, 'skipped'::text]))),
+    CONSTRAINT outreach_generation_job_items_step_check CHECK (((step >= 0) AND (step <= 8)))
+);
+
+--
+-- Name: outreach_generation_jobs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.outreach_generation_jobs (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    campaign_id uuid NOT NULL,
+    kind text NOT NULL,
+    status text NOT NULL,
+    steps integer[] NOT NULL,
+    concurrency integer DEFAULT 3 NOT NULL,
+    total integer DEFAULT 0 NOT NULL,
+    created_by uuid,
+    organization_name text DEFAULT ''::text NOT NULL,
+    last_error text,
+    heartbeat_at timestamp with time zone,
+    started_at timestamp with time zone,
+    finished_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT outreach_generation_jobs_concurrency_check CHECK (((concurrency >= 1) AND (concurrency <= 8))),
+    CONSTRAINT outreach_generation_jobs_kind_check CHECK ((kind = ANY (ARRAY['generate'::text, 'research'::text, 'preview'::text]))),
+    CONSTRAINT outreach_generation_jobs_status_check CHECK ((status = ANY (ARRAY['queued'::text, 'running'::text, 'cancelling'::text, 'cancelled'::text, 'completed'::text, 'failed'::text])))
 );
 
 --
@@ -2883,7 +4376,11 @@ CREATE TABLE public.outreach_leads (
     bcc_emails text[],
     emailit_consent jsonb,
     emailit_route uuid,
-    emailit_reply_category text
+    emailit_reply_category text,
+    personalized_drafts jsonb,
+    hold_reason text,
+    campaign_revision integer,
+    version bigint DEFAULT 1 NOT NULL
 );
 
 --
@@ -2923,6 +4420,37 @@ CREATE TABLE public.outreach_mailboxes (
 );
 
 --
+-- Name: outreach_send_attempts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.outreach_send_attempts (
+    organization_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    email_id uuid NOT NULL,
+    attempt integer NOT NULL,
+    kind text DEFAULT 'send'::text NOT NULL,
+    worker text NOT NULL,
+    lease_version bigint NOT NULL,
+    provider text NOT NULL,
+    provider_account_id text NOT NULL,
+    idempotency_key text NOT NULL,
+    payload_hash text NOT NULL,
+    recipient text NOT NULL,
+    first_attempt_at timestamp with time zone NOT NULL,
+    safe_retry_until timestamp with time zone NOT NULL,
+    started_at timestamp with time zone DEFAULT now() NOT NULL,
+    finished_at timestamp with time zone,
+    provider_status text,
+    provider_message_id text,
+    error text,
+    outcome text,
+    CONSTRAINT outreach_send_attempts_attempt_check CHECK ((attempt > 0)),
+    CONSTRAINT outreach_send_attempts_kind_check CHECK ((kind = ANY (ARRAY['send'::text, 'replay'::text]))),
+    CONSTRAINT outreach_send_attempts_outcome_check CHECK (((outcome IS NULL) OR (outcome = ANY (ARRAY['accepted'::text, 'rejected'::text, 'uncertain'::text])))),
+    CONSTRAINT outreach_send_attempts_provider_check CHECK ((provider = ANY (ARRAY['gmail'::text, 'emailit'::text])))
+);
+
+--
 -- Name: outreach_suppression_list; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2932,7 +4460,12 @@ CREATE TABLE public.outreach_suppression_list (
     reason text NOT NULL,
     note text,
     created_at timestamp with time zone DEFAULT now(),
-    organization_id uuid NOT NULL
+    organization_id uuid NOT NULL,
+    scope text DEFAULT 'address'::text NOT NULL,
+    person_id uuid,
+    source text,
+    version bigint DEFAULT 1 NOT NULL,
+    CONSTRAINT outreach_suppression_list_scope_check CHECK ((scope = ANY (ARRAY['address'::text, 'person'::text])))
 );
 
 --
@@ -2955,7 +4488,8 @@ CREATE TABLE public.people (
     profile_picture_url text,
     phone text,
     organization_id uuid NOT NULL,
-    custom jsonb DEFAULT '{}'::jsonb NOT NULL
+    custom jsonb DEFAULT '{}'::jsonb NOT NULL,
+    version bigint DEFAULT 1 NOT NULL
 );
 
 --
@@ -2973,6 +4507,21 @@ CREATE TABLE public.qualification_jobs (
     requested_limit integer,
     current_domain text,
     last_heartbeat_at timestamp with time zone
+);
+
+--
+-- Name: recovery_holds; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.recovery_holds (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    reason text NOT NULL,
+    restore_point timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by text,
+    released_at timestamp with time zone,
+    released_by text,
+    report jsonb
 );
 
 --
@@ -3002,6 +4551,156 @@ CREATE TABLE public.sessions (
     user_id uuid NOT NULL,
     active_organization_id text,
     active_team_id text
+);
+
+--
+-- Name: social_accounts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_accounts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    platform text NOT NULL,
+    zernio_account_id text NOT NULL,
+    zernio_profile_id text,
+    username text,
+    display_name text,
+    status text DEFAULT 'unknown'::text NOT NULL,
+    is_default boolean DEFAULT false NOT NULL,
+    last_checked_at timestamp with time zone,
+    last_check_message text,
+    connected_at timestamp with time zone DEFAULT now() NOT NULL,
+    disconnected_at timestamp with time zone,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: social_analytics_snapshots; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_analytics_snapshots (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    dispatch_id uuid NOT NULL,
+    social_account_id uuid NOT NULL,
+    table_id integer NOT NULL,
+    record_id integer NOT NULL,
+    platform text NOT NULL,
+    zernio_post_id text NOT NULL,
+    platform_post_id text,
+    metrics jsonb NOT NULL,
+    unavailable jsonb NOT NULL,
+    provider_synced_at timestamp with time zone,
+    raw jsonb,
+    fetched_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: social_dispatches; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_dispatches (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    table_id integer NOT NULL,
+    record_id integer NOT NULL,
+    asset_id text NOT NULL,
+    platform text NOT NULL,
+    social_account_id uuid NOT NULL,
+    status text NOT NULL,
+    revision text NOT NULL,
+    snapshot jsonb NOT NULL,
+    approved_at timestamp with time zone,
+    scheduled_for timestamp with time zone,
+    idempotency_key uuid DEFAULT gen_random_uuid() NOT NULL,
+    first_attempt_at timestamp with time zone,
+    zernio_post_id text,
+    platform_post_id text,
+    post_url text,
+    published_at timestamp with time zone,
+    last_error text,
+    last_error_category text,
+    last_failure_definitive boolean DEFAULT false NOT NULL,
+    retry_count integer DEFAULT 0 NOT NULL,
+    attempt_count integer DEFAULT 0 NOT NULL,
+    last_attempt_at timestamp with time zone,
+    next_attempt_at timestamp with time zone,
+    locked_until timestamp with time zone,
+    baserow_row_id integer,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT social_dispatches_status_ck CHECK ((status = ANY (ARRAY['waiting_approval'::text, 'scheduled'::text, 'publishing'::text, 'published'::text, 'failed'::text, 'cancelled'::text])))
+);
+
+--
+-- Name: social_outbox; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_outbox (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    kind text NOT NULL,
+    target text NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    next_attempt_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_error text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    done_at timestamp with time zone
+);
+
+--
+-- Name: social_reviews; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_reviews (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    table_id integer NOT NULL,
+    record_id integer NOT NULL,
+    status text NOT NULL,
+    revision text NOT NULL,
+    feedback text,
+    reviewer_user_id text,
+    reviewer_name text,
+    reviewed_at timestamp with time zone,
+    content_updated_at timestamp with time zone,
+    invalidated boolean DEFAULT false NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: social_settings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_settings (
+    organization_id uuid NOT NULL,
+    baserow_table_id integer,
+    mapping jsonb,
+    mapping_check jsonb,
+    writes_enabled boolean DEFAULT false NOT NULL,
+    schedule jsonb,
+    zernio_profile_id text,
+    updated_by text,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    row_filter jsonb
+);
+
+--
+-- Name: social_webhook_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.social_webhook_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    provider_event_id text NOT NULL,
+    event text NOT NULL,
+    payload jsonb NOT NULL,
+    status text DEFAULT 'received'::text NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    error text,
+    received_at timestamp with time zone DEFAULT now() NOT NULL,
+    processed_at timestamp with time zone
 );
 
 --
@@ -3077,6 +4776,50 @@ CREATE TABLE public.teams (
     organization_id uuid NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone
+);
+
+--
+-- Name: tenant_deletion_jobs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.tenant_deletion_jobs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    organization_name text NOT NULL,
+    requested_by text NOT NULL,
+    requested_at timestamp with time zone DEFAULT now() NOT NULL,
+    delete_baserow_workspaces boolean DEFAULT false NOT NULL,
+    status text DEFAULT 'requested'::text NOT NULL,
+    step integer DEFAULT 0 NOT NULL,
+    step_key text,
+    attempts integer DEFAULT 0 NOT NULL,
+    error text,
+    lease_until timestamp with time zone,
+    started_at timestamp with time zone,
+    finished_at timestamp with time zone,
+    evidence jsonb DEFAULT '{}'::jsonb NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT tenant_deletion_jobs_status_check CHECK ((status = ANY (ARRAY['requested'::text, 'running'::text, 'completed'::text, 'failed'::text, 'cancelled'::text])))
+);
+
+--
+-- Name: tenant_deletion_resources; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.tenant_deletion_resources (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    job_id uuid NOT NULL,
+    kind text NOT NULL,
+    ref text NOT NULL,
+    label text NOT NULL,
+    action text NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    count integer,
+    detail text,
+    verified_at timestamp with time zone,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT tenant_deletion_resources_action_check CHECK ((action = ANY (ARRAY['delete'::text, 'disconnect'::text, 'revoke'::text]))),
+    CONSTRAINT tenant_deletion_resources_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'done'::text, 'failed'::text, 'skipped'::text])))
 );
 
 --
@@ -3248,6 +4991,17 @@ CREATE TABLE public.whatsapp_messages (
 );
 
 --
+-- Name: worker_heartbeats; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.worker_heartbeats (
+    worker text NOT NULL,
+    instance text NOT NULL,
+    beat_at timestamp with time zone DEFAULT now() NOT NULL,
+    detail jsonb
+);
+
+--
 -- Name: CampaignAccount CampaignAccount_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3374,11 +5128,151 @@ ALTER TABLE ONLY public.api_keys
     ADD CONSTRAINT api_keys_pkey PRIMARY KEY (id);
 
 --
+-- Name: api_usage_daily api_usage_daily_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.api_usage_daily
+    ADD CONSTRAINT api_usage_daily_pkey PRIMARY KEY (id);
+
+--
 -- Name: api_usage_events api_usage_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.api_usage_events
     ADD CONSTRAINT api_usage_events_pkey PRIMARY KEY (id);
+
+--
+-- Name: audit_events audit_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.audit_events
+    ADD CONSTRAINT audit_events_pkey PRIMARY KEY (id);
+
+--
+-- Name: baserow_connections baserow_connections_org_id_uq; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_connections
+    ADD CONSTRAINT baserow_connections_org_id_uq UNIQUE (organization_id, id);
+
+--
+-- Name: baserow_connections baserow_connections_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_connections
+    ADD CONSTRAINT baserow_connections_pkey PRIMARY KEY (id);
+
+--
+-- Name: baserow_credential_versions baserow_credential_versions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_credential_versions
+    ADD CONSTRAINT baserow_credential_versions_pkey PRIMARY KEY (id);
+
+--
+-- Name: baserow_field_backups baserow_field_backups_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_field_backups
+    ADD CONSTRAINT baserow_field_backups_pkey PRIMARY KEY (id);
+
+--
+-- Name: baserow_fields baserow_fields_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_fields
+    ADD CONSTRAINT baserow_fields_pkey PRIMARY KEY (id);
+
+--
+-- Name: baserow_quota_groups baserow_quota_groups_org_id_origin_uq; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_quota_groups
+    ADD CONSTRAINT baserow_quota_groups_org_id_origin_uq UNIQUE (organization_id, id, origin);
+
+--
+-- Name: baserow_quota_groups baserow_quota_groups_org_id_uq; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_quota_groups
+    ADD CONSTRAINT baserow_quota_groups_org_id_uq UNIQUE (organization_id, id);
+
+--
+-- Name: baserow_quota_groups baserow_quota_groups_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_quota_groups
+    ADD CONSTRAINT baserow_quota_groups_pkey PRIMARY KEY (id);
+
+--
+-- Name: baserow_rate_slots baserow_rate_slots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_rate_slots
+    ADD CONSTRAINT baserow_rate_slots_pkey PRIMARY KEY (id);
+
+--
+-- Name: baserow_reconcile_cursors baserow_reconcile_cursors_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_reconcile_cursors
+    ADD CONSTRAINT baserow_reconcile_cursors_pkey PRIMARY KEY (id);
+
+--
+-- Name: baserow_row_map baserow_row_map_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_row_map
+    ADD CONSTRAINT baserow_row_map_pkey PRIMARY KEY (id);
+
+--
+-- Name: baserow_schema_migrations baserow_schema_migrations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_schema_migrations
+    ADD CONSTRAINT baserow_schema_migrations_pkey PRIMARY KEY (id);
+
+--
+-- Name: baserow_sync_conflicts baserow_sync_conflicts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_sync_conflicts
+    ADD CONSTRAINT baserow_sync_conflicts_pkey PRIMARY KEY (id);
+
+--
+-- Name: baserow_sync_outbox baserow_sync_outbox_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_sync_outbox
+    ADD CONSTRAINT baserow_sync_outbox_pkey PRIMARY KEY (id);
+
+--
+-- Name: baserow_tables baserow_tables_org_id_uq; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_tables
+    ADD CONSTRAINT baserow_tables_org_id_uq UNIQUE (organization_id, id);
+
+--
+-- Name: baserow_tables baserow_tables_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_tables
+    ADD CONSTRAINT baserow_tables_pkey PRIMARY KEY (id);
+
+--
+-- Name: baserow_workspaces baserow_workspaces_org_id_uq; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_workspaces
+    ADD CONSTRAINT baserow_workspaces_org_id_uq UNIQUE (organization_id, id);
+
+--
+-- Name: baserow_workspaces baserow_workspaces_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_workspaces
+    ADD CONSTRAINT baserow_workspaces_pkey PRIMARY KEY (id);
 
 --
 -- Name: call_campaign_contacts call_campaign_contacts_campaign_person_uq; Type: CONSTRAINT; Schema: public; Owner: -
@@ -3456,6 +5350,13 @@ ALTER TABLE ONLY public.calling_stations
 
 ALTER TABLE ONLY public.calling_stations
     ADD CONSTRAINT calling_stations_pkey PRIMARY KEY (id);
+
+--
+-- Name: campaign_daily_metrics campaign_daily_metrics_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.campaign_daily_metrics
+    ADD CONSTRAINT campaign_daily_metrics_pkey PRIMARY KEY (id);
 
 --
 -- Name: campaigns campaigns_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -3899,11 +5800,165 @@ ALTER TABLE ONLY public.crm_webhook_events
     ADD CONSTRAINT crm_webhook_events_pkey PRIMARY KEY (id);
 
 --
+-- Name: discovery_attributions discovery_attributions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_attributions
+    ADD CONSTRAINT discovery_attributions_pkey PRIMARY KEY (organization_id, execution_id, source_ref);
+
+--
+-- Name: discovery_batches discovery_batches_execution_id_position_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_batches
+    ADD CONSTRAINT discovery_batches_execution_id_position_key UNIQUE (execution_id, "position");
+
+--
+-- Name: discovery_batches discovery_batches_execution_id_source_ref_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_batches
+    ADD CONSTRAINT discovery_batches_execution_id_source_ref_key UNIQUE (execution_id, source_ref);
+
+--
+-- Name: discovery_batches discovery_batches_organization_id_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_batches
+    ADD CONSTRAINT discovery_batches_organization_id_id_key UNIQUE (organization_id, id);
+
+--
+-- Name: discovery_batches discovery_batches_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_batches
+    ADD CONSTRAINT discovery_batches_pkey PRIMARY KEY (id);
+
+--
+-- Name: discovery_campaigns discovery_campaigns_org_id_uq; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_campaigns
+    ADD CONSTRAINT discovery_campaigns_org_id_uq UNIQUE (organization_id, id);
+
+--
+-- Name: discovery_campaigns discovery_campaigns_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_campaigns
+    ADD CONSTRAINT discovery_campaigns_pkey PRIMARY KEY (id);
+
+--
+-- Name: discovery_checkpoints discovery_checkpoints_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_checkpoints
+    ADD CONSTRAINT discovery_checkpoints_pkey PRIMARY KEY (id);
+
+--
+-- Name: discovery_config_versions discovery_config_versions_pk; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_config_versions
+    ADD CONSTRAINT discovery_config_versions_pk PRIMARY KEY (organization_id, campaign_id, revision);
+
+--
+-- Name: discovery_executions discovery_executions_organization_id_campaign_id_request_ke_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_executions
+    ADD CONSTRAINT discovery_executions_organization_id_campaign_id_request_ke_key UNIQUE (organization_id, campaign_id, request_key);
+
+--
+-- Name: discovery_executions discovery_executions_organization_id_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_executions
+    ADD CONSTRAINT discovery_executions_organization_id_id_key UNIQUE (organization_id, id);
+
+--
+-- Name: discovery_executions discovery_executions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_executions
+    ADD CONSTRAINT discovery_executions_pkey PRIMARY KEY (id);
+
+--
+-- Name: discovery_identities discovery_identities_organization_id_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_identities
+    ADD CONSTRAINT discovery_identities_organization_id_id_key UNIQUE (organization_id, id);
+
+--
+-- Name: discovery_identities discovery_identities_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_identities
+    ADD CONSTRAINT discovery_identities_pkey PRIMARY KEY (id);
+
+--
+-- Name: discovery_identity_keys discovery_identity_keys_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_identity_keys
+    ADD CONSTRAINT discovery_identity_keys_pkey PRIMARY KEY (organization_id, key_hash);
+
+--
+-- Name: discovery_leads discovery_leads_person_uq; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_leads
+    ADD CONSTRAINT discovery_leads_person_uq UNIQUE (organization_id, campaign_id, person_id);
+
+--
+-- Name: discovery_leads discovery_leads_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_leads
+    ADD CONSTRAINT discovery_leads_pkey PRIMARY KEY (id);
+
+--
+-- Name: discovery_recommendation_sets discovery_recommendation_sets_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_recommendation_sets
+    ADD CONSTRAINT discovery_recommendation_sets_pkey PRIMARY KEY (id);
+
+--
+-- Name: discovery_search_history discovery_search_history_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_search_history
+    ADD CONSTRAINT discovery_search_history_pkey PRIMARY KEY (organization_id, fingerprint, campaign_id, revision, event_key);
+
+--
+-- Name: discovery_search_identities discovery_search_identities_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_search_identities
+    ADD CONSTRAINT discovery_search_identities_pkey PRIMARY KEY (organization_id, fingerprint);
+
+--
 -- Name: domains domains_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.domains
     ADD CONSTRAINT domains_pkey PRIMARY KEY (domain);
+
+--
+-- Name: email_engagement email_engagement_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.email_engagement
+    ADD CONSTRAINT email_engagement_pkey PRIMARY KEY (email_id);
+
+--
+-- Name: email_events email_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.email_events
+    ADD CONSTRAINT email_events_pkey PRIMARY KEY (id);
 
 --
 -- Name: entity_columns entity_columns_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -3997,6 +6052,13 @@ ALTER TABLE ONLY public.grid_workbooks
     ADD CONSTRAINT grid_workbooks_pkey PRIMARY KEY (id);
 
 --
+-- Name: import_chunks import_chunks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.import_chunks
+    ADD CONSTRAINT import_chunks_pkey PRIMARY KEY (id);
+
+--
 -- Name: import_runs import_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4053,11 +6115,74 @@ ALTER TABLE ONLY public.lead_discovery_searches
     ADD CONSTRAINT lead_discovery_searches_pkey PRIMARY KEY (id);
 
 --
+-- Name: lead_duplicate_reviews lead_duplicate_reviews_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lead_duplicate_reviews
+    ADD CONSTRAINT lead_duplicate_reviews_pkey PRIMARY KEY (id);
+
+--
+-- Name: lead_identities lead_identities_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lead_identities
+    ADD CONSTRAINT lead_identities_pkey PRIMARY KEY (id);
+
+--
+-- Name: lead_list_memberships lead_list_memberships_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lead_list_memberships
+    ADD CONSTRAINT lead_list_memberships_pkey PRIMARY KEY (id);
+
+--
+-- Name: lead_lists lead_lists_org_id_uq; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lead_lists
+    ADD CONSTRAINT lead_lists_org_id_uq UNIQUE (organization_id, id);
+
+--
+-- Name: lead_lists lead_lists_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lead_lists
+    ADD CONSTRAINT lead_lists_pkey PRIMARY KEY (id);
+
+--
+-- Name: lead_research lead_research_organization_id_subject_key_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lead_research
+    ADD CONSTRAINT lead_research_organization_id_subject_key_key UNIQUE (organization_id, subject_key);
+
+--
+-- Name: lead_research lead_research_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lead_research
+    ADD CONSTRAINT lead_research_pkey PRIMARY KEY (id);
+
+--
+-- Name: meeting_proposals meeting_proposals_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.meeting_proposals
+    ADD CONSTRAINT meeting_proposals_pkey PRIMARY KEY (id);
+
+--
 -- Name: members members_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.members
     ADD CONSTRAINT members_pkey PRIMARY KEY (id);
+
+--
+-- Name: monitoring_checks monitoring_checks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.monitoring_checks
+    ADD CONSTRAINT monitoring_checks_pkey PRIMARY KEY (id);
 
 --
 -- Name: oauth_access_tokens oauth_access_tokens_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -4137,6 +6262,13 @@ ALTER TABLE ONLY public.oauth_resources
     ADD CONSTRAINT oauth_resources_pkey PRIMARY KEY (id);
 
 --
+-- Name: organization_modules organization_modules_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.organization_modules
+    ADD CONSTRAINT organization_modules_pkey PRIMARY KEY (organization_id);
+
+--
 -- Name: organization_profile_versions organization_profile_versions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4158,11 +6290,25 @@ ALTER TABLE ONLY public.organizations
     ADD CONSTRAINT organizations_slug_key UNIQUE (slug);
 
 --
+-- Name: outreach_campaign_revisions outreach_campaign_revisions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_campaign_revisions
+    ADD CONSTRAINT outreach_campaign_revisions_pkey PRIMARY KEY (id);
+
+--
 -- Name: outreach_campaigns outreach_campaigns_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.outreach_campaigns
     ADD CONSTRAINT outreach_campaigns_pkey PRIMARY KEY (id);
+
+--
+-- Name: outreach_email_drafts outreach_email_drafts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_email_drafts
+    ADD CONSTRAINT outreach_email_drafts_pkey PRIMARY KEY (id);
 
 --
 -- Name: outreach_emailit_connections outreach_emailit_connections_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -4177,6 +6323,20 @@ ALTER TABLE ONLY public.outreach_emailit_connections
 
 ALTER TABLE ONLY public.outreach_emails
     ADD CONSTRAINT outreach_emails_pkey PRIMARY KEY (id);
+
+--
+-- Name: outreach_generation_job_items outreach_generation_job_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_generation_job_items
+    ADD CONSTRAINT outreach_generation_job_items_pkey PRIMARY KEY (job_id, lead_id, step);
+
+--
+-- Name: outreach_generation_jobs outreach_generation_jobs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_generation_jobs
+    ADD CONSTRAINT outreach_generation_jobs_pkey PRIMARY KEY (id);
 
 --
 -- Name: outreach_leads outreach_leads_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -4214,6 +6374,13 @@ ALTER TABLE ONLY public.outreach_mailboxes
     ADD CONSTRAINT outreach_mailboxes_pkey PRIMARY KEY (id);
 
 --
+-- Name: outreach_send_attempts outreach_send_attempts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_send_attempts
+    ADD CONSTRAINT outreach_send_attempts_pkey PRIMARY KEY (id);
+
+--
 -- Name: outreach_suppression_list outreach_suppression_list_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4235,6 +6402,13 @@ ALTER TABLE ONLY public.qualification_jobs
     ADD CONSTRAINT qualification_jobs_pkey PRIMARY KEY (id);
 
 --
+-- Name: recovery_holds recovery_holds_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.recovery_holds
+    ADD CONSTRAINT recovery_holds_pkey PRIMARY KEY (id);
+
+--
 -- Name: scheduled_job_runs scheduled_job_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4254,6 +6428,55 @@ ALTER TABLE ONLY public.sessions
 
 ALTER TABLE ONLY public.sessions
     ADD CONSTRAINT sessions_token_key UNIQUE (token);
+
+--
+-- Name: social_accounts social_accounts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_accounts
+    ADD CONSTRAINT social_accounts_pkey PRIMARY KEY (id);
+
+--
+-- Name: social_analytics_snapshots social_analytics_snapshots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_analytics_snapshots
+    ADD CONSTRAINT social_analytics_snapshots_pkey PRIMARY KEY (id);
+
+--
+-- Name: social_dispatches social_dispatches_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_dispatches
+    ADD CONSTRAINT social_dispatches_pkey PRIMARY KEY (id);
+
+--
+-- Name: social_outbox social_outbox_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_outbox
+    ADD CONSTRAINT social_outbox_pkey PRIMARY KEY (id);
+
+--
+-- Name: social_reviews social_reviews_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_reviews
+    ADD CONSTRAINT social_reviews_pkey PRIMARY KEY (id);
+
+--
+-- Name: social_settings social_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_settings
+    ADD CONSTRAINT social_settings_pkey PRIMARY KEY (organization_id);
+
+--
+-- Name: social_webhook_events social_webhook_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_webhook_events
+    ADD CONSTRAINT social_webhook_events_pkey PRIMARY KEY (id);
 
 --
 -- Name: station_message_jobs station_message_jobs_message_uq; Type: CONSTRAINT; Schema: public; Owner: -
@@ -4296,6 +6519,20 @@ ALTER TABLE ONLY public.team_members
 
 ALTER TABLE ONLY public.teams
     ADD CONSTRAINT teams_pkey PRIMARY KEY (id);
+
+--
+-- Name: tenant_deletion_jobs tenant_deletion_jobs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tenant_deletion_jobs
+    ADD CONSTRAINT tenant_deletion_jobs_pkey PRIMARY KEY (id);
+
+--
+-- Name: tenant_deletion_resources tenant_deletion_resources_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tenant_deletion_resources
+    ADD CONSTRAINT tenant_deletion_resources_pkey PRIMARY KEY (id);
 
 --
 -- Name: users users_email_key; Type: CONSTRAINT; Schema: public; Owner: -
@@ -4394,6 +6631,13 @@ ALTER TABLE ONLY public.whatsapp_chats
 
 ALTER TABLE ONLY public.whatsapp_messages
     ADD CONSTRAINT whatsapp_messages_pkey PRIMARY KEY (id);
+
+--
+-- Name: worker_heartbeats worker_heartbeats_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.worker_heartbeats
+    ADD CONSTRAINT worker_heartbeats_pkey PRIMARY KEY (worker, instance);
 
 --
 -- Name: Campaign_organization_idx; Type: INDEX; Schema: public; Owner: -
@@ -4582,6 +6826,12 @@ CREATE UNIQUE INDEX api_keys_key_hash_uq ON public.api_keys USING btree (key_has
 CREATE INDEX api_keys_organization_idx ON public.api_keys USING btree (organization_id);
 
 --
+-- Name: api_usage_daily_org_day_provider_action_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX api_usage_daily_org_day_provider_action_uq ON public.api_usage_daily USING btree (organization_id, day, provider, action);
+
+--
 -- Name: api_usage_events_org_agent_date_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4610,6 +6860,156 @@ CREATE INDEX api_usage_events_org_execution_idx ON public.api_usage_events USING
 --
 
 CREATE INDEX api_usage_events_org_provider_date_idx ON public.api_usage_events USING btree (organization_id, provider, occurred_at);
+
+--
+-- Name: audit_events_org_created_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX audit_events_org_created_idx ON public.audit_events USING btree (organization_id, created_at DESC);
+
+--
+-- Name: audit_events_org_target_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX audit_events_org_target_idx ON public.audit_events USING btree (organization_id, target_type, target_id);
+
+--
+-- Name: baserow_connections_org_name_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX baserow_connections_org_name_uq ON public.baserow_connections USING btree (organization_id, lower(name)) WHERE (disconnected_at IS NULL);
+
+--
+-- Name: baserow_connections_org_one_default_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX baserow_connections_org_one_default_uq ON public.baserow_connections USING btree (organization_id) WHERE is_default;
+
+--
+-- Name: baserow_connections_org_provider_key_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX baserow_connections_org_provider_key_uq ON public.baserow_connections USING btree (organization_id, provider_key);
+
+--
+-- Name: baserow_connections_quota_group_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX baserow_connections_quota_group_idx ON public.baserow_connections USING btree (organization_id, quota_group_id);
+
+--
+-- Name: baserow_credential_versions_org_connection_version_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX baserow_credential_versions_org_connection_version_uq ON public.baserow_credential_versions USING btree (organization_id, connection_id, version);
+
+--
+-- Name: baserow_field_backups_org_migration_row_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX baserow_field_backups_org_migration_row_uq ON public.baserow_field_backups USING btree (organization_id, migration_id, baserow_row_id);
+
+--
+-- Name: baserow_fields_org_table_key_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX baserow_fields_org_table_key_uq ON public.baserow_fields USING btree (organization_id, table_id, key);
+
+--
+-- Name: baserow_quota_groups_org_name_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX baserow_quota_groups_org_name_uq ON public.baserow_quota_groups USING btree (organization_id, lower(name));
+
+--
+-- Name: baserow_rate_slots_org_group_slot_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX baserow_rate_slots_org_group_slot_uq ON public.baserow_rate_slots USING btree (organization_id, quota_group_id, slot);
+
+--
+-- Name: baserow_reconcile_cursors_org_table_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX baserow_reconcile_cursors_org_table_uq ON public.baserow_reconcile_cursors USING btree (organization_id, table_id);
+
+--
+-- Name: baserow_row_map_org_table_entity_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX baserow_row_map_org_table_entity_uq ON public.baserow_row_map USING btree (organization_id, table_id, entity_id);
+
+--
+-- Name: baserow_row_map_org_table_row_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX baserow_row_map_org_table_row_uq ON public.baserow_row_map USING btree (organization_id, table_id, baserow_row_id) WHERE (baserow_row_id IS NOT NULL);
+
+--
+-- Name: baserow_schema_migrations_one_running_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX baserow_schema_migrations_one_running_uq ON public.baserow_schema_migrations USING btree (organization_id, workspace_id) WHERE (status = 'running'::text);
+
+--
+-- Name: baserow_schema_migrations_org_workspace_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX baserow_schema_migrations_org_workspace_idx ON public.baserow_schema_migrations USING btree (organization_id, workspace_id, created_at DESC);
+
+--
+-- Name: baserow_sync_conflicts_org_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX baserow_sync_conflicts_org_status_idx ON public.baserow_sync_conflicts USING btree (organization_id, status, created_at DESC);
+
+--
+-- Name: baserow_sync_outbox_due_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX baserow_sync_outbox_due_idx ON public.baserow_sync_outbox USING btree (next_attempt_at, id) WHERE (status = ANY (ARRAY['pending'::text, 'retry_wait'::text, 'uncertain'::text]));
+
+--
+-- Name: baserow_sync_outbox_org_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX baserow_sync_outbox_org_status_idx ON public.baserow_sync_outbox USING btree (organization_id, status);
+
+--
+-- Name: baserow_sync_outbox_org_table_entity_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX baserow_sync_outbox_org_table_entity_uq ON public.baserow_sync_outbox USING btree (organization_id, table_id, entity_id);
+
+--
+-- Name: baserow_tables_org_key_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX baserow_tables_org_key_idx ON public.baserow_tables USING btree (organization_id, key);
+
+--
+-- Name: baserow_tables_org_workspace_baserow_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX baserow_tables_org_workspace_baserow_uq ON public.baserow_tables USING btree (organization_id, workspace_id, baserow_table_id) WHERE (baserow_table_id IS NOT NULL);
+
+--
+-- Name: baserow_tables_org_workspace_key_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX baserow_tables_org_workspace_key_uq ON public.baserow_tables USING btree (organization_id, workspace_id, key);
+
+--
+-- Name: baserow_workspaces_org_connection_ws_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX baserow_workspaces_org_connection_ws_uq ON public.baserow_workspaces USING btree (organization_id, connection_id, baserow_workspace_id) WHERE (baserow_workspace_id IS NOT NULL);
+
+--
+-- Name: baserow_workspaces_org_purpose_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX baserow_workspaces_org_purpose_uq ON public.baserow_workspaces USING btree (organization_id, purpose) WHERE (purpose <> 'custom'::text);
 
 --
 -- Name: call_campaign_contacts_ai_booking_code_uq; Type: INDEX; Schema: public; Owner: -
@@ -4712,6 +7112,18 @@ CREATE INDEX calling_stations_organization_idx ON public.calling_stations USING 
 --
 
 CREATE UNIQUE INDEX calling_stations_proxy_uq ON public.calling_stations USING btree (proxy_id) WHERE (proxy_id IS NOT NULL);
+
+--
+-- Name: campaign_daily_metrics_org_campaign_channel_day_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX campaign_daily_metrics_org_campaign_channel_day_uq ON public.campaign_daily_metrics USING btree (organization_id, campaign_id, channel, day);
+
+--
+-- Name: campaign_daily_metrics_org_day_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX campaign_daily_metrics_org_day_idx ON public.campaign_daily_metrics USING btree (organization_id, day);
 
 --
 -- Name: campaigns_organization_idx; Type: INDEX; Schema: public; Owner: -
@@ -5080,6 +7492,96 @@ CREATE INDEX crm_webhook_events_organization_idx ON public.crm_webhook_events US
 CREATE UNIQUE INDEX crm_webhook_events_provider_key_uq ON public.crm_webhook_events USING btree (organization_id, provider_event_key);
 
 --
+-- Name: discovery_campaigns_org_updated_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX discovery_campaigns_org_updated_idx ON public.discovery_campaigns USING btree (organization_id, updated_at, id);
+
+--
+-- Name: discovery_checkpoint_history; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX discovery_checkpoint_history ON public.discovery_checkpoints USING btree (organization_id, execution_id, id DESC);
+
+--
+-- Name: discovery_execution_history; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX discovery_execution_history ON public.discovery_executions USING btree (organization_id, campaign_id, created_at DESC);
+
+--
+-- Name: discovery_identity_legacy; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX discovery_identity_legacy ON public.discovery_identities USING btree (organization_id, legacy_crm_id) WHERE (legacy_crm_id IS NOT NULL);
+
+--
+-- Name: discovery_identity_person; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX discovery_identity_person ON public.discovery_identities USING btree (organization_id, person_id) WHERE (person_id IS NOT NULL);
+
+--
+-- Name: discovery_leads_campaign_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX discovery_leads_campaign_idx ON public.discovery_leads USING btree (organization_id, campaign_id, created_at);
+
+--
+-- Name: discovery_leads_queue_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX discovery_leads_queue_idx ON public.discovery_leads USING btree (organization_id, campaign_id, stage, next_attempt_at, created_at) WHERE (stage <> ALL (ARRAY['done'::text, 'stopped'::text]));
+
+--
+-- Name: discovery_one_active_execution; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX discovery_one_active_execution ON public.discovery_executions USING btree (campaign_id) WHERE (status = ANY (ARRAY['queued'::text, 'running'::text, 'paused'::text, 'cancelling'::text, 'reconciling'::text, 'failed'::text]));
+
+--
+-- Name: discovery_recommendation_history; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX discovery_recommendation_history ON public.discovery_recommendation_sets USING btree (organization_id, campaign_id, created_at DESC);
+
+--
+-- Name: discovery_search_history_latest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX discovery_search_history_latest ON public.discovery_search_history USING btree (organization_id, fingerprint, occurred_at DESC);
+
+--
+-- Name: email_engagement_org_campaign_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX email_engagement_org_campaign_idx ON public.email_engagement USING btree (organization_id, campaign_id);
+
+--
+-- Name: email_engagement_org_email_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX email_engagement_org_email_uq ON public.email_engagement USING btree (organization_id, email_id);
+
+--
+-- Name: email_events_email_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX email_events_email_idx ON public.email_events USING btree (email_id);
+
+--
+-- Name: email_events_org_campaign_occurred_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX email_events_org_campaign_occurred_idx ON public.email_events USING btree (organization_id, campaign_id, occurred_at);
+
+--
+-- Name: email_events_org_provider_event_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX email_events_org_provider_event_uq ON public.email_events USING btree (organization_id, provider, provider_event_id);
+
+--
 -- Name: entity_columns_entity_pos_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -5394,10 +7896,40 @@ CREATE INDEX idx_targeted_domains_parent_pending ON public.targeted_domains USIN
 CREATE INDEX idx_targeted_domains_status ON public.targeted_domains USING btree (status);
 
 --
+-- Name: import_chunks_claim_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX import_chunks_claim_idx ON public.import_chunks USING btree (status, lease_until) WHERE (status = ANY (ARRAY['pending'::text, 'running'::text]));
+
+--
+-- Name: import_chunks_org_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX import_chunks_org_idx ON public.import_chunks USING btree (organization_id, run_id);
+
+--
+-- Name: import_chunks_run_number_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX import_chunks_run_number_uq ON public.import_chunks USING btree (run_id, chunk_number);
+
+--
+-- Name: import_runs_active_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX import_runs_active_idx ON public.import_runs USING btree (status) WHERE (status = ANY (ARRAY['queued'::text, 'running'::text]));
+
+--
 -- Name: import_runs_created_idx; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX import_runs_created_idx ON public.import_runs USING btree (created_at DESC);
+
+--
+-- Name: import_runs_org_file_hash_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX import_runs_org_file_hash_idx ON public.import_runs USING btree (organization_id, file_hash) WHERE (file_hash IS NOT NULL);
 
 --
 -- Name: import_runs_organization_idx; Type: INDEX; Schema: public; Owner: -
@@ -5448,10 +7980,76 @@ CREATE INDEX invitations_organization_id_idx ON public.invitations USING btree (
 CREATE INDEX lead_discovery_searches_organization_idx ON public.lead_discovery_searches USING btree (organization_id, kind, created_at);
 
 --
+-- Name: lead_duplicate_reviews_org_person_reason_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX lead_duplicate_reviews_org_person_reason_uq ON public.lead_duplicate_reviews USING btree (organization_id, person_id, reason);
+
+--
+-- Name: lead_duplicate_reviews_org_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX lead_duplicate_reviews_org_status_idx ON public.lead_duplicate_reviews USING btree (organization_id, status, created_at DESC);
+
+--
+-- Name: lead_identities_org_type_value_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX lead_identities_org_type_value_idx ON public.lead_identities USING btree (organization_id, type, value);
+
+--
+-- Name: lead_identities_org_type_value_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX lead_identities_org_type_value_uq ON public.lead_identities USING btree (organization_id, type, value) WHERE (type = ANY (ARRAY['email'::text, 'linkedin'::text]));
+
+--
+-- Name: lead_identities_person_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX lead_identities_person_idx ON public.lead_identities USING btree (person_id);
+
+--
+-- Name: lead_list_memberships_org_list_person_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX lead_list_memberships_org_list_person_uq ON public.lead_list_memberships USING btree (organization_id, list_id, person_id);
+
+--
+-- Name: lead_list_memberships_org_person_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX lead_list_memberships_org_person_idx ON public.lead_list_memberships USING btree (organization_id, person_id);
+
+--
+-- Name: lead_lists_org_name_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX lead_lists_org_name_uq ON public.lead_lists USING btree (organization_id, lower(btrim(name)));
+
+--
 -- Name: lead_person_idx; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX lead_person_idx ON public."Lead" USING btree ("personId");
+
+--
+-- Name: lead_research_person_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX lead_research_person_idx ON public.lead_research USING btree (organization_id, person_id);
+
+--
+-- Name: lead_research_review_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX lead_research_review_idx ON public.lead_research USING btree (organization_id, verification, expires_at);
+
+--
+-- Name: meeting_proposals_pending_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX meeting_proposals_pending_uq ON public.meeting_proposals USING btree (organization_id, record_id) WHERE (status = ANY (ARRAY['proposed'::text, 'link'::text, 'submitting'::text, 'uncertain'::text, 'booked'::text]));
 
 --
 -- Name: members_organization_id_idx; Type: INDEX; Schema: public; Owner: -
@@ -5464,6 +8062,18 @@ CREATE INDEX members_organization_id_idx ON public.members USING btree (organiza
 --
 
 CREATE INDEX members_user_id_idx ON public.members USING btree (user_id);
+
+--
+-- Name: monitoring_checks_key_org_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX monitoring_checks_key_org_uq ON public.monitoring_checks USING btree (check_key, COALESCE(organization_id, '00000000-0000-0000-0000-000000000000'::uuid));
+
+--
+-- Name: monitoring_checks_org_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX monitoring_checks_org_idx ON public.monitoring_checks USING btree (organization_id, status);
 
 --
 -- Name: oauth_access_tokens_authorization_code_id_idx; Type: INDEX; Schema: public; Owner: -
@@ -5550,10 +8160,40 @@ CREATE INDEX oauth_refresh_tokens_session_id_idx ON public.oauth_refresh_tokens 
 CREATE INDEX oauth_refresh_tokens_user_id_idx ON public.oauth_refresh_tokens USING btree (user_id);
 
 --
+-- Name: outreach_campaign_revisions_org_campaign_revision_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX outreach_campaign_revisions_org_campaign_revision_uq ON public.outreach_campaign_revisions USING btree (organization_id, campaign_id, revision);
+
+--
 -- Name: outreach_campaigns_organization_idx; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX outreach_campaigns_organization_idx ON public.outreach_campaigns USING btree (organization_id);
+
+--
+-- Name: outreach_email_drafts_campaign_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX outreach_email_drafts_campaign_idx ON public.outreach_email_drafts USING btree (organization_id, campaign_id, step, status);
+
+--
+-- Name: outreach_email_drafts_due_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX outreach_email_drafts_due_idx ON public.outreach_email_drafts USING btree (organization_id, status, next_attempt_at);
+
+--
+-- Name: outreach_email_drafts_generating_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX outreach_email_drafts_generating_uq ON public.outreach_email_drafts USING btree (lead_id, step) WHERE (status = 'generating'::text);
+
+--
+-- Name: outreach_email_drafts_live_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX outreach_email_drafts_live_uq ON public.outreach_email_drafts USING btree (lead_id, step) WHERE (status = ANY (ARRAY['ready'::text, 'approved'::text, 'needs_review'::text]));
 
 --
 -- Name: outreach_emails_emailit_id_idx; Type: INDEX; Schema: public; Owner: -
@@ -5566,6 +8206,36 @@ CREATE INDEX outreach_emails_emailit_id_idx ON public.outreach_emails USING btre
 --
 
 CREATE UNIQUE INDEX outreach_emails_lead_step_uq ON public.outreach_emails USING btree (lead_id, step_number);
+
+--
+-- Name: outreach_emails_unsettled_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX outreach_emails_unsettled_idx ON public.outreach_emails USING btree (status, created_at) WHERE (status = ANY (ARRAY['scheduled'::text, 'uncertain'::text, 'manual_review'::text]));
+
+--
+-- Name: outreach_generation_job_items_due_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX outreach_generation_job_items_due_idx ON public.outreach_generation_job_items USING btree (job_id, status, next_attempt_at);
+
+--
+-- Name: outreach_generation_job_items_org_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX outreach_generation_job_items_org_idx ON public.outreach_generation_job_items USING btree (organization_id, job_id);
+
+--
+-- Name: outreach_generation_jobs_active_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX outreach_generation_jobs_active_uq ON public.outreach_generation_jobs USING btree (campaign_id, kind) WHERE (status = ANY (ARRAY['queued'::text, 'running'::text, 'cancelling'::text]));
+
+--
+-- Name: outreach_generation_jobs_campaign_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX outreach_generation_jobs_campaign_idx ON public.outreach_generation_jobs USING btree (organization_id, campaign_id, created_at DESC);
 
 --
 -- Name: outreach_leads_emailit_route_uq; Type: INDEX; Schema: public; Owner: -
@@ -5596,6 +8266,24 @@ CREATE UNIQUE INDEX outreach_mailbox_queue_lead_uq ON public.outreach_mailbox_qu
 --
 
 CREATE INDEX outreach_mailboxes_organization_idx ON public.outreach_mailboxes USING btree (organization_id);
+
+--
+-- Name: outreach_send_attempts_org_email_attempt_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX outreach_send_attempts_org_email_attempt_uq ON public.outreach_send_attempts USING btree (organization_id, email_id, attempt);
+
+--
+-- Name: outreach_send_attempts_org_started_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX outreach_send_attempts_org_started_idx ON public.outreach_send_attempts USING btree (organization_id, started_at DESC);
+
+--
+-- Name: outreach_suppression_list_org_person_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX outreach_suppression_list_org_person_idx ON public.outreach_suppression_list USING btree (organization_id, person_id) WHERE (person_id IS NOT NULL);
 
 --
 -- Name: outreach_suppression_list_organization_idx; Type: INDEX; Schema: public; Owner: -
@@ -5664,10 +8352,82 @@ CREATE INDEX people_organization_idx ON public.people USING btree (organization_
 CREATE INDEX people_phone_lookup_idx ON public.people USING btree (phone) WHERE (phone IS NOT NULL);
 
 --
+-- Name: recovery_holds_one_open_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX recovery_holds_one_open_uq ON public.recovery_holds USING btree ((true)) WHERE (released_at IS NULL);
+
+--
 -- Name: sessions_user_id_idx; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX sessions_user_id_idx ON public.sessions USING btree (user_id);
+
+--
+-- Name: social_accounts_org_default_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX social_accounts_org_default_uq ON public.social_accounts USING btree (organization_id, platform) WHERE (is_default AND (disconnected_at IS NULL));
+
+--
+-- Name: social_accounts_org_zernio_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX social_accounts_org_zernio_uq ON public.social_accounts USING btree (organization_id, zernio_account_id);
+
+--
+-- Name: social_analytics_org_dispatch_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX social_analytics_org_dispatch_idx ON public.social_analytics_snapshots USING btree (organization_id, dispatch_id, fetched_at);
+
+--
+-- Name: social_dispatches_account_slot_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX social_dispatches_account_slot_uq ON public.social_dispatches USING btree (organization_id, social_account_id, scheduled_for) WHERE (status = ANY (ARRAY['scheduled'::text, 'publishing'::text]));
+
+--
+-- Name: social_dispatches_combo_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX social_dispatches_combo_uq ON public.social_dispatches USING btree (organization_id, table_id, record_id, platform, social_account_id);
+
+--
+-- Name: social_dispatches_due_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX social_dispatches_due_idx ON public.social_dispatches USING btree (organization_id, status, scheduled_for);
+
+--
+-- Name: social_dispatches_org_post_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX social_dispatches_org_post_uq ON public.social_dispatches USING btree (organization_id, zernio_post_id) WHERE (zernio_post_id IS NOT NULL);
+
+--
+-- Name: social_outbox_due_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX social_outbox_due_idx ON public.social_outbox USING btree (organization_id, status, next_attempt_at);
+
+--
+-- Name: social_outbox_pending_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX social_outbox_pending_uq ON public.social_outbox USING btree (organization_id, kind, target) WHERE (status = 'pending'::text);
+
+--
+-- Name: social_reviews_org_record_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX social_reviews_org_record_uq ON public.social_reviews USING btree (organization_id, table_id, record_id);
+
+--
+-- Name: social_webhook_events_org_event_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX social_webhook_events_org_event_uq ON public.social_webhook_events USING btree (organization_id, provider_event_id);
 
 --
 -- Name: station_message_jobs_organization_idx; Type: INDEX; Schema: public; Owner: -
@@ -5710,6 +8470,24 @@ CREATE INDEX team_members_user_id_idx ON public.team_members USING btree (user_i
 --
 
 CREATE INDEX teams_organization_id_idx ON public.teams USING btree (organization_id);
+
+--
+-- Name: tenant_deletion_jobs_one_open_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX tenant_deletion_jobs_one_open_uq ON public.tenant_deletion_jobs USING btree (organization_id) WHERE (status = ANY (ARRAY['requested'::text, 'running'::text]));
+
+--
+-- Name: tenant_deletion_jobs_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX tenant_deletion_jobs_status_idx ON public.tenant_deletion_jobs USING btree (status, requested_at);
+
+--
+-- Name: tenant_deletion_resources_job_kind_ref_uq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX tenant_deletion_resources_job_kind_ref_uq ON public.tenant_deletion_resources USING btree (job_id, kind, ref);
 
 --
 -- Name: verifications_identifier_idx; Type: INDEX; Schema: public; Owner: -
@@ -5784,6 +8562,42 @@ CREATE INDEX whatsapp_messages_chat_sent_idx ON public.whatsapp_messages USING b
 CREATE UNIQUE INDEX whatsapp_messages_unipile_message_uq ON public.whatsapp_messages USING btree (unipile_message_id) WHERE (unipile_message_id IS NOT NULL);
 
 --
+-- Name: api_usage_daily api_usage_daily_baserow_enqueue; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER api_usage_daily_baserow_enqueue AFTER INSERT OR DELETE OR UPDATE ON public.api_usage_daily FOR EACH ROW EXECUTE FUNCTION public.api_usage_daily_baserow_enqueue();
+
+--
+-- Name: api_usage_daily api_usage_daily_baserow_version; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER api_usage_daily_baserow_version BEFORE UPDATE ON public.api_usage_daily FOR EACH ROW EXECUTE FUNCTION public.baserow_bump_version();
+
+--
+-- Name: campaign_daily_metrics campaign_daily_metrics_baserow_enqueue; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER campaign_daily_metrics_baserow_enqueue AFTER INSERT OR DELETE OR UPDATE ON public.campaign_daily_metrics FOR EACH ROW EXECUTE FUNCTION public.campaign_daily_metrics_baserow_enqueue();
+
+--
+-- Name: campaign_daily_metrics campaign_daily_metrics_baserow_version; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER campaign_daily_metrics_baserow_version BEFORE UPDATE ON public.campaign_daily_metrics FOR EACH ROW EXECUTE FUNCTION public.baserow_bump_version();
+
+--
+-- Name: companies companies_baserow_enqueue; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER companies_baserow_enqueue AFTER INSERT OR DELETE OR UPDATE ON public.companies FOR EACH ROW EXECUTE FUNCTION public.companies_baserow_enqueue();
+
+--
+-- Name: companies companies_baserow_version; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER companies_baserow_version BEFORE UPDATE ON public.companies FOR EACH ROW EXECUTE FUNCTION public.baserow_bump_version();
+
+--
 -- Name: crm_categories crm_categories_protect_system_rows_trg; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -5850,6 +8664,12 @@ CREATE TRIGGER crm_knowledge_versions_validate_insert_trg BEFORE INSERT ON publi
 CREATE CONSTRAINT TRIGGER crm_knowledge_versions_validate_owner_latest_trg AFTER INSERT OR DELETE OR UPDATE ON public.crm_knowledge_document_versions DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.crm_knowledge_versions_validate_owner_latest();
 
 --
+-- Name: crm_person_contact_policies crm_person_contact_policies_baserow_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER crm_person_contact_policies_baserow_touch AFTER INSERT OR DELETE OR UPDATE ON public.crm_person_contact_policies FOR EACH ROW EXECUTE FUNCTION public.crm_person_contact_policies_baserow_touch();
+
+--
 -- Name: crm_records crm_records_validate_latest_inbound_trg; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -5908,6 +8728,180 @@ CREATE CONSTRAINT TRIGGER crm_sequences_validate_version_pointers_trg AFTER INSE
 --
 
 CREATE TRIGGER crm_subcategories_immutable_fields_trg BEFORE UPDATE ON public.crm_subcategories FOR EACH ROW EXECUTE FUNCTION public.crm_subcategories_immutable_fields();
+
+--
+-- Name: discovery_campaigns discovery_campaigns_baserow_enqueue; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER discovery_campaigns_baserow_enqueue AFTER INSERT OR DELETE OR UPDATE ON public.discovery_campaigns FOR EACH ROW EXECUTE FUNCTION public.discovery_campaigns_baserow_enqueue();
+
+--
+-- Name: discovery_campaigns discovery_campaigns_baserow_version; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER discovery_campaigns_baserow_version BEFORE UPDATE ON public.discovery_campaigns FOR EACH ROW EXECUTE FUNCTION public.baserow_bump_version();
+
+--
+-- Name: discovery_config_versions discovery_config_version_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER discovery_config_version_immutable BEFORE DELETE OR UPDATE ON public.discovery_config_versions FOR EACH ROW EXECUTE FUNCTION public.protect_discovery_config_version();
+
+--
+-- Name: discovery_executions discovery_executions_baserow_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER discovery_executions_baserow_touch AFTER INSERT OR UPDATE ON public.discovery_executions FOR EACH ROW EXECUTE FUNCTION public.discovery_executions_baserow_touch();
+
+--
+-- Name: discovery_leads discovery_leads_baserow_enqueue; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER discovery_leads_baserow_enqueue AFTER INSERT OR DELETE OR UPDATE ON public.discovery_leads FOR EACH ROW EXECUTE FUNCTION public.discovery_leads_baserow_enqueue();
+
+--
+-- Name: discovery_leads discovery_leads_baserow_version; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER discovery_leads_baserow_version BEFORE UPDATE ON public.discovery_leads FOR EACH ROW EXECUTE FUNCTION public.discovery_leads_baserow_bump();
+
+--
+-- Name: crm_leads discovery_legacy_crm_deleted; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER discovery_legacy_crm_deleted AFTER DELETE ON public.crm_leads FOR EACH ROW EXECUTE FUNCTION public.discovery_record_deleted_identity();
+
+--
+-- Name: people discovery_people_deleted; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER discovery_people_deleted AFTER DELETE ON public.people FOR EACH ROW EXECUTE FUNCTION public.discovery_record_deleted_identity();
+
+--
+-- Name: import_runs import_runs_baserow_enqueue; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER import_runs_baserow_enqueue AFTER INSERT OR DELETE OR UPDATE ON public.import_runs FOR EACH ROW EXECUTE FUNCTION public.import_runs_baserow_enqueue();
+
+--
+-- Name: import_runs import_runs_baserow_version; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER import_runs_baserow_version BEFORE UPDATE ON public.import_runs FOR EACH ROW EXECUTE FUNCTION public.baserow_bump_version();
+
+--
+-- Name: companies lead_identities_companies_update_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER lead_identities_companies_update_trg AFTER UPDATE OF name, domain ON public.companies FOR EACH ROW WHEN (((old.name IS DISTINCT FROM new.name) OR (old.domain IS DISTINCT FROM new.domain))) EXECUTE FUNCTION public.lead_identities_companies_trg();
+
+--
+-- Name: people lead_identities_people_insert_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER lead_identities_people_insert_trg AFTER INSERT ON public.people FOR EACH ROW EXECUTE FUNCTION public.lead_identities_people_trg();
+
+--
+-- Name: people lead_identities_people_update_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER lead_identities_people_update_trg AFTER UPDATE OF email, linkedin_url, full_name, first_name, last_name, company_id, raw ON public.people FOR EACH ROW WHEN (((old.email IS DISTINCT FROM new.email) OR (old.linkedin_url IS DISTINCT FROM new.linkedin_url) OR (old.full_name IS DISTINCT FROM new.full_name) OR (old.first_name IS DISTINCT FROM new.first_name) OR (old.last_name IS DISTINCT FROM new.last_name) OR (old.company_id IS DISTINCT FROM new.company_id) OR ((old.raw ->> 'companyName'::text) IS DISTINCT FROM (new.raw ->> 'companyName'::text)) OR ((old.raw ->> 'company'::text) IS DISTINCT FROM (new.raw ->> 'company'::text)))) EXECUTE FUNCTION public.lead_identities_people_trg();
+
+--
+-- Name: lead_list_memberships lead_list_memberships_baserow_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER lead_list_memberships_baserow_touch AFTER INSERT OR DELETE ON public.lead_list_memberships FOR EACH ROW EXECUTE FUNCTION public.lead_list_memberships_baserow_touch();
+
+--
+-- Name: lead_lists lead_lists_baserow_enqueue; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER lead_lists_baserow_enqueue AFTER INSERT OR DELETE OR UPDATE ON public.lead_lists FOR EACH ROW EXECUTE FUNCTION public.lead_lists_baserow_enqueue();
+
+--
+-- Name: lead_lists lead_lists_baserow_version; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER lead_lists_baserow_version BEFORE UPDATE ON public.lead_lists FOR EACH ROW EXECUTE FUNCTION public.baserow_bump_version();
+
+--
+-- Name: lead_research lead_research_baserow_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER lead_research_baserow_touch AFTER INSERT OR UPDATE ON public.lead_research FOR EACH ROW EXECUTE FUNCTION public.lead_research_baserow_touch();
+
+--
+-- Name: outreach_campaign_revisions outreach_campaign_revisions_append_only_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER outreach_campaign_revisions_append_only_trg BEFORE UPDATE ON public.outreach_campaign_revisions FOR EACH ROW EXECUTE FUNCTION public.outreach_campaign_revisions_append_only();
+
+--
+-- Name: outreach_campaigns outreach_campaigns_baserow_enqueue; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER outreach_campaigns_baserow_enqueue AFTER INSERT OR DELETE OR UPDATE ON public.outreach_campaigns FOR EACH ROW EXECUTE FUNCTION public.outreach_campaigns_baserow_enqueue();
+
+--
+-- Name: outreach_campaigns outreach_campaigns_baserow_version; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER outreach_campaigns_baserow_version BEFORE UPDATE ON public.outreach_campaigns FOR EACH ROW EXECUTE FUNCTION public.baserow_bump_version();
+
+--
+-- Name: outreach_emails outreach_emails_baserow_enqueue; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER outreach_emails_baserow_enqueue AFTER INSERT OR DELETE OR UPDATE ON public.outreach_emails FOR EACH ROW EXECUTE FUNCTION public.outreach_emails_baserow_enqueue();
+
+--
+-- Name: outreach_emails outreach_emails_baserow_version; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER outreach_emails_baserow_version BEFORE UPDATE ON public.outreach_emails FOR EACH ROW EXECUTE FUNCTION public.baserow_bump_version();
+
+--
+-- Name: outreach_leads outreach_leads_baserow_enqueue; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER outreach_leads_baserow_enqueue AFTER INSERT OR DELETE OR UPDATE ON public.outreach_leads FOR EACH ROW EXECUTE FUNCTION public.outreach_leads_baserow_enqueue();
+
+--
+-- Name: outreach_leads outreach_leads_baserow_version; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER outreach_leads_baserow_version BEFORE UPDATE ON public.outreach_leads FOR EACH ROW EXECUTE FUNCTION public.baserow_bump_version();
+
+--
+-- Name: outreach_leads outreach_leads_stamp_revision_trg; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER outreach_leads_stamp_revision_trg BEFORE INSERT ON public.outreach_leads FOR EACH ROW EXECUTE FUNCTION public.outreach_leads_stamp_revision();
+
+--
+-- Name: outreach_suppression_list outreach_suppression_list_baserow_enqueue; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER outreach_suppression_list_baserow_enqueue AFTER INSERT OR DELETE OR UPDATE ON public.outreach_suppression_list FOR EACH ROW EXECUTE FUNCTION public.outreach_suppression_list_baserow_enqueue();
+
+--
+-- Name: outreach_suppression_list outreach_suppression_list_baserow_version; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER outreach_suppression_list_baserow_version BEFORE UPDATE ON public.outreach_suppression_list FOR EACH ROW EXECUTE FUNCTION public.baserow_bump_version();
+
+--
+-- Name: people people_baserow_enqueue; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER people_baserow_enqueue AFTER INSERT OR DELETE OR UPDATE ON public.people FOR EACH ROW EXECUTE FUNCTION public.people_baserow_enqueue();
+
+--
+-- Name: people people_baserow_version; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER people_baserow_version BEFORE UPDATE ON public.people FOR EACH ROW EXECUTE FUNCTION public.baserow_bump_version();
 
 --
 -- Name: CampaignAccount CampaignAccount_campaignId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -6134,11 +9128,207 @@ ALTER TABLE ONLY public.api_keys
     ADD CONSTRAINT api_keys_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
 
 --
+-- Name: api_usage_daily api_usage_daily_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.api_usage_daily
+    ADD CONSTRAINT api_usage_daily_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
 -- Name: api_usage_events api_usage_events_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.api_usage_events
     ADD CONSTRAINT api_usage_events_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+
+--
+-- Name: audit_events audit_events_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.audit_events
+    ADD CONSTRAINT audit_events_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: baserow_connections baserow_connections_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_connections
+    ADD CONSTRAINT baserow_connections_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: baserow_connections baserow_connections_quota_group_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_connections
+    ADD CONSTRAINT baserow_connections_quota_group_fk FOREIGN KEY (organization_id, quota_group_id, origin) REFERENCES public.baserow_quota_groups(organization_id, id, origin);
+
+--
+-- Name: baserow_credential_versions baserow_credential_versions_connection_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_credential_versions
+    ADD CONSTRAINT baserow_credential_versions_connection_fk FOREIGN KEY (organization_id, connection_id) REFERENCES public.baserow_connections(organization_id, id);
+
+--
+-- Name: baserow_credential_versions baserow_credential_versions_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_credential_versions
+    ADD CONSTRAINT baserow_credential_versions_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: baserow_field_backups baserow_field_backups_migration_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_field_backups
+    ADD CONSTRAINT baserow_field_backups_migration_id_fkey FOREIGN KEY (migration_id) REFERENCES public.baserow_schema_migrations(id) ON DELETE CASCADE;
+
+--
+-- Name: baserow_field_backups baserow_field_backups_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_field_backups
+    ADD CONSTRAINT baserow_field_backups_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: baserow_field_backups baserow_field_backups_table_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_field_backups
+    ADD CONSTRAINT baserow_field_backups_table_fk FOREIGN KEY (organization_id, table_id) REFERENCES public.baserow_tables(organization_id, id) ON DELETE CASCADE;
+
+--
+-- Name: baserow_fields baserow_fields_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_fields
+    ADD CONSTRAINT baserow_fields_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: baserow_fields baserow_fields_table_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_fields
+    ADD CONSTRAINT baserow_fields_table_fk FOREIGN KEY (organization_id, table_id) REFERENCES public.baserow_tables(organization_id, id) ON DELETE CASCADE;
+
+--
+-- Name: baserow_quota_groups baserow_quota_groups_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_quota_groups
+    ADD CONSTRAINT baserow_quota_groups_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: baserow_rate_slots baserow_rate_slots_group_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_rate_slots
+    ADD CONSTRAINT baserow_rate_slots_group_fk FOREIGN KEY (organization_id, quota_group_id) REFERENCES public.baserow_quota_groups(organization_id, id) ON DELETE CASCADE;
+
+--
+-- Name: baserow_rate_slots baserow_rate_slots_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_rate_slots
+    ADD CONSTRAINT baserow_rate_slots_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: baserow_reconcile_cursors baserow_reconcile_cursors_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_reconcile_cursors
+    ADD CONSTRAINT baserow_reconcile_cursors_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: baserow_reconcile_cursors baserow_reconcile_cursors_table_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_reconcile_cursors
+    ADD CONSTRAINT baserow_reconcile_cursors_table_fk FOREIGN KEY (organization_id, table_id) REFERENCES public.baserow_tables(organization_id, id) ON DELETE CASCADE;
+
+--
+-- Name: baserow_row_map baserow_row_map_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_row_map
+    ADD CONSTRAINT baserow_row_map_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: baserow_row_map baserow_row_map_table_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_row_map
+    ADD CONSTRAINT baserow_row_map_table_fk FOREIGN KEY (organization_id, table_id) REFERENCES public.baserow_tables(organization_id, id) ON DELETE CASCADE;
+
+--
+-- Name: baserow_schema_migrations baserow_schema_migrations_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_schema_migrations
+    ADD CONSTRAINT baserow_schema_migrations_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: baserow_schema_migrations baserow_schema_migrations_workspace_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_schema_migrations
+    ADD CONSTRAINT baserow_schema_migrations_workspace_fk FOREIGN KEY (organization_id, workspace_id) REFERENCES public.baserow_workspaces(organization_id, id);
+
+--
+-- Name: baserow_sync_conflicts baserow_sync_conflicts_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_sync_conflicts
+    ADD CONSTRAINT baserow_sync_conflicts_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: baserow_sync_conflicts baserow_sync_conflicts_table_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_sync_conflicts
+    ADD CONSTRAINT baserow_sync_conflicts_table_fk FOREIGN KEY (organization_id, table_id) REFERENCES public.baserow_tables(organization_id, id) ON DELETE CASCADE;
+
+--
+-- Name: baserow_sync_outbox baserow_sync_outbox_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_sync_outbox
+    ADD CONSTRAINT baserow_sync_outbox_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: baserow_sync_outbox baserow_sync_outbox_table_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_sync_outbox
+    ADD CONSTRAINT baserow_sync_outbox_table_fk FOREIGN KEY (organization_id, table_id) REFERENCES public.baserow_tables(organization_id, id) ON DELETE CASCADE;
+
+--
+-- Name: baserow_tables baserow_tables_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_tables
+    ADD CONSTRAINT baserow_tables_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: baserow_tables baserow_tables_workspace_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_tables
+    ADD CONSTRAINT baserow_tables_workspace_fk FOREIGN KEY (organization_id, workspace_id) REFERENCES public.baserow_workspaces(organization_id, id);
+
+--
+-- Name: baserow_workspaces baserow_workspaces_connection_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_workspaces
+    ADD CONSTRAINT baserow_workspaces_connection_fk FOREIGN KEY (organization_id, connection_id) REFERENCES public.baserow_connections(organization_id, id);
+
+--
+-- Name: baserow_workspaces baserow_workspaces_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.baserow_workspaces
+    ADD CONSTRAINT baserow_workspaces_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
 
 --
 -- Name: call_campaign_contacts call_campaign_contacts_ai_station_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -6272,6 +9462,20 @@ ALTER TABLE ONLY public.calling_stations
 
 ALTER TABLE ONLY public.calling_stations
     ADD CONSTRAINT calling_stations_proxy_fk FOREIGN KEY (proxy_id) REFERENCES public.calling_proxies(id) ON DELETE SET NULL;
+
+--
+-- Name: campaign_daily_metrics campaign_daily_metrics_campaign_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.campaign_daily_metrics
+    ADD CONSTRAINT campaign_daily_metrics_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES public.outreach_campaigns(id) ON DELETE CASCADE;
+
+--
+-- Name: campaign_daily_metrics campaign_daily_metrics_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.campaign_daily_metrics
+    ADD CONSTRAINT campaign_daily_metrics_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
 
 --
 -- Name: campaigns campaigns_organization_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -6855,6 +10059,258 @@ ALTER TABLE ONLY public.crm_webhook_events
     ADD CONSTRAINT crm_webhook_events_organization_fk FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
 
 --
+-- Name: discovery_attributions discovery_attributions_organization_id_execution_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_attributions
+    ADD CONSTRAINT discovery_attributions_organization_id_execution_id_fkey FOREIGN KEY (organization_id, execution_id) REFERENCES public.discovery_executions(organization_id, id);
+
+--
+-- Name: discovery_attributions discovery_attributions_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_attributions
+    ADD CONSTRAINT discovery_attributions_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: discovery_attributions discovery_attributions_organization_id_identity_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_attributions
+    ADD CONSTRAINT discovery_attributions_organization_id_identity_id_fkey FOREIGN KEY (organization_id, identity_id) REFERENCES public.discovery_identities(organization_id, id);
+
+--
+-- Name: discovery_batches discovery_batches_organization_id_execution_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_batches
+    ADD CONSTRAINT discovery_batches_organization_id_execution_id_fkey FOREIGN KEY (organization_id, execution_id) REFERENCES public.discovery_executions(organization_id, id);
+
+--
+-- Name: discovery_batches discovery_batches_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_batches
+    ADD CONSTRAINT discovery_batches_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: discovery_batches discovery_batches_organization_id_identity_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_batches
+    ADD CONSTRAINT discovery_batches_organization_id_identity_id_fkey FOREIGN KEY (organization_id, identity_id) REFERENCES public.discovery_identities(organization_id, id);
+
+--
+-- Name: discovery_campaigns discovery_campaigns_approved_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_campaigns
+    ADD CONSTRAINT discovery_campaigns_approved_by_fkey FOREIGN KEY (approved_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+--
+-- Name: discovery_campaigns discovery_campaigns_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_campaigns
+    ADD CONSTRAINT discovery_campaigns_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: discovery_checkpoints discovery_checkpoints_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_checkpoints
+    ADD CONSTRAINT discovery_checkpoints_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+--
+-- Name: discovery_checkpoints discovery_checkpoints_organization_id_batch_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_checkpoints
+    ADD CONSTRAINT discovery_checkpoints_organization_id_batch_id_fkey FOREIGN KEY (organization_id, batch_id) REFERENCES public.discovery_batches(organization_id, id);
+
+--
+-- Name: discovery_checkpoints discovery_checkpoints_organization_id_execution_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_checkpoints
+    ADD CONSTRAINT discovery_checkpoints_organization_id_execution_id_fkey FOREIGN KEY (organization_id, execution_id) REFERENCES public.discovery_executions(organization_id, id);
+
+--
+-- Name: discovery_checkpoints discovery_checkpoints_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_checkpoints
+    ADD CONSTRAINT discovery_checkpoints_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: discovery_config_versions discovery_config_versions_campaign_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_config_versions
+    ADD CONSTRAINT discovery_config_versions_campaign_fk FOREIGN KEY (organization_id, campaign_id) REFERENCES public.discovery_campaigns(organization_id, id);
+
+--
+-- Name: discovery_config_versions discovery_config_versions_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_config_versions
+    ADD CONSTRAINT discovery_config_versions_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+--
+-- Name: discovery_config_versions discovery_config_versions_org_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_config_versions
+    ADD CONSTRAINT discovery_config_versions_org_fk FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: discovery_executions discovery_executions_organization_id_campaign_id_revision_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_executions
+    ADD CONSTRAINT discovery_executions_organization_id_campaign_id_revision_fkey FOREIGN KEY (organization_id, campaign_id, revision) REFERENCES public.discovery_config_versions(organization_id, campaign_id, revision);
+
+--
+-- Name: discovery_executions discovery_executions_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_executions
+    ADD CONSTRAINT discovery_executions_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: discovery_identities discovery_identities_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_identities
+    ADD CONSTRAINT discovery_identities_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: discovery_identities discovery_identity_job_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_identities
+    ADD CONSTRAINT discovery_identity_job_fk FOREIGN KEY (organization_id, enrichment_job_id) REFERENCES public.discovery_batches(organization_id, id);
+
+--
+-- Name: discovery_identity_keys discovery_identity_keys_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_identity_keys
+    ADD CONSTRAINT discovery_identity_keys_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: discovery_identity_keys discovery_identity_keys_organization_id_identity_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_identity_keys
+    ADD CONSTRAINT discovery_identity_keys_organization_id_identity_id_fkey FOREIGN KEY (organization_id, identity_id) REFERENCES public.discovery_identities(organization_id, id);
+
+--
+-- Name: discovery_leads discovery_leads_campaign_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_leads
+    ADD CONSTRAINT discovery_leads_campaign_fkey FOREIGN KEY (organization_id, campaign_id) REFERENCES public.discovery_campaigns(organization_id, id) ON DELETE CASCADE;
+
+--
+-- Name: discovery_leads discovery_leads_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_leads
+    ADD CONSTRAINT discovery_leads_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: discovery_leads discovery_leads_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_leads
+    ADD CONSTRAINT discovery_leads_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
+-- Name: discovery_recommendation_sets discovery_recommendation_sets_config_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_recommendation_sets
+    ADD CONSTRAINT discovery_recommendation_sets_config_fk FOREIGN KEY (organization_id, campaign_id, revision) REFERENCES public.discovery_config_versions(organization_id, campaign_id, revision);
+
+--
+-- Name: discovery_recommendation_sets discovery_recommendation_sets_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_recommendation_sets
+    ADD CONSTRAINT discovery_recommendation_sets_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: discovery_recommendation_sets discovery_recommendation_sets_requested_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_recommendation_sets
+    ADD CONSTRAINT discovery_recommendation_sets_requested_by_fkey FOREIGN KEY (requested_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+--
+-- Name: discovery_search_history discovery_search_history_config_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_search_history
+    ADD CONSTRAINT discovery_search_history_config_fk FOREIGN KEY (organization_id, campaign_id, revision) REFERENCES public.discovery_config_versions(organization_id, campaign_id, revision);
+
+--
+-- Name: discovery_search_history discovery_search_history_organization_id_execution_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_search_history
+    ADD CONSTRAINT discovery_search_history_organization_id_execution_id_fkey FOREIGN KEY (organization_id, execution_id) REFERENCES public.discovery_executions(organization_id, id);
+
+--
+-- Name: discovery_search_history discovery_search_history_organization_id_fingerprint_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_search_history
+    ADD CONSTRAINT discovery_search_history_organization_id_fingerprint_fkey FOREIGN KEY (organization_id, fingerprint) REFERENCES public.discovery_search_identities(organization_id, fingerprint);
+
+--
+-- Name: discovery_search_history discovery_search_history_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_search_history
+    ADD CONSTRAINT discovery_search_history_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: discovery_search_identities discovery_search_identities_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.discovery_search_identities
+    ADD CONSTRAINT discovery_search_identities_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: email_engagement email_engagement_email_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.email_engagement
+    ADD CONSTRAINT email_engagement_email_id_fkey FOREIGN KEY (email_id) REFERENCES public.outreach_emails(id) ON DELETE CASCADE;
+
+--
+-- Name: email_engagement email_engagement_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.email_engagement
+    ADD CONSTRAINT email_engagement_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: email_events email_events_email_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.email_events
+    ADD CONSTRAINT email_events_email_id_fkey FOREIGN KEY (email_id) REFERENCES public.outreach_emails(id) ON DELETE CASCADE;
+
+--
+-- Name: email_events email_events_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.email_events
+    ADD CONSTRAINT email_events_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
 -- Name: entity_columns entity_columns_organization_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -6960,6 +10416,20 @@ ALTER TABLE ONLY public.grid_workbooks
     ADD CONSTRAINT grid_workbooks_organization_fk FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
 
 --
+-- Name: import_chunks import_chunks_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.import_chunks
+    ADD CONSTRAINT import_chunks_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: import_chunks import_chunks_run_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.import_chunks
+    ADD CONSTRAINT import_chunks_run_id_fkey FOREIGN KEY (run_id) REFERENCES public.import_runs(id) ON DELETE CASCADE;
+
+--
 -- Name: import_runs import_runs_grid_table_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -6972,6 +10442,13 @@ ALTER TABLE ONLY public.import_runs
 
 ALTER TABLE ONLY public.import_runs
     ADD CONSTRAINT import_runs_organization_fk FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+--
+-- Name: import_runs import_runs_target_list_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.import_runs
+    ADD CONSTRAINT import_runs_target_list_id_fkey FOREIGN KEY (target_list_id) REFERENCES public.lead_lists(id) ON DELETE SET NULL;
 
 --
 -- Name: imported_lead_verifications imported_lead_verifications_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -7044,6 +10521,90 @@ ALTER TABLE ONLY public.lead_discovery_searches
     ADD CONSTRAINT lead_discovery_searches_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
 
 --
+-- Name: lead_duplicate_reviews lead_duplicate_reviews_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lead_duplicate_reviews
+    ADD CONSTRAINT lead_duplicate_reviews_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: lead_duplicate_reviews lead_duplicate_reviews_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lead_duplicate_reviews
+    ADD CONSTRAINT lead_duplicate_reviews_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
+-- Name: lead_identities lead_identities_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lead_identities
+    ADD CONSTRAINT lead_identities_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: lead_identities lead_identities_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lead_identities
+    ADD CONSTRAINT lead_identities_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
+-- Name: lead_list_memberships lead_list_memberships_list_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lead_list_memberships
+    ADD CONSTRAINT lead_list_memberships_list_fk FOREIGN KEY (organization_id, list_id) REFERENCES public.lead_lists(organization_id, id) ON DELETE CASCADE;
+
+--
+-- Name: lead_list_memberships lead_list_memberships_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lead_list_memberships
+    ADD CONSTRAINT lead_list_memberships_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: lead_list_memberships lead_list_memberships_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lead_list_memberships
+    ADD CONSTRAINT lead_list_memberships_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
+-- Name: lead_lists lead_lists_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lead_lists
+    ADD CONSTRAINT lead_lists_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: lead_research lead_research_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lead_research
+    ADD CONSTRAINT lead_research_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: lead_research lead_research_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lead_research
+    ADD CONSTRAINT lead_research_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
+-- Name: meeting_proposals meeting_proposals_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.meeting_proposals
+    ADD CONSTRAINT meeting_proposals_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: meeting_proposals meeting_proposals_record_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.meeting_proposals
+    ADD CONSTRAINT meeting_proposals_record_id_fkey FOREIGN KEY (record_id) REFERENCES public.crm_records(id) ON DELETE CASCADE;
+
+--
 -- Name: members members_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -7056,6 +10617,13 @@ ALTER TABLE ONLY public.members
 
 ALTER TABLE ONLY public.members
     ADD CONSTRAINT members_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+--
+-- Name: monitoring_checks monitoring_checks_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.monitoring_checks
+    ADD CONSTRAINT monitoring_checks_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
 
 --
 -- Name: oauth_access_tokens oauth_access_tokens_client_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -7142,6 +10710,13 @@ ALTER TABLE ONLY public.oauth_refresh_tokens
     ADD CONSTRAINT oauth_refresh_tokens_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 --
+-- Name: organization_modules organization_modules_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.organization_modules
+    ADD CONSTRAINT organization_modules_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
 -- Name: organization_profile_versions organization_profile_versions_approved_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -7154,6 +10729,20 @@ ALTER TABLE ONLY public.organization_profile_versions
 
 ALTER TABLE ONLY public.organization_profile_versions
     ADD CONSTRAINT organization_profile_versions_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+
+--
+-- Name: outreach_campaign_revisions outreach_campaign_revisions_campaign_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_campaign_revisions
+    ADD CONSTRAINT outreach_campaign_revisions_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES public.outreach_campaigns(id) ON DELETE CASCADE;
+
+--
+-- Name: outreach_campaign_revisions outreach_campaign_revisions_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_campaign_revisions
+    ADD CONSTRAINT outreach_campaign_revisions_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
 
 --
 -- Name: outreach_campaigns outreach_campaigns_emailit_mailbox_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -7170,11 +10759,39 @@ ALTER TABLE ONLY public.outreach_campaigns
     ADD CONSTRAINT outreach_campaigns_organization_fk FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
 
 --
+-- Name: outreach_email_drafts outreach_email_drafts_campaign_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_email_drafts
+    ADD CONSTRAINT outreach_email_drafts_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES public.outreach_campaigns(id) ON DELETE CASCADE;
+
+--
+-- Name: outreach_email_drafts outreach_email_drafts_lead_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_email_drafts
+    ADD CONSTRAINT outreach_email_drafts_lead_id_fkey FOREIGN KEY (lead_id) REFERENCES public.outreach_leads(id) ON DELETE CASCADE;
+
+--
+-- Name: outreach_email_drafts outreach_email_drafts_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_email_drafts
+    ADD CONSTRAINT outreach_email_drafts_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
 -- Name: outreach_emailit_connections outreach_emailit_connections_mailbox_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.outreach_emailit_connections
     ADD CONSTRAINT outreach_emailit_connections_mailbox_id_fkey FOREIGN KEY (mailbox_id) REFERENCES public.outreach_mailboxes(id) ON DELETE CASCADE;
+
+--
+-- Name: outreach_emails outreach_emails_draft_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_emails
+    ADD CONSTRAINT outreach_emails_draft_id_fkey FOREIGN KEY (draft_id) REFERENCES public.outreach_email_drafts(id) ON DELETE SET NULL;
 
 --
 -- Name: outreach_emails outreach_emails_lead_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -7189,6 +10806,41 @@ ALTER TABLE ONLY public.outreach_emails
 
 ALTER TABLE ONLY public.outreach_emails
     ADD CONSTRAINT outreach_emails_mailbox_id_fkey FOREIGN KEY (mailbox_id) REFERENCES public.outreach_mailboxes(id);
+
+--
+-- Name: outreach_generation_job_items outreach_generation_job_items_job_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_generation_job_items
+    ADD CONSTRAINT outreach_generation_job_items_job_id_fkey FOREIGN KEY (job_id) REFERENCES public.outreach_generation_jobs(id) ON DELETE CASCADE;
+
+--
+-- Name: outreach_generation_job_items outreach_generation_job_items_lead_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_generation_job_items
+    ADD CONSTRAINT outreach_generation_job_items_lead_id_fkey FOREIGN KEY (lead_id) REFERENCES public.outreach_leads(id) ON DELETE CASCADE;
+
+--
+-- Name: outreach_generation_job_items outreach_generation_job_items_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_generation_job_items
+    ADD CONSTRAINT outreach_generation_job_items_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: outreach_generation_jobs outreach_generation_jobs_campaign_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_generation_jobs
+    ADD CONSTRAINT outreach_generation_jobs_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES public.outreach_campaigns(id) ON DELETE CASCADE;
+
+--
+-- Name: outreach_generation_jobs outreach_generation_jobs_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_generation_jobs
+    ADD CONSTRAINT outreach_generation_jobs_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
 
 --
 -- Name: outreach_leads outreach_leads_campaign_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -7233,11 +10885,32 @@ ALTER TABLE ONLY public.outreach_mailboxes
     ADD CONSTRAINT outreach_mailboxes_organization_fk FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
 
 --
+-- Name: outreach_send_attempts outreach_send_attempts_email_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_send_attempts
+    ADD CONSTRAINT outreach_send_attempts_email_id_fkey FOREIGN KEY (email_id) REFERENCES public.outreach_emails(id) ON DELETE CASCADE;
+
+--
+-- Name: outreach_send_attempts outreach_send_attempts_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_send_attempts
+    ADD CONSTRAINT outreach_send_attempts_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
 -- Name: outreach_suppression_list outreach_suppression_list_organization_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.outreach_suppression_list
     ADD CONSTRAINT outreach_suppression_list_organization_fk FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+--
+-- Name: outreach_suppression_list outreach_suppression_list_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_suppression_list
+    ADD CONSTRAINT outreach_suppression_list_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE SET NULL;
 
 --
 -- Name: people people_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -7266,6 +10939,76 @@ ALTER TABLE ONLY public.qualification_jobs
 
 ALTER TABLE ONLY public.sessions
     ADD CONSTRAINT sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+--
+-- Name: social_accounts social_accounts_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_accounts
+    ADD CONSTRAINT social_accounts_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: social_analytics_snapshots social_analytics_snapshots_dispatch_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_analytics_snapshots
+    ADD CONSTRAINT social_analytics_snapshots_dispatch_id_fkey FOREIGN KEY (dispatch_id) REFERENCES public.social_dispatches(id);
+
+--
+-- Name: social_analytics_snapshots social_analytics_snapshots_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_analytics_snapshots
+    ADD CONSTRAINT social_analytics_snapshots_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: social_analytics_snapshots social_analytics_snapshots_social_account_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_analytics_snapshots
+    ADD CONSTRAINT social_analytics_snapshots_social_account_id_fkey FOREIGN KEY (social_account_id) REFERENCES public.social_accounts(id);
+
+--
+-- Name: social_dispatches social_dispatches_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_dispatches
+    ADD CONSTRAINT social_dispatches_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: social_dispatches social_dispatches_social_account_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_dispatches
+    ADD CONSTRAINT social_dispatches_social_account_id_fkey FOREIGN KEY (social_account_id) REFERENCES public.social_accounts(id);
+
+--
+-- Name: social_outbox social_outbox_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_outbox
+    ADD CONSTRAINT social_outbox_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: social_reviews social_reviews_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_reviews
+    ADD CONSTRAINT social_reviews_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: social_settings social_settings_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_settings
+    ADD CONSTRAINT social_settings_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+--
+-- Name: social_webhook_events social_webhook_events_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.social_webhook_events
+    ADD CONSTRAINT social_webhook_events_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
 
 --
 -- Name: station_message_jobs station_message_jobs_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -7315,6 +11058,13 @@ ALTER TABLE ONLY public.team_members
 
 ALTER TABLE ONLY public.teams
     ADD CONSTRAINT teams_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+
+--
+-- Name: tenant_deletion_resources tenant_deletion_resources_job_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tenant_deletion_resources
+    ADD CONSTRAINT tenant_deletion_resources_job_id_fkey FOREIGN KEY (job_id) REFERENCES public.tenant_deletion_jobs(id) ON DELETE CASCADE;
 
 --
 -- Name: whatsapp_accounts whatsapp_accounts_organization_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -7424,616 +11174,3 @@ ALTER TABLE ONLY public.whatsapp_messages
 --
 -- PostgreSQL database dump complete
 --
-
-ALTER TABLE public.crm_meetings DROP CONSTRAINT IF EXISTS crm_meetings_provider_chk;
-ALTER TABLE public.crm_meetings ADD CONSTRAINT crm_meetings_provider_chk CHECK (provider IN ('calcom', 'calendly', 'google'));
-ALTER TABLE public.crm_meetings ADD COLUMN IF NOT EXISTS provider_target text,
-  ADD COLUMN IF NOT EXISTS join_url text, ADD COLUMN IF NOT EXISTS reschedule_url text,
-  ADD COLUMN IF NOT EXISTS meeting_timezone text;
-
-CREATE TABLE IF NOT EXISTS public.meeting_proposals (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  organization_id uuid NOT NULL REFERENCES public.organizations(id),
-  record_id uuid NOT NULL REFERENCES public.crm_records(id) ON DELETE CASCADE,
-  enrollment_id uuid,
-  provider text NOT NULL CHECK (provider IN ('calendly','google')),
-  target text NOT NULL,
-  email text NOT NULL,
-  timezone text NOT NULL,
-  slots jsonb NOT NULL,
-  selected jsonb,
-  status text NOT NULL CHECK (status IN ('proposed','link','submitting','uncertain','booked','closed')),
-  confirmed_by text,
-  provider_uid text,
-  last_error text,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
-);
-CREATE UNIQUE INDEX IF NOT EXISTS meeting_proposals_pending_uq
-  ON public.meeting_proposals (organization_id, record_id)
-  WHERE status IN ('proposed','link','submitting','uncertain','booked');
-
-ALTER TABLE public.meeting_proposals ADD COLUMN IF NOT EXISTS crm_sync text;
-
-ALTER TABLE public.outreach_campaigns ADD COLUMN IF NOT EXISTS scheduling jsonb;
-
-ALTER TABLE public.outreach_campaigns ADD COLUMN IF NOT EXISTS intelligence jsonb;
-ALTER TABLE public.outreach_leads ADD COLUMN IF NOT EXISTS personalized_drafts jsonb;
-
--- Personalized campaign emails as rows (Phase 3, ADR-005). Each lead and
--- sequence step has at most one live draft (ready / approved / needs_review)
--- and at most one generation in flight. Failed and replaced versions stay as
--- history. outreach_leads.personalized_drafts is still written in the same
--- transaction while this rolls out, so the previous code remains a valid
--- rollback target.
-CREATE TABLE IF NOT EXISTS public.outreach_email_drafts (
-  organization_id uuid NOT NULL REFERENCES public.organizations(id),
-  id uuid PRIMARY KEY,
-  campaign_id uuid NOT NULL REFERENCES public.outreach_campaigns(id) ON DELETE CASCADE,
-  lead_id uuid NOT NULL REFERENCES public.outreach_leads(id) ON DELETE CASCADE,
-  step integer NOT NULL CHECK (step BETWEEN 1 AND 8),
-  strategy_revision integer NOT NULL,
-  cache_key text NOT NULL,
-  status text NOT NULL CHECK (status IN ('generating','ready','approved','needs_review','failed','superseded','sent')),
-  subject text,
-  body text,
-  evidence jsonb NOT NULL DEFAULT '[]'::jsonb,
-  agent text,
-  agent_prompt_version integer,
-  task_prompt_version integer,
-  profile_version integer,
-  model text,
-  execution_id uuid,
-  attempts integer NOT NULL DEFAULT 0,
-  last_error text,
-  next_attempt_at timestamptz,
-  generated_at timestamptz,
-  approved_at timestamptz,
-  approved_by uuid,
-  edited_by uuid,
-  sent_email_id uuid,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  CHECK (status IN ('generating','failed','superseded') OR (subject IS NOT NULL AND body IS NOT NULL))
-);
-CREATE UNIQUE INDEX IF NOT EXISTS outreach_email_drafts_live_uq
-  ON public.outreach_email_drafts (lead_id, step) WHERE status IN ('ready','approved','needs_review');
-CREATE UNIQUE INDEX IF NOT EXISTS outreach_email_drafts_generating_uq
-  ON public.outreach_email_drafts (lead_id, step) WHERE status = 'generating';
-CREATE INDEX IF NOT EXISTS outreach_email_drafts_campaign_idx
-  ON public.outreach_email_drafts (organization_id, campaign_id, step, status);
-CREATE INDEX IF NOT EXISTS outreach_email_drafts_due_idx
-  ON public.outreach_email_drafts (organization_id, status, next_attempt_at);
-
-ALTER TABLE public.outreach_leads ADD COLUMN IF NOT EXISTS hold_reason text;
-
--- Backfill: per lead and step, the newest jsonb draft (first in the array)
--- becomes live (approved when it was approved), older versions superseded.
-INSERT INTO public.outreach_email_drafts (organization_id, id, campaign_id, lead_id, step, strategy_revision, cache_key, status,
-  subject, body, evidence, generated_at, approved_at, approved_by, created_at, updated_at)
-SELECT c.organization_id, (d.draft->>'id')::uuid, l.campaign_id, l.id, (d.draft->>'step')::int,
-  coalesce((c.intelligence->>'revision')::int, 0), d.draft->>'cacheKey',
-  CASE WHEN row_number() OVER (PARTITION BY l.id, d.draft->>'step' ORDER BY d.position) > 1 THEN 'superseded'
-       WHEN d.draft->>'approvedAt' IS NOT NULL THEN 'approved' ELSE 'ready' END,
-  d.draft->>'subject', d.draft->>'body', coalesce(d.draft->'evidence', '[]'::jsonb),
-  (d.draft->>'generatedAt')::timestamptz, (d.draft->>'approvedAt')::timestamptz,
-  CASE WHEN d.draft->>'approvedBy' ~* '^[0-9a-f-]{36}$' THEN (d.draft->>'approvedBy')::uuid END,
-  coalesce((d.draft->>'generatedAt')::timestamptz, now()), now()
-FROM public.outreach_leads l
-JOIN public.outreach_campaigns c ON c.id = l.campaign_id
-CROSS JOIN LATERAL jsonb_array_elements(coalesce(l.personalized_drafts, '[]'::jsonb)) WITH ORDINALITY AS d(draft, position)
-WHERE d.draft ? 'id' AND d.draft ? 'step' AND d.draft ? 'subject' AND d.draft ? 'body'
-ON CONFLICT (id) DO NOTHING;
-
--- AgentSDR V2.0 email campaigns (db/migrations/v2-agent-output.sql) (docs/email/v2-compatibility.md §5, §10).
--- 1. outreach_email_drafts.agent_output: the validated V2 agent output for a
---    draft (Agent 01's research plan at step 0; Agents 02/03's sales
---    intelligence and technique audit). Body_HTML is never stored here.
--- 2. Step 0 is the enrollment's V2 research row and carries no email, so the
---    step range starts at 0 and a step-0 row needs no subject/body.
--- 3. 'preview_only': a V2 draft generated while send prerequisites are
---    missing. It is never queued.
--- 4. outreach_emails.step_number >= 1: research can never become an email.
--- Additive and re-runnable; legacy rows satisfy every new constraint.
-ALTER TABLE public.outreach_email_drafts ADD COLUMN IF NOT EXISTS agent_output jsonb;
-
-DO $$
-DECLARE c record;
-BEGIN
-  -- The original inline checks were unnamed; replace them by definition.
-  FOR c IN
-    SELECT conname FROM pg_constraint
-    WHERE conrelid = 'public.outreach_email_drafts'::regclass AND contype = 'c'
-      AND conname NOT IN ('outreach_email_drafts_step_chk', 'outreach_email_drafts_status_chk', 'outreach_email_drafts_content_chk')
-      AND (pg_get_constraintdef(oid) ~ 'step >= 1' OR pg_get_constraintdef(oid) ~ '''generating''::text')
-  LOOP
-    EXECUTE format('ALTER TABLE public.outreach_email_drafts DROP CONSTRAINT %I', c.conname);
-  END LOOP;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'outreach_email_drafts_step_chk') THEN
-    ALTER TABLE public.outreach_email_drafts ADD CONSTRAINT outreach_email_drafts_step_chk CHECK (step BETWEEN 0 AND 8);
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'outreach_email_drafts_status_chk') THEN
-    ALTER TABLE public.outreach_email_drafts ADD CONSTRAINT outreach_email_drafts_status_chk
-      CHECK (status IN ('generating','ready','approved','needs_review','failed','superseded','sent','preview_only'));
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'outreach_email_drafts_content_chk') THEN
-    ALTER TABLE public.outreach_email_drafts ADD CONSTRAINT outreach_email_drafts_content_chk
-      CHECK (step = 0 OR status IN ('generating','failed','superseded') OR (subject IS NOT NULL AND body IS NOT NULL));
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'outreach_emails_step_number_chk') THEN
-    ALTER TABLE public.outreach_emails ADD CONSTRAINT outreach_emails_step_number_chk CHECK (step_number >= 1) NOT VALID;
-    ALTER TABLE public.outreach_emails VALIDATE CONSTRAINT outreach_emails_step_number_chk;
-  END IF;
-END $$;
-
--- Unified research store and server-side bulk generation (Phase 4, ADR-006).
--- lead_research: one row per research subject in an organization — a person
--- (People and CRM leads, subject_key person:<uuid>) or an imported Baserow row
--- (baserow:<tableRef>:<rowId>, a read-only mirror: Baserow stays the source of
--- truth for imported leads). Additive only: earlier code ignores these tables.
-CREATE TABLE IF NOT EXISTS public.lead_research (
-  organization_id uuid NOT NULL REFERENCES public.organizations(id),
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  subject_key text NOT NULL,
-  person_id uuid REFERENCES public.people(id) ON DELETE CASCADE,
-  origin text NOT NULL CHECK (origin IN ('agent','baserow')),
-  status text NOT NULL CHECK (status IN ('complete','partial','failed')),
-  report jsonb,
-  sources jsonb NOT NULL DEFAULT '[]'::jsonb,
-  facts jsonb NOT NULL DEFAULT '[]'::jsonb,
-  confidence text CHECK (confidence IN ('High','Medium','Low')),
-  confidence_score integer CHECK (confidence_score BETWEEN 0 AND 100),
-  verification text NOT NULL DEFAULT 'needs_review' CHECK (verification IN ('verified','needs_review','rejected')),
-  verified_by uuid,
-  verified_at timestamptz,
-  verified_digest text,
-  verification_notes jsonb NOT NULL DEFAULT '[]'::jsonb,
-  digest text NOT NULL,
-  email_digest text,
-  email_status text,
-  email_checked_at timestamptz,
-  researched_at timestamptz NOT NULL,
-  expires_at timestamptz NOT NULL,
-  model text,
-  execution_id uuid,
-  agent_prompt_version integer,
-  task_prompt_version integer,
-  profile_version integer,
-  last_error text,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (organization_id, subject_key)
-);
-CREATE INDEX IF NOT EXISTS lead_research_person_idx ON public.lead_research (organization_id, person_id);
-CREATE INDEX IF NOT EXISTS lead_research_review_idx ON public.lead_research (organization_id, verification, expires_at);
-
--- Bulk generation (or research) for a campaign, run by the server worker.
-CREATE TABLE IF NOT EXISTS public.outreach_generation_jobs (
-  organization_id uuid NOT NULL REFERENCES public.organizations(id),
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  campaign_id uuid NOT NULL REFERENCES public.outreach_campaigns(id) ON DELETE CASCADE,
-  kind text NOT NULL CHECK (kind IN ('generate','research')),
-  status text NOT NULL CHECK (status IN ('queued','running','cancelling','cancelled','completed','failed')),
-  steps integer[] NOT NULL,
-  concurrency integer NOT NULL DEFAULT 3 CHECK (concurrency BETWEEN 1 AND 8),
-  total integer NOT NULL DEFAULT 0,
-  created_by uuid,
-  organization_name text NOT NULL DEFAULT '',
-  last_error text,
-  heartbeat_at timestamptz,
-  started_at timestamptz,
-  finished_at timestamptz,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
-);
--- One unfinished job of each kind per campaign.
-CREATE UNIQUE INDEX IF NOT EXISTS outreach_generation_jobs_active_uq
-  ON public.outreach_generation_jobs (campaign_id, kind) WHERE status IN ('queued','running','cancelling');
-CREATE INDEX IF NOT EXISTS outreach_generation_jobs_campaign_idx
-  ON public.outreach_generation_jobs (organization_id, campaign_id, created_at DESC);
-
-CREATE TABLE IF NOT EXISTS public.outreach_generation_job_items (
-  organization_id uuid NOT NULL REFERENCES public.organizations(id),
-  job_id uuid NOT NULL REFERENCES public.outreach_generation_jobs(id) ON DELETE CASCADE,
-  lead_id uuid NOT NULL REFERENCES public.outreach_leads(id) ON DELETE CASCADE,
-  step integer NOT NULL CHECK (step BETWEEN 0 AND 8),
-  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','running','done','review','failed','skipped')),
-  attempts integer NOT NULL DEFAULT 0,
-  next_attempt_at timestamptz NOT NULL DEFAULT now(),
-  last_error text,
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (job_id, lead_id, step)
-);
-CREATE INDEX IF NOT EXISTS outreach_generation_job_items_due_idx
-  ON public.outreach_generation_job_items (job_id, status, next_attempt_at);
-CREATE INDEX IF NOT EXISTS outreach_generation_job_items_org_idx
-  ON public.outreach_generation_job_items (organization_id, job_id);
-
-CREATE TABLE IF NOT EXISTS public.discovery_campaigns (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  organization_id uuid NOT NULL REFERENCES public.organizations(id),
-  method text NOT NULL,
-  name text NOT NULL,
-  revision integer NOT NULL DEFAULT 1,
-  approval_status text NOT NULL DEFAULT 'draft',
-  approved_revision integer,
-  approved_by uuid REFERENCES public.users(id) ON DELETE SET NULL,
-  approved_at timestamptz,
-  discovery_status text NOT NULL DEFAULT 'not_started',
-  enrichment_status text NOT NULL DEFAULT 'not_started',
-  synchronization_status text NOT NULL DEFAULT 'not_started',
-  research_status text NOT NULL DEFAULT 'not_started',
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT discovery_campaigns_org_id_uq UNIQUE (organization_id, id),
-  CONSTRAINT discovery_campaign_method_ck CHECK (method IN ('keyword','company','profile')),
-  CONSTRAINT discovery_campaign_revision_ck CHECK (revision > 0),
-  CONSTRAINT discovery_campaign_approval_ck CHECK (approval_status IN ('draft','awaiting_approval','approved') AND (
-    (approval_status = 'approved' AND approved_revision IS NOT NULL AND approved_revision = revision AND approved_at IS NOT NULL)
-    OR (approval_status <> 'approved' AND approved_revision IS NULL AND approved_at IS NULL)
-  ))
-);
-CREATE INDEX IF NOT EXISTS discovery_campaigns_org_updated_idx ON public.discovery_campaigns (organization_id, updated_at, id);
-
-CREATE TABLE IF NOT EXISTS public.discovery_config_versions (
-  organization_id uuid NOT NULL,
-  campaign_id uuid NOT NULL,
-  revision integer NOT NULL,
-  config jsonb NOT NULL,
-  created_by uuid REFERENCES public.users(id) ON DELETE SET NULL,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT discovery_config_versions_pk PRIMARY KEY (organization_id, campaign_id, revision),
-  CONSTRAINT discovery_config_versions_campaign_fk FOREIGN KEY (organization_id, campaign_id) REFERENCES public.discovery_campaigns(organization_id, id),
-  CONSTRAINT discovery_config_version_revision_ck CHECK (revision > 0)
-);
-
-DO $$
-BEGIN
-  ALTER TABLE public.discovery_config_versions
-    ADD CONSTRAINT discovery_config_versions_org_fk FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
-EXCEPTION WHEN duplicate_object THEN
-  NULL;
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION public.protect_discovery_config_version() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  IF TG_OP = 'UPDATE' AND NEW.organization_id = OLD.organization_id AND NEW.campaign_id = OLD.campaign_id
-    AND NEW.revision = OLD.revision AND NEW.config = OLD.config AND NEW.created_at = OLD.created_at
-    AND (NEW.created_by IS NOT DISTINCT FROM OLD.created_by OR NEW.created_by IS NULL) THEN
-    RETURN NEW;
-  END IF;
-  RAISE EXCEPTION 'Discovery configuration revisions are immutable' USING ERRCODE = '23514';
-END;
-$$;
-DROP TRIGGER IF EXISTS discovery_config_version_immutable ON public.discovery_config_versions;
-CREATE TRIGGER discovery_config_version_immutable BEFORE UPDATE OR DELETE ON public.discovery_config_versions
-FOR EACH ROW EXECUTE FUNCTION public.protect_discovery_config_version();
-
--- Lead Discovery Stage 2 execution and identity foundation
-CREATE TABLE IF NOT EXISTS public.discovery_executions (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  organization_id uuid NOT NULL REFERENCES public.organizations(id),
-  campaign_id uuid NOT NULL,
-  revision integer NOT NULL,
-  request_key uuid NOT NULL,
-  mode text NOT NULL DEFAULT 'fixture' CHECK (mode = 'fixture' OR (mode = 'live_recovery' AND status = 'completed')),
-  status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','paused','cancelling','cancelled','completed','failed','reconciling')),
-  budget_micros bigint CHECK (budget_micros >= 0),
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (organization_id, id),
-  UNIQUE (organization_id, campaign_id, request_key),
-  FOREIGN KEY (organization_id, campaign_id, revision)
-    REFERENCES public.discovery_config_versions (organization_id, campaign_id, revision)
-);
-CREATE UNIQUE INDEX IF NOT EXISTS discovery_one_active_execution ON public.discovery_executions (campaign_id)
-  WHERE status IN ('queued','running','paused','cancelling','reconciling','failed');
-CREATE INDEX IF NOT EXISTS discovery_execution_history ON public.discovery_executions (organization_id, campaign_id, created_at DESC);
-
--- These are operational identity reservations. They do not create a People or CRM row.
-CREATE TABLE IF NOT EXISTS public.discovery_identities (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  organization_id uuid NOT NULL REFERENCES public.organizations(id),
-  person_id uuid,
-  legacy_crm_id uuid,
-  enrichment_job_id uuid,
-  UNIQUE (organization_id, id)
-);
-CREATE UNIQUE INDEX IF NOT EXISTS discovery_identity_person ON public.discovery_identities (organization_id, person_id) WHERE person_id IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS discovery_identity_legacy ON public.discovery_identities (organization_id, legacy_crm_id) WHERE legacy_crm_id IS NOT NULL;
-CREATE TABLE IF NOT EXISTS public.discovery_identity_keys (
-  organization_id uuid NOT NULL REFERENCES public.organizations(id),
-  key_hash text NOT NULL CHECK (length(key_hash) = 64),
-  identity_id uuid,
-  deleted boolean NOT NULL DEFAULT false,
-  PRIMARY KEY (organization_id, key_hash),
-  FOREIGN KEY (organization_id, identity_id) REFERENCES public.discovery_identities (organization_id, id),
-  CHECK (deleted OR identity_id IS NOT NULL)
-);
-CREATE TABLE IF NOT EXISTS public.discovery_batches (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  organization_id uuid NOT NULL REFERENCES public.organizations(id),
-  execution_id uuid NOT NULL,
-  position integer NOT NULL CHECK (position > 0),
-  source_ref text NOT NULL,
-  reference text,
-  candidate jsonb NOT NULL,
-  normalized_result jsonb,
-  status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','reserved','in_flight','reconciling','completed','skipped','failed','cancelled')),
-  disposition text,
-  identity_id uuid,
-  attempt integer NOT NULL DEFAULT 0 CHECK (attempt >= 0),
-  operation_version integer NOT NULL DEFAULT 1 CHECK (operation_version > 0),
-  lease_token uuid,
-  lease_until timestamptz,
-  provider_ref text,
-  estimate_micros bigint CHECK (estimate_micros >= 0),
-  held_micros bigint NOT NULL DEFAULT 0 CHECK (held_micros >= 0),
-  settled_micros bigint CHECK (settled_micros >= 0),
-  released_micros bigint NOT NULL DEFAULT 0 CHECK (released_micros >= 0),
-  UNIQUE (organization_id, id),
-  UNIQUE (execution_id, position),
-  UNIQUE (execution_id, source_ref),
-  FOREIGN KEY (organization_id, execution_id) REFERENCES public.discovery_executions (organization_id, id),
-  FOREIGN KEY (organization_id, identity_id) REFERENCES public.discovery_identities (organization_id, id),
-  CHECK ((lease_token IS NULL) = (lease_until IS NULL)),
-  CHECK (held_micros = 0 OR status IN ('reserved','in_flight','reconciling'))
-);
-DO $$
-BEGIN
-  ALTER TABLE public.discovery_identities ADD CONSTRAINT discovery_identity_job_fk FOREIGN KEY (organization_id, enrichment_job_id)
-    REFERENCES public.discovery_batches (organization_id, id);
-EXCEPTION WHEN duplicate_object THEN NULL;
-END;
-$$;
-
-CREATE TABLE IF NOT EXISTS public.discovery_checkpoints (
-  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  organization_id uuid NOT NULL REFERENCES public.organizations(id),
-  execution_id uuid NOT NULL,
-  batch_id uuid,
-  actor_id uuid REFERENCES public.users(id) ON DELETE SET NULL,
-  event text NOT NULL,
-  details jsonb NOT NULL DEFAULT '{}',
-  created_at timestamptz NOT NULL DEFAULT now(),
-  FOREIGN KEY (organization_id, execution_id) REFERENCES public.discovery_executions (organization_id, id),
-  FOREIGN KEY (organization_id, batch_id) REFERENCES public.discovery_batches (organization_id, id)
-);
-CREATE INDEX IF NOT EXISTS discovery_checkpoint_history ON public.discovery_checkpoints (organization_id, execution_id, id DESC);
-CREATE TABLE IF NOT EXISTS public.discovery_attributions (
-  organization_id uuid NOT NULL REFERENCES public.organizations(id),
-  execution_id uuid NOT NULL,
-  source_ref text NOT NULL,
-  reference text,
-  identity_id uuid,
-  disposition text NOT NULL,
-  discovered_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (organization_id, execution_id, source_ref),
-  FOREIGN KEY (organization_id, execution_id) REFERENCES public.discovery_executions (organization_id, id),
-  FOREIGN KEY (organization_id, identity_id) REFERENCES public.discovery_identities (organization_id, id)
-);
-
--- Keep only hashed identity evidence when existing contacts are hard-deleted.
-CREATE OR REPLACE FUNCTION public.discovery_record_deleted_identity() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE
-  identity_key text;
-  evidence text[];
-BEGIN
-  PERFORM pg_advisory_xact_lock(hashtextextended('discovery-identity:' || OLD.organization_id::text, 0));
-  IF TG_TABLE_NAME = 'people' THEN
-    evidence := ARRAY['email:' || lower(btrim(OLD.email)), 'linkedin:' || OLD.linkedin_url];
-  ELSE
-    evidence := ARRAY['email:' || lower(btrim(OLD.email))];
-  END IF;
-  EXECUTE format(
-    'UPDATE %I.discovery_identity_keys k SET deleted = true FROM %I.discovery_identities i
-       WHERE i.organization_id = $1 AND i.%I = $2 AND k.organization_id = i.organization_id AND k.identity_id = i.id',
-    TG_TABLE_SCHEMA, TG_TABLE_SCHEMA, CASE WHEN TG_TABLE_NAME = 'people' THEN 'person_id' ELSE 'legacy_crm_id' END
-  ) USING OLD.organization_id, OLD.id;
-  FOREACH identity_key IN ARRAY evidence LOOP
-    IF identity_key IS NOT NULL THEN
-      EXECUTE format(
-        'INSERT INTO %I.discovery_identity_keys (organization_id, key_hash, deleted) VALUES ($1, $2, true)
-         ON CONFLICT (organization_id, key_hash) DO UPDATE SET deleted = true', TG_TABLE_SCHEMA
-      ) USING OLD.organization_id, encode(sha256(convert_to(identity_key, 'UTF8')), 'hex');
-    END IF;
-  END LOOP;
-  RETURN OLD;
-END;
-$$;
-DROP TRIGGER IF EXISTS discovery_people_deleted ON public.people;
-CREATE TRIGGER discovery_people_deleted AFTER DELETE ON public.people
-  FOR EACH ROW EXECUTE FUNCTION public.discovery_record_deleted_identity();
-DROP TRIGGER IF EXISTS discovery_legacy_crm_deleted ON public.crm_leads;
-CREATE TRIGGER discovery_legacy_crm_deleted AFTER DELETE ON public.crm_leads
-  FOR EACH ROW EXECUTE FUNCTION public.discovery_record_deleted_identity();
-
--- Lead Discovery Stage 3 keyword intelligence and recommendation history
-CREATE TABLE IF NOT EXISTS public.discovery_search_identities (
-  organization_id uuid NOT NULL REFERENCES public.organizations(id),
-  fingerprint text NOT NULL CHECK (length(fingerprint) = 64),
-  kind text NOT NULL CHECK (kind IN ('keyword','company')),
-  original jsonb NOT NULL,
-  normalized jsonb NOT NULL,
-  PRIMARY KEY (organization_id, fingerprint)
-);
-
-CREATE TABLE IF NOT EXISTS public.discovery_search_history (
-  organization_id uuid NOT NULL REFERENCES public.organizations(id),
-  fingerprint text NOT NULL,
-  campaign_id uuid NOT NULL,
-  revision integer NOT NULL,
-  event_key text NOT NULL,
-  execution_id uuid,
-  state text NOT NULL CHECK (state IN ('approved','partial','completed','exhausted')),
-  details jsonb NOT NULL DEFAULT '{"pages":[]}',
-  occurred_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (organization_id, fingerprint, campaign_id, revision, event_key),
-  FOREIGN KEY (organization_id, fingerprint) REFERENCES public.discovery_search_identities (organization_id, fingerprint),
-  CONSTRAINT discovery_search_history_config_fk FOREIGN KEY (organization_id, campaign_id, revision) REFERENCES public.discovery_config_versions (organization_id, campaign_id, revision),
-  FOREIGN KEY (organization_id, execution_id) REFERENCES public.discovery_executions (organization_id, id),
-  CHECK ((state = 'approved') = (execution_id IS NULL))
-);
-CREATE INDEX IF NOT EXISTS discovery_search_history_latest ON public.discovery_search_history (organization_id, fingerprint, occurred_at DESC);
-
-CREATE TABLE IF NOT EXISTS public.discovery_recommendation_sets (
-  organization_id uuid NOT NULL REFERENCES public.organizations(id),
-  id uuid PRIMARY KEY,
-  campaign_id uuid NOT NULL,
-  revision integer NOT NULL,
-  prompt_version integer,
-  profile_version integer,
-  model_version integer,
-  model text NOT NULL,
-  provider text NOT NULL,
-  requested_by uuid REFERENCES public.users(id) ON DELETE SET NULL,
-  payload jsonb NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT discovery_recommendation_sets_config_fk FOREIGN KEY (organization_id, campaign_id, revision) REFERENCES public.discovery_config_versions (organization_id, campaign_id, revision)
-);
-CREATE INDEX IF NOT EXISTS discovery_recommendation_history ON public.discovery_recommendation_sets (organization_id, campaign_id, created_at DESC);
-
--- Social Media approval, publishing and analytics
-CREATE TABLE IF NOT EXISTS public.social_settings (
-     organization_id uuid PRIMARY KEY REFERENCES public.organizations(id),
-     baserow_table_id integer,
-     mapping jsonb,
-     mapping_check jsonb,
-     writes_enabled boolean NOT NULL DEFAULT false,
-     schedule jsonb,
-     zernio_profile_id text,
-     updated_by text,
-     updated_at timestamptz NOT NULL DEFAULT now()
-   );
-
-CREATE TABLE IF NOT EXISTS public.social_accounts (
-     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-     organization_id uuid NOT NULL REFERENCES public.organizations(id),
-     platform text NOT NULL,
-     zernio_account_id text NOT NULL,
-     zernio_profile_id text,
-     username text,
-     display_name text,
-     status text NOT NULL DEFAULT 'unknown',
-     is_default boolean NOT NULL DEFAULT false,
-     last_checked_at timestamptz,
-     last_check_message text,
-     connected_at timestamptz NOT NULL DEFAULT now(),
-     disconnected_at timestamptz,
-     updated_at timestamptz NOT NULL DEFAULT now()
-   );
-
-CREATE UNIQUE INDEX IF NOT EXISTS social_accounts_org_zernio_uq ON public.social_accounts (organization_id, zernio_account_id);
-
-CREATE UNIQUE INDEX IF NOT EXISTS social_accounts_org_default_uq ON public.social_accounts (organization_id, platform) WHERE is_default AND disconnected_at IS NULL;
-
-CREATE TABLE IF NOT EXISTS public.social_reviews (
-     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-     organization_id uuid NOT NULL REFERENCES public.organizations(id),
-     table_id integer NOT NULL,
-     record_id integer NOT NULL,
-     status text NOT NULL,
-     revision text NOT NULL,
-     feedback text,
-     reviewer_user_id text,
-     reviewer_name text,
-     reviewed_at timestamptz,
-     content_updated_at timestamptz,
-     invalidated boolean NOT NULL DEFAULT false,
-     updated_at timestamptz NOT NULL DEFAULT now()
-   );
-
-CREATE UNIQUE INDEX IF NOT EXISTS social_reviews_org_record_uq ON public.social_reviews (organization_id, table_id, record_id);
-
-CREATE TABLE IF NOT EXISTS public.social_dispatches (
-     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-     organization_id uuid NOT NULL REFERENCES public.organizations(id),
-     table_id integer NOT NULL,
-     record_id integer NOT NULL,
-     asset_id text NOT NULL,
-     platform text NOT NULL,
-     social_account_id uuid NOT NULL REFERENCES public.social_accounts(id),
-     status text NOT NULL,
-     revision text NOT NULL,
-     snapshot jsonb NOT NULL,
-     approved_at timestamptz,
-     scheduled_for timestamptz,
-     idempotency_key uuid NOT NULL DEFAULT gen_random_uuid(),
-     first_attempt_at timestamptz,
-     zernio_post_id text,
-     platform_post_id text,
-     post_url text,
-     published_at timestamptz,
-     last_error text,
-     last_error_category text,
-     last_failure_definitive boolean NOT NULL DEFAULT false,
-     retry_count integer NOT NULL DEFAULT 0,
-     attempt_count integer NOT NULL DEFAULT 0,
-     last_attempt_at timestamptz,
-     next_attempt_at timestamptz,
-     locked_until timestamptz,
-     baserow_row_id integer,
-     created_at timestamptz NOT NULL DEFAULT now(),
-     updated_at timestamptz NOT NULL DEFAULT now(),
-     CONSTRAINT social_dispatches_status_ck CHECK (status IN ('waiting_approval', 'scheduled', 'publishing', 'published', 'failed', 'cancelled'))
-   );
-
-CREATE UNIQUE INDEX IF NOT EXISTS social_dispatches_combo_uq ON public.social_dispatches (organization_id, table_id, record_id, platform, social_account_id);
-
-CREATE UNIQUE INDEX IF NOT EXISTS social_dispatches_account_slot_uq ON public.social_dispatches (organization_id, social_account_id, scheduled_for) WHERE status IN ('scheduled', 'publishing');
-
-CREATE UNIQUE INDEX IF NOT EXISTS social_dispatches_org_post_uq ON public.social_dispatches (organization_id, zernio_post_id) WHERE zernio_post_id IS NOT NULL;
-
-CREATE INDEX IF NOT EXISTS social_dispatches_due_idx ON public.social_dispatches (organization_id, status, scheduled_for);
-
-CREATE TABLE IF NOT EXISTS public.social_outbox (
-     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-     organization_id uuid NOT NULL REFERENCES public.organizations(id),
-     kind text NOT NULL,
-     target text NOT NULL,
-     status text NOT NULL DEFAULT 'pending',
-     attempts integer NOT NULL DEFAULT 0,
-     next_attempt_at timestamptz NOT NULL DEFAULT now(),
-     last_error text,
-     created_at timestamptz NOT NULL DEFAULT now(),
-     done_at timestamptz
-   );
-
-CREATE UNIQUE INDEX IF NOT EXISTS social_outbox_pending_uq ON public.social_outbox (organization_id, kind, target) WHERE status = 'pending';
-
-CREATE INDEX IF NOT EXISTS social_outbox_due_idx ON public.social_outbox (organization_id, status, next_attempt_at);
-
-CREATE TABLE IF NOT EXISTS public.social_webhook_events (
-     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-     organization_id uuid NOT NULL REFERENCES public.organizations(id),
-     provider_event_id text NOT NULL,
-     event text NOT NULL,
-     payload jsonb NOT NULL,
-     status text NOT NULL DEFAULT 'received',
-     attempts integer NOT NULL DEFAULT 0,
-     error text,
-     received_at timestamptz NOT NULL DEFAULT now(),
-     processed_at timestamptz
-   );
-
-CREATE UNIQUE INDEX IF NOT EXISTS social_webhook_events_org_event_uq ON public.social_webhook_events (organization_id, provider_event_id);
-
-CREATE TABLE IF NOT EXISTS public.social_analytics_snapshots (
-     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-     organization_id uuid NOT NULL REFERENCES public.organizations(id),
-     dispatch_id uuid NOT NULL REFERENCES public.social_dispatches(id),
-     social_account_id uuid NOT NULL REFERENCES public.social_accounts(id),
-     table_id integer NOT NULL,
-     record_id integer NOT NULL,
-     platform text NOT NULL,
-     zernio_post_id text NOT NULL,
-     platform_post_id text,
-     metrics jsonb NOT NULL,
-     unavailable jsonb NOT NULL,
-     provider_synced_at timestamptz,
-     raw jsonb,
-     fetched_at timestamptz NOT NULL DEFAULT now()
-   );
-
-CREATE INDEX IF NOT EXISTS social_analytics_org_dispatch_idx ON public.social_analytics_snapshots (organization_id, dispatch_id, fetched_at);
