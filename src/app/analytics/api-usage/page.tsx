@@ -29,7 +29,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     [simulated ? "Fixture requests" : "Recorded requests", metrics.calls], [simulated ? "Simulated tokens" : "Recorded tokens", metrics.tokens ?? "Unavailable"], ["OpenRouter reported cost", money(metrics.openRouterCost)],
     ["Integration reported cost", money(metrics.integrationCost)], ["Provider credits used", creditText(metrics.credits) ?? "None recorded"],
     ["Estimated cost", money(metrics.estimated)], ["Successful requests", metrics.successful],
-    ["Failed requests", metrics.calls - metrics.successful], ["AI requests blocked by budgets", metrics.blocked], ["Average latency", metrics.latency === null ? "Unavailable" : `${metrics.latency} ms`],
+    ["Failed requests", metrics.calls - metrics.successful], ["Requests blocked by budgets", metrics.blocked], ["Average latency", metrics.latency === null ? "Unavailable" : `${metrics.latency} ms`],
   ];
   return (
     <PageContainer><PageHeader title="API usage and cost" description="Review recorded requests, token usage, and reported costs. Date filters use UTC."
@@ -70,8 +70,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             dollars. A meeting counts for each campaign its person was in. Only the date range applies here.
           </p>
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {([["Per lead", perUnit(results.totals.cost, results.totals.leads), `${results.totals.leads} leads`],
-              ["Per booked meeting", perUnit(results.totals.cost, results.totals.meetings), `${results.totals.meetings} meetings`],
+            {([["Per lead", perUnit(results.totals.cost, results.totals.leads), `${results.totals.leads} ${results.totals.leads === 1 ? "lead" : "leads"}`],
+              ["Per booked meeting", perUnit(results.totals.cost, results.totals.meetings), `${results.totals.meetings} ${results.totals.meetings === 1 ? "meeting" : "meetings"}`],
               ["Total spend", perUnit(results.totals.cost, 1), creditText(results.totals.credits) ? `plus ${creditText(results.totals.credits)}` : "all providers"]] as const).map(([label, value, note]) => (
               <div key={label} className="rounded-lg bg-bg-weak-50 p-3">
                 <p className="text-paragraph-xs text-text-sub-600">{label}</p>
