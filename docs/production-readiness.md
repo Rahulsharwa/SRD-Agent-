@@ -14,6 +14,7 @@ do (OCI, GitHub, Cloudflare), then one manual deploy and a controlled launch.
 | --- | --- |
 | `npx tsc --noEmit` | passes |
 | `npm test` | 1,454 pass, 0 fail |
+| CI on the pull request | see PR #2 |
 | Local run of the staging suite (build, Trivy, readiness, tenancy, 18 e2e scripts) | passes |
 | Browser QA, `bun run qa` (every page, 2 organizations, signed out, 4 widths) | 321 pass, 6 fail (Lead Discovery tap targets, left alone on purpose), 9 skipped (no data, or AI spend) |
 | Server errors logged during the final QA run | 0 |
@@ -50,7 +51,7 @@ workers off, so nothing is sent. It never clicks "Start sending".
 | R5 "−3" | Fixed: "Excluded: no recorded permission 3" |
 | R6 Estimate $0.000 | Fixed: "Once leads are ready" |
 | R7 "Approve and start sending" enabled while Review is blocked | Fixed: disabled by the same gate; the button reads "Review · N to fix" |
-| R8 BETTER_AUTH_URL blocker in test mode | Fixed: not required while only test recipients can be reached |
+| R8 BETTER_AUTH_URL blocker in test mode | Intended, kept: unsubscribe links need the public HTTPS address in test mode too (`scripts/e2e/emailit-launch.ts` asserts it). To launch locally, set `BETTER_AUTH_URL` to an HTTPS tunnel address |
 | R9 "IMTEX · IMTEX" | Not reproduced (the suite checks every builder step for it) |
 | R10 Email domain differs from company domain | Not changed: a data-quality warning is a product decision |
 | A3 Google Workspace on an Emailit-only organization | Fixed where it blocked: Email accounts lists Emailit senders without Google; a new campaign offers the Google pool only when it can send; Sending rules wording is neutral. Pages that are about Google (its connection page, the integrations list) still name it. No new setting was needed: the existing outbound-provider setting and the connected integrations decide |

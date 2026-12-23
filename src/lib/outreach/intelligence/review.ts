@@ -52,8 +52,7 @@ async function senderFacts(campaign: Campaign, mailboxes: Mailbox[]): Promise<{ 
     gmail: { googleConnected, selected: gmailPool.map(({ emailAddress, status, dailySendLimit }) => ({ email: emailAddress, status, dailySendLimit })) },
     available: { emailit: connections.filter((item) => item.status !== "disabled").length,
       gmail: mailboxes.filter((mailbox) => mailbox.provider === "gmail" && mailbox.status === "connected").length },
-    // In email test mode only test recipients are reached, so a public unsubscribe address is not needed yet.
-    publicHttps: hasPublicHttpsOrigin(publicAppUrl()) || outboundTestMode().on,
+    publicHttps: hasPublicHttpsOrigin(publicAppUrl()),
   };
   if (!campaign.emailitMailboxId) return { facts: { provider: "gmail", emailit: null, ...base }, selected: gmailPool };
   const id = campaign.emailitMailboxId;

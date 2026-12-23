@@ -50,9 +50,12 @@ test.describe("Review & launch", () => {
     expect(await stat(page, "Estimate to finish")).not.toMatch(/\$0\.000$/);
   });
 
-  test("R8: no public-URL blocker in email test mode", async ({ page }) => {
-    await expect(page.locator("body")).toContainText("test mode");
-    await expect(page.locator("body")).not.toContainText("set BETTER_AUTH_URL");
+  // R8 is intended: unsubscribe links need the public HTTPS address even in test mode
+  // (scripts/e2e/emailit-launch.ts asserts it); the blocker must say how to fix it.
+  test("R8: the public-URL blocker says what to set", async ({ page }) => {
+    const blocker = page.getByText(/Unsubscribe links need/);
+    test.skip(!(await blocker.count()), "a public HTTPS address is set");
+    await expect(blocker).toContainText("BETTER_AUTH_URL");
   });
 });
 

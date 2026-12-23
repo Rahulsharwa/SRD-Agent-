@@ -15,14 +15,14 @@ export const test = base.extend<{ problems: Problem[] }>({
   // Each test acts as its own visitor: Better Auth allows 100 requests per 10 s
   // per address and path, which a worker loading a page a second (each makes
   // several session calls) exceeds although no person could.
-  extraHTTPHeaders: async ({}, use, testInfo) => {
+  extraHTTPHeaders: async ({}, provide, testInfo) => {
     const n = [...testInfo.testId].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 65_536, 7);
-    await use({ "x-forwarded-for": `10.${testInfo.parallelIndex}.${n >> 8}.${n & 255}` });
+    await provide({ "x-forwarded-for": `10.${testInfo.parallelIndex}.${n >> 8}.${n & 255}` });
   },
-  problems: async ({ page }, use, testInfo) => {
+  problems: async ({ page }, provide, testInfo) => {
     const problems: Problem[] = [];
     watch(page, problems);
-    await use(problems);
+    await provide(problems);
     if (problems.length) {
       await testInfo.attach("problems", { body: JSON.stringify(problems, null, 2), contentType: "application/json" });
     }
