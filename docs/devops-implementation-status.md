@@ -15,6 +15,7 @@ Legend: ✅ done and verified · 🟡 partly done or with a caveat · ⏳ waitin
 | P0 | Review knip's unused exports | ✅ 55 dead removed, the rest confirmed in use |
 | P0 | SignalHire credit-based spend | ✅ budgets in credits, shown beside dollars |
 | P0 | Backup passphrase recovery | ✅ offline record documented; recovery with no original server tested |
+| P0 | Browser QA of every page (Playwright) | ✅ 321 of 327 checks pass; 2 production bugs and the QA report's items fixed (`docs/production-readiness.md`) |
 | P1 | OCI account: gateway limits, PAYG, VCN, VMs, LB, Vault, Object Storage, Bastion | ⏳ you |
 | P2 | Private repo, GitHub secrets, Cloudflare, UptimeRobot, `ALERT_EMAIL_TO`, `METRICS_TOKEN`, eval key | ⏳ you |
 | P3 | Push, GitHub CI, manual deploy, checks on OCI, controlled launch | ⏳ your go-ahead |

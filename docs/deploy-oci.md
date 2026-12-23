@@ -246,6 +246,11 @@ The first deploy (§7) brings the app up and copies `post-metrics.sh` and
 Webhooks (Emailit, Cal.com, Better Auth OAuth) use this host name, so they
 reach whichever app instance is healthy.
 
+Sign-in rate limiting reads each visitor's address from Cloudflare's
+`CF-Connecting-IP` (`src/lib/auth/server.ts`), because `X-Forwarded-For` holds
+two addresses here and would put every user in one shared bucket. That header
+is trustworthy only while `nsg-lb` admits nothing but Cloudflare: keep it that way.
+
 ## 6. GitHub
 
 Repository secrets for `.github/workflows/deploy.yml`, `backup.yml` and
