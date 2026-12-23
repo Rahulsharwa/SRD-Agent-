@@ -34,7 +34,8 @@
     "export:people-reconciliation": "bun --conditions=react-server scripts/export-people-migration-reconciliation.ts",
     "rotate:integration-credentials": "bun scripts/rotate-integration-credentials.ts",
     "test:integrations:live": "bun --conditions=react-server scripts/test-integrations-live.ts",
-    "release:prepare": "bun scripts/release/prepare-public-repo.ts"
+    "release:prepare": "bun scripts/release/prepare-public-repo.ts",
+    "qa": "playwright test"
   },
   "dependencies": {
     "@better-auth/cimd": "1.7.22",
@@ -95,6 +96,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/bun": "^1.4.2",
     "@types/node": "^20",
