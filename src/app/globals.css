@@ -1143,3 +1143,9 @@ table td:nth-child(5) a[href*="linkedin.com/company/"]::after {
   outline: 2px solid var(--color-primary-base);
   outline-offset: 2px;
 }
+
+/* A sideways scroller's faded edges: they show there is more to scroll (the
+   campaign builder's step rail below lg). Functional, not decoration. */
+@utility scroll-fade-x {
+  mask-image: linear-gradient(to right, transparent, #000 1rem, #000 calc(100% - 1rem), transparent);
+}

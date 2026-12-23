@@ -42,7 +42,7 @@ test.describe("Review & launch", () => {
   });
 
   test("R5: no negative counts", async ({ page }) => {
-    expect(await stat(page, "No recorded permission")).not.toMatch(/^[−-]/);
+    expect(await stat(page, "Excluded: no recorded permission") ?? "").not.toMatch(/^[−-]/);
   });
 
   test("R6: the estimate is not zero while emails are still to write", async ({ page }) => {

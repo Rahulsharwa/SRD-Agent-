@@ -34,8 +34,8 @@ export function EmailProviders({ status }: { status: ProviderStatus }) {
                 <input id="emailit-reply-to" className={inputClass} type="email" value={values.replyTo} onChange={(event) => setValues({ replyTo: event.target.value })} />
               </Field>
               <div className="flex flex-wrap items-end gap-4 pb-2 text-paragraph-sm text-text-sub-600">
-                <label className="flex items-center gap-2"><input type="checkbox" checked={values.trackOpens === "true"} onChange={(event) => setValues({ trackOpens: String(event.target.checked) })} /> Track opens</label>
-                <label className="flex items-center gap-2"><input type="checkbox" checked={values.trackClicks === "true"} onChange={(event) => setValues({ trackClicks: String(event.target.checked) })} /> Track clicks</label>
+                <label className="flex min-h-6 items-center gap-2"><input type="checkbox" checked={values.trackOpens === "true"} onChange={(event) => setValues({ trackOpens: String(event.target.checked) })} /> Track opens</label>
+                <label className="flex min-h-6 items-center gap-2"><input type="checkbox" checked={values.trackClicks === "true"} onChange={(event) => setValues({ trackClicks: String(event.target.checked) })} /> Track clicks</label>
               </div>
             </fieldset>
           )}

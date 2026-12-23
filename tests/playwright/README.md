@@ -30,6 +30,8 @@ QA_ALLOW_AI=1 bun run qa -g P1 # the one check that generates (spends AI tokens)
 keeps email in test mode. The tests never click "Start sending" or "Approve
 and start sending"; they only check whether those buttons are enabled.
 
+Specs are `*.pw.ts`, not `*.spec.ts`, so `bun test` does not collect them.
+
 | Spec | What it checks |
 |---|---|
 | `smoke` | every page and one detail page per list: HTTP status, no `undefined`/`NaN`/`Invalid Date`, no console errors or failing `/api/` calls; unknown page is 404 |

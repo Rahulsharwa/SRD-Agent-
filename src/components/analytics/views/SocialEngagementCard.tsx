@@ -7,7 +7,6 @@ import * as Button from "@/components/alignui/button";
 import { EmptyState } from "@/components/page/EmptyState";
 import { Skeleton } from "@/components/page/Skeletons";
 import type { SocialEngagementSummary } from "@/lib/social/engagementSummary";
-import { cn } from "@/utils/cn";
 import { Frame, FrameHeader, FramePanel } from "../kit/Frame";
 import { KpiCell, KpiStrip } from "../kit/KpiStrip";
 import { formatCompact } from "../theme";
@@ -115,7 +114,7 @@ export function SocialEngagementCard({ className }: { className?: string }) {
                       </span>
                       <span className="tabular-nums text-text-strong-950">{formatCompact(post.engagement)}</span>
                       {post.postUrl && (
-                        <a href={post.postUrl} target="_blank" rel="noreferrer" aria-label={`Open the post on ${post.label}`} className={cn("rounded text-text-soft-400 hover:text-text-strong-950")}>
+                        <a href={post.postUrl} target="_blank" rel="noreferrer" aria-label={`Open the post on ${post.label}`} className="relative rounded text-text-soft-400 after:absolute after:-inset-1.5 after:content-[''] hover:text-text-strong-950">
                           <RiExternalLinkLine className="size-4" aria-hidden="true" />
                         </a>
                       )}

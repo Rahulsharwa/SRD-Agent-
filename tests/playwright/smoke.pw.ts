@@ -2,12 +2,15 @@
 import { DETAIL_PAGES, PAGES } from "./routes";
 import { expect, expectCleanPage, open, test } from "./fixtures";
 
+// A page whose data needs setup first answers 409 and shows what to set up.
+const EXPECTED_API: Record<string, RegExp> = { "/imported-leads": /^409 GET \/api\/imported-leads$/ };
+
 for (const path of PAGES) {
   test(`loads ${path}`, async ({ page, problems }) => {
     const res = await open(page, path);
     expect(res?.status(), "HTTP status").toBeLessThan(400);
     expect(new URL(page.url()).pathname, "was not sent to sign-in").not.toMatch(/sign-in|login/);
-    await expectCleanPage(page, problems);
+    await expectCleanPage(page, problems, EXPECTED_API[path]);
   });
 }
 

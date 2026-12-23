@@ -287,7 +287,7 @@ function StepFrame({
   );
 }
 
-const linkClass = "inline-flex items-center gap-1 rounded text-label-xs text-text-sub-600 underline decoration-stroke-sub-300 underline-offset-2 outline-none transition hover:text-text-strong-950 hover:decoration-text-strong-950 focus-visible:ring-2 focus-visible:ring-primary-base";
+const linkClass = "relative after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] inline-flex items-center gap-1 rounded text-label-xs text-text-sub-600 underline decoration-stroke-sub-300 underline-offset-2 outline-none transition hover:text-text-strong-950 hover:decoration-text-strong-950 focus-visible:ring-2 focus-visible:ring-primary-base";
 
 /** `children`: more of the AI provider page (Langfuse), shown after the steps and above the save bar. */
 export default function ByokSettingsClient({ children }: { children?: React.ReactNode }) {

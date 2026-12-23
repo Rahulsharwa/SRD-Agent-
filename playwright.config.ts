@@ -40,10 +40,10 @@ export default defineConfig({
   projects: [
     { name: "setup", testMatch: /auth\.setup\.ts/ },
     // The organization from your own data (the IMTEX campaign lives here).
-    { name: "org", testMatch: /\.spec\.ts/, testIgnore: /public\.spec\.ts/, dependencies: ["setup"], use: { ...devices["Desktop Chrome"], channel: "chrome", storageState: ORG_STATE } },
+    { name: "org", testMatch: /\.pw\.ts/, testIgnore: /public\.pw\.ts/, dependencies: ["setup"], use: { ...devices["Desktop Chrome"], channel: "chrome", storageState: ORG_STATE } },
     // The fictional Northwind organization: every area filled with data.
-    { name: "demo", testMatch: /smoke\.spec\.ts|responsive\.spec\.ts/, dependencies: ["setup"], use: { ...devices["Desktop Chrome"], channel: "chrome", storageState: DEMO_STATE } },
+    { name: "demo", testMatch: /smoke\.pw\.ts|responsive\.pw\.ts/, dependencies: ["setup"], use: { ...devices["Desktop Chrome"], channel: "chrome", storageState: DEMO_STATE } },
     // Signed out: the public pages.
-    { name: "public", testMatch: /public\.spec\.ts/, use: { ...devices["Desktop Chrome"], channel: "chrome" } },
+    { name: "public", testMatch: /public\.pw\.ts/, use: { ...devices["Desktop Chrome"], channel: "chrome" } },
   ],
 });

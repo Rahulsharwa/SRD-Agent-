@@ -18,7 +18,7 @@ export default async function Page() {
   }));
   return (
     <div className="mx-auto w-full max-w-[1200px] px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
-      <Link href="/analytics" className="mb-3 inline-flex items-center gap-1 text-label-sm text-text-sub-600 hover:text-text-strong-950">
+      <Link href="/analytics" className="relative after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] mb-3 inline-flex items-center gap-1 text-label-sm text-text-sub-600 hover:text-text-strong-950">
         <RiArrowLeftLine className="size-4" aria-hidden /> Analytics
       </Link>
       <SocialHeader title="Social analytics" description="Likes, comments, views, reach, impressions, shares, saves and clicks for the posts published from here, as Zernio reports them." active="/analytics/social" />

@@ -12,9 +12,13 @@ const IGNORED_CONSOLE = /\[HMR\]|Fast Refresh|React DevTools|Failed to load reso
 export type Problem = { kind: "console" | "pageerror" | "api"; text: string };
 
 export const test = base.extend<{ problems: Problem[] }>({
-  // Each worker gets its own client address, so parallel workers do not share
-  // one Better Auth rate-limit bucket the way a single real user would not.
-  extraHTTPHeaders: async ({}, use, testInfo) => use({ "x-forwarded-for": `198.51.100.${testInfo.parallelIndex + 10}` }),
+  // Each test acts as its own visitor: Better Auth allows 100 requests per 10 s
+  // per address and path, which a worker loading a page a second (each makes
+  // several session calls) exceeds although no person could.
+  extraHTTPHeaders: async ({}, use, testInfo) => {
+    const n = [...testInfo.testId].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 65_536, 7);
+    await use({ "x-forwarded-for": `10.${testInfo.parallelIndex}.${n >> 8}.${n & 255}` });
+  },
   problems: async ({ page }, use, testInfo) => {
     const problems: Problem[] = [];
     watch(page, problems);

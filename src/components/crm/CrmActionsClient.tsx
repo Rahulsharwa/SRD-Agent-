@@ -941,7 +941,7 @@ function ActionRow({ action, categories, busy, editing, pipeline, now, onOpen, o
         <div className="flex min-w-0 items-center gap-3">
           <ChannelAvatar src={row.avatarUrl} name={row.name} channel={row.channel} />
           <div className="min-w-0">
-            <Link href={href} className="block truncate text-label-sm text-text-strong-950 hover:text-primary-base" title={row.name}>{row.name}</Link>
+            <Link href={href} className="-my-0.5 block truncate py-0.5 text-label-sm text-text-strong-950 hover:text-primary-base" title={row.name}>{row.name}</Link>
             {row.companyLabel && <p className="mt-0.5 flex items-center gap-1.5 text-paragraph-xs text-text-sub-600">
               {row.companyDomain && <CompanyFavicon domain={row.companyDomain} />}
               <span className="truncate" title={row.companyLabel}>{row.companyLabel}</span>
@@ -1136,7 +1136,7 @@ export function ActionCard({ action, categories, now, busy, onOpen, onMutate, on
     <div className="flex items-start gap-3">
       <ChannelAvatar src={row.avatarUrl} name={row.name} channel={row.channel} className="size-8" />
       <div className="min-w-0 flex-1">
-        <Link href={href} className="block truncate text-label-sm text-text-strong-950 hover:text-primary-base" title={row.name}>{row.name}</Link>
+        <Link href={href} className="-my-0.5 block truncate py-0.5 text-label-sm text-text-strong-950 hover:text-primary-base" title={row.name}>{row.name}</Link>
         {show("company") && row.companyLabel && <p className="mt-0.5 flex items-center gap-1.5 text-paragraph-xs text-text-sub-600">
           {row.companyDomain && <CompanyFavicon domain={row.companyDomain} />}
           <span className="truncate" title={row.companyLabel}>{row.companyLabel}</span>

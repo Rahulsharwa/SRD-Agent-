@@ -6,31 +6,25 @@ import { requirePageOrgContext } from "@/lib/auth/context";
 import { runInOrganization } from "@/lib/tenancy/scope";
 import { listMailboxes } from "@/lib/outreach/mailboxes";
 import { channelRules } from "@/lib/channels/rules.server";
+import { isPlatformConnected } from "@/lib/platform/credentials";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Email accounts" };
 
-async function Mailboxes() {
+export default async function EmailAccountsPage() {
   const ctx = await requirePageOrgContext();
-  const [mailboxes, rules] = await runInOrganization(ctx.organizationId, () => Promise.all([listMailboxes(), channelRules("email")]));
-  return <MailboxesPageClient mailboxes={mailboxes} sendGapMinutes={rules.sendGapMinutes} />;
-}
-
-export default function EmailAccountsPage() {
+  const [mailboxes, rules, google] = await runInOrganization(ctx.organizationId,
+    () => Promise.all([listMailboxes(), channelRules("email"), isPlatformConnected("google")]));
+  const list = <MailboxesPageClient mailboxes={mailboxes} sendGapMinutes={rules.sendGapMinutes} />;
   return (
     <SettingsPage
       title="Email accounts"
-      description="The mailboxes outreach campaigns send from."
-      actions={
-        <RequiresPlatform platform="google" fallback={null}>
-          <AddMailboxButton />
-        </RequiresPlatform>
-      }
+      description="The senders outreach campaigns send from, with their daily limits and hours."
+      actions={google ? <AddMailboxButton /> : null}
     >
-      <RequiresPlatform platform="google">
-        <Mailboxes />
-      </RequiresPlatform>
+      {/* Emailit senders are listed (and their daily limits set) without Google Workspace; only adding a Gmail mailbox needs it. */}
+      {google || mailboxes.length ? list : <RequiresPlatform platform="google">{list}</RequiresPlatform>}
     </SettingsPage>
   );
 }
