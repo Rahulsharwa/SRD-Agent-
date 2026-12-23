@@ -63,6 +63,13 @@ export const auth = betterAuth({
   database: drizzleAdapter(db, { provider: "pg", schema: authSchema, usePlural: true }),
   advanced: {
     database: { generateId: "uuid" },
+    // Behind Cloudflare and the load balancer X-Forwarded-For holds two
+    // addresses, which Better Auth refuses, so every user shared ONE
+    // rate-limit bucket (100 requests / 10 s per path). Cloudflare's header
+    // carries the visitor alone; the origin accepts only Cloudflare
+    // (docs/deploy-oci.md), so it cannot be forged from outside. Without
+    // Cloudflare (local, staging) X-Forwarded-For is used as before.
+    ipAddress: { ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"] },
   },
 
   // The JWT plugin's own session-to-JWT endpoint is not wanted: access

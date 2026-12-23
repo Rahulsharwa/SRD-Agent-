@@ -5,6 +5,7 @@ import { monitoringView, type MonitoringViewRow } from "@/lib/monitoring/checks.
 import { problemRate, type EmailDay } from "@/lib/monitoring/emailStats";
 import { emailitDays } from "@/lib/monitoring/emailStats.server";
 import { CHECKS } from "@/lib/monitoring/rules";
+import { runInOrganization } from "@/lib/tenancy/scope";
 import { cn } from "@/utils/cn";
 
 export const metadata = { title: "Monitoring" };
@@ -118,7 +119,7 @@ export default async function Page() {
     </SettingsPage>;
   }
   const operator = await isPlatformOperator(ctx);
-  const [view, emailit] = await Promise.all([monitoringView(ctx.organizationId, operator), emailitDays(14)]);
+  const [view, emailit] = await Promise.all([monitoringView(ctx.organizationId, operator), runInOrganization(ctx.organizationId, () => emailitDays(14))]);
   return (
     <SettingsPage title="Monitoring" description="Checked every minute: stuck or duplicate sends, uncertain emails, dead letters, Baserow sync backlog and freshness, failed credentials, database backups.">
       <div className="space-y-6">
