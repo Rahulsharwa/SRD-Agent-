@@ -2,8 +2,7 @@ import type { PromptDefinition } from "./types";
 
 /**
  * The CRM's AI prompts: drafting a message (src/lib/crm/ai/draft.ts) and
- * classifying a reply (src/lib/crm/ai/classify.ts, and a call transcript
- * through src/lib/calls/leadStageRules.ts). The organization's draft and
+ * classifying a reply (src/lib/crm/ai/classify.ts). The organization's draft and
  * classification instructions, and the context JSON, are variables;
  * everything worded here is ours.
  */
@@ -125,15 +124,5 @@ Return your answer only through the structured result function, never as prose.`
   "crm/referral-extract-tool": {
     description: "The description of the crm_referral_extraction function the referral extractor answers through.",
     template: "Submit the people the reply points us to, or an empty list. Call it exactly once; it is the only way to answer.",
-  },
-  "crm/classify-call-transcript": {
-    description: "A WhatsApp call's transcript as the latest inbound message the reply classifier judges: the framing, the call summary and the Rep/Lead lines.",
-    template: `This is a transcript of a WhatsApp voice call a sales rep ("Rep") placed to the lead ("Lead"), not a written reply.
-Classify the lead's intent from what the lead said; the rep's lines are context only.
-
-Summary: {{summary}}
-
-Transcript:
-{{transcript}}`,
   },
 } satisfies Record<string, PromptDefinition>;

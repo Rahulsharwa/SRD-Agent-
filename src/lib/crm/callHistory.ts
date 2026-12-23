@@ -1,6 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
-import type { CallTranscript } from "@/lib/calls/contract";
-import { callSessions } from "@/lib/calls/schema";
+import type { CallTranscript } from "@/lib/retired/callLabels";
+import { callSessions } from "@/lib/retired/calls";
 import type { ClassificationMessage } from "./ai/types";
 import type { CrmExecutor } from "./repository";
 import { inOrg } from "@/lib/tenancy/scope";

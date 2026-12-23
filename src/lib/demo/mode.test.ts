@@ -27,14 +27,13 @@ describe("demoRequestBlock", () => {
   test("lets reads through", () => {
     expect(demoRequestBlock("/analytics", "GET", demo)).toBeNull();
     expect(demoRequestBlock("/api/crm/actions", "GET", demo)).toBeNull();
-    expect(demoRequestBlock("/api/linkedin/messages/thread", "GET", demo)).toBeNull();
   });
 
   test("refuses every write", () => {
     for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
       expect(demoRequestBlock("/api/outreach/campaigns", method, demo)).toEqual({ kind: "refuse" });
     }
-    expect(demoRequestBlock("/api/webhooks/unipile-message", "POST", demo)).toEqual({ kind: "refuse" });
+    expect(demoRequestBlock("/api/webhooks/calcom", "POST", demo)).toEqual({ kind: "refuse" });
     expect(demoRequestBlock("/api/outreach/tick", "POST", demo)).toEqual({ kind: "refuse" });
   });
 
@@ -52,16 +51,13 @@ describe("demoRequestBlock", () => {
 
   test("answers writes the UI fires on its own with a quiet success", () => {
     expect(demoRequestBlock("/api/outreach/inbox/messages/42/opened", "POST", demo)).toEqual({ kind: "silent" });
-    expect(demoRequestBlock("/api/whatsapp/chats/abc/read", "POST", demo)).toEqual({ kind: "silent" });
   });
 
   test("lets read-only POSTs through", () => {
     expect(demoRequestBlock("/api/grid/tables/t1/export", "POST", demo)).toBeNull();
     expect(demoRequestBlock("/api/grid/tables/t1/formula-preview", "POST", demo)).toBeNull();
     expect(demoRequestBlock("/api/grid/tables/t1/formula-generate", "POST", demo)).toEqual({ kind: "refuse" });
-    expect(demoRequestBlock("/api/whatsapp/campaigns/c1/preview", "POST", demo)).toBeNull();
-    expect(demoRequestBlock("/api/linkedin/campaigns/c1/preview", "POST", demo)).toBeNull();
     expect(demoRequestBlock("/api/outreach/campaigns/c1/preview", "POST", demo)).toBeNull();
-    expect(demoRequestBlock("/api/whatsapp/campaigns/c1/launch", "POST", demo)).toEqual({ kind: "refuse" });
+    expect(demoRequestBlock("/api/outreach/campaigns/c1/launch", "POST", demo)).toEqual({ kind: "refuse" });
   });
 });

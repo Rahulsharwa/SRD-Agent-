@@ -6,7 +6,10 @@ export const dynamic = "force-dynamic";
 export default function Page() {
   return (
     <ConnectionSettingsPage
-      platforms={[{ platform: "google" }]}
+      platforms={[
+        { platform: "google" },
+        { platform: "calcom", note: "Optional. Turns {{booking_link}} in a CRM message into your booking page and tells the CRM when a lead books.", webhookUrl: true },
+      ]}
       comingSoon={[
         {
           name: "Microsoft Outlook",
@@ -16,7 +19,7 @@ export default function Page() {
         },
       ]}
       title="Email connection"
-      description="The Google Workspace service account that sends and reads Gmail for every mailbox in Email → Accounts. Microsoft Outlook is coming soon."
+      description="The Google Workspace service account that sends and reads Gmail for every mailbox in Email → Accounts, and Cal.com for booking links. Microsoft Outlook is coming soon."
     />
   );
 }

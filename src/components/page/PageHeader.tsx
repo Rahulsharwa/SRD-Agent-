@@ -28,7 +28,7 @@ export function PageHeader({
   return (
     <header>
       {back && (
-        <Link href={back.href} className="-ml-1 mb-2 inline-flex items-center gap-0.5 rounded-md px-1 text-label-xs text-text-sub-600 outline-none transition hover:text-text-strong-950 focus-visible:ring-2 focus-visible:ring-primary-base">
+        <Link href={back.href} className="relative after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] -ml-1 mb-2 inline-flex items-center gap-0.5 rounded-md px-1 text-label-xs text-text-sub-600 outline-none transition hover:text-text-strong-950 focus-visible:ring-2 focus-visible:ring-primary-base">
           <RiArrowLeftSLine className="size-4" aria-hidden="true" />
           {back.label}
         </Link>

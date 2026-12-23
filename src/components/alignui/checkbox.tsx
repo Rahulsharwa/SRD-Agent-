@@ -54,6 +54,8 @@ const Checkbox = React.forwardRef<
       checked={checked}
       className={cn(
         'group/checkbox relative flex size-5 shrink-0 items-center justify-center outline-none',
+        // A 28px hit area around the 20px box, for touch; nothing visible changes.
+        "after:absolute after:-inset-1 after:content-['']",
         'focus:outline-none',
         className,
       )}

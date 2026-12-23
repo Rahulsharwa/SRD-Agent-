@@ -1,7 +1,7 @@
 import { IntelligenceError } from "@/lib/outreach/intelligence/errors";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { addAudience, audienceFilter, audiencePage, MAX_AUDIENCE } from "@/lib/outreach/intelligence/audience";
+import { addAudience, audienceFilter, audiencePage, discoveryAudience, MAX_AUDIENCE } from "@/lib/outreach/intelligence/audience";
 import { getCampaign } from "@/lib/outreach/campaigns";
 import { discoveryHistory } from "@/lib/v2/discovery-store";
 import { withOrgContext, authContextErrorResponse } from "@/lib/auth/context";
@@ -21,8 +21,9 @@ export async function GET(req: NextRequest, { params }: Params) {
       const filter = audienceFilter.parse(Object.fromEntries(req.nextUrl.searchParams));
       const page = z.coerce.number().int().min(1).max(10000).parse(req.nextUrl.searchParams.get("page") ?? 1);
       const result = await audiencePage(filter, page);
-      const { saved } = page === 1 && filter.source === "people" ? await discoveryHistory() : { saved: [] };
-      return NextResponse.json({ ...result, saved: saved.map((item) => ({ id: item.id, name: item.criteria.name })) });
+      const first = page === 1 && filter.source === "people";
+      const [{ saved }, discovered] = first ? await Promise.all([discoveryHistory(), discoveryAudience()]) : [{ saved: [] }, null];
+      return NextResponse.json({ ...result, saved: saved.map((item) => ({ id: item.id, name: item.criteria.name })), discovered });
     });
   } catch (error) {
     return authContextErrorResponse(error) ?? NextResponse.json({ error: "Could not load this audience. Check the source connection and filters." }, { status: 400 });

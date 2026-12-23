@@ -3,7 +3,7 @@
  * (call_campaign_contacts.ai_meeting_at). Before this the meeting time was
  * kept in follow_up_at, which now holds when the lead reaches Action required
  * (a day before the meeting), so this copies it across for leads already
- * booked. Matches src/lib/calls/schema.ts.
+ * booked. Matches src/lib/retired/calls.ts.
  *
  * Run with:  bun run scripts/add-ai-meeting-at.ts
  *

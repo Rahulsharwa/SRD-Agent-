@@ -1,0 +1,86 @@
+{
+  "schema_version": "2.0",
+  "agent": 4,
+  "identity": {
+    "workspace_id": "example-workspace",
+    "campaign_id": "example-campaign",
+    "enrollment_id": "example-enrollment",
+    "person_id": "example-person",
+    "client_name": "Sanjana Verma",
+    "designation": "Sr Executive - L&D",
+    "company_name": "Emerson Innovation Center"
+  },
+  "campaign": {
+    "campaign_type": "Corporate Outreach",
+    "campaign_name": "Technical L&D outreach",
+    "event_name": null,
+    "occasion_name": null
+  },
+  "action": "suppress",
+  "reason_code": "EXPLICIT_OPT_OUT",
+  "review_required": false,
+  "history_draft": null,
+  "sales_intelligence": {
+    "outreach_approach": null,
+    "why_this_person": "The supplied L&D role is relevant to corporate learning.",
+    "why_now": "An explicit opt-out arrived.",
+    "why_this_email": "No email is drafted.",
+    "subject_reason": null,
+    "personalisation_reason": null,
+    "cta_reason": null,
+    "alternative_considered": "Further persuasion is inappropriate.",
+    "new_value": null,
+    "techniques_used": [
+      {
+        "technique_id": "23",
+        "technique": "Reply-intent classification",
+        "reason": "The latest buyer text explicitly requests removal.",
+        "location": "inbound.latest_text",
+        "email_excerpt": null,
+        "evidence_ids": [
+          "sim-opt-out"
+        ]
+      },
+      {
+        "technique_id": "28",
+        "technique": "State-based automation",
+        "reason": "Stop pending sales and apply person-wide suppression plus address block.",
+        "location": "reply_intelligence.suppression_scope",
+        "email_excerpt": null,
+        "evidence_ids": [
+          "sim-opt-out"
+        ]
+      }
+    ],
+    "evidence_ids": [
+      "sim-opt-out"
+    ],
+    "hypotheses": [],
+    "plan_changes": []
+  },
+  "reply_intelligence": {
+    "inbound_event_id": "sim-opt-out",
+    "primary_intent": "unsubscribe",
+    "secondary_intents": [],
+    "buyer_request": "Remove from lists.",
+    "questions_answered": [],
+    "qualification": {
+      "need": null,
+      "authority": null,
+      "budget": null,
+      "timing": null,
+      "success_metric": null,
+      "procurement_process": null
+    },
+    "pause_sequence": true,
+    "suppression_scope": "person_and_address",
+    "meeting_status": "none",
+    "calendar_request": null
+  },
+  "next_action": {
+    "action": "suppress_person",
+    "sequence_complete": false,
+    "due_at": null,
+    "reason": "Suppress person and address; cancel pending sales touches."
+  }
+}

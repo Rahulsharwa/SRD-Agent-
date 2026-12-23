@@ -1,7 +1,7 @@
 /**
- * Platform integrations: the services AgentSDR itself runs on — Unipile for
- * LinkedIn and WhatsApp, Google Workspace for Gmail, Cloudflare R2 for call
- * recordings, Langfuse for the AI's prompts and traces. Each is connected once per organization from the Connection
+ * Platform integrations: the services AgentSDR itself runs on — Google
+ * Workspace for Gmail, Cal.com for meetings, Langfuse for the AI's prompts
+ * and traces. Each is connected once per organization from the Connection
  * page of the channel it powers (PLATFORM_SETTINGS_HREF), and a feature works
  * only while its integration is connected. None of them is read from env.
  *
@@ -16,20 +16,10 @@
 
 import { docsPageUrl } from "@/lib/support";
 
-export type PlatformKey = "unipile" | "google" | "r2" | "gologin" | "calcom" | "langfuse" | "elevenlabs";
+export type PlatformKey = "google" | "calcom" | "langfuse";
 
 /** The decrypted credential object stored for each platform. */
 export type PlatformCredentials = {
-  unipile: {
-    /** The DSN from the Unipile dashboard, e.g. https://api8.unipile.com:13851 — no trailing slash. */
-    baseUrl: string;
-    apiKey: string;
-    /**
-     * Sent by Unipile as the `x-unipile-secret` header (or `?secret=`) on
-     * every webhook. Generated on first save when left empty.
-     */
-    notifySecret: string;
-  };
   google: {
     /** The service account's email, …@….iam.gserviceaccount.com. */
     clientEmail: string;
@@ -37,16 +27,6 @@ export type PlatformCredentials = {
     privateKey: string;
     /** Pub/Sub topic Gmail publishes new-mail notifications to. Empty means replies are not picked up. */
     gmailWatchTopic: string;
-  };
-  r2: {
-    accountId: string;
-    accessKeyId: string;
-    secretAccessKey: string;
-    bucket: string;
-  };
-  gologin: {
-    /** A GoLogin API token (Settings → API). */
-    apiToken: string;
   };
   calcom: {
     /**
@@ -64,10 +44,6 @@ export type PlatformCredentials = {
     publicKey: string;
     /** sk-lf-… */
     secretKey: string;
-  };
-  elevenlabs: {
-    /** An ElevenLabs API key (Developers → API keys), sk_… */
-    apiKey: string;
   };
 };
 
@@ -122,49 +98,6 @@ export type PlatformIntegration = {
 const GMAIL_SCOPES = "https://www.googleapis.com/auth/gmail.send,https://www.googleapis.com/auth/gmail.readonly";
 
 export const PLATFORM_INTEGRATIONS: readonly PlatformIntegration[] = [
-  {
-    key: "unipile",
-    name: "Unipile",
-    description: "Connects LinkedIn and WhatsApp accounts for sending, inbox sync and calling.",
-    enables: ["LinkedIn accounts and campaigns", "WhatsApp messaging and calling"],
-    websiteUrl: "https://www.unipile.com",
-    iconUrl: "/Integrations - Icon/unipile.png",
-    guideUrl: docsPageUrl("integrations/unipile"),
-    docsUrl: "https://developer.unipile.com/docs/getting-started",
-    setupSteps: [
-      "Sign in to the Unipile dashboard at dashboard.unipile.com.",
-      "Copy your DSN — the API address shown at the top of the dashboard.",
-      "Under Access tokens, generate a token and copy it. It is shown only once.",
-      "Save. AgentSDR registers the webhooks it needs in your Unipile workspace itself, with a secret it generates.",
-    ],
-    fields: [
-      {
-        key: "baseUrl",
-        label: "DSN (API address)",
-        placeholder: "api8.unipile.com:13851",
-        help: "Shown at the top of the Unipile dashboard. Paste it as it appears — https:// is added if missing.",
-        inputType: "text",
-        required: true,
-        secret: false,
-      },
-      {
-        key: "apiKey",
-        label: "Access token",
-        help: "Unipile dashboard → Access tokens → Generate. Copy it right away; Unipile shows it only once.",
-        inputType: "password",
-        required: true,
-        secret: true,
-      },
-      {
-        key: "notifySecret",
-        label: "Webhook secret",
-        help: "Leave empty: AgentSDR generates one and registers the webhooks with it. Fill it in only to keep a secret you already use.",
-        inputType: "password",
-        required: false,
-        secret: true,
-      },
-    ],
-  },
   {
     key: "google",
     name: "Google Workspace",
@@ -232,85 +165,10 @@ export const PLATFORM_INTEGRATIONS: readonly PlatformIntegration[] = [
     },
   },
   {
-    key: "r2",
-    name: "Cloudflare R2",
-    description: "Stores WhatsApp call recordings and contact photos.",
-    enables: ["Call recordings", "Contact photos"],
-    websiteUrl: "https://www.cloudflare.com/developer-platform/products/r2/",
-    iconUrl: "/Integrations - Icon/cloudflare.svg",
-    guideUrl: docsPageUrl("integrations/cloudflare-r2"),
-    docsUrl: "https://developers.cloudflare.com/r2/api/tokens/",
-    setupSteps: [
-      "In the Cloudflare dashboard, open R2 Object Storage and create a bucket for recordings (or pick an existing one).",
-      "Copy your Account ID from the R2 overview page.",
-      "Open Manage API tokens → Create API token, give it Object Read & Write on that bucket, and copy the Access Key ID and Secret Access Key. The secret is shown only once.",
-    ],
-    fields: [
-      {
-        key: "accountId",
-        label: "Account ID",
-        help: "Cloudflare dashboard → R2 Object Storage, under Account details on the overview page.",
-        inputType: "text",
-        required: true,
-        secret: false,
-      },
-      {
-        key: "bucket",
-        label: "Bucket name",
-        help: "The bucket's name exactly as listed under R2 Object Storage.",
-        inputType: "text",
-        required: true,
-        secret: false,
-      },
-      {
-        key: "accessKeyId",
-        label: "Access key ID",
-        help: "Shown when you create an R2 API token (R2 Object Storage → Manage API tokens).",
-        inputType: "text",
-        required: true,
-        secret: false,
-      },
-      {
-        key: "secretAccessKey",
-        label: "Secret access key",
-        help: "Shown once, next to the access key ID, when you create the token.",
-        inputType: "password",
-        required: true,
-        secret: true,
-      },
-    ],
-  },
-  {
-    key: "gologin",
-    name: "GoLogin",
-    description: "Browser profiles that run cloud calling numbers' WhatsApp Web, so AI agent calls can be placed without anyone's laptop.",
-    enables: ["Cloud calling numbers (GoLogin launchers)"],
-    websiteUrl: "https://gologin.com",
-    // No bundled mark in public/: the favicon, as the grid's integration icons fall back to.
-    iconUrl: "https://www.google.com/s2/favicons?domain=gologin.com&sz=64",
-    guideUrl: docsPageUrl("whatsapp/calling#what-you-need"),
-    docsUrl: "https://gologin.com/docs/api-reference/introduction/quickstart",
-    setupSteps: [
-      "Sign in to GoLogin and open Settings → API.",
-      "Create a new API token and copy it. It is shown only once.",
-      "Paste it below and save. Then add a calling number under Settings → WhatsApp → Calling numbers.",
-    ],
-    fields: [
-      {
-        key: "apiToken",
-        label: "API token",
-        help: "GoLogin → Settings → API → New token. Copy it right away; GoLogin shows it only once.",
-        inputType: "password",
-        required: true,
-        secret: true,
-      },
-    ],
-  },
-  {
     key: "calcom",
     name: "Cal.com",
-    description: "Tells AgentSDR when a lead books, moves or cancels a meeting — from the booking link an AI calling campaign sent, or the {{booking_link}} in a CRM reply — so the CRM moves them to Meeting Booked and asks afterwards whether they showed up.",
-    enables: ["Meetings booked from AI calling campaigns", "Meetings booked from CRM replies"],
+    description: "Tells the app when a lead books, moves or cancels a meeting from the {{booking_link}} in a CRM reply, so the CRM moves them to Meeting Booked and asks afterwards whether they showed up.",
+    enables: ["Meetings booked from CRM replies"],
     websiteUrl: "https://cal.com",
     iconUrl: "https://www.google.com/s2/favicons?domain=cal.com&sz=64",
     docsUrl: "https://cal.com/docs/developing/guides/automation/webhooks",
@@ -324,7 +182,7 @@ export const PLATFORM_INTEGRATIONS: readonly PlatformIntegration[] = [
       {
         key: "webhookSecret",
         label: "Webhook secret",
-        help: "The Secret you typed on the Cal.com webhook. AgentSDR refuses deliveries that are not signed with it.",
+        help: "The Secret you typed on the Cal.com webhook. Deliveries that are not signed with it are refused.",
         inputType: "password",
         required: true,
         secret: true,
@@ -333,7 +191,7 @@ export const PLATFORM_INTEGRATIONS: readonly PlatformIntegration[] = [
         key: "apiKey",
         label: "API key (optional)",
         placeholder: "cal_live_…",
-        help: "Cal.com → Settings → Developer → API keys. Lets a campaign (and the CRM's booking link setting) pick the link from your Cal.com event types; without it you paste the link yourself.",
+        help: "Cal.com → Settings → Developer → API keys. Lets the CRM's booking link setting pick the link from your Cal.com event types; without it you paste the link yourself.",
         inputType: "password",
         required: false,
         secret: true,
@@ -343,7 +201,7 @@ export const PLATFORM_INTEGRATIONS: readonly PlatformIntegration[] = [
   {
     key: "langfuse",
     name: "Langfuse",
-    description: "Holds the prompts AgentSDR's AI uses, versioned and editable without a deploy, and traces every AI call.",
+    description: "Holds the prompts the AI uses, versioned and editable without a deploy, and traces every AI call.",
     enables: [
       "Editing the AI's prompts in Langfuse (versioned)",
       "Traces of every AI call: inputs, outputs, tokens and cost, phone calls as sessions",
@@ -353,10 +211,10 @@ export const PLATFORM_INTEGRATIONS: readonly PlatformIntegration[] = [
     guideUrl: docsPageUrl("integrations/langfuse"),
     docsUrl: "https://langfuse.com/docs",
     setupSteps: [
-      "In Langfuse (cloud.langfuse.com, or your own Langfuse v3+), create a project for AgentSDR, or open an existing one.",
+      "In Langfuse (cloud.langfuse.com, or your own Langfuse v3+), create a project for this app, or open an existing one.",
       "Open the project's Settings → API Keys → Create new API keys. Copy the public and the secret key; the secret is shown only once.",
       "Paste the host, the public key and the secret key below.",
-      "Save. AgentSDR uploads its prompts to the project, labelled production. Prompts already in the project are never overwritten.",
+      "Save. The app uploads its prompts to the project, labelled production. Prompts already in the project are never overwritten.",
     ],
     fields: [
       {
@@ -388,31 +246,6 @@ export const PLATFORM_INTEGRATIONS: readonly PlatformIntegration[] = [
       },
     ],
   },
-  {
-    key: "elevenlabs",
-    name: "ElevenLabs",
-    description: "A second voice engine for AI calls: ElevenLabs' phone agent hears the lead, thinks and speaks with Indian-English and Hindi voices. AgentSDR creates and updates the agent in your ElevenLabs account itself; you only connect the key.",
-    enables: ["Comparing ElevenLabs with Gemini on an AI campaign's calls", "Indian-English and Hindi voices for the AI agent"],
-    websiteUrl: "https://elevenlabs.io",
-    iconUrl: "https://www.google.com/s2/favicons?domain=elevenlabs.io&sz=64",
-    docsUrl: "https://elevenlabs.io/docs/eleven-agents/overview",
-    setupSteps: [
-      "In ElevenLabs, open Developers → API keys and create a key for AgentSDR.",
-      "Give it access to Text to Speech, Voices and ElevenLabs Agents (or leave it unrestricted).",
-      "Paste the key below and save. AgentSDR checks it with one call to ElevenLabs.",
-    ],
-    fields: [
-      {
-        key: "apiKey",
-        label: "API key",
-        placeholder: "sk_…",
-        help: "ElevenLabs → Developers → API keys. It is shown once, when you create it.",
-        inputType: "password",
-        required: true,
-        secret: true,
-      },
-    ],
-  },
 ];
 
 /** OpenRouter is connected on the AI provider page; the Integrations page only shows its card. */
@@ -420,28 +253,19 @@ export const OPENROUTER_ICON_URL = "/Integrations - Icon/openrouter.svg";
 
 /**
  * Where each integration is connected in Settings: the Connection page of
- * the channel it powers. Unipile powers LinkedIn and WhatsApp; WhatsApp
- * screens pass their own page to RequiresPlatform.
+ * the channel it powers.
  */
 export const PLATFORM_SETTINGS_HREF: Record<PlatformKey, string> = {
   google: "/settings/email-connection",
-  unipile: "/settings/linkedin-connection",
-  r2: "/settings/whatsapp-connection",
-  gologin: "/settings/whatsapp-connection",
-  calcom: "/settings/whatsapp-connection",
+  calcom: "/settings/email-connection",
   langfuse: "/settings/ai",
-  elevenlabs: "/settings/ai",
 };
 
 /** Where that page sits in the Settings sidebar, for messages. */
 export const PLATFORM_SETTINGS_LABEL: Record<PlatformKey, string> = {
   google: "Settings → Email → Connection",
-  unipile: "Settings → LinkedIn → Connection",
-  r2: "Settings → WhatsApp → Integrations",
-  gologin: "Settings → WhatsApp → Integrations",
-  calcom: "Settings → WhatsApp → Integrations",
+  calcom: "Settings → Email → Connection",
   langfuse: "Settings → AI provider",
-  elevenlabs: "Settings → AI provider",
 };
 
 export function getPlatformIntegration(key: string): PlatformIntegration | null {
@@ -461,23 +285,8 @@ export type PlatformStatus = {
   /** Secret fields that currently hold a value. */
   secretsSet: string[];
   verifiedAt: string | null;
-  /** Unipile only: the outcome of registering its webhooks. */
-  webhooks?: UnipileWebhookRegistration | null;
   /** Langfuse only: the outcome of uploading AgentSDR's prompts on the last save. */
   prompts?: LangfusePromptUpload | null;
-};
-
-/** What happened when AgentSDR registered Unipile's webhooks for an organization. */
-export type UnipileWebhookRegistration = {
-  /** registered: all created. skipped: nothing to do yet (local address, no public URL). failed: Unipile refused. */
-  status: "registered" | "skipped" | "failed";
-  at: string;
-  /** The public origin the webhook URLs point at. */
-  origin?: string;
-  /** One per registered webhook: our key and Unipile's webhook id. */
-  items?: { key: string; id: string }[];
-  /** Why it was skipped or failed, in words for the settings page. */
-  message?: string;
 };
 
 /** What happened when AgentSDR uploaded its prompts to an organization's Langfuse project. */

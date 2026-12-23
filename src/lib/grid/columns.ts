@@ -339,11 +339,6 @@ export function topoSort(columns: GridColumn[]): GridColumn[] {
   return out;
 }
 
-/** Direct dependents — the cascade set when a cell finishes. */
-export function columnsDependingOn(columns: GridColumn[], key: string): GridColumn[] {
-  return columns.filter((c) => c.dependsOn.includes(key));
-}
-
 // ---------------------------------------------------------------------------
 // CRUD
 // ---------------------------------------------------------------------------

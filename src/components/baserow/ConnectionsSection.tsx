@@ -25,7 +25,7 @@ export function ConnectionsSection({ connections, onChange }: { connections: Pub
     <Frame>
       <FrameHeader
         title="Connections"
-        description="Baserow accounts AgentSDR uses. Keys and passwords are encrypted here; only a masked hint is ever shown."
+        description="Baserow accounts used here. Keys and passwords are encrypted here; only a masked hint is ever shown."
         actions={!adding && <Button.Root size="small" variant="neutral" mode="stroke" onClick={() => setAdding(true)}>Add connection</Button.Root>}
       />
       <FramePanel className="flex flex-col gap-3">
@@ -68,7 +68,7 @@ export function ConnectionsSection({ connections, onChange }: { connections: Pub
                       onClick={async () => {
                         const ok = await dialogs.confirm({
                           title: `Disconnect ${c.name}?`,
-                          description: "Its credentials are deleted from AgentSDR. Workspaces using it stop syncing (their AgentSDR webhooks are removed) and changes still waiting to sync are cancelled. Your data in Baserow stays as it is.",
+                          description: "Its credentials are deleted here. Workspaces using it stop syncing (their sync webhooks are removed) and changes still waiting to sync are cancelled. Your data in Baserow stays as it is.",
                           confirmLabel: "Disconnect", variant: "error",
                         });
                         if (ok) void run(`delete-${c.id}`, () => baserowApi<{ cancelledSync?: number }>(`connections/${c.id}`, { method: "DELETE" }), (r) => {

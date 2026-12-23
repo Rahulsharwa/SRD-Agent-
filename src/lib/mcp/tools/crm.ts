@@ -31,7 +31,6 @@ import { crmDrafts, crmRecords, crmSequenceSteps } from "@/lib/crm/schema";
 import { sendDraft } from "@/lib/crm/send";
 import { snoozeSequence } from "@/lib/crm/sequences";
 import { getPrompt } from "@/lib/observability/langfuse";
-import { CallApiError, getCall, listCalls } from "@/lib/calls/sessions";
 import { inOrg, runInOrganization } from "@/lib/tenancy/scope";
 import { API_SCOPES, type ApiScope } from "@/lib/publicApi/scopes";
 import type { McpCaller } from "../caller";
@@ -96,7 +95,7 @@ async function run(ctx: ServerContext, scope: ApiScope, body: (caller: McpCaller
 }
 
 async function describeError(error: unknown): Promise<string> {
-  if (error instanceof CrmToolError || error instanceof CallApiError) return error.message;
+  if (error instanceof CrmToolError) return error.message;
   if (error instanceof z.ZodError) return error.issues.map((issue) => issue.message).join("; ");
   const response = crmOperationErrorResponse(error);
   const payload = (await response.json().catch(() => ({}))) as { error?: string; code?: string };
@@ -251,7 +250,6 @@ const SERVER_URL_NOTE = "Every record has a `url` that opens it in AgentSDR — 
 export const CRM_TOOL_SCOPES = {
   crm_list_records: "crm:read",
   crm_get_record: "crm:read",
-  crm_get_call: "crm:read",
   crm_list_stages: "crm:read",
   crm_get_writing_guide: "crm:read",
   crm_get_knowledge: "crm:read",
@@ -374,7 +372,6 @@ function registerAllCrmTools(server: McpServer) {
       run(ctx, "crm:read", async () => {
         const workspace = await getCrmRecordWorkspace(input.recordId);
         const person = workspace.person;
-        const calls = await listCalls(person.id).catch(() => []);
         const timeline = workspace.timeline;
         const shown = timeline.slice(-input.messageLimit);
         const draft = workspace.draft;
@@ -471,15 +468,6 @@ function registerAllCrmTools(server: McpServer) {
               text: truncate(message.bodyText ?? message.body ?? "", input.maxMessageChars),
             })),
           },
-          calls: calls.slice(0, 10).map((call) => ({
-            id: call.id,
-            at: call.startedAt ?? call.createdAt,
-            status: call.status,
-            durationSeconds: call.durationMs ? Math.round(call.durationMs / 1000) : null,
-            disposition: call.disposition ?? null,
-            agentOutcome: call.agentOutcome ?? null,
-            transcript: call.transcriptStatus,
-          })),
           ...(input.includeActivity
             ? {
                 activity: workspace.events.slice(0, 15).map((event) => ({
@@ -489,43 +477,6 @@ function registerAllCrmTools(server: McpServer) {
                 })),
               }
             : {}),
-        };
-      }),
-  );
-
-  tools["crm_get_call"] = server.registerTool(
-    "crm_get_call",
-    {
-      title: "Get call transcript",
-      description:
-        "The transcript and summary of one WhatsApp call with a lead (ids from crm_get_record's `calls`). Use it when the next message should follow up on what was said on a call.",
-      inputSchema: z.object({
-        callId: uuid("callId"),
-        maxUtterances: z.number().int().min(1).max(500).default(200),
-      }),
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    },
-    async (input, ctx) =>
-      run(ctx, "crm:read", async () => {
-        const call = await getCall(input.callId);
-        const utterances = call.transcript?.utterances ?? [];
-        return {
-          id: call.id,
-          personId: call.personId,
-          at: call.startedAt ?? call.createdAt,
-          status: call.status,
-          durationSeconds: call.durationMs ? Math.round(call.durationMs / 1000) : null,
-          mode: call.mode ?? "rep",
-          agentOutcome: call.agentOutcome ?? null,
-          summary: call.transcript?.summary ?? null,
-          language: call.transcript?.language ?? null,
-          transcriptStatus: call.transcriptStatus,
-          utterances: utterances.slice(0, input.maxUtterances).map((utterance) => ({
-            at: utterance.startSeconds,
-            speaker: utterance.speaker === "rep" ? "us" : "lead",
-            text: utterance.text,
-          })),
-          omittedUtterances: Math.max(0, utterances.length - input.maxUtterances),
         };
       }),
   );

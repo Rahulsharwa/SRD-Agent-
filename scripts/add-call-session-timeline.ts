@@ -2,7 +2,7 @@
  * Cloud calling: adds call_sessions.timeline — every timed step of a cloud
  * call (the worker's: claim, browser, WhatsApp; the extension's: dialing,
  * ringing, pick-up, the AI's first audio …), posted by the call worker, so a
- * slow call can be read back step by step. Matches src/lib/calls/schema.ts.
+ * slow call can be read back step by step. Matches src/lib/retired/calls.ts.
  *
  * Run with:  bun run scripts/add-call-session-timeline.ts
  *

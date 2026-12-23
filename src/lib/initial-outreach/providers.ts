@@ -8,6 +8,8 @@ import { findSentMessage, readGmailOutreachReplies, sendEmail } from "@/lib/outr
 import { getMailbox, listMailboxes } from "@/lib/outreach/mailboxes";
 import { classifySendError } from "@/lib/outreach/sendErrors";
 import { loadProviderConnection } from "@/lib/v2/provider-config";
+import { assertOutboundAllowed } from "@/lib/outbound/guard.server";
+import { testModeRefusal } from "@/lib/outbound/testMode";
 import type { EmailContent, ProviderChoice } from "./content";
 
 export type SenderOption = { provider: "emailit" | "gmail"; email: string; name: string; mailboxId?: string };
@@ -80,6 +82,10 @@ async function emailitRequest(secret: string, path: string, action: string, body
 
 export async function dispatchEmail(sender: ScopedSender, to: string, content: EmailContent, postOptOut: string, sendId: string): Promise<Receipt> {
   if (sender.emailit) {
+    // Gmail's sendEmail checks these itself; this path calls Emailit directly, so it checks them here, before any request.
+    await assertOutboundAllowed().catch((error: unknown) => { throw new ImportedLeadError(error instanceof Error ? error.message : "Sending is paused.", 409); });
+    const refusal = testModeRefusal([to]);
+    if (refusal) throw new ImportedLeadError(refusal, 409);
     const { values, secret } = sender.emailit;
     const escapedName = sender.name.replace(/["\\]/g, "\\$&").replace(/[\r\n]/g, " ");
     const raw = await emailitRequest(secret, "", "send_initial_email", {

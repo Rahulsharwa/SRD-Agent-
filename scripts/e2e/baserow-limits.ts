@@ -233,9 +233,10 @@ async function main() {
     console.log("Reconciliation (§4)");
     await check("the first reconcile of each table is a full pass; it stamps last_reconciled_at", async () => {
       const result = await reconcileAt(0);
-      assert.equal(result.full, 5, "Leads, Companies, Lead Lists, Import History, Suppressions");
+      const synced = ["leads", "companies", "lead_lists", "import_history", "suppressions", "discovery_campaigns", "discovered_leads"];
+      assert.equal(result.full, synced.length, synced.join(", "));
       assert.equal(result.failed, 0);
-      for (const key of ["leads", "companies", "lead_lists", "import_history", "suppressions"]) assert.ok((await registry(key)).lastReconciledAt, `${key} reconciled`);
+      for (const key of synced) assert.ok((await registry(key)).lastReconciledAt, `${key} reconciled`);
       assert.equal((await reconcileAt(1)).tables, 0, "nothing is due a minute later");
     });
     await check("an incremental pass picks up an edit whose webhook never came", async () => {
@@ -252,7 +253,7 @@ async function main() {
       const cara = await A(() => db.insert(people).values({ organizationId: orgA.id, email: `cara-${tag}@example.com`, firstName: "Cara", lastName: "Test", fullName: "Cara Test", source: "e2e" }).returning().then((r) => r[0]));
       await db.delete(baserowSyncOutbox).where(and(eq(baserowSyncOutbox.organizationId, orgA.id), eq(baserowSyncOutbox.entityId, cara.id)));
       const result = await reconcileAt(25 * 60);
-      assert.equal(result.full, 5, "every leads_crm table");
+      assert.equal(result.full, 7, "every leads_crm table");
       assert.ok(result.drift >= 2);
       assert.ok(await outbox(cara.id), "the missing record is queued again");
       await db.update(baserowSyncOutbox).set({ nextAttemptAt: sql`now()` }).where(eq(baserowSyncOutbox.organizationId, orgA.id));

@@ -48,18 +48,6 @@ export function draftInOrg() {
   return inArray(crmDrafts.crmRecordId, db.select({ id: crmRecords.id }).from(crmRecords).where(inOrg(crmRecords)));
 }
 
-export async function getCrmRecord(
-  executor: CrmExecutor,
-  recordId: string,
-): Promise<CrmRecord | null> {
-  const [record] = await executor
-    .select()
-    .from(crmRecords)
-    .where(and(inOrg(crmRecords), eq(crmRecords.id, recordId)))
-    .limit(1);
-  return record ?? null;
-}
-
 export async function lockCrmRecord(
   tx: CrmTransaction,
   recordId: string,
@@ -125,7 +113,7 @@ export async function getOrCreateCrmRecordForInbound(
 
 /**
  * The other way a person earns a CRM record: a rep spoke to them on a call
- * (src/lib/calls/leadStage.ts) — setting their stage by hand, or the call's
+ * (the retired calling feature) — setting their stage by hand, or the call's
  * transcript classifying them. Unlike the inbound path, whose caller emits
  * `record.created` alongside its reply bookkeeping, this emits it here, since
  * a call has nothing else to record in the CRM. A record created this way has
@@ -288,10 +276,6 @@ export async function transitionWorkflowInTransaction(
   return updated;
 }
 
-export function transitionWorkflow(input: TransitionWorkflowInput): Promise<CrmRecord> {
-  return withCrmTransaction((tx) => transitionWorkflowInTransaction(tx, input));
-}
-
 type ClassificationTarget = {
   categoryKey: CrmCategoryKey;
   subcategoryId: string | null;
@@ -398,10 +382,6 @@ export async function setRecordClassificationInTransaction(
     contextVersion: nextContextVersion,
   });
   return updated;
-}
-
-export function setRecordClassification(input: SetRecordClassificationInput): Promise<CrmRecord> {
-  return withCrmTransaction((tx) => setRecordClassificationInTransaction(tx, input));
 }
 
 export type RecordAiClassificationInput = ClassificationTarget & {
@@ -604,10 +584,6 @@ export async function recordAiClassificationInTransaction(
     contextVersion: nextContextVersion,
   });
   return { classification, record: updated, applied, stale: false };
-}
-
-export function recordAiClassification(input: RecordAiClassificationInput) {
-  return withCrmTransaction((tx) => recordAiClassificationInTransaction(tx, input));
 }
 
 /**

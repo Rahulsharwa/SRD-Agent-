@@ -1,19 +1,18 @@
 /**
  * Whether this process may run AgentSDR's in-process background work: the
- * outreach send tick, the WhatsApp campaign sender, the AI calling engine,
- * the scheduled jobs (src/lib/scheduler/), the grid worker and the CRM worker.
+ * outreach send tick, the scheduled jobs (src/lib/scheduler/), the grid worker and the CRM worker.
  *
  * Those loops assume one long-lived server (the Docker image). On a serverless
  * platform every function instance would start its own copy, and
  * the senders have no distributed lock — duplicate sends. So they never start
  * there:
  *
- * - detected: Netlify functions (`NETLIFY`, `NETLIFY_FUNCTIONS_TOKEN`,
- *   `SITE_ID` with `DEPLOY_ID`) and any AWS Lambda (`AWS_LAMBDA_FUNCTION_NAME`,
- *   which Netlify functions also set);
+ * - detected: Vercel (`VERCEL`, set in its builds and functions), any AWS
+ *   Lambda (`AWS_LAMBDA_FUNCTION_NAME`), and Netlify functions (`NETLIFY`,
+ *   `NETLIFY_FUNCTIONS_TOKEN`, `SITE_ID` with `DEPLOY_ID`) — Netlify is not a
+ *   supported target any more, but a deploy there must still never double-send;
  * - explicit: `BACKGROUND_WORKERS=false` on any deployment that leaves the
- *   work to another instance (docs/deploy-netlify.md: Netlify serves the
- *   web app, a worker container runs the loops).
+ *   work to another instance (docs/deploy-vercel.md).
  *
  * `BACKGROUND_WORKERS=true` cannot override the serverless detection: there
  * is no safe way to run these loops inside functions.
@@ -30,7 +29,8 @@ export function isServerlessRuntime(env: Environment = process.env): boolean {
     env.AWS_LAMBDA_FUNCTION_NAME
       || env.NETLIFY_FUNCTIONS_TOKEN
       || (env.NETLIFY && env.NETLIFY !== "false")
-      || (env.SITE_ID && env.DEPLOY_ID),
+      || (env.SITE_ID && env.DEPLOY_ID)
+      || (env.VERCEL && env.VERCEL !== "0"),
   );
 }
 

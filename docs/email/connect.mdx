@@ -4,7 +4,7 @@ description: "Connect Google Workspace, add the mailboxes campaigns send from, a
 icon: "mail"
 ---
 
-Email in AgentSDR sends and reads Gmail through a Google Workspace service account. You connect that account once for your organization, then add the individual mailboxes (for example `rep@yourcompany.com`) that campaigns send from. All of it lives under **Settings → Email**, which has three tabs: **Mailboxes**, **Connection** and **Sending rules**.
+Email in the platform sends and reads Gmail through a Google Workspace service account. You connect that account once for your organization, then add the individual mailboxes (for example `rep@yourcompany.com`) that campaigns send from. All of it lives under **Settings → Email**, which has three tabs: **Mailboxes**, **Connection** and **Sending rules**.
 
 <Info>
 Only Google Workspace mailboxes are supported today. Microsoft Outlook is listed on the **Connection** tab as "coming soon".
@@ -30,7 +30,7 @@ Open **Settings → Email → Connection**. The **Google Workspace** card shows 
     - **Gmail Pub/Sub topic** (optional)
   </Step>
   <Step title="Save">
-    AgentSDR checks that Google accepts the key before it saves, so a typo fails on the form rather than on your first send. A topic that is filled in must look like `projects/<project>/topics/<topic>`.
+    The platform checks that Google accepts the key before it saves, so a typo fails on the form rather than on your first send. A topic that is filled in must look like `projects/<project>/topics/<topic>`.
   </Step>
 </Steps>
 
@@ -42,7 +42,7 @@ Once connected, the card shows **Edit**, **Disconnect** and when the credentials
 
 ## Add a mailbox
 
-The credentials above let AgentSDR act for your domain. A mailbox is one address on that domain.
+The credentials above let the platform act for your domain. A mailbox is one address on that domain.
 
 <Steps>
   <Step title="Open Mailboxes">
@@ -56,7 +56,7 @@ The credentials above let AgentSDR act for your domain. A mailbox is one address
     - **Signature** (optional): added to every send from this mailbox.
   </Step>
   <Step title="Connect and test">
-    Click **Connect & test**. AgentSDR calls Gmail as that address. If it works you see **Mailbox connected**. If not, **The connection test failed** shows Google's reason and you can click **Try again**.
+    Click **Connect & test**. The platform calls Gmail as that address. If it works you see **Mailbox connected**. If not, **The connection test failed** shows Google's reason and you can click **Try again**.
   </Step>
 </Steps>
 

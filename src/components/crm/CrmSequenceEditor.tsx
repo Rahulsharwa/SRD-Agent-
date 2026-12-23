@@ -478,7 +478,7 @@ export default function CrmSequenceEditor({ sequenceId }: { sequenceId: string }
             />
             <span>
               <span className="block text-label-sm text-text-strong-950">Send follow-ups automatically</span>
-              <span className="mt-0.5 block text-paragraph-xs text-text-sub-600">After the immediate reply goes out from AgentSDR, this sequence&apos;s follow-ups are drafted by the AI and sent on their own — at most one every 30 minutes (by default; see Sending rules) from each mailbox, LinkedIn account or WhatsApp number, inside its sending hours. The immediate reply waits for you unless the next option is on. Turning this off moves waiting follow-ups to Action required.</span>
+              <span className="mt-0.5 block text-paragraph-xs text-text-sub-600">After the immediate reply goes out from here, this sequence&apos;s follow-ups are drafted by the AI and sent on their own — at most one every 30 minutes (by default; see Sending rules) from each mailbox, LinkedIn account or WhatsApp number, inside its sending hours. The immediate reply waits for you unless the next option is on. Turning this off moves waiting follow-ups to Action required.</span>
             </span>
           </label>
           <label className="flex cursor-pointer items-start gap-3 text-paragraph-sm">

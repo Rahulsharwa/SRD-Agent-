@@ -1,7 +1,8 @@
 /**
  * In-process loop for the Baserow sync (plan §3.2), started from
  * instrumentation.ts in production only — a dev server shares the database
- * and must not write to the customer's Baserow. Each tick drains Baserow's
+ * and must not write to the customer's Baserow — unless BASEROW_SYNC_LOCAL=true
+ * and DATABASE_URL is a local database. Each tick drains Baserow's
  * webhook events, then the outbox, then reconciles tables that are due. Only workspaces an admin switched on take
  * part; PAUSE_BASEROW_SYNC stops both. Overlapping ticks are skipped.
  */
@@ -11,6 +12,7 @@ import { runBaserowSyncTick } from "./engine.server";
 import { drainBaserowEvents } from "./inbox.server";
 import { runBaserowReconcile } from "./reconcile.server";
 import { beat } from "@/lib/monitoring/heartbeat";
+import { unlessShuttingDown } from "@/lib/runtime/shutdown";
 
 const TICK_INTERVAL_MS = Number(process.env.BASEROW_SYNC_TICK_INTERVAL_MS ?? 15_000);
 
@@ -50,6 +52,6 @@ export function startBaserowSyncLoop() {
   if (started) return;
   started = true;
   const interval = Number.isFinite(TICK_INTERVAL_MS) && TICK_INTERVAL_MS >= 1000 ? TICK_INTERVAL_MS : 15_000;
-  setInterval(safeTick, interval);
-  setTimeout(safeTick, 11_000);
+  setInterval(() => void unlessShuttingDown(safeTick), interval);
+  setTimeout(() => void unlessShuttingDown(safeTick), 11_000);
 }

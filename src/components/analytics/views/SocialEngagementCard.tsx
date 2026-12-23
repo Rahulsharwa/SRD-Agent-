@@ -7,7 +7,6 @@ import * as Button from "@/components/alignui/button";
 import { EmptyState } from "@/components/page/EmptyState";
 import { Skeleton } from "@/components/page/Skeletons";
 import type { SocialEngagementSummary } from "@/lib/social/engagementSummary";
-import { cn } from "@/utils/cn";
 import { Frame, FrameHeader, FramePanel } from "../kit/Frame";
 import { KpiCell, KpiStrip } from "../kit/KpiStrip";
 import { formatCompact } from "../theme";
@@ -74,7 +73,7 @@ export function SocialEngagementCard({ className }: { className?: string }) {
             title="No social engagement yet"
             description={data.publishedWithoutSnapshot
               ? `${data.publishedWithoutSnapshot} published ${data.publishedWithoutSnapshot === 1 ? "post is" : "posts are"} waiting for their first metrics from Zernio.`
-              : "Likes, comments, shares and views appear here once AgentSDR publishes a post."}
+              : "Likes, comments, shares and views appear here once a post is published."}
             action={<Button.Root asChild variant="neutral" mode="stroke" size="xsmall"><Link href="/social/posts">Go to Posts</Link></Button.Root>}
           />
         </FramePanel>
@@ -87,7 +86,7 @@ export function SocialEngagementCard({ className }: { className?: string }) {
             <KpiCell label="Likes" value={metric(data.totals.likes)} context={`${metric(data.totals.comments)} comments`} />
             <KpiCell label="Shares" value={metric(data.totals.shares)} context={`${metric(data.totals.clicks)} clicks`} />
           </KpiStrip>
-          <FramePanel className="grid gap-6 lg:grid-cols-2">
+          <FramePanel className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <div>
               <h3 className="text-label-sm text-text-strong-950">By platform</h3>
               <ul className="mt-3 space-y-3">
@@ -115,7 +114,7 @@ export function SocialEngagementCard({ className }: { className?: string }) {
                       </span>
                       <span className="tabular-nums text-text-strong-950">{formatCompact(post.engagement)}</span>
                       {post.postUrl && (
-                        <a href={post.postUrl} target="_blank" rel="noreferrer" aria-label={`Open the post on ${post.label}`} className={cn("rounded text-text-soft-400 hover:text-text-strong-950")}>
+                        <a href={post.postUrl} target="_blank" rel="noreferrer" aria-label={`Open the post on ${post.label}`} className="relative rounded text-text-soft-400 after:absolute after:-inset-1.5 after:content-[''] hover:text-text-strong-950">
                           <RiExternalLinkLine className="size-4" aria-hidden="true" />
                         </a>
                       )}

@@ -1,11 +1,1 @@
 blank_issues_enabled: false
-contact_links:
-  - name: Report a security vulnerability
-    url: https://github.com/Kandid-ai/AgentSDR/security/advisories/new
-    about: Please report security problems privately, never in a public issue.
-  - name: Ask a question
-    url: https://github.com/Kandid-ai/AgentSDR/discussions
-    about: Questions, ideas and show-and-tell go to Discussions.
-  - name: Read the docs
-    url: https://docs.agentsdr.ai
-    about: Guides for every feature, self-hosting, configuration and step-by-step integration setup.

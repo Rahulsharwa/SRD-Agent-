@@ -14,7 +14,6 @@ import {
 } from "@remixicon/react";
 
 import * as Button from "@/components/alignui/button";
-import { CompanyFavicon } from "@/components/calling/callingShared";
 import { asObject, categoryColor, crmFetch } from "@/components/crm/crm-utils";
 import { Skeleton } from "@/components/page/Skeletons";
 import { cn } from "@/utils/cn";
@@ -438,4 +437,12 @@ export function useCrmRecordSummary(recordId: string | null | undefined, enabled
   }, [recordId, enabled]);
   const current = state && state.id === recordId ? state : null;
   return { summary: current?.summary ?? null, loading: Boolean(recordId && enabled && !current?.done) };
+}
+
+/** The company's favicon; one that fails to load is dropped, not left broken. */
+function CompanyFavicon({ domain, className }: { domain: string; className?: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  // eslint-disable-next-line @next/next/no-img-element -- remote favicon service, sized by CSS
+  return <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=32`} alt="" className={cn("size-3.5 shrink-0 rounded-sm", className)} onError={() => setFailed(true)} />;
 }

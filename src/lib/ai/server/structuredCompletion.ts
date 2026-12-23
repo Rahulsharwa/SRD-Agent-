@@ -181,13 +181,18 @@ export async function completeStructuredWithOpenRouter(
     { role: "system" as const, content: toolCallSystemPrompt(input.systemPrompt, input.schemaName, outputRule.text) },
     { role: "user" as const, content: input.userPrompt },
   ];
+  // Why the last attempt was rejected. A retry says so, so the model corrects
+  // that field instead of repeating the same answer to the same request.
+  let rejection: string | null = null;
   // Every attempt is paid for, so the trace reports their sum.
   const spent = { input: 0, output: 0, costUsd: 0, reported: false, costReported: false };
 
   function buildRequest() {
     return {
       model: selection.modelId,
-      messages,
+      messages: rejection
+        ? [...messages, { role: "user" as const, content: `Your previous ${input.schemaName} call was rejected: ${rejection.slice(0, 1500)}. Call ${input.schemaName} again with every field valid.` }]
+        : messages,
       ...openRouterTokenLimit(selection.modelId, outputTokens),
       provider,
       ...(input.temperature === undefined ? {} : { temperature: input.temperature }),
@@ -298,6 +303,7 @@ export async function completeStructuredWithOpenRouter(
         return result;
       } catch (error) {
         lastError = error;
+        if (error instanceof RejectedAttemptError) rejection = error.message;
         const retryable = error instanceof RejectedAttemptError || isRetryableOpenRouterError(error);
         if (!retryable || input.signal?.aborted) {
           report(index + 1);

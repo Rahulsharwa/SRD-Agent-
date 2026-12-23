@@ -6,10 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { RiCloseLine, RiSettings3Line } from "@remixicon/react";
 import * as Modal from "@/components/alignui/modal";
 import { cn } from "@/utils/cn";
-import { ModuleOffPrompt } from "@/components/modules/ModuleOffPrompt";
-import { useModuleStatus } from "@/components/modules/useModules";
-import { moduleForPath } from "@/lib/modules/modules";
-import { itemPages, visibleSettingsNav, type SettingsTab } from "./settingsNav";
+import { itemPages, SETTINGS_NAV, type SettingsTab } from "./settingsNav";
 
 function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
@@ -79,12 +76,7 @@ function CloseButton({ className }: { className?: string }) {
  */
 function SettingsFrame({ children, modal }: { children: React.ReactNode; modal: boolean }) {
   const pathname = usePathname();
-  // Sections of a hidden module (LinkedIn, WhatsApp) are left out of the rail.
-  const { modules, loaded } = useModuleStatus();
-  // A hidden module's settings page (reached by URL) says it is off instead.
-  const pageModule = moduleForPath(pathname);
-  const pageHidden = pageModule !== null && !modules[pageModule];
-  const nav = visibleSettingsNav(modules);
+  const nav = SETTINGS_NAV;
   const ITEMS = nav.flatMap((group) => group.items);
   // A row is active on any of its pages; with tabs, the page is one of them.
   const activeItem = ITEMS.find((item) => itemPages(item).some((page) => isActive(pathname, page.href)));
@@ -189,7 +181,7 @@ function SettingsFrame({ children, modal }: { children: React.ReactNode; modal: 
         {modal && <CloseButton className="absolute right-4 top-4 z-10 hidden lg:flex" />}
         {activeItem?.tabs && <SectionTabs tabs={activeItem.tabs} activeHref={activePage} modal={modal} label={activeItem.label} />}
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
-          {!pageHidden ? children : loaded ? <div className="px-4 py-8 sm:px-6 lg:px-8"><ModuleOffPrompt module={pageModule} /></div> : null}
+          {children}
         </div>
       </div>
     </div>

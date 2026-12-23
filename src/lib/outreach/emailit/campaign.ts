@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { people } from "@/lib/leads/schema";
 import { inOrg } from "@/lib/tenancy/scope";
 import { publicAppUrl } from "@/lib/http/publicAppUrl";
+import { hasPublicHttpsOrigin } from "../intelligence/policy";
 import { mailboxes, outreachCampaigns, outreachEmails, outreachLeads } from "../schema";
 import { leadsInOrg } from "../orgScope";
 import { EmailitError } from "./api";
@@ -35,8 +36,10 @@ export async function assertEmailitCampaignReady(campaign: Campaign) {
   if (!id) return;
   const connection = await emailitConnection(id);
   if (connection.mailbox.status !== "connected" || !connection.apiKey || !connection.config.apiVerified || !connection.config.sendingVerified) throw new EmailitError(409, "Verify the Emailit API key and sending domain first.");
+  // Replies, bounces and complaints reach AgentSDR only through the signed webhook; without it a reply would not stop the follow-ups.
+  if (!connection.config.webhookId || !connection.signingSecret || !connection.config.webhookAt) throw new EmailitError(409, "Set up the Emailit webhook and receive its signed test event before launching.");
   if (!campaign.sequence.length || campaign.emailitApproval !== sequenceApproval(campaign)) throw new EmailitError(409, "Approve the saved Emailit sequence before launching.");
-  if (!publicAppUrl()?.startsWith("https://")) throw new EmailitError(409, "Configure the public HTTPS URL for unsubscribe links before sending.");
+  if (!hasPublicHttpsOrigin(publicAppUrl())) throw new EmailitError(409, "Configure the public HTTPS URL for unsubscribe links before sending.");
   const [lead] = await db.select({ id: outreachLeads.id }).from(outreachLeads).innerJoin(people, eq(people.id, outreachLeads.personId))
     .where(and(leadsInOrg(), inOrg(people), eq(outreachLeads.campaignId, campaign.id),
       sql`${outreachLeads.emailitConsent}->>'email' = lower(${people.email})`)).limit(1);
@@ -51,10 +54,22 @@ export async function updateEmailitConsent(campaignId: string, leadId: string, e
     .where(and(leadsInOrg(), eq(outreachLeads.id, leadId), eq(outreachLeads.campaignId, campaignId)));
 }
 
-export async function emailitPermissionForCampaign(campaignId: string, email: string) {
-  const [row] = await db.select({ consent: outreachLeads.emailitConsent }).from(outreachLeads).innerJoin(people, eq(people.id, outreachLeads.personId))
-    .where(and(leadsInOrg(), inOrg(people), eq(outreachLeads.campaignId, campaignId), sql`lower(${people.email}) = ${email.trim().toLowerCase()}`));
-  return permittedEmailitRecipient(row?.consent ?? null, email);
+/**
+ * Records one permission statement for every open lead in the campaign that
+ * has an email address and no recorded permission yet (an event's attendee
+ * list, a form's opt-ins). Leads that already have permission keep theirs.
+ * Returns how many were recorded.
+ */
+export async function recordCampaignConsent(campaignId: string, evidence: string, actorId: string) {
+  const text = evidence.trim();
+  if (text.length < 10) throw new EmailitError(400, "Say where the permission came from (at least 10 characters).");
+  const recordedAt = new Date().toISOString();
+  const rows = await db.update(outreachLeads).set({
+    emailitConsent: sql`jsonb_build_object('email', lower(trim(${people.email})), 'evidence', ${text}::text, 'actorId', ${actorId}::text, 'recordedAt', ${recordedAt}::text)`,
+  }).from(people).where(and(leadsInOrg(), inOrg(people), eq(people.id, outreachLeads.personId), eq(outreachLeads.campaignId, campaignId),
+    sql`${outreachLeads.emailitConsent} is null and ${people.email} is not null and trim(${people.email}) <> ''`,
+    sql`${outreachLeads.sequenceStatus} in ('pending', 'initial_sent', 'in_follow_up')`)).returning({ id: outreachLeads.id });
+  return rows.length;
 }
 
 export async function findEmailitEnrollment(mailboxId: string, route: string) {

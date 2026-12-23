@@ -1,6 +1,6 @@
-# The AgentSDR email writing system
+# Email writing system
 
-How AgentSDR writes every sales email, for any organization: the first cold
+How the platform writes every sales email, for any organization: the first cold
 email, follow-ups, replies to objections and meeting booking. It brings
 together 28 sales techniques in seven stages, plus five more that extend
 them.
@@ -336,9 +336,9 @@ rewritten, not sent.
 10. Plain text: no images, no tracking-heavy formatting, at most one link.
 11. Record the angle (17/18/19) and CTA type for A/B measurement (32).
 
-## 13. Where this lives in AgentSDR
+## 13. Where this lives in the platform
 
-| Stage | AgentSDR component | Prompt (Langfuse) |
+| Stage | Component | Prompt (Langfuse) |
 | --- | --- | --- |
 | Research, ICP, signals (1–4, 29) | Lead research, discovery pipeline phase 4 | `research/lead-report` |
 | Campaign plan, angle choice (6, 17–19, 32) | AI campaign builder | `outreach/campaign-strategy` |
@@ -352,8 +352,7 @@ How it is wired in:
 
 - **`email/writing-system`** (`src/lib/prompts/email.ts`) holds the protected
   rules (§2, §10, §12 in short). It is added to every CRM email draft's system
-  prompt and to every AI campaign email's instructions. Chat channels
-  (LinkedIn, WhatsApp) keep their own rules and get no bullets.
+  prompt and to every AI campaign email's instructions.
 - **Quality check** (`src/lib/email/quality.ts`): 2–3 bullets unless the
   message is short, at most one link, no filler or pressure phrases, no
   fake "Re:", no repeated bullets. A CRM email draft that fails is rewritten

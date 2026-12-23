@@ -27,8 +27,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         const result = await sendEmail({
           from: mailbox.emailAddress,
           to: [body.to],
-          subject: "AgentSDR test email",
-          text: `This is a test email from ${mailbox.emailAddress}, sent via AgentSDR to confirm the mailbox is working.`,
+          subject: "Test email",
+          text: `This is a test email from ${mailbox.emailAddress}, sent to confirm the mailbox is working.`,
         });
         return NextResponse.json({ ok: true, result });
       } catch (err) {

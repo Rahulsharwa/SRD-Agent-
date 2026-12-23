@@ -1,0 +1,28 @@
+#!/bin/sh
+# Record a backup or restore drill in the database_backups table, so the app's
+# monitoring (database.backup, database.restore_drill) can see it.
+#   pgbackrest-record <kind> <ok:true|false> [detail-json]
+# kind: full | diff | incr | restore_drill. detail-json may carry label,
+# started_at, size_bytes, repo_size_bytes and anything else worth keeping.
+# Never fails the caller: a database without the table (not yet migrated) only
+# gets a warning.
+set -u
+kind="$1"
+ok="$2"
+detail="${3:-}"
+[ -n "$detail" ] || detail='{}'
+case "$kind" in full|diff|incr|restore_drill) ;; *) echo "pgbackrest-record: unknown kind '$kind'" >&2; exit 0 ;; esac
+case "$ok" in true|false) ;; *) echo "pgbackrest-record: ok must be true or false" >&2; exit 0 ;; esac
+
+# Values reach SQL only as psql variables (:'name' quotes them).
+if ! psql -X -q -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-postgres}" \
+  -v kind="$kind" -v ok="$ok" -v detail="$detail" <<'SQL'
+insert into database_backups (kind, ok, label, started_at, finished_at, size_bytes, repo_size_bytes, detail)
+select :'kind', :'ok'::boolean, d->>'label', (d->>'started_at')::timestamptz, now(),
+       (d->>'size_bytes')::bigint, (d->>'repo_size_bytes')::bigint, d
+from (select :'detail'::jsonb as d) as input;
+SQL
+then
+  echo "pgbackrest-record: could not record the $kind result (is the database migrated?)" >&2
+fi
+exit 0

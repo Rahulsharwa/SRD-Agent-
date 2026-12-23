@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { CampaignContext } from "../v2/context";
 
 const guidance = z.string().trim().min(1).max(1800);
 export const campaignBrief = z.strictObject({
@@ -22,7 +23,9 @@ export type CampaignIntelligence = {
   steps: AiStep[];
   approvedAt: string | null;
   approvedBy: string | null;
-  history: { revision: number; brief: Brief; steps: AiStep[]; approvedAt: string | null }[];
+  history: { revision: number; brief: Brief; steps: AiStep[]; approvedAt: string | null; context?: CampaignContext }[];
+  /** Present only on V2 campaigns (`architecture: "v2"`, set at creation); see outreach/v2/version.ts. */
+  context?: CampaignContext;
 };
 export type PersonalizedDraft = z.infer<typeof draftText> & {
   id: string; cacheKey: string; step: number; generatedAt: string; evidence: string[];
@@ -30,8 +33,10 @@ export type PersonalizedDraft = z.infer<typeof draftText> & {
 };
 /** A personalized email as stored (outreach_email_drafts), with its provenance. */
 export type DraftRecord = PersonalizedDraft & {
-  status: "generating" | "ready" | "approved" | "needs_review" | "failed" | "superseded" | "sent";
-  strategyRevision: number; agent: "outreach" | "followUp" | null; model: string | null;
+  status: "generating" | "ready" | "approved" | "needs_review" | "failed" | "superseded" | "sent" | "preview_only";
+  strategyRevision: number; agent: "outreach" | "followUp" | "v2Research" | "v2Sequence" | "v2FirstTouch" | "v2FollowUp" | null; model: string | null;
   agentPromptVersion: number | null; taskPromptVersion: number | null; profileVersion: number | null;
   executionId: string | null; editedBy: string | null;
+  /** The validated V2 output (sales intelligence, technique audit); null for legacy drafts. */
+  agentOutput?: Record<string, unknown> | null;
 };

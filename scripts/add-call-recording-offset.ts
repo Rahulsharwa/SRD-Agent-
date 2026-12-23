@@ -1,6 +1,6 @@
 /**
  * Adds call_sessions.recording_offset_ms — where the pick-up is in a call's
- * recording. Matches src/lib/calls/schema.ts.
+ * recording. Matches src/lib/retired/calls.ts.
  *
  * Run with:  bun run scripts/add-call-recording-offset.ts
  *

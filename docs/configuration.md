@@ -1,6 +1,6 @@
 ---
 title: "Configuration reference"
-description: "Every environment variable AgentSDR reads: what it does, whether you need it, how to generate it, its default and where it is read."
+description: "Every environment variable the platform reads: what it does, whether you need it, how to generate it, its default and where it is read."
 icon: "sliders-horizontal"
 ---
 
@@ -10,7 +10,7 @@ it, what happens without it, and how to get a value.
 
 ## How configuration works
 
-AgentSDR keeps almost nothing in environment variables. The environment holds
+The platform keeps almost nothing in environment variables. The environment holds
 only four kinds of thing:
 
 1. **What the app needs before it can read the database**: the database
@@ -26,18 +26,17 @@ encrypted in the database. There is no environment fallback for any of it:
 
 | Set in the app | Where |
 |---|---|
-| Unipile (LinkedIn and WhatsApp), Google Workspace (Gmail), Cloudflare R2 | **Integrations** (`/integrations`), or the Connection page of each channel. See [integrations.md](integrations.md). |
+| Google Workspace (Gmail), Emailit, Cal.com | **Settings → Email connection** and the email sender pages. See [integrations.md](integrations.md). |
 | OpenRouter (AI) | **Settings → AI provider**. See [OpenRouter](integrations/openrouter.mdx). |
 | Enrichment providers | **Integrations**. See [Enrichment providers](integrations/enrichment-providers.mdx). |
-| Emails a day, send gaps, sending hours, LinkedIn invitations, WhatsApp warm-up and new chats a day | **Sending rules** (`/workspace/sending-rules`). See [Sending rules](workspace/sending-rules.mdx). |
+| Emails a day, send gaps, sending hours, the CRM follow-up gap | **Sending rules** (`/workspace/sending-rules`). See [Sending rules](workspace/sending-rules.mdx). |
 
-If you are looking for `UNIPILE_API_KEY`, `OPENROUTER_API_KEY`, `R2_*` or a
-Google service-account key: they are not read. See
+If you are looking for `OPENROUTER_API_KEY` or a Google service-account key: they are not read. See
 [Removed variables](#removed-variables).
 
 ### Which file holds the values
 
-| How you run AgentSDR | File | Notes |
+| How you run the platform | File | Notes |
 |---|---|---|
 | Docker Compose | `docker-compose.yml`, or a `.env` next to it | Every setting is listed by name in the compose file; a `.env` value wins over it. See [Docker Compose](self-hosting/docker-compose.mdx). |
 | From source (`bun run dev`, `next start`) | `.env.local` | Next.js and Bun load it. See [From source](self-hosting/from-source.mdx). |
@@ -74,8 +73,8 @@ DATABASE_URL=postgres://agentsdr:CHANGE-ME@db.example.com:5432/agentsdr
 # Leave it out to require TLS, which hosted databases expect.
 DATABASE_SSL=disable
 
-# The address people and webhooks use to reach AgentSDR. No trailing slash.
-BETTER_AUTH_URL=https://agentsdr.example.com
+# The address people and webhooks use to reach the app. No trailing slash.
+BETTER_AUTH_URL=https://app.example.com
 
 # Signs login sessions. Changing it later signs everyone out.
 BETTER_AUTH_SECRET=<openssl rand -hex 32>
@@ -90,7 +89,7 @@ UNSUBSCRIBE_SECRET=<openssl rand -hex 32>
 # Needed before you invite anyone. Without it these emails go to the log.
 RESEND_API_KEY=re_xxxxxxxxxxxx
 # The sender. Its domain must be verified in Resend.
-AUTH_EMAIL_FROM="AgentSDR <auth@yourdomain.com>"
+AUTH_EMAIL_FROM="Workspace <auth@yourdomain.com>"
 ```
 
 Optional additions: `AUTH_SIGNUP=open` if anyone may sign up, and
@@ -155,7 +154,7 @@ newer. With it, set `DATABASE_SSL` empty unless your database has no TLS. See
 
 ## Auth and sign-up
 
-AgentSDR uses Better Auth: email and password with verified email, plus Google
+The platform uses Better Auth: email and password with verified email, plus Google
 when configured.
 
 ### `BETTER_AUTH_SECRET`
@@ -188,7 +187,7 @@ when configured.
 |---|---|
 | **Required?** | Yes. Without it the app throws `INTEGRATION_CREDENTIALS_KEY must be configured before saving or reading integration credentials` the first time an integration is saved or read. |
 | **Default** | None. |
-| **What it does** | The key for AES-256-GCM encryption of every saved integration credential (Unipile, Google Workspace, R2, OpenRouter, enrichment providers) for every organization. |
+| **What it does** | The key for AES-256-GCM encryption of every saved integration credential (Google Workspace, Emailit, Cal.com, OpenRouter, Langfuse, enrichment providers) for every organization. |
 | **How to get it** | `openssl rand -hex 32`. Use the **same value on every instance** that shares the database. |
 | **Example** | `INTEGRATION_CREDENTIALS_KEY=9c1e...` (64 hex characters) |
 | **Read in** | `src/lib/integrations/credential-crypto.ts` |
@@ -251,11 +250,11 @@ clicking. That is a compliance problem. See
 |---|---|
 | **Required?** | Yes. |
 | **Default** | `NEXT_PUBLIC_APP_URL` if that is set, otherwise none. |
-| **What it does** | The app's public origin, no trailing slash. It is read at **runtime** and used for Better Auth's links and trusted origin (sign-in from any other origin is refused), the unsubscribe links in sent email, and the Unipile hosted-auth redirect and webhook URLs. If it is wrong, links in email point to the wrong place and webhooks never arrive. |
-| **How to get it** | The address you open AgentSDR at, including `https://`. It must be reachable from the internet if you use Gmail push, Unipile or the call recorder. |
-| **Example** | `BETTER_AUTH_URL=https://agentsdr.example.com` |
+| **What it does** | The app's public origin, no trailing slash. It is read at **runtime** and used for Better Auth's links and trusted origin (sign-in from any other origin is refused), the unsubscribe links in sent email, and the webhook URLs shown in Settings. If it is wrong, links in email point to the wrong place and webhooks never arrive. |
+| **How to get it** | The address you open the platform at, including `https://`. It must be reachable from the internet if you use Gmail push, Emailit or Cal.com webhooks. |
+| **Example** | `BETTER_AUTH_URL=https://app.example.com` |
 | **Also used for** | The AI assistants (MCP) server: OAuth tokens are issued for, and only accepted at, `<BETTER_AUTH_URL>/api/mcp`, so it must be the public address. See [AI assistants](/mcp). |
-| **Read in** | `src/lib/auth/server.ts`, `src/lib/http/publicAppUrl.ts`, `src/lib/outreach/render.ts`, `src/lib/linkedin/hostedAuthUrls.ts` |
+| **Read in** | `src/lib/auth/server.ts`, `src/lib/http/publicAppUrl.ts`, `src/lib/outreach/render.ts` |
 
 ### `NEXT_PUBLIC_APP_URL`
 
@@ -273,7 +272,7 @@ clicking. That is a compliance problem. See
 | **Required?** | No. |
 | **Default** | `http://localhost:3000` |
 | **What it does** | Sent to OpenRouter as the `HTTP-Referer` header so requests are attributed to your site. It does not affect whether AI works: the OpenRouter key itself is per organization (**Settings → AI provider**). |
-| **Example** | `OPENROUTER_SITE_URL=https://agentsdr.example.com` |
+| **Example** | `OPENROUTER_SITE_URL=https://app.example.com` |
 | **Read in** | `src/lib/ai/server/openrouter.ts` |
 
 ### `DEFAULT_PHONE_COUNTRY`
@@ -284,7 +283,7 @@ clicking. That is a compliance problem. See
 | **Default** | None. |
 | **What it does** | A two-letter country code (ISO 3166-1 alpha-2) used to read phone numbers typed without a leading `+`, for organizations that have not set one in **Settings → Organization → Defaults**. If neither is set, such numbers are treated as invalid. Read at runtime. `NEXT_PUBLIC_DEFAULT_PHONE_COUNTRY` is the older, build-time name and still works as a fallback. |
 | **Example** | `DEFAULT_PHONE_COUNTRY=US` |
-| **Read in** | `src/lib/calls/phone.ts`, `src/lib/calls/phone.server.ts` |
+| **Read in** | `src/lib/leads/phone.ts`, `src/lib/leads/phone.server.ts` |
 
 ### `PORT` (Docker Compose)
 
@@ -295,9 +294,35 @@ clicking. That is a compliance problem. See
 | **What it does** | The host port Compose publishes the app on (`${PORT:-3000}:3000`). It is not the port the app listens on inside the container, which is always `3000`. If you change it, change `BETTER_AUTH_URL` to match. |
 | **Read in** | `docker-compose.yml` |
 
+## Product name and docs
+
+Each organization sets its own name, logo, favicon, colours, website and
+support email in **Settings → Organization → Branding**. These two settings
+cover what no organization's branding reaches.
+
+### `PRODUCT_NAME`
+
+| | |
+|---|---|
+| **Required?** | No. |
+| **Default** | `Growth Workspace` |
+| **What it does** | The neutral product name on pages without an organization (sign-in, sign-up, setup), in sign-up and password-reset emails, and as the browser-tab title before a workspace is open. Read at runtime; at most 60 characters. With Docker Compose, add it to the app service's `environment`. |
+| **Example** | `PRODUCT_NAME=Acme Outreach` |
+| **Read in** | `src/lib/branding/product.ts` |
+
+### `NEXT_PUBLIC_DOCS_URL`
+
+| | |
+|---|---|
+| **Required?** | No. |
+| **Default** | None: documentation links are hidden. |
+| **What it does** | The base URL of your published documentation. The app's "Docs" links and the Help menu point there. Next.js inlines `NEXT_PUBLIC_*` values into the build, so set it before building the image. |
+| **Example** | `NEXT_PUBLIC_DOCS_URL=https://docs.example.com` |
+| **Read in** | `src/lib/support.ts` |
+
 ## Email for sign-in (Resend)
 
-AgentSDR sends sign-up verification, password reset and invitation emails
+The platform sends sign-up verification, password reset and invitation emails
 through [Resend](https://resend.com). This is separate from your outreach
 mailboxes, which send through Gmail. Setup steps:
 [Resend](integrations/resend.mdx).
@@ -321,8 +346,40 @@ mailboxes, which send through Gmail. Setup steps:
 | **Default** | None. |
 | **What it does** | The sender of auth email. Its domain must be verified in Resend, or Resend refuses the message (`Resend refused the email`). |
 | **How to get it** | Verify your domain in Resend under **Domains**, then use any address on it. |
-| **Example** | `AUTH_EMAIL_FROM="AgentSDR <auth@yourdomain.com>"` |
+| **Example** | `AUTH_EMAIL_FROM="Workspace <auth@yourdomain.com>"` |
 | **Read in** | `src/lib/auth/email.ts` |
+
+## Monitoring and alerts
+
+### `ALERT_EMAIL_TO`
+
+| | |
+|---|---|
+| **Required?** | No. Without it nobody is emailed; problems still show on Settings → Monitoring and in the log. |
+| **Default** | None. |
+| **What it does** | The platform operator's address. When a monitoring check gets worse (a duplicate send, a stuck send, a failed or old backup, a stopped worker…), one email goes here, at most once an hour per check, naming the runbook row (`docs/deploy-oci.md` §9). Sent like auth email (Emailit or Resend, from `AUTH_EMAIL_FROM`). |
+| **Example** | `ALERT_EMAIL_TO=ops@yourdomain.com` |
+| **Read in** | `src/lib/monitoring/checks.server.ts` |
+
+### `METRICS_TOKEN`
+
+| | |
+|---|---|
+| **Required?** | Only for `/api/metrics` (OCI Monitoring). Without it, or shorter than 24 characters, the endpoint answers 404. |
+| **Default** | None. |
+| **What it does** | The bearer token `scripts/oci/post-metrics.sh` sends to read `/api/metrics`. A request that came through Cloudflare is refused even with it, so the metrics are readable only from inside the network. |
+| **How to get it** | `openssl rand -hex 32`, kept in Vault. |
+| **Read in** | `src/app/api/metrics/route.ts` |
+
+### `PLATFORM_MONTHLY_AI_CAP_USD`
+
+| | |
+|---|---|
+| **Required?** | No. Unset means no platform-wide cap; each organization's own budgets (API Usage page) still apply. |
+| **Default** | None. |
+| **What it does** | A safety net over every organization together: once recorded model spend this calendar month (UTC) reaches it, every AI call is refused before it is made (recorded as `blocked`), until the month turns or the cap is raised. Monitoring warns at 80% and is critical at 100% (`spend.platform_cap`). Spend is re-read at most once a minute per process, so a burst can pass the cap by about a minute's calls. |
+| **Example** | `PLATFORM_MONTHLY_AI_CAP_USD=200` |
+| **Read in** | `src/lib/api-usage/budgets.ts` |
 
 ## Google sign-in
 
@@ -339,7 +396,7 @@ integration, [Google Workspace](integrations/google-workspace.mdx).
 | **Default** | None. |
 | **What it does** | Enables Google sign-in. With `AUTH_SIGNUP=invite-only`, Google sign-in follows the same invitation rule as email sign-up. |
 | **How to get it** | In the Google Cloud console, open Google Auth Platform → **Clients**, click **Create client**, choose **Web application**, and add the authorized redirect URI below. Google shows the client secret when you create the client, so copy it then. See Google's [OAuth client setup](https://support.google.com/cloud/answer/6158849). |
-| **Redirect URI** | `<BETTER_AUTH_URL>/api/auth/callback/google`, for example `https://agentsdr.example.com/api/auth/callback/google`. Google requires HTTPS except for `localhost`. |
+| **Redirect URI** | `<BETTER_AUTH_URL>/api/auth/callback/google`, for example `https://app.example.com/api/auth/callback/google`. Google requires HTTPS except for `localhost`. |
 | **Example** | `GOOGLE_CLIENT_ID=1234-abc.apps.googleusercontent.com` |
 | **Read in** | `src/lib/auth/server.ts` |
 
@@ -347,9 +404,9 @@ integration, [Google Workspace](integrations/google-workspace.mdx).
 
 The scheduled jobs run inside the app when `NODE_ENV=production` (`bun run
 start` or the Docker image), never in a demo deployment: the daily rollover,
-LinkedIn outreach every 30 minutes, LinkedIn webhook replay every 10 minutes
-and history pruning. Nothing to schedule and no secrets to set. The daily
-rollover (email send queues, Gmail watch renewal, LinkedIn daily limits) runs
+CRM follow-ups every 5 minutes, Lead Discovery resumption, monitoring,
+analytics refreshes and history pruning. Nothing to schedule and no secrets to set. The daily
+rollover (email send queues, Gmail watch renewal) runs
 at the start of each organization's day, set in Settings, Organization,
 Defaults: **Time zone** (default `UTC`) and **New day starts at** (default
 `00:00`). Details: [Going to production](self-hosting/production.mdx#scheduled-jobs).
@@ -362,15 +419,10 @@ cron. Each is protected by one of two optional secrets.
 | `POST /api/outreach/build-queue` | `OUTREACH_TICK_SECRET` | header `x-tick-secret: <secret>` | Builds each mailbox's send queue and resets daily counters. |
 | `POST /api/outreach/mailboxes/watch` | `OUTREACH_TICK_SECRET` | header `x-tick-secret: <secret>` | Renews Gmail push notifications, which expire after about 7 days. |
 | `POST /api/outreach/tick` | `OUTREACH_TICK_SECRET` | header `x-tick-secret` (or `?secret=`) | One send tick. The app already ticks itself every minute in production: call it only to force one while debugging, and do not schedule it. |
-| `POST /api/linkedin/jobs/run-outreach` | `CRON_SECRET` | header `Authorization: Bearer <secret>` | LinkedIn invitations and follow-ups. |
-| `POST /api/linkedin/jobs/run-search-queue` | `CRON_SECRET` | same | The LinkedIn search queue (not scheduled: it runs when someone clicks Run). |
-| `POST /api/linkedin/jobs/replay-webhooks` | `CRON_SECRET` | same | Retries failed webhook deliveries. |
-| `POST /api/linkedin/jobs/reset-daily-limits` | `CRON_SECRET` | same | Resets LinkedIn daily limits. |
+| `GET` or `POST /api/runtime/background-pass` | `CRON_SECRET` | header `Authorization: Bearer <secret>` | One pass of all background work, for a serverless host where nothing runs in-process (see `docs/deploy-vercel.md`). A second call in the same minute does nothing. |
 
-While the in-app scheduler is on, `run-outreach` and `replay-webhooks` answer
-`{ "ok": true, "skipped": "already ran for slot ..." }` if it already ran that
-slot, and the other three skip organizations whose daily rollover already ran
-today. Add `?force=1` to skip this check.
+While the in-app scheduler is on, `build-queue` and `mailboxes/watch` skip
+organizations whose daily rollover already ran today. Add `?force=1` to skip this check.
 
 ### `INTERNAL_SCHEDULER`
 
@@ -406,24 +458,23 @@ today. Add `?force=1` to skip this check.
 
 | | |
 |---|---|
-| **Required?** | No. Only to call the LinkedIn job endpoints from outside. Unset, they refuse every secret call. |
+| **Required?** | No. Only to call the background pass from outside (a serverless host's cron). Unset, it refuses every call. |
 | **Default** | None. Not in `docker-compose.yml`. |
-| **What it does** | The bearer secret for `/api/linkedin/jobs/*`. A caller with it works across every organization. A signed-in member calling the same routes only affects their own organization. |
+| **What it does** | The bearer secret for `/api/runtime/background-pass`. A caller with it runs the work of every organization. |
 | **How to get it** | `openssl rand -hex 32` |
-| **Read in** | `src/proxy.ts`, `src/lib/linkedin/organizations.server.ts` |
+| **Read in** | `src/proxy.ts`, `src/app/api/runtime/background-pass/route.ts` |
 
 ## Workers and tuning
 
-Four workers start with the server, beside the scheduled jobs above:
+Three workers start with the server, beside the scheduled jobs above:
 
 | Worker | Runs | Does |
 |---|---|---|
 | Email send loop | Production only (`NODE_ENV=production`), every minute | Sends queued email. |
-| WhatsApp campaign loop | Production only, every 30 seconds | Sends the next step of WhatsApp campaigns. |
 | Enrichment worker | Always | Fills Tables cells. |
 | CRM worker | Always | Classifies replies, writes drafts, schedules follow-ups. |
 
-The email and WhatsApp loops have no distributed lock, so run **one** instance
+The email loop has no distributed lock, so run **one** instance
 of the app. The enrichment and CRM workers claim work safely, so two instances
 overlapping during a deploy are fine.
 
@@ -433,7 +484,6 @@ unless noted.
 | Variable | Default | What it does | Read in |
 |---|---|---|---|
 | `OUTREACH_TICK_INTERVAL_MS` | `60000` | How often the in-process email send loop ticks. | `src/lib/outreach/internalScheduler.ts` |
-| `WHATSAPP_CAMPAIGN_TICK_INTERVAL_MS` | `30000` (values under `1000` fall back to `30000`) | How often the WhatsApp campaign sender ticks. | `src/lib/whatsapp/campaigns/internalScheduler.ts` |
 | `GRID_WORKER_POLL_MS` | `1000` | How often the enrichment worker looks for cells to run. | `src/lib/grid/worker.ts` |
 | `GRID_WORKER_CONCURRENCY` | `8` | Enrichment cells processed at once. Lower it if a provider rate-limits you. | `src/lib/grid/worker.ts` |
 | `GRID_CELL_TIMEOUT_MS` | `30000` | Per-cell timeout. | `src/lib/grid/worker.ts` |
@@ -442,15 +492,11 @@ unless noted.
 | `CRM_WORKER_STALE_LOCK_MS` | `300000` (minimum `1000`) | Age after which a claimed CRM job is treated as abandoned and re-queued. | `src/lib/crm/worker.ts` |
 
 **Sending limits are not environment variables.** Emails a day per mailbox,
-the gap between emails, LinkedIn invitations a day and per run, WhatsApp
-warm-up, new chats a day and the gap between sends are set per organization in
+the gap between emails, sending hours and the CRM follow-up gap are set per organization in
 **Workspace → Sending rules** (`/workspace/sending-rules`), with hard ceilings
-and a warning past the safe edge. A LinkedIn account, WhatsApp number or
-mailbox can override its daily limit. The rules, their defaults and bounds are
+and a warning past the safe edge. A mailbox can override its daily limit. The rules, their defaults and bounds are
 in `src/lib/channels/rules.ts`; see [Sending rules](workspace/sending-rules.mdx).
-The `WHATSAPP_NEW_CHAT_WARMUP_HOURS`, `WHATSAPP_NEW_CHATS_PER_DAY` and
-`WHATSAPP_MIN_SECONDS_BETWEEN_SENDS` variables of earlier versions are no
-longer read.
+
 
 ### Pause switches
 
@@ -463,22 +509,17 @@ environment they take effect without a restart. All are read in
 
 | Variable | Effect when on |
 |---|---|
-| `PEOPLE_MIGRATION_MODE` | Master switch. Turns on every pause below, and answers `503` to campaign, import and manual-send changes (`POST`, `PUT`, `PATCH`, `DELETE` under `/api/grid/tables/`, `/api/linkedin/{campaigns,jobs,leads,messages/send,search}`, `/api/outreach/{campaigns,inbox/,mailboxes/}`). Inbound webhooks, unsubscribe links and reads keep working. |
+| `PEOPLE_MIGRATION_MODE` | Master switch. Turns on every pause below, and answers `503` to campaign, import and manual-send changes (`POST`, `PUT`, `PATCH`, `DELETE` under `/api/grid/tables/`, `/api/outreach/{campaigns,inbox/,mailboxes/}`, `/api/v1/campaigns`). Inbound webhooks, unsubscribe links and reads keep working. |
 | `PAUSE_CAMPAIGN_MUTATIONS` | Only the `503` on those routes. |
 | `PAUSE_EMAIL_OUTBOUND` | Stops outgoing email. |
-| `PAUSE_LINKEDIN_OUTBOUND` | Stops LinkedIn invitations and messages. |
-| `PAUSE_WHATSAPP_OUTBOUND` | Stops WhatsApp messages. |
-| `PAUSE_LINKEDIN_RESOLUTION` | Stops LinkedIn profile resolution. |
-| `PAUSE_LINKEDIN_SEARCH` | Stops the LinkedIn search queue. |
 | `PAUSE_GRID_WORKER` | Stops the enrichment worker. |
 | `PAUSE_CRM_AUTOSEND` | Stops CRM follow-ups and replies that send themselves; their drafts wait until it is lifted. |
 | `PAUSE_CRM_FOLLOWUP_DRAFTS` | Stops drafting the follow-ups reps scheduled ("Follow up later") when they come due; no model calls while paused. |
-| `PAUSE_AI_CALLING` | Stops AI calling campaigns placing new calls and messages; calls already open still settle. |
+| `PAUSE_BASEROW_SYNC` | Stops the Baserow sync; nothing is written to Baserow and both queues wait. |
 
 They are also an emergency brake: set `PAUSE_EMAIL_OUTBOUND=true` and restart,
 and sending stops without touching any data. Remove it and restart to resume.
-`.env.example` lists them as `false`; `PAUSE_WHATSAPP_OUTBOUND` is read by the
-code but is not in `.env.example`, so add it yourself.
+`.env.example` lists them as `false`.
 
 ## User-named variables (Tables HTTP column)
 
@@ -514,25 +555,13 @@ background work starts, and the seeded data's dates move forward each day.
 Only for a deployment with its own database seeded by `bun run db:seed:demo`.
 See [Public demo](self-hosting/demo.mdx). Default off.
 
-## AI calling (trial)
-
-Only needed for AI agent calls on WhatsApp (**Calling**). Everything else about
-calling (Cloudflare R2 for recordings, GoLogin, Cal.com, ElevenLabs) is a
-per-organization integration, not env.
-
-| Variable | Default | What it does | Read in |
-|---|---|---|---|
-| `GEMINI_API_KEY` | none | Google AI key for the live voice model (Gemini Live). Read from env while AI calling is a trial; without it an AI agent call is refused. | `src/lib/calls/liveAgent.ts` |
-| `CALL_WORKER_SECRET` | none | Bearer secret the cloud call worker (`services/call-worker`) presents on `/api/call-worker/*`. Set the same value on the worker. Without it the worker API refuses every request. | `src/lib/calls/stations.ts` |
-| `AGENT_SAVE_HEARD_AUDIO` | `false` | Test option: `true` makes the recorder extension upload exactly what the model heard on each agent call. | `src/lib/calls/liveAgent.ts` |
-
 ## Set by the platform
 
 You normally do not set these.
 
 | Variable | Notes |
 |---|---|
-| `NODE_ENV` | `production` under `next start` and in the Docker image. Turns on the email and WhatsApp send loops, and makes a missing `RESEND_API_KEY` log a one-time warning. |
+| `NODE_ENV` | `production` under `next start` and in the Docker image. Turns on the email send loop, and makes a missing `RESEND_API_KEY` log a one-time warning. |
 | `NEXT_RUNTIME` | Set by Next.js. `src/instrumentation.ts` starts the workers only when it is `nodejs`. |
 | `PORT`, `HOSTNAME` | The Docker image sets `PORT=3000` and `HOSTNAME=0.0.0.0` for the server inside the container. Not the same as the Compose `PORT` above. |
 
@@ -550,16 +579,18 @@ Read by tooling in `scripts/`, never by the running app.
 | `INITIAL_ORG_NAME`, `INITIAL_ORG_SLUG`, `INITIAL_OWNER_NAME`, `INITIAL_OWNER_EMAIL`, `INITIAL_OWNER_PASSWORD` | `scripts/add-organization-scope.ts` | The one-time migration that introduced organizations. |
 | `LIVE_TEST_PERSON` | `scripts/test-integrations-live.ts` | Path to a JSON file describing a test person. |
 | `PEOPLE_BACKFILL_CONCURRENCY` | `scripts/backfill-campaign-people.ts` | Backfill concurrency (default 8). |
-| `LINKEDIN_PARITY_DATABASE_URL`, `LINKEDIN_PARITY_EXPECTED_DATABASE` | `scripts/audit-linkedin-migration-parity.ts` | Explicit target for a parity audit. |
 | `APP_GIT_SHA` (or `VERCEL_GIT_COMMIT_SHA`, `RAILWAY_GIT_COMMIT_SHA`, `GIT_SHA`) | `scripts/export-people-migration-reconciliation.ts`, `scripts/rollback-people-migration.ts` | Recorded in migration reports. |
 
 ## Removed variables
 
 `AUTH_PASSWORD` and `AUTH_SECRET` belonged to the old single shared password
 and are no longer read by the app (`AUTH_SECRET` survives only as a legacy key
-in the rotation script). `OPENROUTER_API_KEY`, `UNIPILE_*`, the `GOOGLE_*`
-service-account keys and `R2_*` are not read either: those services are
-connected in the app. See [integrations.md](integrations.md).
+in the rotation script). `OPENROUTER_API_KEY` and the `GOOGLE_*` service-account keys are not read
+either: those services are connected in the app. `UNIPILE_*`, `R2_*`,
+`GEMINI_API_KEY`, `CALL_WORKER_SECRET`, `AGENT_SAVE_HEARD_AUDIO`,
+`APOLLO_API_KEY`, `WHATSAPP_*`, `PAUSE_LINKEDIN_*`, `PAUSE_WHATSAPP_OUTBOUND`
+and `PAUSE_AI_CALLING` belonged to the retired calling, LinkedIn, WhatsApp
+and domain-qualification features and are no longer read. See [integrations.md](integrations.md).
 
 ## Next
 

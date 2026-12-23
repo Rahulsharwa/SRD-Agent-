@@ -1,7 +1,7 @@
 /**
  * Cloud calling: adds calling_stations.link_fresh — a requested link that
  * starts from a logged-out browser, because the session the number holds is
- * the wrong WhatsApp account. Matches src/lib/calls/schema.ts.
+ * the wrong WhatsApp account. Matches src/lib/retired/calls.ts.
  *
  * Run with:  bun run scripts/add-calling-station-link-fresh.ts
  *

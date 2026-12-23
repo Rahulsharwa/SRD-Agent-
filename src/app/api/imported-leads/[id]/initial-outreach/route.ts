@@ -53,7 +53,7 @@ export async function POST(request: Request, context: Context) {
       if (data.action === "approveResearch") {
         await approveResearch(scope, data.digest, org.userId);
       } else if (data.action === "generate") {
-        return Response.json({ content: await generateInitialEmail(scope, org.organizationName, request.signal) });
+        return Response.json(await generateInitialEmail(scope, org.organizationName, request.signal));
       } else if (data.action === "save") {
         return Response.json({ version: publicDraft(await saveInitialDraft(scope, data, org.userId)) });
       } else if (data.action === "automatic") {
@@ -61,7 +61,7 @@ export async function POST(request: Request, context: Context) {
         if (campaign.status !== "active" || await initialSendingMode(data.campaignId) !== "automatic") {
           throw new ImportedLeadError("Automatic sending requires an active campaign with automatic mode.", 409);
         }
-        const content = await generateInitialEmail(scope, org.organizationName, request.signal);
+        const { content } = await generateInitialEmail(scope, org.organizationName, request.signal);
         const version = await saveInitialDraft(scope, { ...data, content }, org.userId);
         return Response.json({ version: publicDraft(await sendInitialEmail(scope, version.id, true)) });
       } else if (data.action === "approve" || data.action === "reject") {

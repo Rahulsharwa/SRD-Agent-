@@ -24,8 +24,8 @@ const email = (patch: Partial<StepChannelFacts["email"]>) => ({ ...facts().email
 const linkedin = (patch: Partial<StepChannelFacts["linkedin"]>) => ({ ...facts().linkedin, ...patch });
 
 describe("otherChannelOf", () => {
-  test("pairs email with LinkedIn; WhatsApp has none", () => {
-    expect(otherChannelOf("email")).toBe("linkedin");
+  test("an old LinkedIn run moves to email; email and WhatsApp have none", () => {
+    expect(otherChannelOf("email")).toBeNull();
     expect(otherChannelOf("linkedin")).toBe("email");
     expect(otherChannelOf("whatsapp")).toBeNull();
   });
@@ -93,48 +93,13 @@ describe("decideStepChannel", () => {
     });
   });
 
-  describe("email run → LinkedIn", () => {
-    const run = { runChannel: "email" as const };
-
-    test("opens a conversation on their outreach chat", () => {
-      expect(decideStepChannel("other", facts(run))).toEqual({
-        use: "create",
-        channel: "linkedin",
-        accountRef: "li-account",
-        providerThreadId: "chat-1",
-        providerContactId: "ACo123",
-      });
-    });
-
-    test("prefers an existing LinkedIn conversation that has a chat on a connected account", () => {
-      const decision = decideStepChannel("other", facts({
-        ...run,
-        linkedin: linkedin({
-          conversations: [
-            { id: "no-chat", accountRef: "li-account", providerThreadId: null, accountConnected: true },
-            { id: "with-chat", accountRef: "li-account", providerThreadId: "chat-9", accountConnected: true },
-          ],
-        }),
-      }));
-      expect(decision).toEqual({ use: "existing", channel: "linkedin", conversationId: "with-chat" });
-    });
-
-    test("not connected, or no chat, means no other channel", () => {
-      expect(decideStepChannel("other", facts({ ...run, linkedin: linkedin({ chat: null }) })))
-        .toEqual({ use: "same", reason: "no_linkedin_chat" });
+  describe("email run (LinkedIn retired)", () => {
+    test("an 'other' step stays on the run's email conversation, even with a LinkedIn chat on file", () => {
+      expect(decideStepChannel("other", facts({ runChannel: "email" }))).toEqual({ use: "same", reason: "no_other_channel" });
       expect(decideStepChannel("other", facts({
-        ...run,
-        linkedin: linkedin({ chat: { accountRef: "li-account", chatId: "chat-1", providerId: "ACo123", accountConnected: false } }),
-      }))).toEqual({ use: "same", reason: "linkedin_account_not_connected" });
-      expect(decideStepChannel("other", facts({
-        ...run,
-        linkedin: linkedin({ chat: null, conversations: [{ id: "c", accountRef: "li-old", providerThreadId: "chat-2", accountConnected: false }] }),
-      }))).toEqual({ use: "same", reason: "linkedin_account_not_connected" });
-    });
-
-    test("ignores the email facts", () => {
-      const decision = decideStepChannel("other", facts({ ...run, email: email({ address: null, suppressed: true }) }));
-      expect(decision).toMatchObject({ use: "create", channel: "linkedin" });
+        runChannel: "email",
+        linkedin: linkedin({ conversations: [{ id: "with-chat", accountRef: "li-account", providerThreadId: "chat-9", accountConnected: true }] }),
+      }))).toEqual({ use: "same", reason: "no_other_channel" });
     });
   });
 });

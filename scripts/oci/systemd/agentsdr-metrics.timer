@@ -1,0 +1,11 @@
+# Every minute.
+[Unit]
+Description=Post AgentSDR metrics every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=5s
+Unit=agentsdr-metrics.service
+
+[Install]
+WantedBy=timers.target

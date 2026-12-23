@@ -1,11 +1,12 @@
 import * as XLSX from "xlsx";
+import { enrollmentConflicts, lockEnrollmentIdentities } from "./v2/enrollment.server";
+import { planEmailCampaignImport } from "./leadImportPlan";
 import "@/lib/xlsxCodepages";
 import { requestSameDayQueueRefresh } from "./queueRefresh";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { importRuns, people } from "@/lib/leads/schema";
 import { upsertPerson, withLeadTransaction } from "@/lib/leads/records";
-import { normalizeEmail } from "@/lib/leads/identity";
 import { outreachCampaigns, outreachLeads, suppressionList, type OutreachLeadReplyThread } from "./schema";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 import { leadsInOrg } from "./orgScope";
@@ -210,43 +211,7 @@ export type ImportResult = {
   failed: { row: number; email: string; error: string }[];
 };
 
-/** `firstRow` is the number reported for rows[0] in `failed`: 2 for a sheet (row 1 is its header), 0 for an API request's list. */
-export function planEmailCampaignImport(
-  rows: ParsedRow[],
-  suppressedEmails: ReadonlySet<string>,
-  existingCampaignEmails: ReadonlySet<string>,
-  firstRow = 2,
-) {
-  let imported = 0;
-  let skippedSuppressed = 0;
-  let skippedDuplicate = 0;
-  const failed: { row: number; email: string; error: string }[] = [];
-  const workItems: { row: ParsedRow; enroll: boolean }[] = [];
-  const knownCampaignEmails = new Set(existingCampaignEmails);
-
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    const rowNum = i + firstRow;
-    if (!normalizeEmail(row.email)) {
-      failed.push({ row: rowNum, email: row.email, error: row.email ? "invalid email" : "missing email" });
-      continue;
-    }
-    if (suppressedEmails.has(row.email)) {
-      skippedSuppressed += 1;
-      continue;
-    }
-    if (knownCampaignEmails.has(row.email)) {
-      skippedDuplicate += 1;
-      workItems.push({ row, enroll: false });
-      continue;
-    }
-    workItems.push({ row, enroll: true });
-    knownCampaignEmails.add(row.email);
-    imported += 1;
-  }
-
-  return { workItems, imported, skippedSuppressed, skippedDuplicate, failed };
-}
+export { planEmailCampaignImport } from "./leadImportPlan";
 
 /**
  * Imports leads for a campaign from a CSV/XLSX buffer. Rows whose email is
@@ -316,10 +281,17 @@ export async function importRowsForCampaign(
     ).flatMap((r) => (r.email ? [r.email] : [])),
   );
 
-  const { workItems, imported, skippedSuppressed, skippedDuplicate, failed } =
-    planEmailCampaignImport(rows, suppressed, existing, run.firstRow);
+  const { byEmail: otherType } = await enrollmentConflicts(db, campaignId, { emails });
+  const { workItems, imported: planned, skippedSuppressed, skippedDuplicate, failed } =
+    planEmailCampaignImport(rows, suppressed, existing, run.firstRow, otherType);
+  let imported = planned;
 
   await withLeadTransaction(async (tx) => {
+    // The check above ran before the lock; repeat it under the lock so a
+    // concurrent enrollment of the same person cannot slip between them.
+    const enrolling = workItems.filter((item) => item.enroll).map((item) => item.row.email);
+    await lockEnrollmentIdentities(tx, enrolling);
+    const { byEmail: lateConflicts } = await enrollmentConflicts(tx, campaignId, { emails: enrolling });
     for (const { row, enroll } of workItems) {
       const person = await upsertPerson(tx, {
         email: row.email,
@@ -333,7 +305,11 @@ export async function importRowsForCampaign(
         raw: row.customFields,
         source: `campaign:email:${campaignId}`,
       });
-      if (enroll) {
+      const late = enroll ? lateConflicts.get(row.email.trim().toLowerCase()) : undefined;
+      if (late) {
+        imported -= 1;
+        failed.push({ row: rows.indexOf(row) + (run.firstRow ?? 2), email: row.email, error: late });
+      } else if (enroll) {
         await tx.insert(outreachLeads).values({
           personId: person.id,
           campaignId,

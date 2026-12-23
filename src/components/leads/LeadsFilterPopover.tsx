@@ -54,7 +54,6 @@ export function LeadsFilterPopover({ filters, subcategories, onChange, onClear }
               <Select.Content>
                 <Select.Item value="">All campaigns</Select.Item>
                 <Select.Item value="email">Email campaigns</Select.Item>
-                <Select.Item value="linkedin">LinkedIn campaigns</Select.Item>
                 <Select.Item value="unassigned">Not in campaign</Select.Item>
               </Select.Content>
             </Select.Root>

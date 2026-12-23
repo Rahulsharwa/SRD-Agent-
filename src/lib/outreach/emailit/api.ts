@@ -6,6 +6,7 @@ import { trackApiRequest } from "@/lib/api-usage/track";
 import { EmailSendError } from "../sendErrors";
 import type { SendEmailParams } from "../gmail";
 import { assertOutboundAllowed } from "@/lib/outbound/guard.server";
+import { testModeRefusal } from "@/lib/outbound/testMode";
 
 export class EmailitError extends Error {
   constructor(readonly status: number, message = `Emailit returned HTTP ${status}.`) { super(message); }
@@ -74,6 +75,9 @@ export async function sendEmailit(key: string, input: SendEmailParams & { replyT
   if (!input.sendId || input.to.length !== 1 || input.cc?.length || input.bcc?.length) {
     throw new EmailSendError("prepare", new Error("Emailit campaigns require exactly one permitted recipient."));
   }
+  // Test mode (src/lib/outbound/testMode.ts): a non-production server emails only allowlisted addresses.
+  const refusal = testModeRefusal(input.to);
+  if (refusal) throw new EmailSendError("prepare", new Error(refusal));
   const name = input.fromName?.replace(/[\r\n]/g, " ").replace(/["\\]/g, "\\$&");
   const reply = validRfcMessageId(input.inReplyTo);
   const refs = (input.references ?? []).map(validRfcMessageId).filter(Boolean).slice(-30);

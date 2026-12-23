@@ -27,6 +27,13 @@ LABEL org.opencontainers.image.title="AgentSDR" \
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
+# Reported by /api/health/ready, so a deploy can confirm which build answers.
+ARG APP_VERSION=dev
+ARG GIT_COMMIT=unknown
+ENV APP_VERSION=$APP_VERSION GIT_COMMIT=$GIT_COMMIT
+# SIGTERM is handled by the app (src/lib/runtime/shutdown.ts): background
+# work stops and drains before exit, instead of Next exiting at once.
+ENV NEXT_MANUAL_SIG_HANDLE=true
 
 # The scheduled jobs run inside the app. curl stays for an external cron that
 # calls their endpoints from inside this container (Dokploy Schedule Jobs,
@@ -44,6 +51,11 @@ COPY --from=builder /app/public ./public
 # PostgreSQL client, so they need no packages.
 COPY --from=builder --chown=nextjs:nodejs /app/db ./db
 COPY --from=builder --chown=nextjs:nodejs /app/scripts/db/setup.ts ./scripts/db/setup.ts
+# Schema migrations after the snapshot (scripts/db/migrate.ts), run by the
+# entrypoint after setup; readiness reads db/migrations to know what this
+# build expects.
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/db/migrate.ts ./scripts/db/migrate.ts
+COPY --from=builder --chown=nextjs:nodejs /app/src/lib/schemaMigrations/rules.ts ./src/lib/schemaMigrations/rules.ts
 COPY --from=builder --chown=nextjs:nodejs /app/scripts/create-scheduled-job-runs.ts ./scripts/create-scheduled-job-runs.ts
 # A public demo's self-rebuild: the entrypoint runs demo-sync.ts when
 # DEMO_MODE=true; it runs the bundled seed only when the fingerprint changed.
@@ -58,6 +70,11 @@ RUN chmod 755 /usr/local/bin/agentsdr-entrypoint
 
 USER nextjs
 EXPOSE 3000
+
+# Liveness only: no database call, so a database outage never restarts a
+# healthy container. Readiness (/api/health/ready) is the load balancer's.
+HEALTHCHECK --interval=15s --timeout=3s --start-period=40s --retries=3 \
+  CMD curl -fsS http://127.0.0.1:3000/api/health/live >/dev/null || exit 1
 
 ENTRYPOINT ["agentsdr-entrypoint"]
 CMD ["bun", "server.js"]

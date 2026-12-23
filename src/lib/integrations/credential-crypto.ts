@@ -29,7 +29,7 @@ export function decryptCredentialText(payload: string): string {
   if (version !== VERSION || !ivPart || !tagPart || !encryptedPart) {
     throw new Error("Stored integration credential is invalid");
   }
-  const decipher = createDecipheriv("aes-256-gcm", encryptionKey(), Buffer.from(ivPart, "base64url"));
+  const decipher = createDecipheriv("aes-256-gcm", encryptionKey(), Buffer.from(ivPart, "base64url"), { authTagLength: 16 });
   decipher.setAuthTag(Buffer.from(tagPart, "base64url"));
   return Buffer.concat([
     decipher.update(Buffer.from(encryptedPart, "base64url")),

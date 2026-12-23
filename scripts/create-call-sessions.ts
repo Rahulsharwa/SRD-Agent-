@@ -1,6 +1,6 @@
 /**
  * Creates call_sessions — one row per WhatsApp call placed from the app,
- * indexing its recording in R2. Matches src/lib/calls/schema.ts.
+ * indexing its recording in R2. Matches src/lib/retired/calls.ts.
  *
  * Run with:  bun run scripts/create-call-sessions.ts
  *

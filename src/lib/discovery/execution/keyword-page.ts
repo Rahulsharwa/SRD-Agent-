@@ -7,6 +7,7 @@ import { addDiscoveryProspectToCrm } from "@/lib/crm/records";
 import { upsertPerson, type LeadTransaction } from "@/lib/leads/records";
 import { currentOrganizationId } from "@/lib/tenancy/scope";
 import { reserveIdentity } from "./identity";
+import { keywordTarget, searchPageCeiling, targetReason } from "./keyword-target";
 import type { KeywordPage } from "./keyword-provider";
 import type { SerpProfile } from "../serp";
 import { checkpoint } from "./store";
@@ -53,7 +54,10 @@ export async function saveKeywordPage(tx: LeadTransaction, run: Execution, batch
   const org = currentOrganizationId();
   const live = run.mode === "live";
   const work = batch.candidate.keyword!;
-  const cap = work.maxProfilesPerKeyword ?? work.maxProfiles;
+  const profileCap = work.maxProfilesPerKeyword ?? work.maxProfiles;
+  // N pages = N × 10 NEW people; repeats make the run search further pages (keyword-target.ts).
+  const cap = keywordTarget(work.maxPages, profileCap);
+  const ceiling = searchPageCeiling(work.maxPages);
   const prefix = batch.source_ref + ":";
   let next: number | null = null;
   let reason: string = status === "cancelled" ? "cancelled" : "provider_failed";
@@ -74,7 +78,7 @@ export async function saveKeywordPage(tx: LeadTransaction, run: Execution, batch
       const chunkSize = work.resultsPerPage;
       for (let offset = 0; offset < uniqueProfiles.length; offset += chunkSize) {
         for (const profileUrl of uniqueProfiles.slice(offset, offset + chunkSize)) {
-          if (cap > 0 && count.total + saved >= cap) break;
+          if (count.total + saved >= cap) break;
 
           const reservation = await reserveIdentity(tx, { profileUrl }, batch.id);
           let disposition: string = reservation.disposition;
@@ -101,19 +105,19 @@ export async function saveKeywordPage(tx: LeadTransaction, run: Execution, batch
           if (inserted && disposition === "profile_saved") saved++;
         }
       }
-      if (cap > 0 && count.total + saved >= cap) {
-        reason = "profile_limit";
+      if (count.total + saved >= cap) {
+        reason = targetReason(work.maxPages, profileCap);
       } else if (live && page.returned === 0 && page.next === null && !work.emptyRetried) {
         // Google now and then answers a page with nothing at all (the same search gave results
         // minutes earlier). Search it once more before taking it as the end of this keyword.
         next = work.page;
         reason = "empty_page_retry";
-      } else if (!live && page.next === null && work.page < work.maxPages && saved === 0 && duplicates > 0) {
+      } else if (!live && page.next === null && work.page < ceiling && saved === 0 && duplicates > 0) {
         // A duplicate-only fixture response is insufficient evidence of a terminal page. Live, the actor
         // itself says there is no next page, and failing here would halt every keyword after this one.
         status = "failed";
         reason = "exhaustion_unconfirmed";
-      } else if (work.page >= work.maxPages) reason = "page_limit";
+      } else if (work.page >= ceiling) reason = "page_limit";
       else if (page.next === null) reason = "actor_exhausted";
       else { next = page.next; reason = "next_page"; }
       if (status === "completed") {

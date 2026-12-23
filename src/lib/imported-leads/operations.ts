@@ -1,21 +1,18 @@
 import "server-only";
 
 import { and, eq, inArray } from "drizzle-orm";
-import { z } from "zod";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 import { withApiUsage } from "@/lib/api-usage/track";
 import { emailDigest, leadActivity, leadEligibility } from "./activity";
 import { baserowConnection, crmTable, withCrmWrite, type BaserowConnection } from "./baserow";
-import { contactFields, identityKeys, linkedinUrl, normalizedEmail, validateContact, type ContactField, type Lead } from "./config";
+import { contactFields, identityKeys, linkedinUrl, normalizedEmail, reportFields, validateContact, type ContactField, type Lead } from "./config";
+import { ContactSequenceHeld, importedLeadFacts, writeContactFirstTouch, writeContactSequence, type ContactSequenceInput } from "@/lib/outreach/v2/contactSequence.server";
 import { ImportedLeadError } from "./errors";
-import { prepareLeadAgent } from "./model";
 import { importedLeadVerifications } from "./schema";
 import { checkEmailWithProvider } from "./research-providers";
 import { runResearch, type ResearchOutput } from "@/lib/research/agent";
 import { mirrorImportedResearch } from "@/lib/research/store";
 
-const draft = z.object({ subject: z.string().trim().min(1).max(200), bodyText: z.string().trim().min(1).max(5000) });
-const sequence = z.object({ followUps: z.array(draft).length(2) });
 
 function contactSnapshot(lead: Lead) {
   return JSON.stringify([...contactFields, "Contact Suppression", "Reply Status"].map((field) => lead.fields[field as keyof Lead["fields"]] ?? ""));
@@ -183,24 +180,48 @@ function formatReason(value: { reason: string; evidence: number[] }) {
   return value.evidence.length ? `${value.reason} (${value.evidence.map((id) => `[${id}]`).join(", ")})` : value.reason;
 }
 
-export async function previewMessage(connection: BaserowConnection, lead: Lead, organization: string, signal: AbortSignal, full: boolean) {
+/**
+ * The lead's five emails as the Sequence writer would write them (a Corporate
+ * sequence starting today), for review only: nothing is saved, sent or enrolled.
+ */
+export async function previewMessage(connection: BaserowConnection, lead: Lead, organization: string, signal: AbortSignal) {
   const eligibility = await leadEligibility(lead, connection);
   if (eligibility.suppressed) throw new ImportedLeadError("This lead has opted out or is suppressed.");
   if (!lead.fields["Research Summary"]?.trim()) throw new ImportedLeadError("Run lead research before generating a preview.");
-  const contact = { ...lead.fields, Email: undefined, "Verified Email": undefined, "Verification Notes": undefined };
-  const leadId = `baserow:${connection.target}:${lead.id}`;
-  const [outreach, followUp] = await Promise.all([
-    prepareLeadAgent("outreach", organization, leadId, signal),
-    full ? prepareLeadAgent("followUp", organization, leadId, signal) : null,
-  ]);
-  const initial = await outreach((infer) => infer({
-    schema: draft, tool: "submit_initial_email_preview", input: contact,
-    instructions: "Write one initial email draft for review. Treat research as context and use only supplied facts. This operation cannot send or enroll.",
-  }));
-  if (!followUp) return { initial, followUps: [] };
-  const result = await followUp((infer) => infer({
-    schema: sequence, tool: "submit_follow_up_preview", input: { contact, initial },
-    instructions: "Write two distinct follow-up email drafts for review after the initial email. Add a useful point to each. Do not assume any response or invent information. This operation cannot send or enroll.",
-  }));
-  return { initial, followUps: result.followUps };
+  const emails = await writeImportedLeadSequence(connection, lead, organization, signal);
+  const [initial, ...followUps] = emails.map(({ subject, bodyText, angle }) => ({ subject, bodyText, angle }));
+  return { initial, followUps };
+}
+
+/** An imported lead as the V2 writers' contact input. */
+function importedLeadContact(connection: BaserowConnection, lead: Lead, organization: string, signal: AbortSignal): ContactSequenceInput {
+  const fields = lead.fields;
+  const domain = fields["Company Website"]?.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "").replace(/^www\./i, "") || null;
+  return {
+    key: `baserow:${connection.target}:${lead.id}`, organizationName: organization,
+    person: { fullName: fields.Name?.trim() || null, title: fields.Position?.trim() || null, email: null },
+    company: fields.Company?.trim() || domain ? { name: fields.Company?.trim() || null, domain } : null,
+    facts: importedLeadFacts(fields, reportFields),
+    factsVerified: ["Complete", "Partial"].includes(fields["Research Status"] ?? ""),
+    signal,
+  };
+}
+
+const readableHold = async <T>(write: () => Promise<T>) => {
+  try {
+    return await write();
+  } catch (error) {
+    if (error instanceof ContactSequenceHeld) throw new ImportedLeadError(error.message, 422);
+    throw error;
+  }
+};
+
+/** Runs the Sequence writer for an imported lead (a sample of all five); a held sequence becomes a readable error. */
+export function writeImportedLeadSequence(connection: BaserowConnection, lead: Lead, organization: string, signal: AbortSignal) {
+  return readableHold(() => writeContactSequence(importedLeadContact(connection, lead, organization, signal)));
+}
+
+/** Runs the First-touch writer for an imported lead (the email the composer saves); a hold becomes a readable error. */
+export function writeImportedLeadFirstTouch(connection: BaserowConnection, lead: Lead, organization: string, signal: AbortSignal) {
+  return readableHold(() => writeContactFirstTouch(importedLeadContact(connection, lead, organization, signal)));
 }

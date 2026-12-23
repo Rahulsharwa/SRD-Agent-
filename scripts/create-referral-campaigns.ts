@@ -1,14 +1,14 @@
 /**
- * Creates the standing "Referral" campaigns, one email and one LinkedIn, that
- * a referral's "Start outreach" enrolls the referred person into (the
- * referral card pre-selects a campaign whose name says "referral";
- * src/lib/crm/referrals.ts). Both are Urgent priority, so every mailbox and
- * LinkedIn account works a referral before any other campaign, and email
- * starts the same day (src/lib/campaigns/priority.ts).
+ * Creates the standing email "Referral" campaign that a referral's "Start
+ * outreach" enrolls the referred person into (the referral card pre-selects a
+ * campaign whose name says "referral"; src/lib/crm/referrals.ts). It is Urgent
+ * priority, so every mailbox works a referral before any other campaign and
+ * it starts the same day (src/lib/campaigns/priority.ts). (A LinkedIn twin was
+ * created here too until LinkedIn was retired; docs/cleanup-plan.md.)
  *
- * They are created as drafts (email) / paused (LinkedIn): read the copy, edit
- * it if you like, then press Launch on each campaign's page. Until then the
- * referral card says the campaign is not running.
+ * It is created as a draft: read the copy, edit it if you like, then press
+ * Launch on the campaign's page. Until then the referral card says the
+ * campaign is not running.
  *
  * The copy uses the referral merge fields with fallbacks, so it reads right
  * when the referrer asked not to be named: {{referrerFirstName|A colleague}},
@@ -22,10 +22,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "../src/lib/db";
 import { outreachCampaigns, type SequenceStep } from "../src/lib/outreach/schema";
-import { campaigns as linkedinCampaigns } from "../src/lib/linkedin/schema";
-import { linkedinSequenceError } from "../src/lib/linkedin/campaignSequence";
-import { MAX_INVITATION_MESSAGE_LENGTH } from "../src/lib/linkedin/invitationMessage";
-import { fillTemplate } from "../src/lib/outreach/render";
 import { inOrg, runInOrganization } from "../src/lib/tenancy/scope";
 
 const args = process.argv.slice(2);
@@ -84,35 +80,8 @@ const EMAIL_SEQUENCE: SequenceStep[] = [
   },
 ];
 
-const LINKEDIN_SEQUENCE = {
-  invitationMessage:
-    "Hi {{firstName|there}}, {{referrerFirstName|a colleague of yours}} suggested I connect with you about the ads and product pages at {{referrerBrand|your company}}. Would be great to connect.",
-  acceptanceMessage: [
-    "Thanks for connecting, {{firstName|there}}.",
-    "",
-    "Quick context on why {{referrerFirstName|your colleague}} pointed me to you: we give each Meta ad its own version of the product page, leading with what that ad promised. Same product, same link, your ads untouched. Supply6 and d'you already run this.",
-    "",
-    "Worth a 2 min before/after video?",
-  ].join("\n"),
-  followUp1Message: [
-    "{{firstName|Hi}}, here's that 2 min walkthrough: https://youtu.be/U_1fIKtMgdc",
-    "",
-    "One ad, the page it used to land on, and the page rebuilt to match it. Is that something your team is already looking at for {{referrerBrand|the brand}}?",
-  ].join("\n"),
-  followUp2Message:
-    "Last one from me, {{firstName|there}}. If this sits with someone else on your team, mind pointing me their way? And if the timing is off, totally fine.",
-  followUp3Message: "",
-};
 
 function checkCopy() {
-  // The longest a note can render: long names and a long brand, and the fallbacks.
-  const long = { firstName: "Bartholomew", referrerFirstName: "Alexandrina", referrerBrand: "The Very Long Brand Name Company" };
-  for (const variables of [long, {}]) {
-    const note = fillTemplate(LINKEDIN_SEQUENCE.invitationMessage, variables);
-    if (note.length > MAX_INVITATION_MESSAGE_LENGTH) throw new Error(`Invitation note renders to ${note.length} characters (max ${MAX_INVITATION_MESSAGE_LENGTH})`);
-  }
-  const error = linkedinSequenceError(LINKEDIN_SEQUENCE);
-  if (error) throw new Error(error);
   if (!EMAIL_SEQUENCE[0].subject.trim() || EMAIL_SEQUENCE.some((step) => !step.body.trim())) throw new Error("Email sequence is incomplete");
 }
 
@@ -142,35 +111,6 @@ async function run() {
     }
   }
 
-  const [linkedin] = await db.select({ id: linkedinCampaigns.id, status: linkedinCampaigns.status, priority: linkedinCampaigns.priority })
-    .from(linkedinCampaigns)
-    .where(and(inOrg(linkedinCampaigns), sql`lower(${linkedinCampaigns.name}) = lower(${NAME})`))
-    .limit(1);
-  if (linkedin) {
-    console.log(`LinkedIn "${NAME}" exists (${linkedin.status}, ${linkedin.priority}).${linkedin.priority === "urgent" ? "" : " Raising it to Urgent."}`);
-    if (apply && linkedin.priority !== "urgent") {
-      await db.update(linkedinCampaigns).set({ priority: "urgent" }).where(and(inOrg(linkedinCampaigns), eq(linkedinCampaigns.id, linkedin.id)));
-    }
-  } else {
-    console.log(`LinkedIn "${NAME}": creating paused, Urgent, every connected account may send, note + 3 messages.`);
-    if (apply) {
-      const [row] = await db.insert(linkedinCampaigns).values({
-        organizationId: organizationId!,
-        name: NAME,
-        description: "People a lead pointed us to. Started from a referral in the CRM.",
-        status: "PAUSED",
-        type: "REGULAR",
-        priority: "urgent",
-        invitationMessage: LINKEDIN_SEQUENCE.invitationMessage,
-        acceptanceMessage: LINKEDIN_SEQUENCE.acceptanceMessage,
-        followUp1Message: LINKEDIN_SEQUENCE.followUp1Message,
-        followUp2Message: LINKEDIN_SEQUENCE.followUp2Message,
-        followUp3Message: null,
-        updatedAt: new Date(),
-      }).returning({ id: linkedinCampaigns.id });
-      console.log(`  created ${row.id}`);
-    }
-  }
 }
 
 console.log(apply ? "APPLY" : "DRY RUN (add --apply to write)");

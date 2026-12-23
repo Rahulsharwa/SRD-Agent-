@@ -11,7 +11,7 @@ This is optional. It adds a **Continue with Google** button next to email and pa
 
 - A Google account that can use the Google Cloud console.
 - Your public app address (`BETTER_AUTH_URL`), exactly as users open it.
-- Access to your environment variables and a way to restart AgentSDR.
+- Access to your environment variables and a way to restart the platform.
 - About 10 minutes.
 </Info>
 
@@ -55,19 +55,19 @@ When both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set, the button appe
     GOOGLE_CLIENT_SECRET=GOCSPX-xxxxxxxx
     ```
 
-    Restart AgentSDR. The values are read at startup.
+    Restart the platform. The values are read at startup.
   </Step>
 </Steps>
 
 ## Check that it works
 
-Open `/sign-in` in a private window. A **Continue with Google** button should appear. Click it, pick an account, and you land back in AgentSDR signed in. Google always shows the account chooser.
+Open `/sign-in` in a private window. A **Continue with Google** button should appear. Click it, pick an account, and you land back in the platform signed in. Google always shows the account chooser.
 
 ## Troubleshooting
 
 <AccordionGroup>
   <Accordion title="The button does not appear">
-    One of `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET` is empty, or AgentSDR was not restarted.
+    One of `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET` is empty, or the platform was not restarted.
   </Accordion>
   <Accordion title="Error 400: redirect_uri_mismatch">
     The redirect URI in the OAuth client is not identical to `<BETTER_AUTH_URL>/api/auth/callback/google`. Check the scheme (`https`), host, port and that `BETTER_AUTH_URL` is the address in your browser bar.

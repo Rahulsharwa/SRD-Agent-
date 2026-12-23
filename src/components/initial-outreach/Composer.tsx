@@ -41,7 +41,7 @@ export function Composer({ id, canSend }: { id: number; canSend: boolean }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    crmRequest<ComposerState>(endpoint, { signal: controller.signal })
+    crmRequest<ComposerState>(endpoint)
       .then((data) => {
         if (controller.signal.aborted) return;
         setState(data);
@@ -80,8 +80,8 @@ export function Composer({ id, canSend }: { id: number; canSend: boolean }) {
         const confirmed = await dialogs.confirm({
           title: research ? "Approve the current lead research?" : `Send to ${state.recipient}?`,
           description: research ? "Confirm you reviewed the lead’s research and sources." : name === "automatic"
-            ? "AgentSDR will generate and send one initial email using the active campaign’s automatic mode."
-            : "AgentSDR will send the approved version and append the unsubscribe link.",
+            ? "This will generate and send one initial email using the active campaign’s automatic mode."
+            : "This will send the approved version and append the unsubscribe link.",
           confirmLabel: research ? "Approve research" : "Send email", variant: research ? "primary" : "error",
         });
         if (!confirmed) return;
@@ -199,7 +199,7 @@ export function Composer({ id, canSend }: { id: number; canSend: boolean }) {
             setContent({ ...content, Body_Text: event.target.value, Body_HTML: renderEmailHtml(event.target.value) })} />
         </label>
       </fieldset> : <p className="break-words font-medium">{visible.subject}</p>}
-      <p className="text-paragraph-sm">Draft quality {visible.quality_score}/100 · {visible.personalization_summary} · {visible.recommended_sales_angle}</p>
+      <p className="text-paragraph-sm">{[visible.quality_score !== undefined ? `Draft quality ${visible.quality_score}/100` : "", visible.personalization_summary, visible.recommended_sales_angle].filter(Boolean).join(" · ")}</p>
       <div className="flex flex-wrap gap-2">
         {tabs.map((item) => <button type="button" key={item} className={item === tab ? primaryClass : buttonClass} aria-pressed={tab === item} onClick={() => setTab(item)}>{item}</button>)}
         <button type="button" className={buttonClass} onClick={() => void copy()}>Copy</button>

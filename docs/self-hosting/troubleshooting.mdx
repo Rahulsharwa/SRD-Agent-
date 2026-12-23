@@ -1,6 +1,6 @@
 ---
 title: "Troubleshooting"
-description: "Real AgentSDR self-hosting failures with their exact messages: setup refusals, database connections, silent email, webhooks and scheduled jobs."
+description: "Real self-hosting failures with their exact messages: setup refusals, database connections, silent email, webhooks and scheduled jobs."
 icon: "life-buoy"
 ---
 
@@ -113,19 +113,19 @@ Find the message you see, then follow cause and fix. Messages are quoted exactly
     **Fix:** If the log shows `Table scheduled_job_runs is missing`, run the migration (next entry). If you set `INTERNAL_SCHEDULER=false`, check that your external cron calls the endpoints. To build the queue now, run it by hand (needs `OUTREACH_TICK_SECRET` set in the app): `curl -fsS -X POST -H "x-tick-secret: $OUTREACH_TICK_SECRET" "$APP/api/outreach/build-queue?force=1"`. See [Scheduled jobs](/self-hosting/production#scheduled-jobs).
   </Accordion>
   <Accordion title="[scheduler] Table scheduled_job_runs is missing">
-    **Symptom:** the app log has a loud `[scheduler] Table scheduled_job_runs is missing …` warning, and no scheduled jobs run (no queue is built, LinkedIn does not advance).
+    **Symptom:** the app log has a loud `[scheduler] Table scheduled_job_runs is missing …` warning, and no scheduled jobs run (no queue is built, CRM follow-ups do not go out).
 
     **Cause:** The install predates the in-app scheduler, and its database lacks the table that records each run. Until it exists the app runs no scheduled jobs in-process. The endpoints keep working as before.
 
     **Fix:** Run the migration. With Docker Compose: `docker compose exec app agentsdr-entrypoint bun scripts/create-scheduled-job-runs.ts`. From source: `bun scripts/create-scheduled-job-runs.ts`. It is safe to re-run; the jobs start on their own afterwards.
   </Accordion>
   <Accordion title='{"error":"unauthorized"} (401) from a job endpoint'>
-    **Cause:** The secret sent does not match the app's. `OUTREACH_TICK_SECRET` or `CRON_SECRET` is unset in the app (both are optional, and unset they refuse every secret call), or the caller sends a different value. For `/api/linkedin/jobs/*` without a valid `Authorization: Bearer $CRON_SECRET` the request is treated as an ordinary browser call and redirected to sign-in or refused.
+    **Cause:** The secret sent does not match the app's. `OUTREACH_TICK_SECRET` or `CRON_SECRET` is unset in the app (both are optional, and unset they refuse every secret call), or the caller sends a different value. `/api/runtime/background-pass` without a valid `Authorization: Bearer $CRON_SECRET` is refused.
 
-    **Fix:** Use the same value in the app and the caller. Outreach endpoints take `x-tick-secret` (or `?secret=`); LinkedIn endpoints take `Authorization: Bearer`. After editing `.env` or `docker-compose.yml`, recreate the containers: `docker compose up -d`.
+    **Fix:** Use the same value in the app and the caller. Outreach endpoints take `x-tick-secret` (or `?secret=`); the background pass takes `Authorization: Bearer`. After editing `.env` or `docker-compose.yml`, recreate the containers: `docker compose up -d`.
   </Accordion>
   <Accordion title="Unified People migration is in progress; campaign and outbound changes are temporarily paused.">
-    **Cause:** `PEOPLE_MIGRATION_MODE` or `PAUSE_CAMPAIGN_MUTATIONS` is on, so `POST`, `PUT`, `PATCH` and `DELETE` calls to campaign, LinkedIn job and mailbox routes answer 503, as an external cron would see. The in-app LinkedIn jobs and the daily rollover's Gmail-watch and LinkedIn-reset parts stop too.
+    **Cause:** `PEOPLE_MIGRATION_MODE` or `PAUSE_CAMPAIGN_MUTATIONS` is on, so `POST`, `PUT`, `PATCH` and `DELETE` calls to campaign and mailbox routes answer 503, as an external cron would see. The daily rollover's Gmail-watch part stops too.
 
     **Fix:** Set them to `false` (or remove them) and restart. See [PAUSE switches](/self-hosting/production#pause-switches).
   </Accordion>
@@ -145,28 +145,16 @@ Find the message you see, then follow cause and fix. Messages are quoted exactly
 
 <AccordionGroup>
   <Accordion title="… is not connected — connect it in Settings → …">
-    **Symptom:** a feature or page shows `Unipile is not connected — connect it in Settings → LinkedIn → Connection`, `Google Workspace is not connected — connect it in Settings → Email → Connection` or the Cloudflare R2 equivalent (`Settings → WhatsApp → Integrations`). API calls answer 409.
+    **Symptom:** a feature or page shows `Google Workspace is not connected — connect it in Settings → Email → Connection` or the equivalent for another service. API calls answer 409.
 
     **Cause:** Integrations are per organization and stored in the database. There is no environment fallback, so putting keys in `.env` does nothing. The organization you are signed in to has not connected the service, or its stored credentials could not be read (see "Stored integration credential is invalid" above). Background jobs for that feature return early.
 
     **Fix:** Open the named Settings page and connect the service. See [Integrations](/integrations).
   </Accordion>
-  <Accordion title="Unipile webhooks are not registered on localhost">
-    **Symptom:** the Unipile settings show `… is a local address that Unipile's servers cannot reach. Webhooks are registered automatically once the app runs at its public address.` or `BETTER_AUTH_URL is not set, so there is no public address for Unipile to call.`
-
-    **Cause:** Unipile's servers cannot reach `localhost`, so registration is skipped.
-
-    **Fix:** Run the app at a public HTTPS address, set `BETTER_AUTH_URL` to it, and save the Unipile integration again. For local development use a tunnel and set `BETTER_AUTH_URL` to the tunnel address. See [Unipile](/integrations/unipile).
-  </Accordion>
-  <Accordion title="Links in email or Unipile redirects point to localhost">
+  <Accordion title="Links in email point to localhost">
     **Cause:** `BETTER_AUTH_URL` is still `http://localhost:3000`, or unset and `NEXT_PUBLIC_APP_URL` (fixed at build time) is used.
 
     **Fix:** Set `BETTER_AUTH_URL` to the public origin without a trailing slash and restart.
-  </Accordion>
-  <Accordion title="The WhatsApp recorder extension does not connect to my domain">
-    **Cause:** The extension only talks to AgentSDR addresses it knows.
-
-    **Fix:** Add your address in the extension's Options and reload the open AgentSDR tab. See [WhatsApp call recorder extension](/self-hosting/production#whatsapp-call-recorder-extension).
   </Accordion>
 </AccordionGroup>
 

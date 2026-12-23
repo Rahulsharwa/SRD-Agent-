@@ -3,9 +3,10 @@
  * database): stepChannel.server.ts gathers the facts, this decides.
  *
  * A step is 'same' (the conversation its run is on — what every step did
- * before) or 'other': the person's other channel, email if the run is on
- * LinkedIn and LinkedIn if it is on email, to reach someone who stopped
- * answering on one. WhatsApp has no other channel here.
+ * before) or 'other': the person's other channel. LinkedIn and WhatsApp
+ * sending were retired (December 2026), so the only switch left is an old
+ * LinkedIn run moving to email; an email run has no other channel and its
+ * 'other' steps go out by email on the run's own conversation.
  *
  * The other channel is only ever the same Person's: their own email address
  * (people.email), or the LinkedIn chat of their own outreach enrollment.
@@ -17,9 +18,8 @@ import type { CrmChannel, CrmSequenceStepChannel } from "./schema";
 
 export type OtherChannel = "email" | "linkedin";
 
-/** email ↔ linkedin; null for WhatsApp. */
+/** linkedin → email; null for email (LinkedIn can no longer send) and WhatsApp. */
 export function otherChannelOf(channel: CrmChannel): OtherChannel | null {
-  if (channel === "email") return "linkedin";
   if (channel === "linkedin") return "email";
   return null;
 }

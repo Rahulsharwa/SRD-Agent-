@@ -1,0 +1,298 @@
+{
+  "identity": {
+    "workspace_id": "example-workspace",
+    "campaign_id": "example-campaign",
+    "enrollment_id": "example-enrollment",
+    "person_id": "example-person",
+    "client_name": "Sanjana Verma",
+    "designation": "Sr Executive - L&D",
+    "company_name": "Emerson Innovation Center"
+  },
+  "context": {
+    "now": "2026-12-14T10:00:00+05:30",
+    "mode": "preview",
+    "fixture": true
+  },
+  "person": {
+    "first_name": "Sanjana",
+    "email": null,
+    "email_verified": false,
+    "role_verified": false
+  },
+  "account": {
+    "domain": null,
+    "website": null,
+    "tier": 2
+  },
+  "campaign": {
+    "campaign_type": "Corporate Outreach",
+    "campaign_name": "Technical L&D outreach",
+    "event_name": null,
+    "occasion_name": null,
+    "objective": "Identify a relevant technical learning need",
+    "offering": "Technical learning and skill assessment",
+    "brief": "Write a consultative email for an L&D role. Offer a concise practical learning idea. No gifts or unsupported claims.",
+    "additional_instructions": "Use professional Indian English and an easy question.",
+    "language": "English",
+    "tone": "Professional and warm",
+    "approved": true,
+    "approval_mode": "manual",
+    "timezone": "Asia/Kolkata",
+    "event_start": null,
+    "event_end": null,
+    "event_location": null,
+    "participation_confirmed": false,
+    "stall_number": null,
+    "occasion_date": null,
+    "followup_days": [
+      3,
+      7,
+      12,
+      18
+    ],
+    "min_gap_hours": 48,
+    "experiment": null
+  },
+  "company_knowledge": {
+    "brand_name": "ProTechSavvy",
+    "website": "https://www.protechsavvy.com/",
+    "approved_offers": [
+      "Technical learning and skill assessment"
+    ],
+    "approved_claims": [
+      "Customised technical workshops",
+      "Role-specific practical learning",
+      "Pre/post skills assessment"
+    ],
+    "approved_prices": [],
+    "approved_signature": "Team ProTechSavvy\nwww.protechsavvy.com",
+    "required_footer": "Reply stop to end follow-ups.",
+    "sender_verified": false
+  },
+  "evidence": [
+    {
+      "evidence_id": "E1",
+      "fact": "The operator supplied Sanjana Verma, Sr Executive - L&D, Emerson Innovation Center.",
+      "source_url": null,
+      "source_type": "operator_input",
+      "published_at": null,
+      "checked_at": null,
+      "confidence": "low",
+      "verification": "supplied_unverified"
+    }
+  ],
+  "assets": [
+    {
+      "asset_id": "A1",
+      "approved": true,
+      "type": "inline illustrative rubric",
+      "content": "Score an observable task 0 if missed, 1 with help, 2 independently. Use a fictional report variance as example."
+    }
+  ],
+  "research": {
+    "company_intelligence": "Company name supplied by operator. No independently checked current business details in this fixture.",
+    "prospect_intelligence": "The supplied designation suggests an L&D role. Current employment and purchasing influence are unverified.",
+    "icp_analysis": {
+      "segment": "Technical L&D professionals",
+      "fit_score": 25,
+      "fit_reason": "Role relevance is plausible based on the supplied title; other scoring criteria are unconfirmed.",
+      "buying_influence": null,
+      "qualification": "cold"
+    },
+    "verified_facts": [],
+    "supplied_facts": [
+      {
+        "evidence_id": "E1",
+        "fact": "The operator supplied Sanjana Verma, Sr Executive - L&D, Emerson Innovation Center.",
+        "source_url": null,
+        "source_type": "operator_input",
+        "published_at": null,
+        "checked_at": null,
+        "confidence": "low",
+        "verification": "supplied_unverified"
+      }
+    ],
+    "potential_pain_points": [
+      {
+        "hypothesis": "The team may have a need to measure skills application.",
+        "validation_question": "Are practical learning assessments relevant?"
+      }
+    ],
+    "buying_signals": [],
+    "recommended_offering": "Technical learning and skill assessment",
+    "personalisation_angle": "The supplied L&D role makes task-based technical learning a plausible conversation starter. Ask whether it fits.",
+    "outreach_approach": "Outcome-Based Selling",
+    "why_this_person": "The supplied L&D role is relevant to learning programmes.",
+    "why_now": "No dated buying signal is verified. The campaign targets an L&D-relevant topic.",
+    "why_this_approach": "A role-based outcome question is credible without diagnosing an unverified problem.",
+    "alternative_considered": "A research-gap pitch would need a verified gap. None is supplied.",
+    "selected_techniques": [
+      {
+        "technique_id": "01",
+        "technique": "ICP segmentation",
+        "reason": "Choose the role-relevant learning segment."
+      },
+      {
+        "technique_id": "06",
+        "technique": "Single-opportunity targeting",
+        "reason": "Keep one technical learning opportunity."
+      },
+      {
+        "technique_id": "19",
+        "technique": "Outcome-based selling",
+        "reason": "Use a testable learning outcome."
+      },
+      {
+        "technique_id": "33",
+        "technique": "Lead scoring and next-best action",
+        "reason": "Classify as cold while purchasing intent is unknown."
+      }
+    ],
+    "initial_email_strategy": {
+      "sequence": 0,
+      "purpose": "Test relevance",
+      "new_value": "Introduce a task-based technical learning approach",
+      "suggested_cta": "Ask if task-based learning is relevant.",
+      "techniques": [
+        {
+          "technique_id": "10",
+          "technique": "Tactical empathy",
+          "reason": "Respect the recipient’s time."
+        },
+        {
+          "technique_id": "19",
+          "technique": "Outcome-based selling",
+          "reason": "Lead with observable learning."
+        },
+        {
+          "technique_id": "16",
+          "technique": "Micro-commitment",
+          "reason": "Ask for a one-line answer."
+        }
+      ],
+      "required_asset_ids": [],
+      "timing_note": "Day 0 after clearance."
+    },
+    "followup_strategy": [
+      {
+        "sequence": 1,
+        "purpose": "Add practical value",
+        "new_value": "Use a 0–2 independence rubric.",
+        "suggested_cta": "Ask if such scoring fits.",
+        "techniques": [
+          {
+            "technique_id": "25",
+            "technique": "Value-added follow-ups",
+            "reason": "Offer a practical review method."
+          },
+          {
+            "technique_id": "27",
+            "technique": "Consultative/discovery-led selling",
+            "reason": "Check the review process."
+          }
+        ],
+        "required_asset_ids": [
+          "A1"
+        ],
+        "timing_note": "Day 3 for corporate; adapt to approved event/occasion schedule."
+      },
+      {
+        "sequence": 2,
+        "purpose": "Demonstrate",
+        "new_value": "Show an illustrative stock variance task and sample scoring.",
+        "suggested_cta": "Ask whether a similar example would help.",
+        "techniques": [
+          {
+            "technique_id": "18",
+            "technique": "Demo-led selling",
+            "reason": "Make the idea concrete."
+          },
+          {
+            "technique_id": "12",
+            "technique": "Proof before promise",
+            "reason": "Label the worked example as illustrative."
+          }
+        ],
+        "required_asset_ids": [
+          "A1"
+        ],
+        "timing_note": "Day 7 for corporate; adapt to approved event/occasion schedule."
+      },
+      {
+        "sequence": 3,
+        "purpose": "Complement existing process",
+        "new_value": "Offer one field to add to an existing assessment.",
+        "suggested_cta": "Ask whether external help is relevant.",
+        "techniques": [
+          {
+            "technique_id": "10",
+            "technique": "Tactical empathy",
+            "reason": "Respect existing systems."
+          },
+          {
+            "technique_id": "21",
+            "technique": "Objection reframing",
+            "reason": "Suggest a complementary option."
+          }
+        ],
+        "required_asset_ids": [],
+        "timing_note": "Day 12 for corporate; adapt to approved event/occasion schedule."
+      },
+      {
+        "sequence": 4,
+        "purpose": "Close respectfully",
+        "new_value": "Leave two useful learning takeaways.",
+        "suggested_cta": null,
+        "techniques": [
+          {
+            "technique_id": "26",
+            "technique": "Respectful breakup",
+            "reason": "End silent outreach without pressure."
+          },
+          {
+            "technique_id": "28",
+            "technique": "State-based automation",
+            "reason": "Close only after confirmed acceptance."
+          }
+        ],
+        "required_asset_ids": [],
+        "timing_note": "Day 18 for corporate; adapt to approved event/occasion schedule."
+      }
+    ],
+    "recommended_cta": "Ask if task-based learning is relevant.",
+    "confidence_score": 35,
+    "confidence_explanation": "Role and company are supplied but not independently verified. No current buyer trigger is established.",
+    "approved_asset_ids": [
+      "A1"
+    ],
+    "claims_to_avoid": [
+      "Current skill gap, actual training plans, attendance, client ROI, past relationship."
+    ],
+    "missing_information": [
+      "Current role verification",
+      "Verified contact address",
+      "Send clearance",
+      "Buyer requirements"
+    ]
+  },
+  "history": [],
+  "state": {
+    "record_version": 1,
+    "campaign_status": "active",
+    "email_allowed": null,
+    "suppression_checked": false,
+    "person_suppressed": null,
+    "address_blocked": null,
+    "first_eligible": null,
+    "followup_eligible": null,
+    "unprocessed_inbound": false,
+    "other_active_thread": false,
+    "pending_send": false,
+    "meeting_status": "none",
+    "sequence": 0,
+    "due_at": null,
+    "min_gap_satisfied": null
+  },
+  "inbound": null,
+  "calendar": null
+}

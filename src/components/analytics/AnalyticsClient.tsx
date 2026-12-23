@@ -4,14 +4,12 @@ import Link from "next/link";
 import { RiArrowDownSLine, RiCalendarLine, RiCheckLine, RiCoinsLine, RiDashboard3Line, RiRefreshLine, RiShareLine } from "@remixicon/react";
 import { createElement, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
 import * as Popover from "@/components/alignui/popover";
-import { ANALYTICS_CHANNELS, dayCount, MAX_ANALYTICS_RANGE_DAYS, type AnalyticsResponse, type AnalyticsView } from "@/lib/analytics/contract";
+import { dayCount, MAX_ANALYTICS_RANGE_DAYS, type AnalyticsResponse, type AnalyticsView } from "@/lib/analytics/contract";
 import { cn } from "@/utils/cn";
 import { ErrorState } from "./kit/ErrorState";
 import { parseRange, RANGE_PRESETS, resolveRange, serializeRange, type RangeSelection } from "./range";
 import { CHANNEL_META, formatDay } from "./theme";
 import { views, type ViewProps } from "./views";
-import { useModules } from "@/components/modules/useModules";
-import { MODULE_KEYS, type ModuleKey } from "@/lib/modules/modules";
 
 /**
  * The Analytics shell: title, view tabs, one date-range control, and the
@@ -23,7 +21,7 @@ import { MODULE_KEYS, type ModuleKey } from "@/lib/modules/modules";
 /** Channel tabs carry their channel's icon and colour; Overview a neutral one. */
 const VIEW_TABS: Array<{ view: AnalyticsView; label: string; icon: ComponentType<{ className?: string }>; color?: string }> = [
   { view: "overview", label: "Overview", icon: RiDashboard3Line },
-  ...ANALYTICS_CHANNELS.map((channel) => ({ view: channel, label: CHANNEL_META[channel].label, icon: CHANNEL_META[channel].icon, color: CHANNEL_META[channel].color })),
+  ...(["email"] as const).map((channel) => ({ view: channel, label: CHANNEL_META[channel].label, icon: CHANNEL_META[channel].icon, color: CHANNEL_META[channel].color })),
 ];
 
 /** Reports with pages of their own, reached from the same tab row. */
@@ -44,9 +42,7 @@ type Cached = { data: AnalyticsResponse; key: string; updatedAt: number };
 
 export default function AnalyticsClient({ initialView, initialRange }: { initialView: AnalyticsView; initialRange: string }) {
   const [view, setView] = useState<AnalyticsView>(initialView);
-  // A hidden module's channel (Settings → Modules) has no tab.
-  const modules = useModules();
-  const tabs = VIEW_TABS.filter(({ view: v }) => !(MODULE_KEYS as readonly string[]).includes(v) || modules[v as ModuleKey]);
+  const tabs = VIEW_TABS;
   const [selection, setSelection] = useState<RangeSelection>(() => parseRange(initialRange));
   const env = useSyncExternalStore(noopSubscribe, readEnv, () => null);
   const [tz, today] = env ? env.split("|") : [null, null];

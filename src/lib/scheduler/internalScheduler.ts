@@ -1,6 +1,6 @@
 import "server-only";
 
-import { serializeError } from "@/lib/linkedin/serializeError";
+import { serializeError } from "@/lib/runtime/serializeError";
 import { migrationMutationBlockReason } from "@/lib/migration/controls";
 import { claimSlot, finishSlot, lastStarts } from "./claims";
 import { organizationDays, runDailyRollover } from "./dailyRollover";
@@ -8,6 +8,7 @@ import { startPlatformJob } from "./jobs";
 import { PLATFORM_JOBS, rolloverJobName, type PlatformJob } from "./schedules";
 import { describeSchedule, latestDueSlot } from "./slots";
 import { beat } from "@/lib/monitoring/heartbeat";
+import { track, unlessShuttingDown } from "@/lib/runtime/shutdown";
 
 /**
  * The scheduled jobs, run inside the app (replacing the cron container):
@@ -106,7 +107,7 @@ async function considerPlatformJob(job: PlatformJob, now: Date) {
   }
 
   running.add(job.name);
-  void execute(job.name, slot, () => runPlatform(job)).finally(() => running.delete(job.name));
+  void track(() => execute(job.name, slot, () => runPlatform(job))).finally(() => running.delete(job.name));
 }
 
 async function rolloverPass(now: Date) {
@@ -213,6 +214,6 @@ export function startInternalScheduler() {
   started = true;
   const jobs = PLATFORM_JOBS.filter((job) => job.enabled).map((job) => `${job.name} (${describeSchedule(job.schedule)})`);
   console.log(`[scheduler] starting — ${jobs.join(", ")}, daily rollover per organization; tick every ${TICK_MS / 1000}s`);
-  setInterval(() => void tick(), TICK_MS).unref();
-  setTimeout(() => void tick(), 10_000).unref();
+  setInterval(() => void unlessShuttingDown(tick), TICK_MS).unref();
+  setTimeout(() => void unlessShuttingDown(tick), 10_000).unref();
 }

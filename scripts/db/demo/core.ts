@@ -16,7 +16,6 @@ import { companies, people } from "@/lib/leads/schema";
 import { getPlatformIntegration, type PlatformKey } from "@/lib/platform/catalog";
 import { ensureCrmDefaults } from "@/lib/crm/defaults";
 import { saveChannelRules } from "@/lib/channels/rules.server";
-import { UNIPILE_WEBHOOKS } from "@/lib/platform/unipileWebhooks";
 import { createApiKey } from "@/lib/publicApi/keys";
 import { apiKeys } from "@/lib/publicApi/schema";
 import type { ApiScope } from "@/lib/publicApi/scopes";
@@ -64,14 +63,6 @@ async function seedSendingRules(ownerId: string) {
     {
       sendingHours: { timezone: "America/New_York", days: [1, 2, 3, 4, 5], start: "08:00", end: "18:00" },
       sendGapMinutes: [12, 16],
-    },
-    ownerId,
-  );
-  await saveChannelRules(
-    "whatsapp",
-    {
-      sendingHours: { timezone: "America/New_York", days: [1, 2, 3, 4, 5], start: "09:00", end: "18:00" },
-      callingHours: { timezone: "America/New_York", days: [1, 2, 3, 4, 5], start: "09:30", end: "17:30" },
     },
     ownerId,
   );
@@ -298,16 +289,13 @@ function freePortraits(kind: "men" | "women"): number[] {
 // Platform integrations (placeholder credentials; nothing calls them)
 // ---------------------------------------------------------------------------
 
-// Langfuse and ElevenLabs stay unconnected: the demo never traces or calls, and the AI provider page shows how to connect them.
-const PLACEHOLDER_CREDENTIALS: Record<Exclude<PlatformKey, "langfuse" | "elevenlabs">, Record<string, string>> = {
-  unipile: { baseUrl: "https://api.unipile.example", apiKey: "demo-unipile-key", notifySecret: "demo-notify-secret" },
+// Langfuse stays unconnected: the demo never traces, and the AI provider page shows how to connect it.
+const PLACEHOLDER_CREDENTIALS: Record<Exclude<PlatformKey, "langfuse">, Record<string, string>> = {
   google: {
     clientEmail: "agentsdr-sender@northwind-demo.iam.gserviceaccount.example",
     privateKey: "-----BEGIN PRIVATE KEY-----\nDEMO\n-----END PRIVATE KEY-----\n",
     gmailWatchTopic: "projects/northwind-demo/topics/gmail-replies",
   },
-  r2: { accountId: "demo0000000000000000000000000000", bucket: "northwind-call-recordings", accessKeyId: "demo-access-key", secretAccessKey: "demo-secret-key" },
-  gologin: { apiToken: "demo-gologin-token" },
   calcom: { webhookSecret: "demo-calcom-webhook-secret", apiKey: "" },
 };
 
@@ -321,17 +309,6 @@ async function seedPlatformIntegrations(ctx: DemoContext) {
       values: Object.fromEntries(integration.fields.filter((f) => !f.secret).map((f) => [f.key, stored[f.key]])),
       secretsSet: integration.fields.filter((f) => f.secret && stored[f.key]).map((f) => f.key),
       verifiedAt: daysAgo(ctx, 100).toISOString(),
-      // Saving Unipile registers its webhooks; show them as registered.
-      ...(key === "unipile"
-        ? {
-            webhooks: {
-              status: "registered" as const,
-              at: daysAgo(ctx, 100).toISOString(),
-              origin: process.env.NEXT_PUBLIC_APP_URL || process.env.BETTER_AUTH_URL || "https://demo.agentsdr.ai",
-              items: UNIPILE_WEBHOOKS.map((hook, i) => ({ key: hook.key, id: `whk_demo${i + 1}${hook.key.length}` })),
-            },
-          }
-        : {}),
     };
     const [row] = await db
       .insert(gridProviders)

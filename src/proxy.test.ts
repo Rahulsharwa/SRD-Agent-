@@ -8,36 +8,18 @@ const { getMiddlewareMatchers } = pageStaticInfo as unknown as {
   getMiddlewareMatchers: (matcher: unknown, nextConfig: unknown) => Parameters<typeof getMiddlewareRouteMatcher>[0];
 };
 
-/**
- * The matcher compiled the way Next.js compiles it. What it leaves out never
- * reaches the proxy — which matters for a call relay's upload stream:
- * Next.js holds back the body of a request the proxy sees until it ends.
- */
+/** The matcher compiled the way Next.js compiles it. What it leaves out never reaches the proxy. */
 const matches = getMiddlewareRouteMatcher(getMiddlewareMatchers(config.matcher, {}));
-const runsProxy = (pathname: string, headers: Record<string, string> = {}) => matches(pathname, { headers } as never, {});
-
-const CALL = "0b6a3c1e-5a43-4c6e-9d2a-2a2f3a3b4c5d";
-const STREAM = { "x-relay-stream": "1" };
+const runsProxy = (pathname: string) => matches(pathname, { headers: {} } as never, {});
 
 describe("proxy matcher", () => {
-  test("a relay upload stream skips the proxy, on both sides' relay paths", () => {
-    expect(runsProxy(`/api/calls/${CALL}/relay`, STREAM)).toBe(false);
-    expect(runsProxy(`/api/call-recorder/calls/${CALL}/relay`, STREAM)).toBe(false);
-  });
-
-  test("every other request to the relay paths still goes through it", () => {
-    expect(runsProxy(`/api/calls/${CALL}/relay`)).toBe(true);
-    expect(runsProxy(`/api/call-recorder/calls/${CALL}/relay`)).toBe(true);
-    expect(runsProxy(`/api/calls/${CALL}/relay/hangup`, STREAM)).toBe(true);
-  });
-
-  test("the stream header skips nothing anywhere else", () => {
-    for (const pathname of ["/", "/settings", `/api/calls/${CALL}`, "/api/crm/conversations", `/api/calls/${CALL}/relay/`]) {
-      expect(runsProxy(pathname, STREAM)).toBe(true);
+  test("pages and API routes go through it", () => {
+    for (const pathname of ["/", "/settings", "/api/crm/conversations", "/api/v1/campaigns"]) {
+      expect(runsProxy(pathname)).toBe(true);
     }
   });
 
-  test("static files still skip it", () => {
+  test("static files skip it", () => {
     expect(runsProxy("/logo.png")).toBe(false);
     expect(runsProxy("/_next/static/chunks/app.js")).toBe(false);
   });

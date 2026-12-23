@@ -1,14 +1,14 @@
 import {
   AGENT_OUTCOME_LABELS,
-  CALL_DISPOSITION_DEFINITIONS,
+  CALL_DISPOSITION_LABELS,
   type AgentOutcome,
   type CallDisposition,
   type CallStatus,
-} from "@/lib/calls/contract";
+} from "@/lib/retired/callLabels";
 
 /**
  * A call-only CRM record: a called lead whose WhatsApp Calling follow-up date
- * is mirrored onto the record (src/lib/calls/crmFollowUp.ts) — channel
+ * was mirrored onto the record by the retired calling feature — channel
  * "whatsapp" and no reply on any channel. Nothing to quote and no thread to
  * answer: Action required and the record page show it as a follow-up call,
  * with the last call standing in for "their latest message". Client-safe.
@@ -60,7 +60,7 @@ export function lastCallOf(rows: readonly LastCallRow[]): LastCall | null {
   const outcome = row.agentOutcome
     ? AGENT_OUTCOME_LABELS[row.agentOutcome.outcome] ?? null
     : row.disposition
-    ? CALL_DISPOSITION_DEFINITIONS[row.disposition]?.label ?? null
+    ? CALL_DISPOSITION_LABELS[row.disposition] ?? null
     : STATUS_OUTCOME[row.status] ?? null;
   return {
     id: row.id,

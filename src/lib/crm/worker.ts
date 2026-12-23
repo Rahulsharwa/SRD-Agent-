@@ -1,14 +1,17 @@
+import { BUDGET_PAUSE_RETRY_MS, isBudgetPause } from "@/lib/api-usage/budgets";
 import { runInOrganization } from "@/lib/tenancy/scope";
 import type { CrmJobKind } from "./schema";
 import {
   CrmJobClaimLostError,
   claimCrmJobs,
   completeCrmJob,
+  deferCrmJob,
   failCrmJob,
   recoverStaleCrmJobs,
   type CrmJob,
 } from "./queue";
 import { beat } from "@/lib/monitoring/heartbeat";
+import { unlessShuttingDown } from "@/lib/runtime/shutdown";
 
 export function crmWorkerPositiveInteger(
   value: string | undefined,
@@ -103,6 +106,13 @@ async function runJob(job: CrmJob): Promise<void> {
   } catch (error) {
     if (error instanceof CrmJobClaimLostError) return;
     const message = error instanceof Error ? error.message : String(error);
+    if (isBudgetPause(error)) {
+      // A budget pause is not a failure: wait without spending an attempt.
+      await deferCrmJob(job, message, BUDGET_PAUSE_RETRY_MS).catch((cause) => {
+        if (!(cause instanceof CrmJobClaimLostError)) throw cause;
+      });
+      return;
+    }
     const { willRetry } = await failCrmJob(job, message, {
       permanent: error instanceof PermanentCrmJobError,
     });
@@ -169,10 +179,10 @@ export function startCrmWorker(): void {
       clearInterval(timer);
       return;
     }
-    void drain();
+    void unlessShuttingDown(drain);
   }, POLL_INTERVAL_MS);
   workerGlobal[WORKER_STATE_KEY] = { owner: workerOwner, timer };
-  void drain();
+  void unlessShuttingDown(drain);
 }
 
 /** Runs one synchronous pass for operational endpoints and tests. */

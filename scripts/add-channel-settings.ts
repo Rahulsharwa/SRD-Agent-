@@ -2,7 +2,7 @@
  * Sending rules per organization (Settings → Email / LinkedIn / WhatsApp →
  * Sending rules), replacing numbers that were hardcoded in the sending
  * engines. Matches src/lib/channels/schema.ts, the two override columns in
- * src/lib/linkedin/schema.ts and src/lib/whatsapp/schema.ts, and
+ * src/lib/retired/linkedin.ts and src/lib/retired/whatsapp.ts, and
  * src/lib/tenancy/registry.ts.
  *
  * Run with:  bun run scripts/add-channel-settings.ts

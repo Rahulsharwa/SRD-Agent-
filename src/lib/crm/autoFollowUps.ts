@@ -7,7 +7,7 @@
  * draft, AUTO_REPLY_HOLD_MS after it was written, and only on a stage that
  * was applied (not one proposed for review) for the latest inbound. Every
  * few minutes (scheduler job `crm-auto-follow-ups`) this sends at most one
- * per sending account — mailbox, LinkedIn account, WhatsApp number — oldest
+ * per sending mailbox (email only since LinkedIn and WhatsApp were retired), oldest
  * first, and only when that account:
  *
  * - is connected and inside its sending hours,
@@ -19,8 +19,8 @@
  *
  * So follow-ups that fall due together (say overnight) go out spread over
  * the day instead of in one burst at 9am. Sending goes through `sendDraft`,
- * exactly as a person's Send does: threading, Do Not Contact, the WhatsApp
- * guardrails, the stale-context check (a new reply from the lead retires the
+ * exactly as a person's Send does: threading, Do Not Contact,
+ * the stale-context check (a new reply from the lead retires the
  * draft before it can go) and the delivery-uncertain handling all apply.
  *
  * The immediate reply waits for a person unless its sequence says otherwise;
@@ -33,20 +33,12 @@ import { and, asc, desc, eq, gte, isNotNull, lte, or, isNull, sql } from "drizzl
 import { db } from "@/lib/db";
 import { channelRules } from "@/lib/channels/rules.server";
 import { pickInRange } from "@/lib/channels/rules";
-import { linkedInAccounts } from "@/lib/linkedin/schema";
-import { isWithinWorkingHours as isWithinLinkedinHours, withOrganizationHours } from "@/lib/linkedin/workingHours";
 import { isMigrationControlPaused, type MigrationControl } from "@/lib/migration/controls";
+import { emailitMailboxForAddress } from "@/lib/outreach/emailit/campaign";
 import { mailboxes } from "@/lib/outreach/schema";
 import { isWithinWorkingHours, mailboxHoursFromWeekly } from "@/lib/outreach/workingHours";
 import { isPlatformConnected } from "@/lib/platform/credentials";
 import { inOrg, runInOrganization } from "@/lib/tenancy/scope";
-import {
-  deliverWhatsappFromCrm,
-  WhatsappSendRefusedError,
-  type DeliverWhatsappInput,
-} from "@/lib/whatsapp/delivery";
-import { whatsappAccounts } from "@/lib/whatsapp/schema";
-import { withinCampaignSendingHours } from "@/lib/whatsapp/campaigns/engineRules";
 import {
   autoFollowUpVerdict,
   followUpGapPassed,
@@ -73,19 +65,13 @@ import {
   type CrmChannel,
   type CrmClassificationStatus,
 } from "./schema";
-import { sendDraft, sendThroughCrmProvider, sendWhatsappThroughCrm, type CrmSendAdapter } from "./send";
+import { sendDraft, sendThroughCrmProvider, type CrmSendAdapter } from "./send";
 
-const CHANNEL_PAUSE: Record<CrmChannel, MigrationControl> = {
+/** Only email sends (LinkedIn and WhatsApp were retired); their old records never get a slot. */
+const CHANNEL_PAUSE: Partial<Record<CrmChannel, MigrationControl>> = {
   email: "emailOutbound",
-  linkedin: "linkedinOutbound",
-  whatsapp: "whatsappOutbound",
 };
 
-const PLATFORM: Record<CrmChannel, "google" | "unipile"> = {
-  email: "google",
-  linkedin: "unipile",
-  whatsapp: "unipile",
-};
 
 export type AutoFollowUpRunSummary = {
   organizations: number;
@@ -355,7 +341,8 @@ async function lastAutoSendAt(accountRef: string): Promise<Date | null> {
 }
 
 async function gapPassed(channel: CrmChannel, accountRef: string, now: Date): Promise<boolean> {
-  const { crmFollowUpGapMinutes } = await channelRules(channel);
+  if (channel !== "email") return false;
+  const { crmFollowUpGapMinutes } = await channelRules("email");
   return followUpGapPassed(await lastAutoSendAt(accountRef), crmFollowUpGapMinutes, now);
 }
 
@@ -374,8 +361,11 @@ type AccountSlot = { ok: false } | { ok: true; afterSend?: () => Promise<void> }
 
 /** Whether the account may send one follow-up now; for a mailbox it also takes the mailbox's turn. */
 async function takeAccountSlot(channel: CrmChannel, accountRef: string, now: Date): Promise<AccountSlot> {
-  if (isMigrationControlPaused(CHANNEL_PAUSE[channel])) return { ok: false };
-  if (!(await isPlatformConnected(PLATFORM[channel]))) return { ok: false };
+  // Only email sends now (LinkedIn and WhatsApp were retired; docs/cleanup-plan.md).
+  const pause = CHANNEL_PAUSE[channel];
+  if (!pause || isMigrationControlPaused(pause)) return { ok: false };
+  // Google only for a Gmail mailbox: an Emailit sender sends without it (send.ts).
+  if (!(await emailitMailboxForAddress(accountRef)) && !(await isPlatformConnected("google"))) return { ok: false };
   if (!(await gapPassed(channel, accountRef, now))) return { ok: false };
 
   if (channel === "email") {
@@ -412,40 +402,10 @@ async function takeAccountSlot(channel: CrmChannel, accountRef: string, now: Dat
     };
   }
 
-  if (channel === "linkedin") {
-    const [account] = await db.select().from(linkedInAccounts)
-      .where(and(inOrg(linkedInAccounts), eq(linkedInAccounts.linkedinId, accountRef))).limit(1);
-    if (!account || account.status !== "CONNECTED") return { ok: false };
-    const { workingHours } = await channelRules("linkedin");
-    return isWithinLinkedinHours(withOrganizationHours(account, workingHours), now) ? { ok: true } : { ok: false };
-  }
-
-  const [number] = await db.select().from(whatsappAccounts)
-    .where(and(inOrg(whatsappAccounts), eq(whatsappAccounts.unipileAccountId, accountRef))).limit(1);
-  if (!number || number.status !== "connected") return { ok: false };
-  const { sendingHours } = await channelRules("whatsapp");
-  return withinCampaignSendingHours(sendingHours, now) ? { ok: true } : { ok: false };
+  return { ok: false };
 }
 
-/**
- * WhatsApp's 10-second gap is shared with campaigns and a person's sends: if
- * one went out moments ago, wait it out and try once more rather than fail
- * the follow-up. Nothing reached WhatsApp on a refusal, so the retry is safe.
- */
-async function deliverAfterSendGap(input: DeliverWhatsappInput) {
-  try {
-    return await deliverWhatsappFromCrm(input);
-  } catch (error) {
-    if (!(error instanceof WhatsappSendRefusedError) || error.reason !== "send_gap") throw error;
-    const waitSeconds = Math.min(30, Math.max(1, error.retryAfterSeconds ?? 10));
-    await new Promise((resolve) => setTimeout(resolve, waitSeconds * 1000));
-    return deliverWhatsappFromCrm(input);
-  }
-}
-
-const sendAutomatically: CrmSendAdapter = (input) => input.channel === "whatsapp"
-  ? sendWhatsappThroughCrm(input, deliverAfterSendGap)
-  : sendThroughCrmProvider(input);
+const sendAutomatically: CrmSendAdapter = sendThroughCrmProvider;
 
 async function runOrganization(summary: AutoFollowUpRunSummary, now: Date, send: CrmSendAdapter): Promise<void> {
   const sendable: AutoFollowUpCandidate[] = [];

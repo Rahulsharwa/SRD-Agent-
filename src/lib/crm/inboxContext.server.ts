@@ -1,8 +1,7 @@
 /**
  * Record-level readers behind ./inboxContext — what any inbox shows once it
  * has mapped its own thread to a CRM conversation. Channel lookups stay with
- * the inbox that owns them (src/lib/linkedin/messages/crmContext.server,
- * src/lib/inbox/crmContext.server); this module never touches a thread table.
+ * the inbox that owns them (src/lib/inbox/crmContext.server); this module never touches a thread table.
  *
  * Kept apart from ./inboxContext so the client-safe module never pulls the
  * postgres driver into the browser bundle.

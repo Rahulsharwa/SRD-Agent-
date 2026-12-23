@@ -510,31 +510,3 @@ export type ColumnDrift = {
   /** Registered fields that no row uses — informational, not an error. */
   unusedKeys: string[];
 };
-
-/**
- * Compares the current organization's registry against the keys its rows
- * actually carry in `custom`. (scripts/check-lead-column-drift.ts does the
- * same across every organization, plus the stray-physical-column check.)
- */
-export async function checkDrift(): Promise<ColumnDrift[]> {
-  const registered = await listColumns(undefined, { includeArchived: true });
-  const out: ColumnDrift[] = [];
-
-  for (const entity of ["person", "company"] as const) {
-    const used = await db.execute<{ key: string }>(
-      sql`SELECT DISTINCT jsonb_object_keys(custom) AS key
-          FROM ${sql.identifier(TABLE_FOR_ENTITY[entity])}
-          WHERE organization_id = ${currentOrganizationId()}`,
-    );
-    const usedKeys = new Set(used.map((r) => r.key));
-    const registeredKeys = new Set(registered.filter((c) => c.entity === entity && !c.isCore).map((c) => c.key));
-
-    out.push({
-      entity,
-      unregisteredKeys: [...usedKeys].filter((k) => !registeredKeys.has(k)).sort(),
-      unusedKeys: [...registeredKeys].filter((k) => !usedKeys.has(k)).sort(),
-    });
-  }
-
-  return out;
-}

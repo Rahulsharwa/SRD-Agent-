@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { authMailer } from "./email";
+import { authEmail, authMailer } from "./email";
 
 describe("authMailer", () => {
   test("Emailit when its key is set, even beside Resend", () => {
@@ -11,5 +11,22 @@ describe("authMailer", () => {
   });
   test("none: emails are logged", () => {
     expect(authMailer({})).toBeNull();
+  });
+});
+
+describe("authEmail branding", () => {
+  const base = { to: "a@example.test", subject: "S", intro: "Hello", action: "Go", url: "https://app.example.test/x" };
+
+  test("carries the brand it is given, escaped", () => {
+    const email = authEmail({ ...base, brand: { name: "Acme <Growth>" } });
+    expect(email.html).toContain("Acme &lt;Growth&gt;");
+    expect(email.html).not.toContain("Acme <Growth>");
+    expect(email.html).not.toMatch(/agentsdr|kandid/i);
+  });
+
+  test("the button takes a valid brand colour, else the default", () => {
+    expect(authEmail({ ...base, brand: { name: "A", primaryColor: "#1f4fd8" } }).html).toContain("background:#1f4fd8");
+    expect(authEmail({ ...base, brand: { name: "A", primaryColor: "red;x:y" } }).html).toContain("background:#335cff");
+    expect(authEmail({ ...base, brand: { name: "A" } }).html).toContain("background:#335cff");
   });
 });

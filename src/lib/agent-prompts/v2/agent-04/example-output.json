@@ -1,0 +1,125 @@
+{
+  "schema_version": "2.0",
+  "agent": 4,
+  "identity": {
+    "workspace_id": "example-workspace",
+    "campaign_id": "example-campaign",
+    "enrollment_id": "example-enrollment",
+    "person_id": "example-person",
+    "client_name": "Sanjana Verma",
+    "designation": "Sr Executive - L&D",
+    "company_name": "Emerson Innovation Center"
+  },
+  "campaign": {
+    "campaign_type": "Corporate Outreach",
+    "campaign_name": "Technical L&D outreach",
+    "event_name": null,
+    "occasion_name": null
+  },
+  "action": "draft_reply",
+  "reason_code": "RESPOND_TO_INCUMBENT_PREVIEW",
+  "review_required": true,
+  "history_draft": {
+    "Email_Type": "Reply",
+    "Sequence": null,
+    "To": null,
+    "Subject": "Re: Sanjana, technical learning at Emerson",
+    "Body_Text": "Dear Sanjana,\n\nThat makes sense. Your internal trainers could keep their existing exercises.\n\nThe additional idea is to record which steps a learner completes independently and which need coaching. Does your current assessment already capture that distinction?\n\nAll the best,\n\nTeam ProTechSavvy\nwww.protechsavvy.com\n\nReply stop to end follow-ups.",
+    "Body_HTML": "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;border-collapse:collapse;\"><tr><td align=\"center\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;max-width:600px;border-collapse:collapse;\"><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\">Dear Sanjana,</td></tr><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\">That makes sense. Your internal trainers could keep their existing exercises.</td></tr><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\">The additional idea is to record which steps a learner completes independently and which need coaching. Does your current assessment already capture that distinction?</td></tr><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\">All the best,</td></tr><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\">Team ProTechSavvy<br>www.protechsavvy.com</td></tr><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\">Reply stop to end follow-ups.</td></tr></table></td></tr></table>",
+    "Thread_ID": "sim-thread",
+    "In_Reply_To": "<sim-reply@example.invalid>",
+    "References": [
+      "<sim-1@example.invalid>",
+      "<sim-reply@example.invalid>"
+    ]
+  },
+  "sales_intelligence": {
+    "outreach_approach": "Consultative selling",
+    "why_this_person": "The supplied L&D role is relevant to corporate learning.",
+    "why_now": "The buyer asked what would be additional.",
+    "why_this_email": "Answers the question about internal training before asking whether the method overlaps.",
+    "subject_reason": "Retains the original thread.",
+    "personalisation_reason": "Responds to the exact supplied simulated inbound.",
+    "cta_reason": "Tests overlap in one question.",
+    "alternative_considered": "Do not diagnose a problem or suggest replacement.",
+    "new_value": "Independent versus coached steps.",
+    "techniques_used": [
+      {
+        "technique_id": "22",
+        "technique": "Active listening",
+        "reason": "Directly acknowledges the existing trainers.",
+        "location": "Opening",
+        "email_excerpt": "Your internal trainers could keep their existing exercises.",
+        "evidence_ids": [
+          "sim-inbound-1"
+        ]
+      },
+      {
+        "technique_id": "21",
+        "technique": "Objection reframing",
+        "reason": "Offers a complementary review method.",
+        "location": "Body",
+        "email_excerpt": "record which steps a learner completes independently and which need coaching.",
+        "evidence_ids": [
+          "A1",
+          "sim-inbound-1"
+        ]
+      },
+      {
+        "technique_id": "27",
+        "technique": "Consultative/discovery-led selling",
+        "reason": "Checks overlap without assuming need.",
+        "location": "CTA",
+        "email_excerpt": "Does your current assessment already capture that distinction?",
+        "evidence_ids": [
+          "sim-inbound-1"
+        ]
+      },
+      {
+        "technique_id": "23",
+        "technique": "Reply-intent classification",
+        "reason": "Classifies the incumbent/internal team objection.",
+        "location": "reply_intelligence.primary_intent",
+        "email_excerpt": null,
+        "evidence_ids": [
+          "sim-inbound-1"
+        ]
+      }
+    ],
+    "evidence_ids": [
+      "A1",
+      "sim-inbound-1"
+    ],
+    "hypotheses": [],
+    "plan_changes": []
+  },
+  "reply_intelligence": {
+    "inbound_event_id": "sim-inbound-1",
+    "primary_intent": "internal_team",
+    "secondary_intents": [
+      "request_details"
+    ],
+    "buyer_request": "Explain what the approach would add to existing internal training.",
+    "questions_answered": [
+      "What would this add?"
+    ],
+    "qualification": {
+      "need": null,
+      "authority": null,
+      "budget": null,
+      "timing": null,
+      "success_metric": null,
+      "procurement_process": null
+    },
+    "pause_sequence": true,
+    "suppression_scope": "none",
+    "meeting_status": "none",
+    "calendar_request": null
+  },
+  "next_action": {
+    "action": "await_approval",
+    "sequence_complete": false,
+    "due_at": null,
+    "reason": "Simulated preview only; keep cold sequence paused."
+  }
+}

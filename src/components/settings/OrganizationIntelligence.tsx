@@ -159,7 +159,7 @@ export function OrganizationIntelligence({ current, revisions, organizationName 
               <button className={buttonClass} type="button" disabled={!companyWebsite} onClick={() => void analyze()}>
                 <RiSearchLine aria-hidden />{busy === "analysis" ? "Analysing…" : "Analyse company website"}
               </button>
-              <Link href="/settings/ai" className="text-label-sm text-primary-base hover:underline">Open AI provider settings</Link>
+              <Link href="/settings/ai" className="relative text-label-sm text-primary-base after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] hover:underline">Open AI provider settings</Link>
             </div>
           </section>
         )}

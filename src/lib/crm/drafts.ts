@@ -47,6 +47,17 @@ import {
 import { assertCurrentCrmContext } from "./stateMachine";
 import { emailitReplyContext } from "@/lib/outreach/emailit/replyContext";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
+import { isSuppressed, suppressEmailOutreachInTransaction } from "@/lib/outreach/suppression";
+import { SchedulingError } from "@/lib/scheduling/adapters";
+import { fallbackDraftIssues, planV2Reply, v2ReplyGuard, type ReplyPlan } from "@/lib/outreach/v2/reply";
+import {
+  buildV2ReplyRecord, pendingBooking, runV2CalendarOperation, runV2ReplyAgent, v2ReplyScope,
+  type V2ReplyContext, type V2ReplyScope,
+} from "@/lib/outreach/v2/reply.server";
+import { storableV2Output } from "@/lib/outreach/v2/persist";
+import type { V2RunResult } from "@/lib/outreach/v2/engine.server";
+import type { Eligibility } from "@/lib/outreach/v2/actions";
+import { setPersonDoNotContactInTransaction } from "./policies";
 
 export type CrmDraft = typeof crmDrafts.$inferSelect;
 
@@ -238,6 +249,7 @@ async function loadDraftContext(
   if (draft && regenerating && !["awaiting_review", "failed"].includes(draft.status)) {
     throw new CrmConflictError(`Cannot regenerate a ${draft.status} draft`);
   }
+  if (draft && v2ClaimHeld(draft)) throw new CrmConflictError("This reply is already being written");
 
   // Where the message goes: a draft already written keeps its conversation; a
   // new one goes on the run's, or for an 'other' step on the person's other
@@ -353,8 +365,11 @@ function draftTrace(prepared: PreparedDraft) {
 async function finishGeneratedDraft(
   prepared: PreparedDraft,
   generated: Awaited<ReturnType<typeof generateCrmDraft>>,
-  /** A person asked for this draft (Regenerate), so it waits for them. */
-  options: { personRequested?: boolean } = {},
+  /**
+   * personRequested: a person asked for this draft (Regenerate), so it waits for them.
+   * forceReview: a V2 reply that may not go out on its own (review, preview, fallback).
+   */
+  options: { personRequested?: boolean; forceReview?: boolean } = {},
 ): Promise<CrmDraft> {
   return withCrmTransaction(async (tx) => {
     const [draft] = await tx.select().from(crmDrafts)
@@ -431,7 +446,7 @@ async function finishGeneratedDraft(
       // behind them); the immediate reply after AUTO_REPLY_HOLD_MS, and only
       // when it answers the latest inbound on a stage that was applied — a
       // classification held for review stays a person's.
-      if (!options.personRequested) {
+      if (!options.personRequested && !options.forceReview) {
         const [scope] = await tx.select({
           stepType: crmSequenceSteps.stepType,
           autoSendFollowUps: crmSequences.autoSendFollowUps,
@@ -491,12 +506,13 @@ async function finishGeneratedDraft(
   });
 }
 
-async function failDraftGeneration(draftId: string, error: unknown): Promise<void> {
+/** Fails the draft's generation; a revision a newer run took over is left to that run. */
+async function failDraftGeneration(draftId: string, error: unknown, revision?: number): Promise<void> {
   const message = error instanceof Error ? error.message : String(error);
   await withCrmTransaction(async (tx) => {
     const [draft] = await tx.select().from(crmDrafts)
       .where(and(draftInOrg(), eq(crmDrafts.id, draftId))).limit(1).for("update");
-    if (!draft || draft.status !== "generating") return;
+    if (!draft || draft.status !== "generating" || (revision !== undefined && draft.revision !== revision)) return;
     const record = await lockCrmRecord(tx, draft.crmRecordId);
     const now = new Date();
     await tx.update(crmDrafts).set({ status: "failed", error: message, updatedAt: now }).where(eq(crmDrafts.id, draft.id));
@@ -511,6 +527,211 @@ async function failDraftGeneration(draftId: string, error: unknown): Promise<voi
       eventType: "draft.failed", actorType: "ai", toData: { draftId: draft.id },
       meta: { error: message }, contextVersion: record.contextVersion,
     });
+  });
+}
+
+/**
+ * Writes a prepared draft. An email reply on a V2 enrollment's thread goes to
+ * Agent 04 (outreach/v2/reply*.ts); everything else to the CRM writer, as before.
+ */
+async function writeDraft(
+  prepared: PreparedDraft,
+  revision: DraftRevisionRequest | null,
+  dependencies: { complete?: DraftCompletion },
+  options: { personRequested?: boolean },
+): Promise<CrmDraft> {
+  const v2 = prepared.draft.channel === "email" && prepared.promptInput.sequenceStep.stepType === "reply" && prepared.draft.replyForMessageId
+    ? await v2ScopeForDraft(prepared) : null;
+  if (!v2) {
+    const generated = await generateCrmDraft({ ...prepared.promptInput, revision, trace: draftTrace(prepared) }, dependencies);
+    return finishGeneratedDraft(prepared, generated, options);
+  }
+  return writeV2Reply(prepared, v2, revision, dependencies, options);
+}
+
+async function v2ScopeForDraft(prepared: PreparedDraft) {
+  const [conversation] = await db.select({ threadId: crmConversations.providerThreadId }).from(crmConversations)
+    .where(and(inOrg(crmConversations), eq(crmConversations.id, prepared.draft.conversationId))).limit(1);
+  const scope = prepared.promptInput.person.id ? await v2ReplyScope(prepared.promptInput.person.id, conversation?.threadId ?? null) : null;
+  return scope ? { scope, threadId: conversation?.threadId ?? null } : null;
+}
+
+/** A V2 reply run holds this draft (claimed under three minutes ago): no second run may take it over. */
+const V2_CLAIM_MS = 3 * 60_000;
+function v2ClaimHeld(draft: Pick<CrmDraft, "status" | "response">) {
+  const at = (draft.response as { v2Claim?: { at?: string } } | null)?.v2Claim?.at;
+  return draft.status === "generating" && Boolean(at) && Date.now() - Date.parse(at!) < V2_CLAIM_MS;
+}
+
+/** The most rounds a reply may take: one calendar operation, then the reply about it. */
+const V2_REPLY_ROUNDS = 2;
+
+/**
+ * Agent 04 on one inbound. The shared guards run first (no model, no draft
+ * for an opted-out, suppressed or blocked person); then the agent decides
+ * and planV2Reply says what that decision may do. A calendar operation runs
+ * through the gateway and the agent is asked once more with the result. Any
+ * failure of the agent falls back to the CRM writer, held for review.
+ */
+async function writeV2Reply(
+  prepared: PreparedDraft,
+  v2: { scope: V2ReplyScope; threadId: string | null },
+  revision: DraftRevisionRequest | null,
+  dependencies: { complete?: DraftCompletion },
+  options: { personRequested?: boolean },
+): Promise<CrmDraft> {
+  const personId = v2.scope.personId;
+  const email = prepared.promptInput.person.email ?? null;
+  const [inbound] = await db.select({ bodyText: crmConversationMessages.bodyText }).from(crmConversationMessages)
+    .where(eq(crmConversationMessages.id, prepared.draft.replyForMessageId!)).limit(1);
+  const guard = v2ReplyGuard({
+    doNotContact: await isPersonDoNotContact(db, personId),
+    addressSuppressed: email ? await isSuppressed(email) : false,
+    enrollmentStatus: v2.scope.enrollmentStatus,
+    latestText: inbound?.bodyText ?? null,
+  });
+  if (guard) {
+    return settleV2Decision(prepared, guard === "opt_out" ? { kind: "suppress" } : { kind: "review", reason: `blocked before the agent: ${guard}` },
+      null, null, { guard });
+  }
+
+  const load = () => buildV2ReplyRecord({ scope: v2.scope, recordId: prepared.draft.crmRecordId, conversationId: prepared.draft.conversationId,
+    threadId: v2.threadId, inboundMessageId: prepared.draft.replyForMessageId!, feedback: revision?.reviewerFeedback ?? null });
+  let context: V2ReplyContext;
+  try {
+    context = await load();
+  } catch (error) {
+    return writeV2Fallback(prepared, null, revision, dependencies, error);
+  }
+  if (await pendingBooking(prepared.draft.crmRecordId)) {
+    return settleV2Decision(prepared, { kind: "review", reason: "A booking awaits the provider's confirmation; reconcile it first." }, null, context, {});
+  }
+  // One agent run per inbound: claim this revision. A run that took the draft over while we
+  // prepared wins (our claim finds a newer revision); one that comes later is refused at
+  // prepare while our claim is fresh (v2ClaimHeld).
+  const claimed = await db.update(crmDrafts).set({ response: { v2Claim: { at: new Date().toISOString() } }, updatedAt: new Date() })
+    .where(and(draftInOrg(), eq(crmDrafts.id, prepared.draft.id), eq(crmDrafts.status, "generating"), eq(crmDrafts.revision, prepared.draft.revision)))
+    .returning({ id: crmDrafts.id });
+  if (!claimed.length) throw new CrmConflictError("Draft generation was superseded by a newer revision");
+  for (let round = 0; round < V2_REPLY_ROUNDS; round += 1) {
+    let result: V2RunResult;
+    try {
+      result = await runV2ReplyAgent(context, personId);
+    } catch (error) {
+      return writeV2Fallback(prepared, context, revision, dependencies, error);
+    }
+    const { plan, eligibility } = planV2Reply(result.output, context.record, { automaticBooking: context.automaticBooking, proposal: context.proposal, now: new Date() });
+    if (plan.kind !== "availability" && plan.kind !== "book" && plan.kind !== "cancel") {
+      return settleV2Decision(prepared, plan, result, context, { eligibility, options });
+    }
+    if (round === V2_REPLY_ROUNDS - 1) {
+      return settleV2Decision(prepared, { kind: "review", reason: `${plan.kind} asked for twice on one reply` }, result, context, { eligibility });
+    }
+    try {
+      const refused = await runV2CalendarOperation(plan, { recordId: prepared.draft.crmRecordId, leadId: v2.scope.leadId, timezone: context.record.campaign.timezone });
+      if (refused) return settleV2Decision(prepared, { kind: "review", reason: refused }, result, context, { eligibility });
+    } catch (error) {
+      const reason = error instanceof SchedulingError ? error.message : "The calendar operation failed.";
+      return settleV2Decision(prepared, { kind: "review", reason }, result, context, { eligibility });
+    }
+    context = await load();
+    if (plan.kind === "book" && context.record.calendar?.callback_status !== "confirmed") {
+      return settleV2Decision(prepared, { kind: "review", reason: "The booking is not yet confirmed by the provider." }, result, context, { eligibility });
+    }
+  }
+  throw new Error("unreachable");
+}
+
+/**
+ * The CRM writer standing in for Agent 04. It never bypasses V2's rules: the
+ * guards already ran, the draft must pass the same booking and recipient
+ * checks, and it always waits for a person (no automatic send), marked
+ * fallback in the draft's response.
+ */
+async function writeV2Fallback(
+  prepared: PreparedDraft,
+  context: V2ReplyContext | null,
+  revision: DraftRevisionRequest | null,
+  dependencies: { complete?: DraftCompletion },
+  agentError: unknown,
+): Promise<CrmDraft> {
+  const reason = agentError instanceof Error ? agentError.message : String(agentError);
+  console.warn(`[crm] V2 reply agent failed for draft ${prepared.draft.id}; using the CRM writer: ${reason}`);
+  const generated = await generateCrmDraft({ ...prepared.promptInput, revision, trace: draftTrace(prepared) }, dependencies);
+  const record = context?.record ?? { person: { email: prepared.promptInput.person.email ?? null }, calendar: null };
+  const issues = fallbackDraftIssues({ subject: generated.subject, bodyText: generated.bodyText, toEmail: generated.addressTo ?? null },
+    record as never, context?.conversationAddresses ?? []);
+  if (issues.length) throw new Error(`The fallback reply failed the V2 checks: ${issues.join(" ")}`);
+  return finishGeneratedDraft(prepared, {
+    ...generated,
+    response: { ...(generated.response && typeof generated.response === "object" ? generated.response as Record<string, unknown> : {}),
+      v2: { fallback: true, agentError: reason.slice(0, 500) } },
+  }, { forceReview: true });
+}
+
+/** Applies a V2 reply decision: a draft, a protective action, a deferral, a close, or a person's review. */
+async function settleV2Decision(
+  prepared: PreparedDraft,
+  plan: ReplyPlan,
+  result: V2RunResult | null,
+  context: V2ReplyContext | null,
+  extra: { eligibility?: Eligibility; options?: { personRequested?: boolean }; guard?: string },
+): Promise<CrmDraft> {
+  const stored = result ? { ...storableV2Output(result.output), warnings: result.warnings, eligibility: extra.eligibility ?? null, fallback: false } : null;
+  if (plan.kind === "draft" && result?.output.history_draft) {
+    const draft = result.output.history_draft;
+    return finishGeneratedDraft(prepared, {
+      subject: draft.Subject, bodyText: draft.Body_Text, bodyHtml: null, addressTo: null,
+      provider: "openrouter", model: result.info.model ?? "v2Reply",
+      request: { v2: { agent: "v2Reply", agentPromptVersion: result.info.agentPromptVersion, executionId: result.info.executionId } },
+      response: { v2: stored },
+      usage: undefined, prompt: { snapshot: { knowledge: [] } },
+    } as unknown as Awaited<ReturnType<typeof generateCrmDraft>>, { ...extra.options, forceReview: plan.review });
+  }
+  const now = new Date();
+  return withCrmTransaction(async (tx) => {
+    const [draft] = await tx.select().from(crmDrafts).where(and(draftInOrg(), eq(crmDrafts.id, prepared.draft.id))).limit(1).for("update");
+    if (!draft) throw new CrmNotFoundError("CRM draft", prepared.draft.id);
+    const record = await lockCrmRecord(tx, draft.crmRecordId);
+    if (draft.status !== "generating" || draft.revision !== prepared.draft.revision) throw new CrmConflictError("Draft generation was superseded by a newer revision");
+    const actorRef = result?.info.model ?? "v2Reply";
+    const decision = { action: result?.output.action ?? null, reasonCode: result?.output.reason_code ?? null, plan: plan.kind, guard: extra.guard ?? null };
+    const response = { v2: stored, decision };
+    if (plan.kind === "suppress") {
+      await tx.update(crmDrafts).set({ status: "discarded", response, error: null, updatedAt: now }).where(eq(crmDrafts.id, draft.id));
+      await setPersonDoNotContactInTransaction(tx, {
+        personId: record.personId, reason: "The person asked to stop (reply agent)", source: "inbound_request", actorType: "ai", actorRef,
+        suppressionReason: result?.output.reply_intelligence?.primary_intent === "spam_complaint" ? "complaint" : "unsubscribed", suppressionSource: "v2_reply",
+      });
+    } else if (plan.kind === "block_address") {
+      await tx.update(crmDrafts).set({ status: "discarded", response, error: null, updatedAt: now }).where(eq(crmDrafts.id, draft.id));
+      const email = prepared.promptInput.person.email;
+      if (email) await suppressEmailOutreachInTransaction(tx, email, "bounced", "Hard bounce (reply agent)", "bounced", { scope: "address", personId: record.personId, source: "v2_reply" });
+      await tx.update(crmRecords).set({ workflowState: "idle", nextActionAt: null, updatedAt: now }).where(eq(crmRecords.id, record.id));
+    } else if (plan.kind === "defer" || plan.kind === "close") {
+      await tx.update(crmDrafts).set({ status: "discarded", response, error: null, updatedAt: now }).where(eq(crmDrafts.id, draft.id));
+      if (draft.sequenceStepRunId) {
+        await tx.update(crmSequenceStepRuns).set({ status: "skipped", lastError: null, updatedAt: now }).where(eq(crmSequenceStepRuns.id, draft.sequenceStepRunId));
+      }
+      await tx.update(crmRecords).set(plan.kind === "defer"
+        ? { workflowState: "waiting", nextActionAt: plan.until, updatedAt: now }
+        : { workflowState: "idle", nextActionAt: null, updatedAt: now }).where(eq(crmRecords.id, record.id));
+    } else {
+      // A person's: the draft carries why, and the record is in Action required.
+      const reason = plan.kind === "review" ? plan.reason : "The reply agent returned no usable draft.";
+      await tx.update(crmDrafts).set({ status: "failed", response, error: `Needs a person: ${reason}`.slice(0, 1000), updatedAt: now }).where(eq(crmDrafts.id, draft.id));
+      if (draft.sequenceStepRunId) {
+        await tx.update(crmSequenceStepRuns).set({ status: "failed", lastError: reason.slice(0, 1000), updatedAt: now }).where(eq(crmSequenceStepRuns.id, draft.sequenceStepRunId));
+      }
+      await tx.update(crmRecords).set({ workflowState: "action_required", nextActionAt: now, updatedAt: now }).where(eq(crmRecords.id, record.id));
+    }
+    await appendCrmEvent(tx, {
+      personId: record.personId, crmRecordId: record.id, pipelineId: record.pipelineId, eventType: "draft.v2_decision", actorType: "ai", actorRef,
+      toData: { draftId: draft.id, ...decision, ...(plan.kind === "defer" ? { until: plan.until.toISOString() } : {}) },
+      meta: context ? { mode: context.record.context.mode } : {}, contextVersion: record.contextVersion,
+    });
+    const [updated] = await tx.select().from(crmDrafts).where(eq(crmDrafts.id, draft.id)).limit(1);
+    return updated!;
   });
 }
 
@@ -597,6 +818,7 @@ async function loadFallbackDraftContext(
     .for("update");
 
   let draft: CrmDraft | undefined;
+  if (existing && v2ClaimHeld(existing)) throw new CrmConflictError("This reply is already being written");
   if (existing) {
     [draft] = await tx.update(crmDrafts).set({
       status: "generating",
@@ -660,10 +882,9 @@ export async function generateFallbackDraft(
   const prepared = await withCrmTransaction((tx) => loadFallbackDraftContext(tx, recordId, scheduled));
   if (!prepared) return null;
   try {
-    const generated = await generateCrmDraft({ ...prepared.promptInput, revision, trace: draftTrace(prepared) }, dependencies);
-    return await finishGeneratedDraft(prepared, generated);
+    return await writeDraft(prepared, revision, dependencies, {});
   } catch (error) {
-    await failDraftGeneration(prepared.draft.id, error);
+    await failDraftGeneration(prepared.draft.id, error, prepared.draft.revision);
     throw error;
   }
 }
@@ -703,10 +924,9 @@ export async function generateDraftForStep(
   await seedWritingPlaybook();
   const prepared = await withCrmTransaction((tx) => loadDraftContext(tx, stepRunId, regenerating));
   try {
-    const generated = await generateCrmDraft({ ...prepared.promptInput, revision, trace: draftTrace(prepared) }, dependencies);
-    return await finishGeneratedDraft(prepared, generated, { personRequested: regenerating });
+    return await writeDraft(prepared, revision, dependencies, { personRequested: regenerating });
   } catch (error) {
-    await failDraftGeneration(prepared.draft.id, error);
+    await failDraftGeneration(prepared.draft.id, error, prepared.draft.revision);
     throw error;
   }
 }

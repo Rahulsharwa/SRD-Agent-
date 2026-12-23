@@ -130,6 +130,7 @@ const OWNED_TABLES = [
   "baserow_reconcile_cursors",
   "worker_heartbeats",
   "monitoring_checks",
+  "database_backups",
   // Lead lists and background imports (src/lib/leads/schema.ts; import_runs itself stays out, above)
   "lead_lists",
   "lead_list_memberships",

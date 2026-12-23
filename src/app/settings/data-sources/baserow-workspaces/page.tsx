@@ -15,7 +15,7 @@ export default async function Page() {
   return (
     <SettingsPage
       title="Baserow"
-      description="Connect Baserow, point each AgentSDR workspace at it, and check that its tables match what AgentSDR expects."
+      description="Connect Baserow, point each workspace at it, and check that its tables match what is expected."
     >
       {initial ? <BaserowSettings initial={initial} /> : <Callout tone="info">Only owners and admins can manage Baserow connections and workspaces.</Callout>}
     </SettingsPage>

@@ -1,0 +1,99 @@
+{
+  "schema_version": "2.0",
+  "agent": 2,
+  "identity": {
+    "workspace_id": "example-workspace",
+    "campaign_id": "example-campaign",
+    "enrollment_id": "example-enrollment",
+    "person_id": "example-person",
+    "client_name": "Sanjana Verma",
+    "designation": "Sr Executive - L&D",
+    "company_name": "Emerson Innovation Center"
+  },
+  "campaign": {
+    "campaign_type": "Corporate Outreach",
+    "campaign_name": "Technical L&D outreach",
+    "event_name": null,
+    "occasion_name": null
+  },
+  "action": "draft_initial",
+  "reason_code": "ROLE_BASED_PREVIEW",
+  "review_required": true,
+  "history_draft": {
+    "Email_Type": "Initial Outreach",
+    "Sequence": 0,
+    "To": null,
+    "Subject": "Sanjana, technical learning at Emerson",
+    "Body_Text": "Dear Sanjana,\n\nI know you're busy and receive a lot of messages, so this will only take 60 seconds to read.\n\nI'm reaching out from ProTechSavvy. Given your L&D role at Emerson Innovation Center, I thought a practical approach to technical learning might be relevant.\n\n- Define one real task employees should complete after training.\n- Use hands-on exercises and assess how independently learners complete them.\n\nAre you exploring any project-based technical learning programmes?\n\nI completely understand if you're too busy to respond. Even a one-line reply would be appreciated.\n\nAll the best,\n\nTeam ProTechSavvy\nwww.protechsavvy.com\n\nReply stop to end follow-ups.",
+    "Body_HTML": "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;border-collapse:collapse;\"><tr><td align=\"center\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;max-width:600px;border-collapse:collapse;\"><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\">Dear Sanjana,</td></tr><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\">I know you&#x27;re busy and receive a lot of messages, so this will only take 60 seconds to read.</td></tr><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\">I&#x27;m reaching out from ProTechSavvy. Given your L&amp;D role at Emerson Innovation Center, I thought a practical approach to technical learning might be relevant.</td></tr><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\"><ul style=\"margin:0;padding-left:24px;\"><li>Define one real task employees should complete after training.</li><li>Use hands-on exercises and assess how independently learners complete them.</li></ul></td></tr><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\">Are you exploring any project-based technical learning programmes?</td></tr><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\">I completely understand if you&#x27;re too busy to respond. Even a one-line reply would be appreciated.</td></tr><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\">All the best,</td></tr><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\">Team ProTechSavvy<br>www.protechsavvy.com</td></tr><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\">Reply stop to end follow-ups.</td></tr></table></td></tr></table>",
+    "Thread_ID": null,
+    "In_Reply_To": null,
+    "References": []
+  },
+  "sales_intelligence": {
+    "outreach_approach": "Outcome-Based Selling",
+    "why_this_person": "The supplied L&D role is relevant to corporate learning.",
+    "why_now": "No dated buying signal is verified. The campaign targets an L&D-relevant topic.",
+    "why_this_email": "Connect an L&D role to a practical skills review.",
+    "subject_reason": "Name and purpose identify the topic quickly.",
+    "personalisation_reason": "Uses the supplied L&D context without diagnosing a gap.",
+    "cta_reason": "A brief yes/no or short response is enough.",
+    "alternative_considered": "A stronger research hook needs verified current evidence.",
+    "new_value": "- Define one real task employees should complete after training. - Use hands-on exercises and assess how independently learners complete them.",
+    "techniques_used": [
+      {
+        "technique_id": "10",
+        "technique": "Tactical empathy",
+        "reason": "Acknowledges time respectfully.",
+        "location": "Opening",
+        "email_excerpt": "I know you're busy",
+        "evidence_ids": [
+          "E1"
+        ]
+      },
+      {
+        "technique_id": "19",
+        "technique": "Outcome-based selling",
+        "reason": "Focuses on practical skill application for L&D.",
+        "location": "Bullet list",
+        "email_excerpt": "assess how independently learners complete them",
+        "evidence_ids": [
+          "E1"
+        ]
+      },
+      {
+        "technique_id": "16",
+        "technique": "Micro-commitment",
+        "reason": "Asks a low-effort question.",
+        "location": "CTA",
+        "email_excerpt": "Are you exploring any project-based technical learning programmes?",
+        "evidence_ids": [
+          "E1"
+        ]
+      },
+      {
+        "technique_id": "06",
+        "technique": "Single-opportunity targeting",
+        "reason": "Uses a single technical learning topic.",
+        "location": "Introduction",
+        "email_excerpt": "a practical approach to technical learning",
+        "evidence_ids": [
+          "E1"
+        ]
+      }
+    ],
+    "evidence_ids": [
+      "E1"
+    ],
+    "hypotheses": [
+      "Specific learning priorities and attendance remain unconfirmed."
+    ],
+    "plan_changes": []
+  },
+  "next_action": {
+    "action": "await_approval",
+    "sequence_complete": false,
+    "due_at": null,
+    "reason": "Preview only. Recipient address and send eligibility are unverified."
+  }
+}

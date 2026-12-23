@@ -227,9 +227,14 @@ export function baserowClient(origin: string, authInput: BaserowAuth | string, o
       }
       return out.slice(0, limit);
     },
-    /** One page of rows sorted by a field (`-Field` for newest first), for the reconciler. */
-    async rowsSorted(tableId: number, orderBy: string, page = 1, size = 200): Promise<{ count: number; next: string | null; results: BaserowRow[] }> {
-      const query = new URLSearchParams({ user_field_names: "true", page: String(page), size: String(size), order_by: orderBy });
+    /**
+     * One page of rows sorted by a field (`-Field` for newest first), for the reconciler.
+     * `null` keeps Baserow's own order (row order, then id), which is stable. The row id is
+     * not a field: `order_by=id` is refused with ERROR_ORDER_BY_FIELD_NOT_FOUND.
+     */
+    async rowsSorted(tableId: number, orderBy: string | null, page = 1, size = 200): Promise<{ count: number; next: string | null; results: BaserowRow[] }> {
+      const query = new URLSearchParams({ user_field_names: "true", page: String(page), size: String(size) });
+      if (orderBy) query.set("order_by", orderBy);
       return request("GET", `rows/table/${tableId}/?${query}`);
     },
     async row(tableId: number, rowId: number): Promise<BaserowRow> {

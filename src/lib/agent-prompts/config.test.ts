@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { agentIds, agents, promptDraft, requiredPromptSections, starterPrompt, submissionTool } from "./config";
+import { agentIds, agents, legacyAgentIds, promptDraft, requiredPromptSections, starterPrompt, submissionTool } from "./config";
 import { expandPrompt, generatedDraft } from "./preview";
 
 describe("agent prompt configuration", () => {
   test("renders all required sections and one registered submission tool for each role", () => {
     const tools = new Set<string>();
-    for (const id of agentIds) {
+    for (const id of legacyAgentIds) {
       const starter = starterPrompt(id);
       expect(promptDraft.safeParse(starter).success).toBe(true);
       expect(starter.systemPrompt).toContain(submissionTool(id));
@@ -13,6 +13,8 @@ describe("agent prompt configuration", () => {
       tools.add(submissionTool(id));
     }
     expect(tools.size).toBe(5);
+    expect(new Set(agentIds.map(submissionTool)).size).toBe(agentIds.length);
+    expect(submissionTool("followUp")).toBe("submit_follow_up_preview");
   });
 
   test("validates heading order in edited system prompts", () => {

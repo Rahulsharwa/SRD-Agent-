@@ -1,11 +1,14 @@
 import "server-only";
 
 import { and, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
+import { platformCapUsd } from "@/lib/api-usage/budget-config";
+import { budgetStatuses, platformMonthSpend } from "@/lib/api-usage/budgets";
 import { organizations } from "@/lib/auth/schema";
 import { db } from "@/lib/db";
 import { suppressionFreshness } from "@/lib/suppression/freshness.server";
 import { runInOrganization } from "@/lib/tenancy/scope";
 import * as rules from "./rules";
+import { ALERT_INTERVAL_MINUTES, alertEmail } from "./alerts";
 import { CHECKS, type CheckResult } from "./rules";
 import { monitoringChecks, type MonitoringCheckRow } from "./schema";
 
@@ -18,14 +21,15 @@ import { monitoringChecks, type MonitoringCheckRow } from "./schema";
  * for the worse is logged as an alert; Settings → Monitoring shows the rows
  * (the platform operator sees all of them, an organization's admins theirs).
  *
- * Read-only on business data. Not checked here: backups (outside the
- * database) and the tenant isolation test, which gates deployment.
+ * Read-only on business data. Backups are checked from what the database
+ * server's pgBackRest scripts record in database_backups. Not checked here:
+ * the tenant isolation test, which gates deployment.
  */
 
 type Measured = { key: string; organizationId: string | null; result: CheckResult };
 type Count = { organizationId: string; n: number };
 
-const PER_ORG: readonly string[] = [CHECKS.stuckSend.key, CHECKS.uncertainEmails.key, CHECKS.duplicateSend.key, CHECKS.deadLetters.key, CHECKS.freshness.key, CHECKS.backlog.key, CHECKS.credentials.key, CHECKS.rowLimit.key];
+const PER_ORG: readonly string[] = [CHECKS.stuckSend.key, CHECKS.uncertainEmails.key, CHECKS.duplicateSend.key, CHECKS.deadLetters.key, CHECKS.freshness.key, CHECKS.backlog.key, CHECKS.credentials.key, CHECKS.rowLimit.key, CHECKS.spendBudget.key];
 
 export async function runMonitoringChecks(now = new Date()): Promise<{ checked: number; failing: number; alerts: number }> {
   const measured: Measured[] = [];
@@ -109,6 +113,19 @@ export async function runMonitoringChecks(now = new Date()): Promise<{ checked: 
     select organization_id as "organizationId", 'Mailbox: ' || email_address as name from outreach_mailboxes where status = 'failed'`).catch(() => [])) addFailed(row.organizationId, row.name);
   for (const [organizationId, names] of failedCredentials) org(CHECKS.credentials.key, organizationId, rules.credentials(names));
 
+  // API usage budgets, each organization's in its own scope.
+  for (const row of await db.execute<{ organizationId: string }>(sql`
+    select organization_id as "organizationId" from grid_providers where key = 'api-usage-budgets'`)) {
+    const statuses = await runInOrganization(row.organizationId, budgetStatuses).catch(() => null);
+    if (statuses?.length) org(CHECKS.spendBudget.key, row.organizationId, rules.spendBudget(statuses.map((b) => ({
+      name: `${b.period} ${b.scope === "all" ? "total" : b.target} ${b.unit === "credits" ? "credit " : ""}budget`, spent: b.spent, limit: b.limit,
+      refuses: b.action !== "notify", resumed: b.resumed, unit: b.unit ?? "usd",
+    }))));
+  }
+
+  // Platform: model spend against PLATFORM_MONTHLY_AI_CAP_USD.
+  platform(CHECKS.platformCap.key, rules.platformCap(await platformMonthSpend(now), platformCapUsd(process.env.PLATFORM_MONTHLY_AI_CAP_USD)));
+
   // Platform: workers, database.
   const workers = await db.execute<{ worker: string; minutes: number }>(sql`
     select worker, extract(epoch from now() - max(beat_at)) / 60 as minutes from worker_heartbeats
@@ -133,11 +150,29 @@ export async function runMonitoringChecks(now = new Date()): Promise<{ checked: 
     lastFailedAt: wal?.lastFailedAt ? new Date(wal.lastFailedAt) : null, failedCount: wal?.failedCount ?? 0,
   }));
 
+  // Backups and drills the database server recorded (docker/postgres/bin/pgbackrest-record).
+  const [backups] = await db.execute<{ goodAt: Date | null; lastAt: Date | null; lastOk: boolean | null; drillAt: Date | null; drillOk: boolean | null }>(sql`
+    select
+      (select max(finished_at) from database_backups where kind <> 'restore_drill' and ok) as "goodAt",
+      last.finished_at as "lastAt", last.ok as "lastOk", drill.finished_at as "drillAt", drill.ok as "drillOk"
+    from (select 1) as one
+    left join lateral (select finished_at, ok from database_backups where kind <> 'restore_drill' order by finished_at desc limit 1) as last on true
+    left join lateral (select finished_at, ok from database_backups where kind = 'restore_drill' order by finished_at desc limit 1) as drill on true`)
+    .catch(() => [] as never[]);
+  const at = (value: Date | null | undefined) => (value ? new Date(value) : null);
+  platform(CHECKS.backup.key, rules.backup(
+    backups?.goodAt ? { ok: true, finishedAt: new Date(backups.goodAt) } : null,
+    backups?.lastAt ? { ok: Boolean(backups.lastOk), finishedAt: at(backups.lastAt)! } : null,
+    now,
+  ));
+  platform(CHECKS.restoreDrill.key, rules.restoreDrill(backups?.drillAt ? { ok: Boolean(backups.drillOk), finishedAt: at(backups.drillAt)! } : null, now));
+
   return store(measured, now);
 }
 
 async function store(measured: Measured[], now: Date) {
   let alerts = 0;
+  const worsened: Measured[] = [];
   const existing = await db.select().from(monitoringChecks);
   const keyOf = (key: string, organizationId: string | null) => `${key}|${organizationId ?? ""}`;
   const before = new Map(existing.map((row) => [keyOf(row.checkKey, row.organizationId), row]));
@@ -151,10 +186,12 @@ async function store(measured: Measured[], now: Date) {
     const failing = result.status === "warning" || result.status === "critical";
     if (failing && worse(result.status, previous)) {
       alerts += 1;
+      worsened.push({ key, organizationId, result });
       console.error(`[monitoring] ${result.status.toUpperCase()} ${key}${organizationId ? ` org=${organizationId}` : ""}: ${result.message}`);
     }
     await upsert(key, organizationId, result, failing ? (previous?.firstFailedAt ?? now) : null, now);
   }
+  await emailAlerts(worsened);
   // An organization's failing row whose condition cleared (it no longer measures anything) goes back to ok.
   for (const row of existing) {
     if (!row.organizationId || !PER_ORG.includes(row.checkKey) || seen.has(keyOf(row.checkKey, row.organizationId)) || row.status === "ok") continue;
@@ -163,6 +200,44 @@ async function store(measured: Measured[], now: Date) {
   }
   const failing = measured.filter((m) => m.result.status === "warning" || m.result.status === "critical").length;
   return { checked: measured.length, failing, alerts };
+}
+
+/**
+ * One email per worsened check to ALERT_EMAIL_TO, at most once an hour per
+ * check across every organization and instance: the hour is claimed in the
+ * database before sending. Sent through the platform mailer (Emailit or
+ * Resend; the log when neither is set). A failed send is logged, never thrown.
+ */
+async function emailAlerts(worsened: Measured[]) {
+  const to = process.env.ALERT_EMAIL_TO?.trim();
+  if (!to || !worsened.length) return;
+  const byKey = new Map<string, Measured[]>();
+  for (const item of worsened) byKey.set(item.key, [...(byKey.get(item.key) ?? []), item]);
+  const orgIds = [...new Set(worsened.map((w) => w.organizationId).filter((id): id is string => Boolean(id)))];
+  const names = new Map(orgIds.length
+    ? (await db.select({ id: organizations.id, name: organizations.name }).from(organizations).where(inArray(organizations.id, orgIds))).map((o) => [o.id, o.name])
+    : []);
+  const { sendAuthEmail } = await import("@/lib/auth/email");
+  for (const [key, items] of byKey) {
+    // Claim the hour: stamp this check's rows unless one was stamped within it.
+    const claimed = await db.execute<{ id: string }>(sql`
+      update monitoring_checks set last_alerted_at = now()
+      where check_key = ${key}
+        and not exists (select 1 from monitoring_checks recent where recent.check_key = ${key}
+                        and recent.last_alerted_at > now() - make_interval(mins => ${ALERT_INTERVAL_MINUTES}))
+      returning id`);
+    if (!claimed.length) continue;
+    const label = Object.values(CHECKS).find((c) => c.key === key)?.label ?? key;
+    const email = alertEmail({
+      key, label, appUrl: process.env.NEXT_PUBLIC_APP_URL ?? process.env.APP_URL ?? null,
+      items: items.map((i) => ({ status: i.result.status, message: i.result.message, organization: i.organizationId ? (names.get(i.organizationId) ?? "an organization") : null })),
+    });
+    try {
+      await sendAuthEmail({ to, ...email });
+    } catch (error) {
+      console.error(`[monitoring] alert email for ${key} failed: ${error instanceof Error ? error.message : error}`);
+    }
+  }
 }
 
 const RANK = { ok: 0, unknown: 0, warning: 1, critical: 2 } as const;

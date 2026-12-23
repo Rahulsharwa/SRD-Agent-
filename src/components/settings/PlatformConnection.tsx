@@ -20,16 +20,14 @@ import {
   type PlatformKey,
   type PlatformStatus,
   type SetupStep,
-  type UnipileWebhookRegistration,
 } from "@/lib/platform/catalog";
 import { cn } from "@/utils/cn";
 
 /**
  * One platform integration as its channel's Connection section shows it
- * (Settings → Email / LinkedIn / WhatsApp → Connection): the card with its
+ * (Settings → Email → Connection, Settings → AI provider): the card with its
  * status, Edit and Disconnect, and the guided setup dialog. `note` explains a
- * connection shared with another channel (Unipile powers LinkedIn and
- * WhatsApp).
+ * connection shared with another page.
  *
  * The catalog is imported here rather than passed from the page: it carries
  * functions (keyFile.read), which cannot cross the server/client boundary.
@@ -178,7 +176,6 @@ function PlatformCard({
           </dl>
         )}
 
-        {connected && integration.key === "unipile" && <UnipileWebhooks registration={status?.webhooks ?? null} />}
         {connected && integration.key === "langfuse" && <LangfusePrompts upload={status?.prompts ?? null} />}
         {webhookUrl !== undefined && (
           <section className="flex flex-col gap-1.5 border-t border-stroke-soft-200 pt-3">
@@ -222,130 +219,11 @@ function LangfusePrompts({ upload }: { upload: LangfusePromptUpload | null }) {
       </div>
       <p className="text-paragraph-xs text-text-sub-600">
         {upload?.status === "uploaded"
-          ? `On ${formatVerified(upload.at)} AgentSDR uploaded ${prompts(upload.created)} to this project, labelled production${upload.existing ? `; ${prompts(upload.existing)} were already there and were left as they are` : ""}. Edit them in Langfuse: AgentSDR uses the production version.`
+          ? `On ${formatVerified(upload.at)} the app uploaded ${prompts(upload.created)} to this project, labelled production${upload.existing ? `; ${prompts(upload.existing)} were already there and were left as they are` : ""}. Edit them in Langfuse: the app uses the production version.`
           : upload?.status === "failed"
             ? `${upload.message ?? "Langfuse did not take the prompts."} Edit and save the connection to try again.`
-            : "AgentSDR uploads its prompts when the connection is saved. Edit and save it to upload them."}
+            : "The app uploads its prompts when the connection is saved. Edit and save it to upload them."}
       </p>
-    </section>
-  );
-}
-
-type WebhookSetup = { endpoints: { key: string; label: string; url: string }[] | null; secret: string };
-
-/**
- * Unipile's webhooks, which AgentSDR registers itself on save: whether that
- * worked, a way to run it again, and, on request, the URLs and the secret
- * for registering them by hand.
- */
-function UnipileWebhooks({ registration }: { registration: UnipileWebhookRegistration | null }) {
-  const router = useRouter();
-  const [, startTransition] = useTransition();
-  const [current, setCurrent] = useState(registration);
-  const [registering, setRegistering] = useState(false);
-  const [error, setError] = useState("");
-  const [setup, setSetup] = useState<WebhookSetup | null>(null);
-  const [loadingSetup, setLoadingSetup] = useState(false);
-  const [secretShown, setSecretShown] = useState(false);
-
-  async function register() {
-    setRegistering(true);
-    setError("");
-    try {
-      const res = await fetch("/api/settings/integrations/unipile/webhooks", { method: "POST" });
-      const body = (await res.json().catch(() => null)) as (UnipileWebhookRegistration & { error?: string }) | null;
-      if (!res.ok || !body) throw new Error(body?.error || "Could not register the webhooks.");
-      setCurrent(body);
-      startTransition(() => router.refresh());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not register the webhooks.");
-    } finally {
-      setRegistering(false);
-    }
-  }
-
-  async function toggleSetup() {
-    if (setup) {
-      setSetup(null);
-      setSecretShown(false);
-      return;
-    }
-    setLoadingSetup(true);
-    setError("");
-    try {
-      const res = await fetch("/api/settings/integrations/unipile/webhooks", { cache: "no-store" });
-      const body = (await res.json().catch(() => null)) as (WebhookSetup & { error?: string }) | null;
-      if (!res.ok || !body) throw new Error(body?.error || "Could not load the webhook details.");
-      setSetup(body);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load the webhook details.");
-    } finally {
-      setLoadingSetup(false);
-    }
-  }
-
-  const badge =
-    current?.status === "registered"
-      ? { color: "green" as const, text: `${current.items?.length ?? 0} registered` }
-      : current?.status === "failed"
-        ? { color: "red" as const, text: "Registration failed" }
-        : current?.status === "skipped"
-          ? { color: "orange" as const, text: "Not registered" }
-          : { color: "gray" as const, text: "Not registered yet" };
-
-  return (
-    <section className="flex flex-col gap-3 border-t border-stroke-soft-200 pt-3">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h4 className="text-label-sm text-text-strong-950">Webhooks</h4>
-            <Badge.Root size="small" variant="lighter" color={badge.color}>
-              {badge.text}
-            </Badge.Root>
-          </div>
-          <p className="mt-1 text-paragraph-xs text-text-sub-600">
-            {current?.status === "registered"
-              ? `AgentSDR registered them in your Unipile workspace on ${formatVerified(current.at)}, so replies, accepted invitations and WhatsApp messages arrive here.`
-              : current?.message
-                ? current.message
-                : "AgentSDR registers them in your Unipile workspace, so replies, accepted invitations and WhatsApp messages arrive here."}
-          </p>
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Button.Root variant="neutral" mode="ghost" size="small" disabled={loadingSetup} onClick={() => void toggleSetup()}>
-            {setup ? "Hide URLs" : loadingSetup ? "Loading…" : "Show URLs and secret"}
-          </Button.Root>
-          <Button.Root variant="neutral" mode="stroke" size="small" disabled={registering} onClick={() => void register()}>
-            {registering ? "Registering…" : current?.status === "registered" ? "Register again" : "Register webhooks"}
-          </Button.Root>
-        </div>
-      </div>
-
-      {error && <Callout tone="error">{error}</Callout>}
-
-      {setup && (
-        <div className="flex flex-col gap-3 rounded-lg bg-bg-weak-50 p-3">
-          <p className="text-paragraph-xs text-text-sub-600">
-            Only needed to register the webhooks by hand. Each URL is called with the header <code className="font-mono">x-unipile-secret</code> set to the secret below.
-          </p>
-          {setup.endpoints ? (
-            <ul className="flex flex-col gap-2">
-              {setup.endpoints.map((endpoint) => (
-                <li key={endpoint.key} className="flex flex-col gap-1">
-                  <span className="text-label-xs text-text-strong-950">{endpoint.label}</span>
-                  <CopyValue value={endpoint.url} />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-paragraph-xs text-text-sub-600">Set BETTER_AUTH_URL to the app&apos;s public address to get the webhook URLs.</p>
-          )}
-          <div className="flex flex-col gap-1">
-            <span className="text-label-xs text-text-strong-950">Secret</span>
-            <CopyValue value={setup.secret} masked={!secretShown} onToggleMask={() => setSecretShown((shown) => !shown)} />
-          </div>
-        </div>
-      )}
     </section>
   );
 }

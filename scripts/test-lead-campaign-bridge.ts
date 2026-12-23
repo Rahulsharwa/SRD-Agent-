@@ -2,7 +2,7 @@
 // Runs in ORGANIZATION_ID, or the initial organization when it is unset.
 import { eq } from "drizzle-orm";
 import { db } from "../src/lib/db";
-import { campaigns as linkedinCampaigns, leads as linkedinLeads } from "../src/lib/linkedin/schema";
+import { campaigns as linkedinCampaigns, leads as linkedinLeads } from "../src/lib/retired/linkedin";
 import { people } from "../src/lib/leads/schema";
 import { outreachCampaigns, outreachLeads } from "../src/lib/outreach/schema";
 import { upsertPerson } from "../src/lib/leads/records";

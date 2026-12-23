@@ -2,16 +2,8 @@
   "name": "agentsdr",
   "version": "0.4.0",
   "private": true,
-  "description": "Open-source AI sales development platform: lead database, email, LinkedIn and WhatsApp outreach, and an AI-assisted CRM, for teams that self-host.",
+  "description": "Self-hosted, multi-tenant sales development platform: lead database, email outreach, and an AI-assisted CRM, with per-organization branding.",
   "license": "MIT",
-  "homepage": "https://github.com/Kandid-ai/AgentSDR#readme",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/Kandid-ai/AgentSDR.git"
-  },
-  "bugs": {
-    "url": "https://github.com/Kandid-ai/AgentSDR/issues"
-  },
   "engines": {
     "node": ">=20.9.0",
     "bun": ">=1.2.0"
@@ -19,7 +11,7 @@
   "packageManager": "bun@1.3.14",
   "scripts": {
     "dev": "next dev",
-    "build": "bun run package:recorder && next build",
+    "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
@@ -31,26 +23,21 @@
     "db:demo:sync": "bun scripts/db/demo-sync.ts",
     "db:schema:dump": "bun scripts/db/dump-schema.ts",
     "db:check": "bun scripts/check-organization-scope.ts --contract",
+    "db:migrate": "bun scripts/db/migrate.ts",
+    "db:migrate:lint": "bun scripts/db/migrate.ts --lint",
     "preflight:people": "bun --conditions=react-server scripts/preflight-people-migration.ts",
     "postflight:people": "bun --conditions=react-server scripts/verify-people-migration.ts",
     "snapshot:outreach": "bun --conditions=react-server scripts/snapshot-active-outreach.ts",
     "audit:email-people-parity": "bun --conditions=react-server scripts/audit-email-people-parity.ts",
-    "audit:linkedin-people-parity": "bun --conditions=react-server scripts/audit-linkedin-migration-parity.ts",
-    "replay:linkedin-webhooks": "bun --conditions=react-server scripts/replay-linkedin-webhooks.ts",
     "cleanup:crm-identity": "bun scripts/cleanup-crm-identity-exceptions.ts",
-    "resolve:legacy-linkedin": "bun --conditions=react-server scripts/resolve-legacy-linkedin-identifiers.ts",
     "rollback:people": "bun --conditions=react-server scripts/rollback-people-migration.ts",
     "export:people-reconciliation": "bun --conditions=react-server scripts/export-people-migration-reconciliation.ts",
     "rotate:integration-credentials": "bun scripts/rotate-integration-credentials.ts",
     "test:integrations:live": "bun --conditions=react-server scripts/test-integrations-live.ts",
-    "build:recorder": "rm -rf extensions/whatsapp-recorder/dist && bun build extensions/whatsapp-recorder/src/background.ts extensions/whatsapp-recorder/src/wa-hook.ts extensions/whatsapp-recorder/src/wa-agent.ts extensions/whatsapp-recorder/src/bridge.ts extensions/whatsapp-recorder/src/options.ts extensions/whatsapp-recorder/src/update.ts --outdir extensions/whatsapp-recorder/dist --target browser --format iife && cp extensions/whatsapp-recorder/static/* extensions/whatsapp-recorder/dist/",
-    "package:recorder": "bun run build:recorder && bun extensions/whatsapp-recorder/package.ts",
-    "release:prepare": "bun scripts/release/prepare-public-repo.ts"
+    "release:prepare": "bun scripts/release/prepare-public-repo.ts",
+    "qa": "playwright test"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.120.0",
-    "@aws-sdk/client-s3": "^3.1142.0",
-    "@aws-sdk/s3-request-presigner": "^3.1142.0",
     "@better-auth/cimd": "1.7.22",
     "@better-auth/mcp": "1.7.22",
     "@better-auth/oauth-provider": "1.7.22",
@@ -61,7 +48,6 @@
     "@langfuse/otel": "5.14.0",
     "@langfuse/tracing": "5.14.0",
     "@modelcontextprotocol/server": "2.4.0",
-    "@netlify/database": "2.0.4",
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/context-async-hooks": "^2",
     "@opentelemetry/core": "^2",
@@ -76,17 +62,16 @@
     "@radix-ui/react-tabs": "^1.1.21",
     "@radix-ui/react-tooltip": "^1.2.16",
     "@remixicon/react": "4.9.0",
-    "@tiptap/extension-highlight": "^3.29.2",
-    "@tiptap/extension-link": "^3.29.2",
-    "@tiptap/pm": "^3.29.2",
-    "@tiptap/react": "^3.29.2",
-    "@tiptap/starter-kit": "^3.29.2",
+    "@tiptap/extension-highlight": "^3.35.3",
+    "@tiptap/extension-link": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
     "@xyflow/react": "^12.10.2",
     "ag-grid-community": "^36.1.0",
     "ag-grid-react": "^36.1.0",
-    "axios": "^1.19.0",
+    "ajv": "6.15.0",
     "better-auth": "1.7.22",
-    "class-variance-authority": "^0.7.1",
     "clsx": "2.1.1",
     "date-fns": "^4.4.0",
     "date-fns-tz": "^3.2.0",
@@ -94,7 +79,6 @@
     "js-base64": "^3.9.2",
     "libphonenumber-js": "^1.13.14",
     "lodash": "^4.18.1",
-    "lucide-react": "^1.34.0",
     "moment": "^2.30.1",
     "next": "16.4.6",
     "nodemailer": "^10.6.1",
@@ -108,15 +92,13 @@
     "tailwind-merge": "3.6.0",
     "tailwind-variants": "3.3.1",
     "tw-animate-css": "1.4.0",
-    "unipile-node-sdk": "^1.9.3",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4",
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/bun": "^1.4.2",
-    "@types/chrome": "^0.3.4",
-    "@types/lodash": "^4.17.25",
     "@types/node": "^20",
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.20.0",
@@ -125,7 +107,6 @@
     "drizzle-kit": "^0.31.10",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
-    "fflate": "^0.8.3",
     "pg": "^8.21.0",
     "tailwindcss": "^4",
     "typescript": "^5"
@@ -133,5 +114,10 @@
   "trustedDependencies": [
     "sharp",
     "unrs-resolver"
-  ]
+  ],
+  "overrides": {
+    "es-toolkit": "^1.53.1",
+    "prosemirror-view": "^1.45.0",
+    "source-map-js": "^1.3.0"
+  }
 }

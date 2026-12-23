@@ -1,6 +1,6 @@
 /**
  * Adds call_campaigns.status — active or paused, the campaigns list's tabs.
- * Matches src/lib/calls/schema.ts.
+ * Matches src/lib/retired/calls.ts.
  *
  * Run with:  bun run scripts/add-call-campaign-status.ts
  *

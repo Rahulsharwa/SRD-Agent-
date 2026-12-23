@@ -58,7 +58,7 @@ Click **Actions**, then **Use AI**.
 
 ### Cost
 
-Usage is billed by OpenRouter and your model providers on your own keys. AgentSDR doesn't compute a cost for AI columns. The figure shown in the dialog footer, such as "0 / row" for OpenRouter models, is only a display unit. Check your OpenRouter dashboard for real spend, and test on 10 rows first.
+Usage is billed by OpenRouter and your model providers on your own keys. The platform doesn't compute a cost for AI columns. The figure shown in the dialog footer, such as "0 / row" for OpenRouter models, is only a display unit. Check your OpenRouter dashboard for real spend, and test on 10 rows first.
 
 <Note>
 An AI column that was created with an older, non-OpenRouter provider must be re-saved with an OpenRouter model and connection before it runs.
@@ -83,7 +83,7 @@ Click **Save**, or **Save & run** to run it.
 
 ### Secrets: Credential env var
 
-Never paste an API key into a header. Put it in an environment variable on the server, named with the `GRID_HTTP_SECRET_` prefix, and type that variable's **name** into **Credential env var**, for example `GRID_HTTP_SECRET_MY_VENDOR`. When the column runs, AgentSDR reads the variable and sends it as `Authorization: Bearer <secret>`. If the value already starts with `Bearer ` it is sent as is. If you set your own `Authorization` header, yours is kept.
+Never paste an API key into a header. Put it in an environment variable on the server, named with the `GRID_HTTP_SECRET_` prefix, and type that variable's **name** into **Credential env var**, for example `GRID_HTTP_SECRET_MY_VENDOR`. When the column runs, the platform reads the variable and sends it as `Authorization: Bearer <secret>`. If the value already starts with `Bearer ` it is sent as is. If you set your own `Authorization` header, yours is kept.
 
 If the variable isn't set on the server, the cell fails with "Environment variable ... is not set on this server" and isn't retried.
 

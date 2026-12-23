@@ -287,7 +287,7 @@ function StepFrame({
   );
 }
 
-const linkClass = "inline-flex items-center gap-1 rounded text-label-xs text-text-sub-600 underline decoration-stroke-sub-300 underline-offset-2 outline-none transition hover:text-text-strong-950 hover:decoration-text-strong-950 focus-visible:ring-2 focus-visible:ring-primary-base";
+const linkClass = "relative after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] inline-flex items-center gap-1 rounded text-label-xs text-text-sub-600 underline decoration-stroke-sub-300 underline-offset-2 outline-none transition hover:text-text-strong-950 hover:decoration-text-strong-950 focus-visible:ring-2 focus-visible:ring-primary-base";
 
 /** `children`: more of the AI provider page (Langfuse), shown after the steps and above the save bar. */
 export default function ByokSettingsClient({ children }: { children?: React.ReactNode }) {
@@ -444,11 +444,6 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
     updateSettings({ defaultModel: selected ? selected : null });
   }
 
-  function setTranscriptionModel(value: string) {
-    const selected = selectedPairs.find((item) => pairKey(item.provider, item.modelId) === value);
-    updateSettings({ transcriptionModel: selected ? selected : null });
-  }
-
   async function refreshDiscovery() {
     setRefreshing(true);
     setError(null);
@@ -540,7 +535,6 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
 
   const selectedConnection = connections.find((connection) => connection.id === settings.connectionId);
   const stepsDone = [Boolean(selectedConnection), selectedPairs.length > 0, Boolean(settings.defaultModel)];
-  const transcriptionValue = settings.transcriptionModel ? pairKey(settings.transcriptionModel.provider, settings.transcriptionModel.modelId) : "";
   const defaultValue = settings.defaultModel ? pairKey(settings.defaultModel.provider, settings.defaultModel.modelId) : "";
 
   return (
@@ -643,7 +637,7 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
         step={2}
         done={stepsDone[1]}
         title="Model catalogue"
-        description="Selected models are available to AgentSDR. Billing follows the connected account’s OpenRouter settings."
+        description="Selected models are available in the app. Billing follows the connected account’s OpenRouter settings."
         actions={
           <Button.Root type="button" variant="neutral" mode="stroke" size="xsmall" onClick={() => void refreshDiscovery()} disabled={refreshing || !settings.connectionId}>
             <Button.Icon as={refreshing ? RiLoader4Line : RiRefreshLine} className={cn(refreshing && "animate-spin")} />
@@ -706,30 +700,6 @@ export default function ByokSettingsClient({ children }: { children?: React.Reac
             <Select.Content>
               <Select.Item value="">Select a default model</Select.Item>
               {defaultPairs.map((item) => {
-                const provider = catalog.find((candidate) => candidate.slug === item.provider);
-                const model = provider?.models.find((candidate) => candidate.id === item.modelId);
-                return (
-                  <Select.Item key={pairKey(item.provider, item.modelId)} value={pairKey(item.provider, item.modelId)}>
-                    {provider?.name ?? item.provider} · {model?.name ?? item.modelId}
-                  </Select.Item>
-                );
-              })}
-            </Select.Content>
-          </Select.Root>
-        </Field>
-        <Field
-          label="Call transcription model"
-          description="Used to transcribe WhatsApp call recordings. Pick a model that accepts audio (e.g. a Gemini model)."
-          className="mt-4 max-w-xl"
-        >
-          <Select.Root size="small" value={transcriptionValue} onValueChange={(value) => setTranscriptionModel(value)} disabled={!selectedPairs.length && !transcriptionValue}>
-            <Select.Trigger aria-label="Call transcription model">
-              <Select.Value placeholder="Off" />
-            </Select.Trigger>
-            <Select.Content>
-              <Select.Item value="">Off</Select.Item>
-              {selectedPairs.filter((item) => catalog.find((provider) => provider.slug === item.provider)
-                ?.models.find((model) => model.id === item.modelId)?.inputModalities?.includes("audio")).map((item) => {
                 const provider = catalog.find((candidate) => candidate.slug === item.provider);
                 const model = provider?.models.find((candidate) => candidate.id === item.modelId);
                 return (

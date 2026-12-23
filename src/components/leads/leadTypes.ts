@@ -39,10 +39,6 @@ export const PAGE_SIZE = 25;
 export const linkedInPersonHref = (value: string) => (value.startsWith("http") ? value : `https://www.linkedin.com/in/${value}`);
 export const linkedInCompanyHref = (value: string) => (value.startsWith("http") ? value : `https://www.linkedin.com/company/${value}`);
 export const initials = (value: string | null) => (value || "?").split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
-export const dateLabel = (value: string | Date | null | undefined) => (value
-  ? new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(value))
-  : "—");
-
 /** "Oct 3" this year, "Oct 3, 2025" otherwise — for dates inside a table cell. */
 export const shortDate = (value: string | Date | null | undefined) => {
   if (!value) return "—";

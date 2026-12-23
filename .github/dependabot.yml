@@ -1,34 +1,20 @@
+# Dependabot alerts and update PRs are free on private repositories too
+# (CodeQL and dependency review are not; ci.yml runs Trivy and Semgrep).
 version: 2
 updates:
-  - package-ecosystem: npm
+  - package-ecosystem: bun
     directory: /
     schedule:
       interval: weekly
-      day: monday
     open-pull-requests-limit: 5
     groups:
-      # One PR for routine minor/patch bumps instead of dozens.
       minor-and-patch:
-        update-types: ["minor", "patch"]
-    commit-message:
-      prefix: "Deps"
-    labels: ["dependencies"]
-
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: monthly
-    groups:
-      actions:
-        patterns: ["*"]
-    commit-message:
-      prefix: "CI"
-    labels: ["dependencies", "ci"]
-
+      interval: weekly
   - package-ecosystem: docker
     directory: /
     schedule:
-      interval: monthly
-    commit-message:
-      prefix: "Docker"
-    labels: ["dependencies"]
+      interval: weekly

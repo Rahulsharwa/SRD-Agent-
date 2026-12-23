@@ -18,7 +18,7 @@ export default function AppearanceSettings() {
 
   return (
     <Frame>
-      <FrameHeader title="Theme" description="How AgentSDR looks on this browser." />
+      <FrameHeader title="Theme" description="How the app looks on this browser." />
       <FramePanel>
         <FieldRow
           label="Colour theme"

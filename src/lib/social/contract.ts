@@ -1,6 +1,6 @@
 /**
  * Social Media: the shapes the API, the UI and the engine share. Client-safe
- * and import-free, like src/lib/calls/contract.ts.
+ * and import-free.
  *
  * Product flow: n8n writes social content to a Baserow table (one row per
  * content item, one caption/hashtags/CTA/media set per platform). AgentSDR

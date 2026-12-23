@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import * as Button from "@/components/alignui/button";
 import * as Input from "@/components/alignui/input";
@@ -18,6 +19,7 @@ function slugify(s: string) {
 export function OrgGeneral() {
   const { org, role, userId, loading, error: loadError, can, reload } = useOrgAccess();
   const dialogs = useDialogs();
+  const router = useRouter();
   const { busy, error, setError, run } = useAsyncAction();
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
@@ -61,6 +63,8 @@ export function OrgGeneral() {
       // standalone /settings page. The sidebar's Better Auth atoms refetch on their own
       // after /organization/update.
       await reload();
+      // The sidebar's logo comes from the server (branding): re-render it in place.
+      router.refresh();
       setSaved(true);
     }
   }
@@ -98,7 +102,7 @@ export function OrgGeneral() {
                 </Input.Wrapper>
               </Input.Root>
             </Field>
-            <Field label="Logo URL" htmlFor="org-logo" optional>
+            <Field label="Logo URL" htmlFor="org-logo" description="An https:// image, shown in place of the built-in icon." optional>
               <Input.Root size="medium">
                 <Input.Wrapper>
                   <Input.Input id="org-logo" type="url" placeholder="https://" value={logo} onChange={(e) => setLogo(e.target.value)} disabled={!canEdit} />
@@ -146,7 +150,7 @@ function OrgGeneralSkeleton() {
           <div className="flex flex-col gap-4">
             <Field label="Name"><Skeleton className="h-10 w-full rounded-10" /></Field>
             <Field label="URL name" description="Lowercase letters, numbers and dashes."><Skeleton className="h-10 w-full rounded-10" /></Field>
-            <Field label="Logo URL"><Skeleton className="h-10 w-full rounded-10" /></Field>
+            <Field label="Logo URL" description="An https:// image, shown in place of the built-in icon."><Skeleton className="h-10 w-full rounded-10" /></Field>
             <div><Skeleton className="h-9 w-32 rounded-lg" /></div>
           </div>
         </FramePanel>

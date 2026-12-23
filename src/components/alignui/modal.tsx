@@ -140,7 +140,7 @@ function Footer({ className, ...rest }: React.ComponentPropsWithoutRef<'div'>) {
   return (
     <div
       className={cn(
-        'flex shrink-0 items-center justify-end gap-3 border-t border-stroke-soft-200 p-5',
+        'flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-stroke-soft-200 p-5',
         className,
       )}
       {...rest}

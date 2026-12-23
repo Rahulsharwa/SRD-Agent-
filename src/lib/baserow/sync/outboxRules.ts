@@ -8,7 +8,6 @@ import type { BaserowOutboxStatus } from "../schema";
  * jitter, a retry budget before `dead_letter`.
  */
 
-export const SYNC_HTTP_TIMEOUT_MS = 20_000;
 export const SYNC_LEASE_MS = 60_000;
 export const SYNC_MAX_ATTEMPTS = 10;
 const BACKOFF_BASE_MS = 2_000;

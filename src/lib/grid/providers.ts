@@ -146,7 +146,3 @@ export async function getIntegrationCredentials(id: string): Promise<Record<stri
   }
   return null;
 }
-
-export async function getIntegrationCredential(id: string): Promise<string | null> {
-  return (await getIntegrationCredentials(id))?.apiKey ?? null;
-}

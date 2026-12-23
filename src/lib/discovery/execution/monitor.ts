@@ -24,11 +24,12 @@ export async function executionMonitor(campaignId: string, executionId?: string)
 
   const [batches, checkpoints, spend, report, keywordProfiles, keywordCounts, signalHire] = await Promise.all([
     selected ? db.execute<Pick<Batch, "id" | "position" | "reference" | "status" | "attempt" | "disposition" | "estimate_micros" | "settled_micros"> & {
-      chunk_size: number | null; profile_cap: number | null; pages: number; saved: number; duplicates: number; invalid: number;
+      chunk_size: number | null; profile_cap: number | null; max_pages: number | null; pages: number; saved: number; duplicates: number; invalid: number;
     }>(sql`
       SELECT b.id, b.position, b.reference, b.status, b.attempt, b.disposition, b.estimate_micros, b.settled_micros,
         (b.candidate->'keyword'->>'resultsPerPage')::int AS chunk_size,
         coalesce(b.candidate->'keyword'->>'maxProfilesPerKeyword', b.candidate->'keyword'->>'maxProfiles')::int AS profile_cap,
+        (b.candidate->'keyword'->>'maxPages')::int AS max_pages,
         stats.pages, stats.saved, stats.duplicates, stats.invalid
       FROM discovery_batches b CROSS JOIN LATERAL (
         SELECT count(*)::int AS pages, coalesce(sum((details->>'saved')::int), 0)::int AS saved,

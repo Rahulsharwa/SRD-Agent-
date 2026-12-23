@@ -198,9 +198,3 @@ export async function operatorOrganizationId(): Promise<string | null> {
     .limit(1);
   return oldest?.id ?? null;
 }
-
-export async function requirePlatformOperator(ctx: Pick<OrgContext, "organizationId" | "roles">): Promise<void> {
-  if (!(await isPlatformOperator(ctx))) {
-    throw new AuthContextError("Only the team running this AgentSDR instance can see system job logs", 403, "FORBIDDEN");
-  }
-}

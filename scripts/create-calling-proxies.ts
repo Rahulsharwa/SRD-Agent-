@@ -2,7 +2,7 @@
  * Cloud calling: creates calling_proxies (the outbound IPs calling numbers
  * use) and adds to calling_stations the assigned proxy, the CloakBrowser
  * fingerprint seed, and the saved-profile columns. Matches
- * src/lib/calls/schema.ts; see src/lib/calls/stationContract.ts.
+ * src/lib/retired/calls.ts; see src/lib/calls/stationContract.ts.
  *
  * Run with:  bun run scripts/create-calling-proxies.ts
  *

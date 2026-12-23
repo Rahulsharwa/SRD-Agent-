@@ -1,23 +1,16 @@
 import { EmailitProvider } from "@/lib/outreach/provider";
 import { emailitMailboxForAddress, findEmailitEnrollment, permittedEmailitRecipient } from "@/lib/outreach/emailit/campaign";
 import { EmailSendError } from "@/lib/outreach/sendErrors";
-import { appendUnsubscribeFooter, unsubscribePostUrl } from "@/lib/outreach/render";
+import { appendUnsubscribeFooter, unsubscribeFooterHtml, unsubscribePostUrl } from "@/lib/outreach/render";
+import { renderV2EmailHtml } from "@/lib/outreach/v2/html";
+import { isV2Campaign } from "@/lib/outreach/v2/version";
 import { renderEmailHtml } from "@/lib/initial-outreach/content";
-import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { inboxContacts, inboxMessages } from "@/lib/inbox/schema";
 import { people } from "@/lib/leads/schema";
-import { connections as linkedinConnections, messages as linkedinMessages } from "@/lib/linkedin/schema";
 import { isPlatformConnected, isPlatformNotConnectedError } from "@/lib/platform/credentials";
 import { sendEmail } from "@/lib/outreach/gmail";
-import { sendMessage as sendLinkedInMessage } from "@/services/unipile.service";
-import {
-  deliverWhatsappFromCrm,
-  WhatsappSendRefusedError,
-  type DeliverWhatsappInput,
-  type DeliverWhatsappResult,
-} from "@/lib/whatsapp/delivery";
-import { whatsappMessages } from "@/lib/whatsapp/schema";
 import { crmChannelSendProvider } from "./channels";
 import { insertConversationMessageInTransaction } from "./conversations";
 import { recordBookingLinkSentInTransaction, resolveBookingLinkInTransaction } from "./bookingLink";
@@ -188,7 +181,9 @@ export const sendThroughCrmProvider: CrmSendAdapter = async (input) => {
       let result: Awaited<ReturnType<typeof EmailitProvider.sendReply>>;
       const text = appendUnsubscribeFooter(input.bodyText, email);
       const original = enrollment.rootSubject || input.subject;
-      const sentEmail = { subject: /^re:/i.test(original) ? original : `Re: ${original}`, text, html: renderEmailHtml(text) };
+      // A V2 campaign's reply carries the package's nested-table HTML, rendered from the approved text (Emailit only).
+      const html = isV2Campaign(enrollment.campaign) ? renderV2EmailHtml(input.bodyText) + unsubscribeFooterHtml(email) : renderEmailHtml(text);
+      const sentEmail = { subject: /^re:/i.test(original) ? original : `Re: ${original}`, text, html };
       try {
         result = await EmailitProvider.sendReply(mailboxId, enrollment.lead.emailitRoute, {
           from: input.accountRef, to: [email], ...sentEmail, inReplyTo: input.inReplyTo, references: input.references,
@@ -226,58 +221,10 @@ export const sendThroughCrmProvider: CrmSendAdapter = async (input) => {
       response: result,
     };
   }
-  if (input.channel === "whatsapp") return sendWhatsappThroughCrm(input);
-  if (!input.providerThreadId) throw new DefiniteCrmSendError("LinkedIn conversation has no chat ID");
-  const messageId = await sendLinkedInMessage(input.providerThreadId, input.bodyText);
-  return {
-    provider: "unipile",
-    providerMessageId: messageId,
-    providerThreadId: input.providerThreadId,
-    rfcMessageId: null,
-    response: { messageId, chatId: input.providerThreadId },
-  };
+  // LinkedIn and WhatsApp were retired (docs/cleanup-plan.md): an old draft on
+  // one of those conversations fails definitely, nothing is sent.
+  throw new DefiniteCrmSendError(`${input.channel} sending was retired; reply by email instead`);
 };
-
-/**
- * The WhatsApp branch of sendThroughCrmProvider, with the delivery injectable
- * for tests. Into the conversation's chat when it has one, else a new chat
- * with the Person's number. A guardrail refusal (warm-up, new-chat cap,
- * spacing, Do Not Contact) is definite: nothing reached WhatsApp, so the
- * draft fails rather than going delivery-uncertain.
- */
-export async function sendWhatsappThroughCrm(
-  input: CrmSendAdapterInput,
-  deliver: (input: DeliverWhatsappInput) => Promise<DeliverWhatsappResult> = deliverWhatsappFromCrm,
-): Promise<NormalizedCrmSendResult> {
-  if (input.channel !== "whatsapp") throw new Error(`Not a WhatsApp send: ${input.channel}`);
-  const phone = input.recipientPhone?.trim() || null;
-  if (!input.providerThreadId && !phone) {
-    throw new DefiniteCrmSendError("The Person has no phone number and the conversation has no WhatsApp chat");
-  }
-  let result: DeliverWhatsappResult;
-  try {
-    result = await deliver({
-      unipileAccountId: input.accountRef,
-      unipileChatId: input.providerThreadId,
-      phone,
-      text: input.bodyText,
-    });
-  } catch (error) {
-    if (error instanceof WhatsappSendRefusedError) throw new DefiniteCrmSendError(error.message);
-    throw error;
-  }
-  return {
-    provider: "unipile",
-    providerMessageId: result.unipileMessageId,
-    providerThreadId: result.unipileChatId,
-    rfcMessageId: null,
-    response: {
-      messageId: result.unipileMessageId,
-      chatId: result.unipileChatId,
-      whatsappMessageId: result.whatsappMessageId,
-    },
-  };
-}
 
 type PreparedSend = {
   attemptId: string;
@@ -463,16 +410,14 @@ async function finishSuccessfulSend(
       .where(and(inOrg(crmConversations), eq(crmConversations.id, draft.conversationId))).limit(1);
     if (!conversation) throw new CrmNotFoundError("CRM conversation", draft.conversationId);
     const now = new Date();
-    // A WhatsApp conversation without a chat yet gets the one the send opened,
-    // so the lead's reply (keyed by chat) lands on this conversation; likewise
-    // an email conversation without a Gmail thread (one a step switched to
+    // An email conversation without a Gmail thread (one a step switched to
     // email opened, stepChannel.ts) gets the thread its first message started,
     // so later sends continue it. Skipped when another conversation already
     // of this person holds that thread, rather than tripping the (channel,
     // account, thread, person) unique index inside this transaction.
     if (
       !conversation.providerThreadId && result.providerThreadId
-      && (conversation.channel === "whatsapp" || conversation.channel === "email")
+      && conversation.channel === "email"
     ) {
       const [holder] = await tx.select({ id: crmConversations.id }).from(crmConversations)
         .where(and(
@@ -512,42 +457,6 @@ async function finishSuccessfulSend(
       },
       sentAt: now,
     });
-    // During pilot/cutover the native LinkedIn inbox remains a read surface.
-    // Mirror confirmed CRM sends into its canonical message store, while CRM
-    // remains the sole workflow/state owner.
-    if (conversation.channel === "linkedin" && conversation.providerThreadId) {
-      const nativeStore = await tx.execute(sql<{ exists: boolean }>`select to_regclass('"Connection"') is not null as exists`);
-      if (nativeStore[0]?.exists) {
-        const [connection] = await tx.select({
-          id: linkedinConnections.id,
-          leadId: linkedinConnections.leadId,
-          organizationId: linkedinConnections.organizationId,
-        }).from(linkedinConnections).where(and(
-          inOrg(linkedinConnections),
-          eq(linkedinConnections.chatId, conversation.providerThreadId),
-        )).limit(1);
-        if (connection) {
-          await tx.insert(linkedinMessages).values({
-            organizationId: connection.organizationId,
-            type: "CUSTOM_SENT",
-            text: prepared.request.bodyText,
-            linkedinMessageId: result.providerMessageId,
-            connectionId: connection.id,
-            leadId: connection.leadId,
-            seen: true,
-            createdAt: now,
-          });
-        }
-      }
-    }
-    // The WhatsApp Messages tab already holds the message (delivery.ts stored
-    // it); link it to its CRM twin so neither side records it twice — the
-    // history backfill (outreachHistory.ts) skips linked rows.
-    const whatsappMessageId = result.response.whatsappMessageId;
-    if (conversation.channel === "whatsapp" && typeof whatsappMessageId === "string") {
-      await tx.update(whatsappMessages).set({ crmConversationMessageId: message.id })
-        .where(and(eq(whatsappMessages.id, whatsappMessageId), isNull(whatsappMessages.crmConversationMessageId)));
-    }
     // The email Master Inbox is a read surface in the same way: it only ever
     // stored inbound Gmail traffic (replyBridge.ts), so a CRM send would
     // otherwise be missing from the thread the operator replied from. Mirror

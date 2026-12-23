@@ -1,24 +1,24 @@
 ---
 title: "Gmail reply sync"
-description: "Set up Google Cloud Pub/Sub so replies to your outreach reach AgentSDR within moments and stop the sequence."
+description: "Set up Google Cloud Pub/Sub so replies to your outreach reach the platform within moments and stop the sequence."
 icon: "inbox"
 ---
 
-Sending email works as soon as [Google Workspace](/integrations/google-workspace) is connected. Replies do not arrive until you also set up Pub/Sub. AgentSDR only learns about new mail when Gmail pushes a notification to it, so without this page, replies are not picked up and a sequence keeps going after someone answers.
+Sending email works as soon as [Google Workspace](/integrations/google-workspace) is connected. Replies do not arrive until you also set up Pub/Sub. The platform only learns about new mail when Gmail pushes a notification to it, so without this page, replies are not picked up and a sequence keeps going after someone answers.
 
 <Info>
 **What you need**
 
 - [Google Workspace](/integrations/google-workspace) already connected, with the same Google Cloud project.
 - Permission to create Pub/Sub topics and edit their access in that project.
-- A public **HTTPS** address for your AgentSDR (your `BETTER_AUTH_URL`) with a valid certificate. A `localhost` install cannot receive pushes.
-- Ability to schedule one daily call to AgentSDR ([Production setup](/self-hosting/production)).
+- A public **HTTPS** address for your workspace (your `BETTER_AUTH_URL`) with a valid certificate. A `localhost` install cannot receive pushes.
+- Ability to schedule one daily call to the platform ([Production setup](/self-hosting/production)).
 - About 15 minutes.
 </Info>
 
 ## Overview
 
-Gmail does not call you when mail arrives, unless you ask it to. AgentSDR asks Gmail to "watch" each connected mailbox's inbox and publish to a Pub/Sub topic. A push subscription forwards each notification to AgentSDR, which fetches the new messages, matches them to the lead and moves the conversation along in the CRM.
+Gmail does not call you when mail arrives, unless you ask it to. The platform asks Gmail to "watch" each connected mailbox's inbox and publish to a Pub/Sub topic. A push subscription forwards each notification to the platform, which fetches the new messages, matches them to the lead and moves the conversation along in the CRM.
 
 ```mermaid
 flowchart LR
@@ -30,7 +30,7 @@ flowchart LR
   F --> G[CRM conversation, sequence stops]
 ```
 
-A Gmail watch expires after about seven days. Google's documentation says to call `watch` at least every 7 days and recommends once a day. AgentSDR does this as part of its daily rollover, which runs inside the app, so there is nothing to schedule (step 5).
+A Gmail watch expires after about seven days. Google's documentation says to call `watch` at least every 7 days and recommends once a day. The platform does this as part of its daily rollover, which runs inside the app, so there is nothing to schedule (step 5).
 
 <Steps>
   <Step title="Create a topic">
@@ -38,7 +38,7 @@ A Gmail watch expires after about seven days. Google's documentation says to cal
 
     The topic's full name is `projects/<project-id>/topics/<topic-id>`, for example `projects/my-project/topics/agentsdr-gmail`. You can copy it from the topic page.
 
-    <Frame caption="The full topic name under the field is what AgentSDR asks for.">
+    <Frame caption="The full topic name under the field is what the platform asks for.">
       <img src="/assets/screenshots/google/pubsub-create-topic.jpg" alt="Pub/Sub Create topic form with a Topic ID filled in" />
     </Frame>
   </Step>
@@ -55,8 +55,8 @@ A Gmail watch expires after about seven days. Google's documentation says to cal
       <img src="/assets/screenshots/google/pubsub-topic-publisher.jpg" alt="Topic Permissions panel listing gmail-api-push@system.gserviceaccount.com under Pub/Sub Publisher" />
     </Frame>
   </Step>
-  <Step title="Save the topic name in AgentSDR">
-    Open **Settings → Email → Connection**, click **Edit** on the **Google Workspace** card and paste the full name into **Gmail Pub/Sub topic**, for example `projects/my-project/topics/agentsdr-gmail`. Leave **Private key** blank to keep the saved key. Click **Save**. AgentSDR refuses a value that does not match `projects/<project>/topics/<topic>`.
+  <Step title="Save the topic name in the platform">
+    Open **Settings → Email → Connection**, click **Edit** on the **Google Workspace** card and paste the full name into **Gmail Pub/Sub topic**, for example `projects/my-project/topics/agentsdr-gmail`. Leave **Private key** blank to keep the saved key. Click **Save**. The platform refuses a value that does not match `projects/<project>/topics/<topic>`.
   </Step>
   <Step title="Create a push subscription">
     Open **Pub/Sub → Subscriptions** and click **Create subscription**. Enter a Subscription ID (for example `agentsdr-gmail-push`), select your topic, and set **Delivery type** to **Push**. In **Endpoint URL** enter:
@@ -67,14 +67,14 @@ A Gmail watch expires after about seven days. Google's documentation says to cal
 
     Replace `<your-domain>` with your public address (the same host as `BETTER_AUTH_URL`). Google requires a publicly reachable HTTPS endpoint with a certificate from a certificate authority. Leave the other options at their defaults and click **Create**.
 
-    There is no secret to add. Pub/Sub push cannot carry one, so the endpoint only acts on addresses that are connected mailboxes in AgentSDR and acknowledges everything else. See [Pub/Sub push docs](https://docs.cloud.google.com/pubsub/docs/create-push-subscription).
+    There is no secret to add. Pub/Sub push cannot carry one, so the endpoint only acts on addresses that are connected mailboxes in the platform and acknowledges everything else. See [Pub/Sub push docs](https://docs.cloud.google.com/pubsub/docs/create-push-subscription).
 
-    <Frame caption="Choose Push and paste your AgentSDR gmail-watch endpoint.">
-      <img src="/assets/screenshots/google/pubsub-push-subscription.jpg" alt="Create subscription form with Push delivery and the AgentSDR endpoint URL" />
+    <Frame caption="Choose Push and paste your workspace gmail-watch endpoint.">
+      <img src="/assets/screenshots/google/pubsub-push-subscription.jpg" alt="Create subscription form with Push delivery and the platform endpoint URL" />
     </Frame>
   </Step>
   <Step title="Register the watch now">
-    AgentSDR renews the watches in its daily rollover (at the start of each organization's day, see Settings, Organization, Defaults), not when you add a mailbox. To register yours right away instead of waiting, call the renewal endpoint once. It needs `OUTREACH_TICK_SECRET` set in the app environment (optional otherwise):
+    The platform renews the watches in its daily rollover (at the start of each organization's day, see Settings, Organization, Defaults), not when you add a mailbox. To register yours right away instead of waiting, call the renewal endpoint once. It needs `OUTREACH_TICK_SECRET` set in the app environment (optional otherwise):
 
     ```bash
     curl -fsS -X POST -H "x-tick-secret: $OUTREACH_TICK_SECRET" "https://<your-domain>/api/outreach/mailboxes/watch"
@@ -118,7 +118,7 @@ A local install (`localhost`) cannot receive pushes, because Google's servers ca
     The watch expired because the daily rollover is not running. Check the app log for `[scheduler]` lines (see [Troubleshooting](/self-hosting/troubleshooting)), and run step 5 once by hand.
   </Accordion>
   <Accordion title="Pub/Sub shows delivery errors or a growing backlog">
-    The endpoint is not reachable over HTTPS, the certificate is invalid, or a firewall blocks Google. Open the URL path from outside your network; a `POST` should answer 200. Note that AgentSDR answers 200 even for pushes it ignores, so only unreachable endpoints cause retries.
+    The endpoint is not reachable over HTTPS, the certificate is invalid, or a firewall blocks Google. Open the URL path from outside your network; a `POST` should answer 200. Note that the platform answers 200 even for pushes it ignores, so only unreachable endpoints cause retries.
   </Accordion>
 </AccordionGroup>
 

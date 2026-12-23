@@ -19,9 +19,6 @@ import { cn } from "@/utils/cn";
  * through the prompt registry and traceGeneration like every model call.
  */
 
-export const AI_ICON = RiSparkling2Fill;
-export const AI_ICON_LINE = RiSparkling2Line;
-
 /** Marks content an AI wrote or decided. `detail` (model, time, reason) shows on hover. */
 export function AiBadge({
   label = "AI",
@@ -160,18 +157,23 @@ export function AiPanel({
   );
 }
 
-/** Shown in place of an AI affordance when no AI provider is connected. */
-export function AiUnavailable({ className, canManage = true }: { className?: string; canManage?: boolean }) {
+/**
+ * Shown in place of an AI affordance the AI cannot serve yet. Without a `gap`
+ * that means no provider is connected; with one it names what is actually
+ * missing (an unpublished agent, a model, the company profile) and its fix.
+ */
+export function AiUnavailable({ className, canManage = true, gap }: { className?: string; canManage?: boolean; gap?: { message: string; href: string; action: string } | null }) {
+  const { message, href, action } = gap ?? { message: "AI needs a connected provider.", href: "/settings/ai", action: "Connect" };
   return (
     <div className={cn("flex items-center gap-2 rounded-lg bg-bg-weak-50 px-3 py-2 text-paragraph-sm text-text-sub-600 ring-1 ring-inset ring-stroke-soft-200", className)}>
       <RiSparkling2Line className="size-4 shrink-0 text-ai-base" aria-hidden="true" />
-      <span className="min-w-0 flex-1">AI needs a connected provider.</span>
+      <span className="min-w-0 flex-1">{message}</span>
       {canManage ? (
-        <Link href="/settings/ai" className="inline-flex shrink-0 items-center gap-0.5 rounded text-label-sm text-primary-base outline-none hover:underline focus-visible:ring-2 focus-visible:ring-primary-base">
-          Connect <RiArrowRightSLine className="size-4" aria-hidden="true" />
+        <Link href={href} className="inline-flex shrink-0 items-center gap-0.5 rounded text-label-sm text-primary-base outline-none hover:underline focus-visible:ring-2 focus-visible:ring-primary-base">
+          {action} <RiArrowRightSLine className="size-4" aria-hidden="true" />
         </Link>
       ) : (
-        <span className="shrink-0 text-paragraph-xs">Ask an admin to connect one.</span>
+        <span className="shrink-0 text-paragraph-xs">Ask an admin to fix this.</span>
       )}
     </div>
   );

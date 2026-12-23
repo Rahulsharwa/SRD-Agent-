@@ -4,9 +4,9 @@ import { draftInOrg } from "./records";
 import { db } from "@/lib/db";
 import { inboxContacts, inboxMessages } from "@/lib/inbox/schema";
 import { companies, people } from "@/lib/leads/schema";
-import { linkedInAccounts, leads as linkedinLeads, messages as linkedinMessages } from "@/lib/linkedin/schema";
+import { linkedInAccounts, leads as linkedinLeads, messages as linkedinMessages } from "@/lib/retired/linkedin";
 import { mailboxes, outreachEmails, outreachLeads } from "@/lib/outreach/schema";
-import { whatsappAccounts } from "@/lib/whatsapp/schema";
+import { whatsappAccounts } from "@/lib/retired/whatsapp";
 import {
   crmClassifications,
   crmConversationMessages,
@@ -38,9 +38,14 @@ import { referralsWithEmailOptions } from "./referrals";
 import type { ReferralSummary } from "./referralTypes";
 import { crmActionableSql, crmActionGroupSql } from "./actionGroups.server";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
-import { callSessions } from "@/lib/calls/schema";
-import { TERMINAL_CALL_STATUSES } from "@/lib/calls/contract";
+import { callSessions } from "@/lib/retired/calls";
+import { TERMINAL_CALL_STATUSES } from "@/lib/retired/callLabels";
 import { isCallFollowUpRecord, lastCallOf, type LastCall } from "./lastCall";
+import { buildLeadProfile } from "./leadProfile";
+import { discoveryCampaigns } from "@/lib/discovery/schema";
+import { discoveryLeads } from "@/lib/discovery/pipeline/schema";
+import { leadResearch } from "@/lib/research/schema";
+import type { ResearchReport } from "@/lib/research/types";
 
 /**
  * LinkedIn outreach predates the CRM: the invitation note, the acceptance
@@ -459,7 +464,7 @@ export async function listCrmActions(input: CrmActionFilters = {}) {
   const lastRunByRecord = new Map(lastRuns.map((row) => [row.recordId, row]));
   const referralByRecord = new Map<string, ReferralSummary>(pendingReferrals.map(({ recordId, ...summary }) => [recordId, summary as ReferralSummary]));
   const dueMeetingByRecord = new Map(dueMeetings.map((row) => [row.recordId, { id: row.id, startAt: row.startAt, endAt: row.endAt }]));
-  // Call-only records (calls/crmFollowUp.ts) have no reply to quote; the row shows the call instead.
+  // Call-only records (retired calling) have no reply to quote; the row shows the call instead.
   const [followUpNotes, lastCalls] = await Promise.all([
     latestFollowUpNotes(rows.map((row) => row.record.id)),
     loadLastCalls(rows.flatMap((row) => isCallFollowUpRecord(row.record) ? [row.record.personId] : [])),
@@ -525,7 +530,7 @@ export async function listCrmActions(input: CrmActionFilters = {}) {
             // A draft written from a scheduled follow-up's note has no step.
             ? draftStep?.stepType === "follow_up" || (followUp && !draft.sequenceStepRunId) ? "Follow-up review" : "Reply review"
             : row.record.nextActionAt && row.record.nextActionAt <= new Date()
-              // Due from WhatsApp Calling (calls/crmFollowUp.ts) — a call-only
+              // Due from WhatsApp Calling (retired calling) — a call-only
               // record, with no reply on it: the rep calls or messages them;
               // there is no draft to review. A WhatsApp reply makes the record
               // inbound-driven, and it is labelled like any other from then on.
@@ -615,7 +620,19 @@ export async function getCrmRecordWorkspace(recordId: string) {
   const referralsRead = db.select().from(crmReferrals)
     .where(and(inOrg(crmReferrals), eq(crmReferrals.crmRecordId, recordId)))
     .orderBy(desc(crmReferrals.createdAt), asc(crmReferrals.id));
-  const [headers, conversations, messages, classifications, events, runs, drafts, stepRuns, citations, attempts, linkedinHistory, linkedinAccounts, emailOutreach, inboxHistory, meetings, referralRows] = await Promise.all([
+  // Who the person is beyond the thread (leadProfile.ts): the newest SignalHire
+  // profile Lead Discovery found for them, and their research report.
+  const discoveryRead = db.select({
+    enrichment: discoveryLeads.enrichment, outreachEmail: discoveryLeads.outreachEmail, verifyStatus: discoveryLeads.verifyStatus,
+    campaign: discoveryCampaigns.name, createdAt: discoveryLeads.createdAt,
+  }).from(discoveryLeads)
+    .leftJoin(discoveryCampaigns, and(eq(discoveryCampaigns.id, discoveryLeads.campaignId), inOrg(discoveryCampaigns)))
+    .where(and(inOrg(discoveryLeads), inArray(discoveryLeads.personId, personIdOfRecord), sql`${discoveryLeads.enrichment} is not null`))
+    .orderBy(desc(discoveryLeads.createdAt)).limit(1);
+  const researchRead = db.select({ report: leadResearch.report, researchedAt: leadResearch.researchedAt }).from(leadResearch)
+    .where(and(inOrg(leadResearch), inArray(leadResearch.personId, personIdOfRecord), sql`${leadResearch.report} is not null`))
+    .orderBy(desc(leadResearch.researchedAt)).limit(1);
+  const [headers, conversations, messages, classifications, events, runs, drafts, stepRuns, citations, attempts, linkedinHistory, linkedinAccounts, emailOutreach, inboxHistory, meetings, referralRows, discoveryRows, researchRows] = await Promise.all([
     db.select({ record: crmRecords, person: people, company: companies, subcategory: crmSubcategories, policy: crmPersonContactPolicies })
       .from(crmRecords)
       .innerJoin(people, eq(people.id, crmRecords.personId))
@@ -701,10 +718,12 @@ export async function getCrmRecordWorkspace(recordId: string) {
       .orderBy(asc(inboxMessages.sentAt)),
     meetingsRead,
     referralsRead,
+    discoveryRead,
+    researchRead,
   ]);
   const header = headers[0];
   if (!header) throw new CrmNotFoundError("CRM record", recordId);
-  // A call-only record (calls/crmFollowUp.ts) follows up a call, not a reply.
+  // A call-only record (retired calling) follows up a call, not a reply.
   const lastCall = isCallFollowUpRecord(header.record)
     ? (await loadLastCalls([header.record.personId])).get(header.record.personId) ?? null
     : null;
@@ -936,6 +955,11 @@ export async function getCrmRecordWorkspace(recordId: string) {
     referrals: await referralsWithEmailOptions(referralRows),
     /** For a call-only record (no reply on any channel): the call it follows up, else null. */
     lastCall,
+    /** The SignalHire profile and research verdict, shaped for the record's details panel; null when there is neither. */
+    profile: buildLeadProfile({
+      discovery: discoveryRows[0] ?? null,
+      research: researchRows[0] ? { report: researchRows[0].report as Partial<ResearchReport> | null, researchedAt: researchRows[0].researchedAt } : null,
+    }),
   };
 }
 

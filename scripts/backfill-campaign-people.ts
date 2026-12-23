@@ -14,7 +14,7 @@
 import { runScriptInOrganization } from "./lib/organization";
 import { db } from "../src/lib/db";
 import { outreachLeads } from "../src/lib/outreach/schema";
-import { leads as linkedinLeads } from "../src/lib/linkedin/schema";
+import { leads as linkedinLeads } from "../src/lib/retired/linkedin";
 import { createProvisionalPerson, enrichPersonById, upsertPerson, withLeadTransaction } from "../src/lib/leads/records";
 import { inferLinkedinApi, legacyPersonIdentityKey, linkedinSourceIdentityKey, normalizeEmail, normalizeLinkedinSlug } from "../src/lib/leads/identity";
 import { mergeLegacyRawRecords, stripLegacyIdentityFields, type LegacyRawRecord } from "../src/lib/leads/legacyRaw";

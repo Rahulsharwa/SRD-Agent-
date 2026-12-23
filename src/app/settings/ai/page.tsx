@@ -18,19 +18,10 @@ export default async function AiSettingsPage() {
           <div>
             <h3 className="text-label-md text-text-strong-950">Prompts and tracing (Langfuse)</h3>
             <p className="mt-1 max-w-2xl text-paragraph-sm text-text-sub-600">
-              Optional, and saved on its own. Connect a Langfuse project to edit the AI&apos;s prompts there and see every AI call it makes. Without it, AI features use the prompts built into AgentSDR and nothing is traced.
+              Optional, and saved on its own. Connect a Langfuse project to edit the AI&apos;s prompts there and see every AI call it makes. Without it, AI features use the prompts built into the app and nothing is traced.
             </p>
           </div>
           <PlatformConnection platformKey="langfuse" status={statuses.find((status) => status.key === "langfuse") ?? null} />
-        </section>
-        <section className="flex flex-col gap-3 pt-4">
-          <div>
-            <h3 className="text-label-md text-text-strong-950">Voice agent (ElevenLabs)</h3>
-            <p className="mt-1 max-w-2xl text-paragraph-sm text-text-sub-600">
-              Optional. Connect ElevenLabs to try its phone agent beside Gemini on an AI campaign (Compare voices). AgentSDR sets up the agent in your ElevenLabs account itself.
-            </p>
-          </div>
-          <PlatformConnection platformKey="elevenlabs" status={statuses.find((status) => status.key === "elevenlabs") ?? null} />
         </section>
       </ByokSettingsClient>
     </SettingsPage>

@@ -7,7 +7,7 @@ import * as Badge from "@/components/alignui/badge";
 import { buttonClass, inputClass, primaryClass } from "@/components/v2/controls";
 import type { ExecutionMonitor } from "@/lib/discovery/execution/monitor";
 import { ProfileList } from "./ProfileList";
-import { batchStatus, isMoving, money, runStatus, runSummary, stopReason } from "./runView";
+import { batchStatus, batchTarget, isMoving, money, runStatus, runSummary, stopReason } from "./runView";
 
 type Action = "approve_signalhire" | "start" | "pause" | "resume" | "cancel" | "retry" | "advance" | "review_identity";
 const POLL_MS = 5_000;
@@ -62,8 +62,9 @@ export function ExecutionPanel({ campaignId, monitor, fixtures, live, canEdit }:
       const response = await fetch(target, action ? {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
       } : undefined);
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Could not load the run.");
+      // A crash before the route's own handler answers with an empty body: report it, not a JSON parse error.
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result) throw new Error(result?.error ?? "Could not load the run. Reload the page and try again.");
       setView(result);
       setSelectedProfiles([]);
       if (action === "start") startKey.current = null;
@@ -131,11 +132,12 @@ export function ExecutionPanel({ campaignId, monitor, fixtures, live, canEdit }:
           {view.batches.map((batch) => {
             const tone = batchStatus(batch.status);
             const why = batch.status === "completed" || batch.status === "failed" ? stopReason(batch.disposition) : null;
+            const target = batchTarget(batch);
             return <li key={batch.id} className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2 text-paragraph-sm sm:grid-cols-[1.5rem_minmax(0,1fr)_auto_auto]">
               <span className="text-right text-paragraph-xs tabular-nums text-text-soft-400">{batch.position}</span>
               <span className="truncate" title={batch.reference ?? undefined}>{keywordLabel(batch.reference)}</span>
               <span className="col-start-2 row-start-2 text-paragraph-xs tabular-nums text-text-sub-600 sm:col-start-3 sm:row-start-1">
-                {batch.pages > 0 ? `${batch.pages} ${batch.pages === 1 ? "page" : "pages"} · ${batch.saved} new` : batch.status === "queued" ? "Not started" : "Page 1"}{why && ` · ${why}`}
+                {batch.pages > 0 ? `${batch.pages} ${batch.pages === 1 ? "page" : "pages"} · ${batch.saved}${target ? " of " + target : ""} new` : batch.status === "queued" ? "Not started" : "Page 1"}{why && ` · ${why}`}
               </span>
               <span className="col-start-3 row-start-1 sm:col-start-4"><Badge.Root variant="lighter" size="medium" color={tone.color}>{tone.label}</Badge.Root></span>
               {controlsShown && (batch.disposition === "ambiguous" || batch.disposition === "insufficient") &&
@@ -200,7 +202,7 @@ export function ExecutionPanel({ campaignId, monitor, fixtures, live, canEdit }:
 }
 
 function intro(mode: string | undefined, live: boolean, ran: boolean) {
-  if (mode === "live" || (!ran && live)) return "Searches Google for LinkedIn profiles through Apify, about 10 a page, one page every few seconds. Each keyword runs to its limit before the next starts, and every new person is saved to People and the CRM.";
+  if (mode === "live" || (!ran && live)) return "Searches Google for LinkedIn profiles through Apify, about 10 a page, one page every few seconds. Each page counts for 10 new people: a keyword keeps searching past people already found until it has pages × 10 new ones (or Google runs out), then the next keyword starts. Every new person is saved to People and the CRM.";
   if (mode === "live_recovery") return "Recovered from verified Apify runs. Profiles are linked to their CRM records.";
   return "Connect Apify (Settings → Integrations) to search live. Fixture runs use sample people and simulated costs.";
 }

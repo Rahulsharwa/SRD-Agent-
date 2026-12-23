@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useRef } from "react";
+import { useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import { RiCloseLine, RiLoader4Line, RiMegaphoneLine } from "@remixicon/react";
 import * as Select from "@/components/alignui/select";
@@ -19,14 +19,6 @@ const PERSON_FIELDS: { key: keyof GridCampaignMapping; label: string }[] = [
   { key: "companyDomain", label: "Company domain" },
 ];
 
-const LINKEDIN_FIELDS: { key: keyof GridCampaignMapping; label: string }[] = [
-  { key: "invitationMessage", label: "Invitation message" },
-  { key: "acceptanceMessage", label: "Acceptance message" },
-  { key: "followUp1Message", label: "Follow-up 1" },
-  { key: "followUp2Message", label: "Follow-up 2" },
-  { key: "followUp3Message", label: "Follow-up 3" },
-];
-
 function normalize(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
@@ -41,11 +33,6 @@ function suggestedMapping(columns: GridColumn[]): GridCampaignMapping {
     title: ["title", "jobtitle", "headline"],
     companyName: ["company", "companyname"],
     companyDomain: ["domain", "companydomain", "website"],
-    invitationMessage: ["invitationmessage", "invitation"],
-    acceptanceMessage: ["acceptancemessage", "acceptance"],
-    followUp1Message: ["followup1", "followup1message"],
-    followUp2Message: ["followup2", "followup2message"],
-    followUp3Message: ["followup3", "followup3message"],
   };
   return Object.fromEntries(Object.entries(aliases).flatMap(([field, names]) => {
     const column = columns.find((candidate) => names.includes(normalize(candidate.name)));
@@ -68,17 +55,14 @@ export default function CreateCampaignFromGridDialog({
   onClose: () => void;
   onCreated: (result: { campaignId: string; channel: GridCampaignChannel; created: number; failed: number }) => void;
 }) {
-  const [channel, setChannel] = useState<GridCampaignChannel>("email");
+  const channel: GridCampaignChannel = "email";
   const [name, setName] = useState("");
   const [mapping, setMapping] = useState<GridCampaignMapping>(() => suggestedMapping(columns));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fields = useMemo(
-    () => channel === "linkedin" ? [...PERSON_FIELDS, ...LINKEDIN_FIELDS] : PERSON_FIELDS,
-    [channel],
-  );
-  const requiredField = channel === "email" ? "email" : "linkedinUrl";
+  const fields = PERSON_FIELDS;
+  const requiredField = "email";
 
   async function create() {
     setBusy(true);
@@ -108,24 +92,13 @@ export default function CreateCampaignFromGridDialog({
       <div ref={dialogRef} {...dialogProps} aria-labelledby="grid-campaign-title" className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl bg-bg-white-0 shadow-regular-md ring-1 ring-stroke-soft-200">
         <div className="flex items-start justify-between border-b border-stroke-soft-200 px-5 py-4">
           <div>
-            <h2 id="grid-campaign-title" className="text-label-md font-semibold text-text-strong-950">Create campaign from selected rows</h2>
+            <h2 id="grid-campaign-title" className="text-label-md font-semibold text-text-strong-950">Create email campaign from selected rows</h2>
             <p className="text-paragraph-sm text-text-sub-600">People are created only after you confirm this mapping.</p>
           </div>
           <button type="button" onClick={onClose} disabled={busy} className="rounded-md p-1 text-text-soft-400 hover:bg-bg-weak-50"><RiCloseLine className="size-4" /></button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          <div className="grid grid-cols-2 gap-3">
-            <label className="text-label-sm text-text-strong-950">Channel
-              <Select.Root size="small" value={channel} onValueChange={(next) => setChannel(next as GridCampaignChannel)}>
-                <Select.Trigger aria-label="Channel" className="mt-1.5 w-full font-normal">
-                  <Select.Value />
-                </Select.Trigger>
-                <Select.Content>
-                  <Select.Item value="email">Email</Select.Item>
-                  <Select.Item value="linkedin">LinkedIn</Select.Item>
-                </Select.Content>
-              </Select.Root>
-            </label>
+          <div className="grid grid-cols-1 gap-3">
             <label className="text-label-sm text-text-strong-950">Campaign name
               <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Q3 outreach" className="mt-1.5 w-full rounded-lg border border-stroke-soft-200 px-3 py-2 font-normal outline-none focus:border-primary-base" />
             </label>

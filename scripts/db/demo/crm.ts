@@ -26,7 +26,7 @@
 
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { whatsappChats, whatsappMessages } from "@/lib/whatsapp/schema";
+import { whatsappChats, whatsappMessages } from "@/lib/retired/whatsapp";
 import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 import { updateCrmAiInstructions } from "@/lib/crm/aiSettings";
 import { createKnowledgeDocument } from "@/lib/crm/knowledge-service";

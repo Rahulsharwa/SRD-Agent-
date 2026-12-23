@@ -1,11 +1,13 @@
 import { drainEmailitJobs, reconcileEmailitCampaignSends } from "./emailit/worker";
 /**
  * In-process replacement for external cron hitting /api/outreach/tick.
- * Safe ONLY because this app always runs as a single long-lived instance
- * (confirmed — no horizontal scaling); with more than one instance this
- * would double-tick and double-send, since nothing here claims a
- * distributed lock. If that ever changes, revert to external cron
- * per-instance or add a DB-based "only one instance runs this" claim.
+ * Safe with more than one instance (a second VM behind the load balancer,
+ * or the overlap of a rolling deploy): every instance may tick, and the
+ * database decides who sends — the mailbox's turn is a compare-and-set on
+ * next_email_time, queue rows are claimed FOR UPDATE SKIP LOCKED, and the
+ * unique (lead, step) claim with its lease version fences the provider call.
+ * scripts/e2e/multi-instance-send.ts proves it with two processes, including
+ * a SIGTERM mid-send.
  *
  * Started once from instrumentation.ts at process boot. This is only the send
  * tick (every TICK_INTERVAL_MS, default 1 min). The daily queue rebuild is
@@ -21,6 +23,7 @@ import { runSchedulerTick } from "./scheduler";
 import { resumeGenerationJobs } from "./intelligence/jobs";
 import { reconcileUnsettledSends } from "./sendReconcile";
 import { beat } from "@/lib/monitoring/heartbeat";
+import { track, unlessShuttingDown } from "@/lib/runtime/shutdown";
 
 const TICK_INTERVAL_MS = Number(process.env.OUTREACH_TICK_INTERVAL_MS ?? 60_000);
 /** Every this many ticks (~15 min), settle sends left without a result (sendReconcile.ts). */
@@ -38,7 +41,7 @@ async function safeTick() {
   tickRunning = true;
   // Bulk email writing and research (ADR-006 §8) run beside the tick, never inside it:
   // this only resumes queued jobs and jobs a stopped process left behind.
-  void resumeGenerationJobs().catch((err: unknown) => console.error("[outreach/internalScheduler] generation jobs:", err));
+  void track(() => resumeGenerationJobs()).catch((err: unknown) => console.error("[outreach/internalScheduler] generation jobs:", err));
   try {
     await drainEmailitJobs();
     const result = await runSchedulerTick();
@@ -68,9 +71,9 @@ export function startInternalOutreachScheduler() {
 
   console.log(`[outreach/internalScheduler] starting — tick every ${TICK_INTERVAL_MS}ms`);
 
-  setInterval(safeTick, TICK_INTERVAL_MS);
+  setInterval(() => void unlessShuttingDown(safeTick), TICK_INTERVAL_MS);
 
   // Fire an initial tick shortly after boot instead of waiting a full
   // interval, so a restart doesn't leave sends idle for up to a minute.
-  setTimeout(safeTick, 5_000);
+  setTimeout(() => void unlessShuttingDown(safeTick), 5_000);
 }

@@ -12,7 +12,7 @@ The inbox fills only while [Google Workspace is connected with a Gmail Pub/Sub t
 
 ## What lands here
 
-When Gmail tells AgentSDR a mailbox has new mail, the message is stored in the inbox. Two kinds of sender are treated differently:
+When Gmail tells the platform a mailbox has new mail, the message is stored in the inbox. Two kinds of sender are treated differently:
 
 - **Someone you have emailed in a campaign.** The message is stored here and also sent to the CRM as a reply from that person. That is what creates work in [Action required](/crm/action-required).
 - **Anyone else.** The message is stored here so you can see it, but it creates no CRM record and no CRM work.
@@ -53,7 +53,6 @@ Press **Show details** for the side panel: the contact, their company, links, an
 For people you have emailed, the reply is passed to the AI CRM. There it is classified, the person's outreach sequences stop, and a reply may be drafted for you.
 
 - The lead's email campaign status becomes **Replied** and their queued emails are removed, so no further follow-ups go out.
-- Any active LinkedIn or WhatsApp campaign enrollment for the same person is stopped too.
 - The reply appears in **Action required**, with a category such as interested, not interested or wrong person.
 - If the CRM drafts an answer, it shows in the thread as an **AI-drafted reply**. Click **Review draft**, edit it if you like, and click **Approve & send**. Choosing **Don't use draft** discards it and returns you to a blank reply. Drafts wait in the **To approve** folder.
 

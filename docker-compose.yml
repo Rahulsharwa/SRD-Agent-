@@ -18,7 +18,7 @@
 # safe: it decrypts every saved integration credential, and a database restored
 # without it cannot read them.
 #
-# Third-party services (Unipile, Google Workspace, Cloudflare R2, OpenRouter, …)
+# Third-party services (Google Workspace, Emailit, Cal.com, OpenRouter, …)
 # are not configured here: you connect them inside the app, per organization.
 
 name: agentsdr
@@ -82,6 +82,8 @@ services:
   app:
     <<: *agentsdr
     restart: unless-stopped
+    # The app drains background work on SIGTERM (up to 45 s) before exiting.
+    stop_grace_period: 60s
     ports:
       - "${PORT:-3000}:3000"
     depends_on:

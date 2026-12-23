@@ -1116,6 +1116,22 @@ table td:nth-child(5) a[href*="linkedin.com/company/"]::after {
     --chart-muted: #3b404b;
     --chart-muted-strong: #717784;
   }
+  /* A fieldset's UA default is min-inline-size: min-content, so one long line
+     inside (a prompt, a URL) widened the whole page instead of wrapping. */
+  fieldset {
+    min-inline-size: 0;
+  }
+}
+
+/* Tailwind's sr-only is position:absolute with no offsets, so it sits at its
+   in-flow x: at the end of a wide table row it escaped a sideways scroller that
+   is not positioned and widened the whole page on a phone. Pinned to the start
+   edge it reads the same and widens nothing. Its vertical position is left
+   alone (a focused sr-only input must not scroll the page to the top).
+   Unlayered, so it applies beside the utility; not-sr-only sets position:static,
+   which ignores it. */
+.sr-only:not(:focus, :focus-within) {
+  inset-inline-start: 0;
 }
 
 /* Keyboard focus, everywhere. An element that sets outline-none must show its
@@ -1126,4 +1142,10 @@ table td:nth-child(5) a[href*="linkedin.com/company/"]::after {
 [class*="outline-none"]:not(input, textarea, select, [contenteditable]):not([class*="focus-visible:ring"], [class*="focus:ring"], [class*="focus-visible:shadow"], [class*="focus:shadow"], [class*="focus-visible:border"], [class*="focus:border"], [class*="focus-visible:outline"]):focus-visible {
   outline: 2px solid var(--color-primary-base);
   outline-offset: 2px;
+}
+
+/* A sideways scroller's faded edges: they show there is more to scroll (the
+   campaign builder's step rail below lg). Functional, not decoration. */
+@utility scroll-fade-x {
+  mask-image: linear-gradient(to right, transparent, #000 1rem, #000 calc(100% - 1rem), transparent);
 }

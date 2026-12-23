@@ -72,7 +72,7 @@ async function main() {
   await handle.read(tag, 0, 16, size - 16);
   await handle.close();
   if (!head.subarray(0, BACKUP_MAGIC.length).equals(BACKUP_MAGIC)) throw new Error("Not an AgentSDR backup (bad header).");
-  const decipher = createDecipheriv("aes-256-gcm", key, head.subarray(BACKUP_MAGIC.length));
+  const decipher = createDecipheriv("aes-256-gcm", key, head.subarray(BACKUP_MAGIC.length), { authTagLength: 16 });
   decipher.setAuthTag(tag);
 
   console.log("2. Restoring into the disposable database");

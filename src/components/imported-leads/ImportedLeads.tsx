@@ -53,7 +53,7 @@ export function ImportedLeads({ queue, canImport, canResearch, viewKey }: {
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({ view: JSON.stringify(view), page: String(page), queue: queue ? "research" : "" });
-    crmRequest<Page>(`${crmApi}?${params}`, { signal: controller.signal })
+    crmRequest<Page>(`${crmApi}?${params}`)
       .then((result) => { if (!controller.signal.aborted) setData(result); })
       .catch((cause) => { if (!controller.signal.aborted) { setError(String(cause.message)); setData(undefined); } })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
@@ -151,7 +151,7 @@ export function ImportedLeads({ queue, canImport, canResearch, viewKey }: {
       </form>
       <div className="grid gap-3 lg:grid-cols-3">
         <details className="space-y-2">
-          <summary className="cursor-pointer text-label-sm">Filters {Object.values(editing.filters).filter(Boolean).length ? `· ${Object.values(editing.filters).filter(Boolean).length}` : ""}</summary>
+          <summary className="cursor-pointer py-1 text-label-sm">Filters {Object.values(editing.filters).filter(Boolean).length ? `· ${Object.values(editing.filters).filter(Boolean).length}` : ""}</summary>
           <div className="grid gap-2 sm:grid-cols-2">
             {filterFields.map((field) => <label className={labelClass} key={field}>{field}
               <input className={inputClass} value={editing.filters[field] ?? ""} maxLength={120} onChange={(event) =>
@@ -160,16 +160,16 @@ export function ImportedLeads({ queue, canImport, canResearch, viewKey }: {
           </div>
         </details>
         <details className="space-y-2">
-          <summary className="cursor-pointer text-label-sm">Visible columns</summary>
+          <summary className="cursor-pointer py-1 text-label-sm">Visible columns</summary>
           <div className="grid grid-cols-2 gap-1 text-paragraph-xs md:grid-cols-3">
-            {crmFields.map((field) => <label className="flex items-center gap-1.5" key={field}>
+            {crmFields.map((field) => <label className="flex min-h-6 items-center gap-1.5" key={field}>
               <input type="checkbox" checked={editing.columns.includes(field)} disabled={editing.columns.length === 1 && editing.columns.includes(field)}
                 onChange={(event) => setEditing({ ...editing, columns: event.target.checked ? [...editing.columns, field] : editing.columns.filter((item) => item !== field) })} />{field}
             </label>)}
           </div>
         </details>
       <details className="space-y-2">
-        <summary className="cursor-pointer text-label-sm">Saved views{saved.length ? ` (${saved.length})` : ""}</summary>
+        <summary className="cursor-pointer py-1 text-label-sm">Saved views{saved.length ? ` (${saved.length})` : ""}</summary>
       <div className="flex flex-wrap items-end gap-3">
         <label className={labelClass}>Saved views
           <select className={inputClass} value={chosen} onChange={(event) => {
@@ -201,7 +201,7 @@ export function ImportedLeads({ queue, canImport, canResearch, viewKey }: {
       {loading && <p role="status" className="text-text-sub-600">Loading leads…</p>}
       {progress && <p role="status">{progress}</p>}
       {deletionNotice && <p role="status">{deletionNotice}</p>}
-      {!!outcomes.length && <details className={panel} open><summary className="cursor-pointer text-label-sm">Bulk operation results</summary>
+      {!!outcomes.length && <details className={panel} open><summary className="cursor-pointer py-1 text-label-sm">Bulk operation results</summary>
         <ul className="mt-2 list-inside list-disc">{outcomes.map((item) => <li key={item}>{item}</li>)}</ul>
       </details>}
     </div>

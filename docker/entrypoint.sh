@@ -52,6 +52,12 @@ if [ "${1:-}" = "bun" ] && [ "${2:-}" = "server.js" ]; then
         echo "agentsdr: database setup failed (see above); not starting. Check DATABASE_URL, or set AGENTSDR_SKIP_DB_SETUP=true to skip this step." >&2
         exit 1
       fi
+      # Expand-only schema migrations since the snapshot (scripts/db/migrate.ts);
+      # under an advisory lock, so instances starting together apply each once.
+      if ! bun scripts/db/migrate.ts; then
+        echo "agentsdr: schema migration failed (see above); not starting." >&2
+        exit 1
+      fi
       # A public demo rebuilds its fictional data when this image's schema or
       # seed differs from what built the database (no migrations run there).
       # It swaps the new data in at once and keeps the old on a failure.

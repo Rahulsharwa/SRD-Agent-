@@ -617,8 +617,8 @@ function draftStateOf({ editable, draftFull, status, dnc, sendable, actionText }
     case "Classification review": return { label: "Needs classification", tone: "warning", icon: RiPriceTag3Line, hint: "Confirm the classification first" };
     case "No sequence assigned": return { label: "No sequence", tone: "neutral", icon: RiLinkUnlink, hint: "Nothing runs for this classification" };
     case "Delivery reconciliation": return { label: "Confirm delivery", tone: "warning", icon: RiQuestionLine, hint: "Open the record to confirm the last send" };
-    // A call-only record (calls/crmFollowUp.ts): nothing to draft, a call to make.
-    case "Follow-up call due": return { label: "Follow-up call due", tone: "info", icon: RiPhoneLine, hint: "Call them, or message them on WhatsApp" };
+    // A call-only record (retired calling): nothing to draft, a call to make.
+    case "Follow-up call due": return { label: "Follow-up call due", tone: "info", icon: RiPhoneLine, hint: "Calling was retired; follow up by email" };
     case "Reply review":
     case "Human review": return { label: "Needs a reply", tone: "info", icon: RiReplyLine, hint: "No draft yet — write one on the record" };
     default: return { label: actionText, tone: "neutral", icon: RiTimeLine };
@@ -941,7 +941,7 @@ function ActionRow({ action, categories, busy, editing, pipeline, now, onOpen, o
         <div className="flex min-w-0 items-center gap-3">
           <ChannelAvatar src={row.avatarUrl} name={row.name} channel={row.channel} />
           <div className="min-w-0">
-            <Link href={href} className="block truncate text-label-sm text-text-strong-950 hover:text-primary-base" title={row.name}>{row.name}</Link>
+            <Link href={href} className="-my-0.5 block truncate py-0.5 text-label-sm text-text-strong-950 hover:text-primary-base" title={row.name}>{row.name}</Link>
             {row.companyLabel && <p className="mt-0.5 flex items-center gap-1.5 text-paragraph-xs text-text-sub-600">
               {row.companyDomain && <CompanyFavicon domain={row.companyDomain} />}
               <span className="truncate" title={row.companyLabel}>{row.companyLabel}</span>
@@ -1136,7 +1136,7 @@ export function ActionCard({ action, categories, now, busy, onOpen, onMutate, on
     <div className="flex items-start gap-3">
       <ChannelAvatar src={row.avatarUrl} name={row.name} channel={row.channel} className="size-8" />
       <div className="min-w-0 flex-1">
-        <Link href={href} className="block truncate text-label-sm text-text-strong-950 hover:text-primary-base" title={row.name}>{row.name}</Link>
+        <Link href={href} className="-my-0.5 block truncate py-0.5 text-label-sm text-text-strong-950 hover:text-primary-base" title={row.name}>{row.name}</Link>
         {show("company") && row.companyLabel && <p className="mt-0.5 flex items-center gap-1.5 text-paragraph-xs text-text-sub-600">
           {row.companyDomain && <CompanyFavicon domain={row.companyDomain} />}
           <span className="truncate" title={row.companyLabel}>{row.companyLabel}</span>

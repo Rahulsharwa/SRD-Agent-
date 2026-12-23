@@ -1,0 +1,69 @@
+name: Restore drill
+
+# Weekly, after Sunday's full backup: on the database VM, restore the newest
+# backups to a point in time (an hour ago, or the time given) in a throwaway
+# container, check the copy and delete it (scripts/oci/restore-drill.sh,
+# docker/postgres/bin/pgbackrest-drill). The result is recorded in
+# database_backups, which the app's monitoring reads (database.restore_drill),
+# and a failure fails this run. docs/deploy-oci.md §8.
+
+on:
+  schedule:
+    - cron: "0 4 * * 0"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Recovery target, e.g. 2026-12-20 03:00:00+00 (empty: an hour ago)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: restore-drill
+  cancel-in-progress: false
+
+jobs:
+  drill:
+    name: Point-in-time restore drill
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: A Bastion session to the database VM
+        id: bastion
+        uses: ./.github/actions/oci-bastion
+        with:
+          alias: db
+          instance-ocid: ${{ secrets.OCI_DB_INSTANCE_OCID }}
+          private-ip: ${{ secrets.OCI_DB_PRIVATE_IP }}
+          host-key: ${{ secrets.OCI_DB_HOST_KEY }}
+          bastion-ocid: ${{ secrets.OCI_BASTION_OCID }}
+          user-ocid: ${{ secrets.OCI_USER_OCID }}
+          tenancy-ocid: ${{ secrets.OCI_TENANCY_OCID }}
+          fingerprint: ${{ secrets.OCI_FINGERPRINT }}
+          region: ${{ secrets.OCI_REGION }}
+          private-key: ${{ secrets.OCI_PRIVATE_KEY }}
+
+      - name: Ship the drill script and the image's current scripts
+        run: |
+          tar -czf - docker-compose.oci-db.yml docker/postgres -C scripts/oci restore-drill.sh db-backup.sh fetch-secrets.sh \
+            | ssh db 'sudo mkdir -p /opt/agentsdr && sudo tar -xzf - -C /opt/agentsdr'
+
+      - name: Restore, check and delete the copy
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          # The target is expanded here on purpose; the VM gets a quoted literal.
+          case "$TARGET" in ''|[0-9]*) ;; *) echo "::error::target must be a timestamp"; exit 1 ;; esac
+          printf -v quoted '%q' "$TARGET"
+          # shellcheck disable=SC2029
+          ssh db "sudo /opt/agentsdr/restore-drill.sh ${TARGET:+$quoted}"
+
+      - name: Close the Bastion session
+        if: always() && steps.bastion.outputs.session != ''
+        env:
+          SESSION: ${{ steps.bastion.outputs.session }}
+        run: oci bastion session delete --session-id "$SESSION" --force || true

@@ -3,8 +3,10 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { agentModelChoices, agentModelSettings } from "@/lib/agent-models/store";
-import type { AgentId } from "@/lib/agent-prompts/config";
-import { expandPrompt } from "@/lib/agent-prompts/preview";
+import { agentOutputTokens, agentRequestTimeoutMs, modelRoleFor, type AgentId } from "@/lib/agent-prompts/config";
+import { estimateTokens, PromptBudgetExceeded, routeBudget } from "@/lib/agent-prompts/budget";
+import { zodContract, type OutputContract } from "@/lib/agent-prompts/contract";
+import { buildAgentRequest } from "@/lib/agent-prompts/request";
 import { currentPublishedPrompt, finishPromptRun, startPromptRun } from "@/lib/agent-prompts/store";
 import { getByokSettings } from "@/lib/ai/byok";
 import { OPENROUTER_MANAGED_PROVIDER, selectionKey } from "@/lib/ai/openrouter-types";
@@ -17,7 +19,7 @@ import { getPrompt } from "@/lib/observability/langfuse";
 import { ImportedLeadError } from "./errors";
 
 export async function prepareLeadAgent(agent: AgentId, organizationName: string, leadId: string, signal: AbortSignal) {
-  const [prompt, profile, config] = await Promise.all([currentPublishedPrompt(agent), approvedOrganizationProfile(), agentModelSettings(agent)]);
+  const [prompt, profile, config] = await Promise.all([currentPublishedPrompt(agent), approvedOrganizationProfile(), agentModelSettings(modelRoleFor(agent))]);
   if (!prompt) throw new ImportedLeadError("Publish the agent prompt in Agent Workflows first.", 409);
   if (!profile) throw new ImportedLeadError("Approve the Organization Intelligence profile first.", 409);
   const [settings, choices] = await Promise.all([getByokSettings(), agentModelChoices()]);
@@ -38,8 +40,8 @@ export async function prepareLeadAgent(agent: AgentId, organizationName: string,
   /** What a run used, for provenance on what it produced (ADR-005). `model` is the route that answered. */
   type RunInfo = { executionId: string; agentPromptVersion: number; profileVersion: number; model: string };
   return async function execute<T>(
-    work: (infer: <Result>(task: {
-      schema: z.ZodType<Result>; tool: string; instructions: string; input: unknown; validate?: (output: Result) => void;
+    work: (infer: <Result>(task: ({ schema: z.ZodType<Result> } | { contract: OutputContract<Result> }) & {
+      tool: string; instructions: string; input: unknown; validate?: (output: Result) => void;
     }) => Promise<Result>, info: RunInfo) => Promise<T>,
   ) {
     const id = randomUUID();
@@ -49,37 +51,45 @@ export async function prepareLeadAgent(agent: AgentId, organizationName: string,
     try {
       const output = await withApiUsage({
         executionId: id, agent, leadId, promptVersion: prompt.version, profileVersion: profile.version,
-      }, () => work(async ({ schema, tool, instructions, input, validate }) => {
-        // Sandbox tool names and example output shapes differ from the live tools.
-        const editorialPrompt = prompt.systemPrompt.split(/(?=^# )/m)
-          .filter((section) => !/^# (Available Tools & When to Use Them|Output Format|Examples)\s*$/m.test(section))
-          .join("");
+      }, () => work(async (task) => {
+        const { tool, instructions, input, validate } = task;
+        const contract: OutputContract<unknown> = "contract" in task ? task.contract : zodContract(task.schema);
+        // Protected sections (tools, output format, examples) are stripped: the
+        // sandbox's tool names and example shapes differ from the live tools.
+        const request = buildAgentRequest({ prompt, organizationName: name, now: new Date(), input, approvedOrganization: profileContext });
         const rules = (await getPrompt("agents/execution-rules", {
-          task: instructions, editable_instructions: expandPrompt(editorialPrompt, name),
+          task: instructions, editable_instructions: request.editableInstructions,
         })).text;
+        const promptTokens = estimateTokens(rules, request.userPrompt, JSON.stringify(contract.jsonSchema));
+        let skippedForBudget = 0;
         for (const { selection, model } of routes) {
+          if (!routeBudget({ contextLength: model.context_length, maxOutputTokens: agentOutputTokens(agent, config.maxOutputTokens), promptTokens }).fits) {
+            skippedForBudget++;
+            console.warn(`[agent ${agent}] skipped ${selection.modelId}: ~${promptTokens} prompt tokens exceed its context budget`);
+            continue;
+          }
           modelId = selection.modelId;
           info.model = modelId;
-          const runtime = await getOpenRouterRuntime(selection, 30_000).catch(() => null);
+          const runtime = await getOpenRouterRuntime(selection, agentRequestTimeoutMs(agent)).catch(() => null);
           if (!runtime) continue;
           try {
             const result = await withApiUsage({ catalogPricing: model.pricing }, () => completeStructuredWithOpenRouter({
-              requestedModel: selection, timeoutMs: 30_000, maxAttempts: 3, maxRetryOutputTokens: 16_384,
-              maxOutputTokens: config.maxOutputTokens,
+              requestedModel: selection, timeoutMs: agentRequestTimeoutMs(agent), maxAttempts: 3, maxRetryOutputTokens: 16_384,
+              maxOutputTokens: agentOutputTokens(agent, config.maxOutputTokens),
               temperature: model.supportedParameters?.includes("temperature") ? config.temperature ?? undefined : undefined,
               reasoningEffort: model.supportedParameters?.includes("reasoning") && config.reasoning !== "default" ? config.reasoning : undefined,
-              signal, schemaName: tool, jsonSchema: z.toJSONSchema(schema),
+              signal, schemaName: tool, jsonSchema: contract.jsonSchema,
               systemPrompt: rules,
-              userPrompt: JSON.stringify({ task: expandPrompt(prompt.userPrompt, name), approvedOrganization: profileContext, input }),
+              userPrompt: request.userPrompt,
               accept: (raw) => {
-                const decoded = schema.parse(JSON.parse(raw));
-                validate?.(decoded);
+                const decoded = contract.parse(JSON.parse(raw));
+                validate?.(decoded as never);
               },
             }, { runtime: async () => runtime }));
-            return schema.parse(JSON.parse(result.text));
+            return contract.parse(JSON.parse(result.text)) as never;
           } catch (error) {
             if (signal.aborted) throw error;
-            if (error instanceof ApiBudgetExceeded) throw new ImportedLeadError("The workspace AI budget is paused or exhausted. Check API Usage.", 409);
+            if (error instanceof ApiBudgetExceeded) throw new ImportedLeadError("The workspace AI budget is paused or exhausted. Check API Usage.", 409, "budget_limit");
             const status = typeof error === "object" && error !== null && "status" in error ? error.status : undefined;
             const providerError = error instanceof StructuredProviderResponseError ? error : error instanceof Error
               && error.cause instanceof StructuredProviderResponseError ? error.cause : null;
@@ -94,6 +104,10 @@ export async function prepareLeadAgent(agent: AgentId, organizationName: string,
             console.error(`[agent ${agent}] ${modelId} gave no valid result:`, error instanceof Error ? `${error.message}${error.cause instanceof Error ? ` (cause: ${error.cause.message})` : ""}` : String(error));
             throw new ImportedLeadError(`The model ${modelId} could not produce a valid ${agent === "followUp" ? "follow-up" : agent} result. Check the published prompt and model settings, then retry.`);
           }
+        }
+        if (skippedForBudget === routes.length) {
+          const exceeded = new PromptBudgetExceeded(`The ${agent} request (~${promptTokens.toLocaleString("en-US")} tokens) does not fit any configured model's context window. Shorten the prompt or choose a model with a larger context in Settings → AI models.`);
+          throw new ImportedLeadError(exceeded.message, 422, exceeded.code);
         }
         throw new ImportedLeadError("OpenRouter could not route this request to an enabled model. Choose an available model that supports tools in Settings → AI models.", 409);
       }, info));

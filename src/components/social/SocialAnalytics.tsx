@@ -117,7 +117,7 @@ export function SocialAnalytics({ data, canRefresh }: { data: SocialAnalyticsOve
                         <span className="block truncate text-label-xs text-text-strong-950">{r.title || "Untitled"}</span>
                         <span className="text-text-soft-400">Record #{r.recordId}{r.assetId && ` · Asset ${r.assetId}`} · {when(r.publishedAt)}</span>
                         {r.postUrl && (
-                          <a href={r.postUrl} target="_blank" rel="noreferrer noopener" className="mt-0.5 flex items-center gap-1 text-primary-base hover:underline">
+                          <a href={r.postUrl} target="_blank" rel="noreferrer noopener" className="relative mt-0.5 flex w-fit items-center gap-1 text-primary-base after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] hover:underline">
                             View <RiExternalLinkLine className="size-3" aria-hidden />
                           </a>
                         )}

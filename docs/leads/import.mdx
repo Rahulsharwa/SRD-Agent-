@@ -1,6 +1,6 @@
 ---
 title: "Import leads"
-description: "Bring people into AgentSDR from a CSV or Excel file, and learn how matching, duplicates and extra columns are handled."
+description: "Bring people into the platform from a CSV or Excel file, and learn how matching, duplicates and extra columns are handled."
 icon: "upload"
 ---
 
@@ -54,7 +54,7 @@ The Leads page import only reads the columns above. Any other column in your fil
 
 ### How matching works
 
-For each row AgentSDR looks for an existing person in your organization.
+For each row the platform looks for an existing person in your organization.
 
 1. It matches on **email** (case-insensitive).
 2. If there's no email, it matches on the **LinkedIn profile**.
@@ -75,9 +75,9 @@ A company is created or matched by its domain. If you give a company name but no
 
 ## Import into a campaign
 
-Email, LinkedIn and WhatsApp campaigns each have their own lead import. You pick a file, then a mapping screen shows every column in your file next to a sample value and a **Platform field** dropdown.
+Email campaigns have their own lead import. You pick a file, then a mapping screen shows every column in your file next to a sample value and a **Platform field** dropdown.
 
-- Map the required identity column: **Email** for email campaigns. LinkedIn and WhatsApp campaigns have their own required field. The import button stays disabled until it is mapped.
+- Map the required **Email** column. The import button stays disabled until it is mapped.
 - A column can be mapped to only one field.
 - Headers that look like known fields are pre-selected for you.
 - Choose **Keep as variable (do not map)** for any column you want to use in your messages.

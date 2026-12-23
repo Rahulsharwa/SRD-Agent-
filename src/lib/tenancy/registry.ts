@@ -111,7 +111,7 @@ export const SCOPED_TABLES: readonly ScopedTable[] = [
   snake("station_message_jobs"),
   snake("whatsapp_accounts"),
   snake("whatsapp_campaigns"),
-  // Optional modules (src/lib/modules/schema.ts)
+  // Retired module switch (src/lib/retired/modules.ts); table kept
   snake("organization_modules"),
   // Baserow connections (src/lib/baserow/schema.ts)
   snake("baserow_quota_groups"),
@@ -211,6 +211,9 @@ export const GLOBAL: readonly string[] = [
   // operator, and by an organization's admins for their own rows only.
   "worker_heartbeats",
   "monitoring_checks",
+  // Backups and restore drills of the database server, recorded by its
+  // pgBackRest scripts (docker/postgres/); platform-wide.
+  "database_backups",
   // Phase 12 (scripts/create-recovery-offboarding-tables.ts): the recovery
   // hold after a restore, and organization deletion jobs. A deletion job names
   // its organization without a foreign key so it outlives it; only the
@@ -218,6 +221,9 @@ export const GLOBAL: readonly string[] = [
   "recovery_holds",
   "tenant_deletion_jobs",
   "tenant_deletion_resources",
+  // The schema migrations applied after the fresh-install snapshot
+  // (scripts/db/migrate.ts); platform-wide, never organization data.
+  "schema_migrations",
 ];
 
 /**

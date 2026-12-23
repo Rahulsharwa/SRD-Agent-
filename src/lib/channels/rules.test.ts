@@ -18,24 +18,17 @@ describe("registry", () => {
   });
   test("defaults reproduce today's hardcoded behaviour", () => {
     expect(defaultValues("email")).toMatchObject({ dailySendLimit: 30, sendGapMinutes: [18, 24] });
-    expect(defaultValues("linkedin")).toMatchObject({
-      invitesPerDayPremium: 30, invitesPerDayFree: 5, invitesPerRun: [3, 4], inviteDelaySeconds: [30, 60],
-      runGapMinutes: [30, 60], followUpsPerRun: [3, 6], profileLookupsPerRun: [4, 8], searchLeadsPerDay: 400,
-    });
-    expect(defaultValues("whatsapp")).toEqual({ sendingHours: null, warmupHours: 24, newChatsPerDay: 25, secondsBetweenSends: 10, crmFollowUpGapMinutes: 30, callsPerDay: 30, callWarmupDays: 14, callGapMinutes: [3, 6], callingHours: { timezone: "Asia/Kolkata", days: [1, 2, 3, 4, 5, 6], start: "12:00", end: "19:00" } });
-    // Accounts without their own hours send at any time today.
-    expect(defaultValues("linkedin").workingHours).toBeNull();
   });
 });
 
 describe("validation", () => {
-  const limit = CHANNEL_RULES.linkedin.find((r) => r.key === "invitesPerDayPremium")!;
+  const limit = CHANNEL_RULES.email.find((r) => r.key === "dailySendLimit")!;
   const gap = CHANNEL_RULES.email.find((r) => r.key === "sendGapMinutes")!;
   const hours = CHANNEL_RULES.email.find((r) => r.key === "sendingHours")!;
   const country = CHANNEL_RULES.general.find((rule) => rule.key === "defaultPhoneCountry")!;
 
   test("hard ceilings refuse a typo", () => {
-    expect(ruleError(limit, 3000)).toContain("between 1 and 100");
+    expect(ruleError(limit, 3000)).toContain("between 1 and 200");
     expect(ruleError(limit, 0)).not.toBeNull();
     expect(ruleError(limit, 12.5)).toContain("whole number");
     expect(ruleError(limit, "30")).not.toBeNull();
@@ -48,8 +41,8 @@ describe("validation", () => {
   });
   test("warnings appear beyond the safe edge but values still save", () => {
     expect(ruleWarning(limit, 30)).toBeNull();
-    expect(ruleWarning(limit, 45)).toContain("LinkedIn restricts");
-    expect(ruleError(limit, 45)).toBeNull();
+    expect(ruleWarning(limit, 80)).toContain("deliverability");
+    expect(ruleError(limit, 80)).toBeNull();
     expect(ruleWarning(gap, [5, 8])).toContain("10 minutes");
   });
   test("hours: time zone, days and times", () => {
@@ -59,11 +52,8 @@ describe("validation", () => {
     expect(ruleError(hours, { timezone: "UTC", days: [1], start: "9", end: "17:00" })).toContain("09:00");
     expect(ruleError(hours, { timezone: "UTC", days: [1], start: "18:00", end: "09:00" })).toContain("after the start");
   });
-  test("optional hours accept null (any time); required hours do not", () => {
-    const linkedinHours = CHANNEL_RULES.linkedin.find((r) => r.key === "workingHours")!;
-    expect(ruleError(linkedinHours, null)).toBeNull();
+  test("required hours refuse null", () => {
     expect(ruleError(hours, null)).not.toBeNull();
-    expect(validateValues("linkedin", { workingHours: null })).toEqual({ ok: true, values: { workingHours: null } });
   });
   test("country: empty or two capital letters", () => {
     expect(ruleError(country, "")).toBeNull();
@@ -81,8 +71,8 @@ describe("validation", () => {
 
 describe("resolveValues", () => {
   test("stored values override defaults; invalid or unknown ones fall back", () => {
-    const resolved = resolveValues("whatsapp", { newChatsPerDay: 40, secondsBetweenSends: 1, legacy: true });
-    expect(resolved).toEqual({ sendingHours: null, warmupHours: 24, newChatsPerDay: 40, secondsBetweenSends: 10, crmFollowUpGapMinutes: 30, callsPerDay: 30, callWarmupDays: 14, callGapMinutes: [3, 6], callingHours: { timezone: "Asia/Kolkata", days: [1, 2, 3, 4, 5, 6], start: "12:00", end: "19:00" } });
+    const resolved = resolveValues("email", { dailySendLimit: 40, sendGapMinutes: [0, 1], legacy: true });
+    expect(resolved).toEqual({ ...defaultValues("email"), dailySendLimit: 40 });
   });
   test("nothing stored means today's defaults", () => {
     expect(resolveValues("email", null)).toEqual(defaultValues("email"));
@@ -95,18 +85,6 @@ test("pickInRange stays inside the range", () => {
     expect(n >= 3 && n <= 6 && Number.isInteger(n)).toBe(true);
   }
   expect(pickInRange([5, 5])).toBe(5);
-});
-
-test("WhatsApp's contract constants (shown by the recorder and the website, kept import-free) match the rule defaults", async () => {
-  const contract = await import("@/lib/whatsapp/contract");
-  expect(defaultValues("whatsapp")).toEqual({
-    sendingHours: null,
-    warmupHours: contract.WHATSAPP_NEW_CHAT_WARMUP_HOURS,
-    newChatsPerDay: contract.WHATSAPP_NEW_CHATS_PER_DAY,
-    secondsBetweenSends: contract.WHATSAPP_MIN_SECONDS_BETWEEN_SENDS,
-    crmFollowUpGapMinutes: 30,
-    callsPerDay: 30, callWarmupDays: 14, callGapMinutes: [3, 6], callingHours: { timezone: "Asia/Kolkata", days: [1, 2, 3, 4, 5, 6], start: "12:00", end: "19:00" },
-  });
 });
 
 describe("organization day (general.timeZone, general.dayStartsAt)", () => {

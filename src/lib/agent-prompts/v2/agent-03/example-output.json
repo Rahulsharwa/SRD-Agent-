@@ -1,0 +1,88 @@
+{
+  "schema_version": "2.0",
+  "agent": 3,
+  "identity": {
+    "workspace_id": "example-workspace",
+    "campaign_id": "example-campaign",
+    "enrollment_id": "example-enrollment",
+    "person_id": "example-person",
+    "client_name": "Sanjana Verma",
+    "designation": "Sr Executive - L&D",
+    "company_name": "Emerson Innovation Center"
+  },
+  "campaign": {
+    "campaign_type": "Corporate Outreach",
+    "campaign_name": "Technical L&D outreach",
+    "event_name": null,
+    "occasion_name": null
+  },
+  "action": "draft_followup",
+  "reason_code": "SIMULATED_DUE_STAGE",
+  "review_required": true,
+  "history_draft": {
+    "Email_Type": "Follow-Up",
+    "Sequence": 1,
+    "To": null,
+    "Subject": "Re: Sanjana, technical learning at Emerson",
+    "Body_Text": "Dear Sanjana,\n\nOne assessment detail you could use in a technical workshop is a simple independence score for each task.\n\n- Mark 0 if the task is missed and 1 if completed with help.\n- Mark 2 if completed independently, with one brief manager note.\n\nWould that fit your post-training review process?\n\nA quick yes or no would be helpful.\n\nAll the best,\n\nTeam ProTechSavvy\nwww.protechsavvy.com\n\nReply stop to end follow-ups.",
+    "Body_HTML": "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;border-collapse:collapse;\"><tr><td align=\"center\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;max-width:600px;border-collapse:collapse;\"><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\">Dear Sanjana,</td></tr><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\">One assessment detail you could use in a technical workshop is a simple independence score for each task.</td></tr><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\"><ul style=\"margin:0;padding-left:24px;\"><li>Mark 0 if the task is missed and 1 if completed with help.</li><li>Mark 2 if completed independently, with one brief manager note.</li></ul></td></tr><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\">Would that fit your post-training review process?</td></tr><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\">A quick yes or no would be helpful.</td></tr><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\">All the best,</td></tr><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\">Team ProTechSavvy<br>www.protechsavvy.com</td></tr><tr><td style=\"font-family:Arial,sans-serif;font-size:15px;line-height:24px;color:#222222;padding:8px 16px;\">Reply stop to end follow-ups.</td></tr></table></td></tr></table>",
+    "Thread_ID": "sim-thread",
+    "In_Reply_To": "<sim-1@example.invalid>",
+    "References": [
+      "<sim-1@example.invalid>"
+    ]
+  },
+  "sales_intelligence": {
+    "outreach_approach": "Outcome-Based Selling",
+    "why_this_person": "The supplied L&D role is relevant to corporate learning.",
+    "why_now": "Simulated FU1 due; no reply in the supplied history.",
+    "why_this_email": "Adds a usable rubric to the initial assessment idea.",
+    "subject_reason": "Preserves the original subject and thread.",
+    "personalisation_reason": "The supplied L&D role makes assessment a plausible topic.",
+    "cta_reason": "Asks whether a specific method is relevant.",
+    "alternative_considered": "A meeting invitation would be premature.",
+    "new_value": "A 0, 1, 2 task-independence rubric.",
+    "techniques_used": [
+      {
+        "technique_id": "24",
+        "technique": "Multi-touch sequencing",
+        "reason": "Simulated state.sequence=1 and due_at reached.",
+        "location": "Workflow state",
+        "email_excerpt": null,
+        "evidence_ids": []
+      },
+      {
+        "technique_id": "25",
+        "technique": "Value-added follow-ups",
+        "reason": "Provides the first actionable scoring detail.",
+        "location": "Bullet list",
+        "email_excerpt": "Mark 0 if the task is missed and 1 if completed with help.",
+        "evidence_ids": [
+          "A1"
+        ]
+      },
+      {
+        "technique_id": "27",
+        "technique": "Consultative/discovery-led selling",
+        "reason": "Checks fit with a specific process.",
+        "location": "CTA",
+        "email_excerpt": "Would that fit your post-training review process?",
+        "evidence_ids": [
+          "E1"
+        ]
+      }
+    ],
+    "evidence_ids": [
+      "A1",
+      "E1"
+    ],
+    "hypotheses": [],
+    "plan_changes": []
+  },
+  "next_action": {
+    "action": "await_approval",
+    "sequence_complete": false,
+    "due_at": null,
+    "reason": "Simulated preview only; FU2 becomes eligible after actual FU1 acceptance."
+  }
+}

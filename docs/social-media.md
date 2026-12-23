@@ -1,6 +1,6 @@
 # Social Media: approval, publishing and analytics
 
-n8n writes social content to a Baserow table. AgentSDR reads it, shows each
+n8n writes social content to a Baserow table. The platform reads it, shows each
 post per platform, takes it through client approval, reserves a posting slot,
 publishes it through Zernio and stores analytics snapshots.
 
@@ -42,7 +42,7 @@ of the uploaded `Social_Assets` table:
 | Google Business Profile | `GBP caption` / `GBP hashtag` / `GBP CTA` / `GBP image file` |
 | X | `X caption` / `X hashtag` / `X CTA` / `X image file` |
 
-AgentSDR does not read the prompt, format, version, status or keyword columns.
+The platform does not read the prompt, format, version, status or keyword columns.
 
 How content is read:
 
@@ -66,7 +66,7 @@ You can also map existing columns instead.
 | Publish status roll-up | `Publish Status` | text (e.g. "Published 3 · Failed 1") |
 
 **Optional dispatch table.** A second Baserow table can hold one row per
-dispatch. AgentSDR finds each row by `Dispatch ID` and updates it in place. It
+dispatch. The platform finds each row by `Dispatch ID` and updates it in place. It
 needs these columns:
 
 - Dispatch ID, Asset ID, Content Record ID, Platform, Account ID
@@ -91,7 +91,7 @@ connection. It refuses:
 `contentRevision` is a SHA-256 of everything publishable on the row: targets,
 captions, hashtags, CTAs and media. Approving stores that revision.
 
-AgentSDR re-reads the row on the Posts page and before every publish. If the
+The platform re-reads the row on the Posts page and before every publish. If the
 revision has changed:
 
 - The review goes back to Waiting Approval.
@@ -193,7 +193,7 @@ errors and 5xx do not.
 linkedin, twitter (X), threads, googlebusiness and pinterest.
 
 - **TikTok publishing is unavailable.** Zernio needs per-post creator consent
-  settings that AgentSDR does not collect yet.
+  settings that the platform does not collect yet.
 - **Pinterest publishing is unavailable.** Pinterest pins need a board, and
   board selection is not built.
 - Both can still be connected; the UI shows publishing as unavailable.

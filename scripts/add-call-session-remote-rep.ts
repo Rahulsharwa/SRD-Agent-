@@ -3,7 +3,7 @@
  * null for every other call; for a cloud call the rep talks on from their
  * AgentSDR tab, a marker. First { offer, answer } (the tab's WebRTC offer, the
  * station's answer); since the audio relay (29 Oct 2026) `{}`, with nothing to
- * migrate: older rows' SDPs are simply never read. Matches src/lib/calls/schema.ts.
+ * migrate: older rows' SDPs are simply never read. Matches src/lib/retired/calls.ts.
  *
  * Run with:  bun run scripts/add-call-session-remote-rep.ts
  *

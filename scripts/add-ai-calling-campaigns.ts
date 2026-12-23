@@ -1,8 +1,8 @@
 /**
  * AI calling campaigns (src/lib/calls/aiCampaigns/): calling campaigns whose
  * calls the AI agent places by itself, plus AgentSDR's own WhatsApp messaging
- * through a calling station's WhatsApp Web. Matches src/lib/calls/schema.ts
- * and src/lib/whatsapp/schema.ts.
+ * through a calling station's WhatsApp Web. Matches src/lib/retired/calls.ts
+ * and src/lib/retired/whatsapp.ts.
  *
  *   call_campaigns            run_by and the ai_* settings
  *   call_campaign_stations    the numbers an AI campaign calls from

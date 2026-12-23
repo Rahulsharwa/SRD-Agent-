@@ -488,7 +488,7 @@ export default function WorkbookListClient({
                               <RiFolder3Line className="size-[18px] text-warning-base" aria-hidden="true" />
                             </span>
                             <div className="min-w-0">
-                              <Link href={hrefFor(folder.id)} draggable={false} onClick={(event) => event.stopPropagation()} title={folder.name} className="block truncate text-label-sm text-text-strong-950 outline-none hover:underline focus-visible:underline">
+                              <Link href={hrefFor(folder.id)} draggable={false} onClick={(event) => event.stopPropagation()} title={folder.name} className="-my-0.5 block truncate py-0.5 text-label-sm text-text-strong-950 outline-none hover:underline focus-visible:underline">
                                 {folder.name}
                               </Link>
                               <p className={cn("mt-0.5 truncate text-paragraph-xs", isDropTarget ? "text-primary-base" : "text-text-sub-600")}>
@@ -523,7 +523,7 @@ export default function WorkbookListClient({
                               <WorkbookIcon className="size-[18px]" />
                             </span>
                             <div className="min-w-0">
-                              <Link href={`/tables/${workbook.id}`} draggable={false} onClick={(event) => event.stopPropagation()} title={workbook.name} className="block truncate text-label-sm text-text-strong-950 outline-none hover:underline focus-visible:underline">
+                              <Link href={`/tables/${workbook.id}`} draggable={false} onClick={(event) => event.stopPropagation()} title={workbook.name} className="-my-0.5 block truncate py-0.5 text-label-sm text-text-strong-950 outline-none hover:underline focus-visible:underline">
                                 {workbook.name}
                               </Link>
                               <p className="mt-0.5 truncate text-paragraph-xs text-text-sub-600">{workbookContents(workbook)}</p>

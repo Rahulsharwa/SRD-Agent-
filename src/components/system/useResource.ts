@@ -10,8 +10,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
  *   is true (dim the rows, set aria-busy) — the list never blanks out
  * - failure: `error` holds the server's `error` message when it sent one;
  *   `reload()` retries
- * - a newer request aborts the older one, so a slow answer never
- *   overwrites a fresh one
+ * - a newer request marks the older one outdated, so a slow answer never
+ *   overwrites a fresh one. The controller is only that flag: its signal
+ *   is not given to fetch, because aborting a fetch rejects it, and a
+ *   fetch wrapper we do not own (a browser extension) can leave that
+ *   rejection unhandled, which Next's dev overlay shows as
+ *   "AbortError: signal is aborted without reason".
  *
  * Pass `null` as the URL to wait (e.g. until a selection exists).
  */
@@ -32,7 +36,7 @@ export function useResource<T>(url: string | null, init?: { initialData?: T }) {
     const controller = new AbortController();
     setPending(true);
     setError(null);
-    fetch(url, { signal: controller.signal, cache: "no-store" })
+    fetch(url, { cache: "no-store" })
       .then(async (response) => {
         const body = await response.json().catch(() => null);
         if (!response.ok) throw new Error(body && typeof body.error === "string" ? body.error : `Request failed (${response.status})`);

@@ -1,0 +1,10 @@
+# App metrics to OCI Monitoring, on the app VM (docs/deploy-oci.md §9).
+[Unit]
+Description=Post AgentSDR metrics to OCI Monitoring
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/agentsdr/post-metrics.sh
+TimeoutStartSec=50s

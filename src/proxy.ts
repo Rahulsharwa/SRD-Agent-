@@ -29,15 +29,8 @@ const PUBLIC = [
   "/api/outreach/mailboxes/watch",
   "/unsubscribe",
   "/api/outreach/unsubscribe",
-  "/api/webhooks/connection-accepted",
-  "/api/webhooks/message-received",
-  "/api/webhooks/unipile-account",
-  // Unipile's WhatsApp messaging webhook; checks the stored Unipile notify secret itself.
-  "/api/webhooks/whatsapp-message",
-  // The single messaging webhook AgentSDR registers; routes to the two above.
-  "/api/webhooks/unipile-message",
-  // Cal.com bookings for AI calling campaigns; checks the organization's
-  // webhook secret (x-cal-signature-256) itself. See aiCampaigns/booking.ts.
+  // Cal.com bookings for CRM meetings; checks the organization's webhook
+  // secret (x-cal-signature-256) itself. See src/lib/calcom/calcom.server.ts.
   "/api/webhooks/calcom",
   // Zernio social-post and account events; refuses any delivery not signed
   // (X-Zernio-Signature) with the organization's own webhook secret, and
@@ -49,15 +42,6 @@ const PUBLIC = [
   // (src/lib/baserow/sync/inbox.server.ts acceptBaserowWebhook).
   "/api/webhooks/baserow",
   "/api/webhooks/meeting-confirmation",
-  // Called by the WhatsApp call-recorder Chrome extension's service worker,
-  // which holds a per-call bearer token, not the site cookie. Every route
-  // under this prefix authenticates itself with authorizeRecorder() (see
-  // src/lib/calls/sessions.ts) — never add a route here that doesn't.
-  "/api/call-recorder/",
-  // Called by the cloud call worker (services/call-worker), which holds
-  // CALL_WORKER_SECRET, not a session. Every route under this prefix starts
-  // with authorizeWorker() (src/lib/calls/stations.ts) — never add one that doesn't.
-  "/api/call-worker/",
   // The public API, called by other applications with an API key, not a
   // session. Every route under this prefix starts with withApiKey()
   // (src/lib/publicApi/http.ts); never add one that doesn't.
@@ -69,6 +53,12 @@ const PUBLIC = [
   // OAuth discovery for MCP clients (RFC 9728 / RFC 8414): public metadata only.
   "/.well-known/oauth-",
   "/.well-known/openid-configuration",
+  // Liveness and readiness for Docker, the load balancer and the deploy
+  // script: this process's own state only, never organization data.
+  "/api/health/live",
+  "/api/health/ready",
+  // Token-checked and refused through Cloudflare (src/app/api/metrics/route.ts).
+  "/api/metrics",
 ];
 
 /**
@@ -76,7 +66,7 @@ const PUBLIC = [
  * cookie. The outreach equivalents are in PUBLIC above because they carry
  * their own OUTREACH_TICK_SECRET check inside the route.
  */
-const CRON_PATHS = ["/api/linkedin/jobs", "/api/runtime/background-pass"];
+const CRON_PATHS = ["/api/runtime/background-pass"];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -139,20 +129,12 @@ export function proxy(request: NextRequest) {
 }
 
 /**
- * Skips Next assets, favicons, and other static files in /public — and a call
- * relay's upload stream (POST …/relay with X-Relay-Stream, contract.ts "a rep
- * talking through a calling station"): Next.js holds back the body of any
- * request the proxy sees until that body has ended, so a stream that lasts
- * the call would never reach its route. Those routes apply this file's rules
- * themselves (assertProxyRules in src/lib/calls/remoteRep.ts). Every other
- * request to the two relay paths still comes through here.
+ * Skips Next assets, favicons, and other static files in /public.
  *
  * Literal values only: Next.js reads this object at build time.
  */
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon|linkbird|api/calls/[^/]+/relay$|api/call-recorder/calls/[^/]+/relay$|.*\\.(?:png|jpe?g|gif|svg|webp|ico)$).*)",
-    { source: "/api/calls/:id/relay", missing: [{ type: "header", key: "x-relay-stream" }] },
-    { source: "/api/call-recorder/calls/:id/relay", missing: [{ type: "header", key: "x-relay-stream" }] },
+    "/((?!_next/static|_next/image|favicon|linkbird|.*\\.(?:png|jpe?g|gif|svg|webp|ico)$).*)",
   ],
 };

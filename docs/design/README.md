@@ -15,8 +15,6 @@ truth. Read these for background and rationale, not as instructions.
 |---|---|
 | [enrichment-plan.md](enrichment-plan.md) | Design of the enrichment layer (Tables): data model, execution, providers, UI. |
 | [unified-lead-database.md](unified-lead-database.md) | The shared identity model for People and Companies across channels. |
-| [pre-migration-remediation-plan.md](pre-migration-remediation-plan.md) | Remediation and cutover plan for migrating existing data into the unified model. |
-| [people-migration-cutover-rollback-runbook.md](people-migration-cutover-rollback-runbook.md) | Operational runbook for that migration: cutover, rollback, reconciliation. |
 
 The tenancy design lives in [../multi-tenancy/](../multi-tenancy/plan.md), and
 the archived Prisma migrations of the LinkedIn tables in

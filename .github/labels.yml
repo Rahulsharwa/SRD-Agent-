@@ -46,12 +46,6 @@
 - name: outreach
   color: "c5def5"
   description: "Area: email campaigns, mailboxes and sending"
-- name: linkedin
-  color: "c5def5"
-  description: "Area: LinkedIn accounts, campaigns and inbox"
-- name: whatsapp
-  color: "c5def5"
-  description: "Area: WhatsApp messaging and recorded calls"
 - name: crm
   color: "c5def5"
   description: "Area: replies, classification, drafts, pipeline"

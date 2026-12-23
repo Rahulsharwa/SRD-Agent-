@@ -5,9 +5,8 @@
  * exhaustive, so adding a channel fails the build until each one says what
  * the new channel does.
  *
- * "whatsapp" is WhatsApp messaging through Unipile
- * (src/lib/whatsapp/crmBridge.ts); on a record it is also where call
- * follow-ups from WhatsApp Calling are worked (src/lib/calls/crmFollowUp.ts).
+ * "whatsapp" was WhatsApp messaging and calling, both retired in December
+ * 2026: old records and messages on it stay readable; nothing new is sent.
  */
 export const CRM_CHANNELS = ["email", "linkedin", "whatsapp"] as const;
 export type CrmChannel = (typeof CRM_CHANNELS)[number];
@@ -35,16 +34,5 @@ export function crmChannelSendProvider(channel: CrmChannel): "gmail" | "unipile"
     case "linkedin":
     case "whatsapp":
       return "unipile";
-  }
-}
-
-/** Whether a message on this channel carries a subject line. */
-export function crmChannelHasSubject(channel: CrmChannel): boolean {
-  switch (channel) {
-    case "email":
-      return true;
-    case "linkedin":
-    case "whatsapp":
-      return false;
   }
 }

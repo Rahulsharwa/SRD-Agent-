@@ -15,6 +15,4 @@ export const BLUEPRINTS: Record<BlueprintPurpose, Blueprint> = {
   social: socialBlueprint,
 };
 
-export const BLUEPRINT_PURPOSES = Object.keys(BLUEPRINTS) as BlueprintPurpose[];
-
 export const isBlueprintPurpose = (value: string): value is BlueprintPurpose => value in BLUEPRINTS;

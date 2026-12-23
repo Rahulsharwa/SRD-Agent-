@@ -2,7 +2,7 @@
  * Cloud calling: adds calling_stations.linked_phone — the WhatsApp account a
  * number's WhatsApp Web is actually logged in as, read by the call worker, so
  * a number linked to the wrong account is caught instead of calling from it.
- * Matches src/lib/calls/schema.ts.
+ * Matches src/lib/retired/calls.ts.
  *
  * Run with:  bun run scripts/add-calling-station-linked-phone.ts
  *

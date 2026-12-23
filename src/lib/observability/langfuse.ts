@@ -135,15 +135,6 @@ async function tracingOrganization(): Promise<{ router: OrganizationSpanRouter<L
   return connection.credentials ? { router, organizationId: connection.organizationId } : null;
 }
 
-/** Sends queued traces now, for every organization: scripts before they exit, and anything that must not wait for the batch. */
-export async function flushLangfuse(): Promise<void> {
-  try {
-    await globalForLangfuse.__agentsdrLangfuse?.router?.forceFlush();
-  } catch (error) {
-    console.error("[langfuse] flush failed:", error);
-  }
-}
-
 export type ResolvedPrompt = {
   name: PromptName;
   /** The filled text (getPrompt), or the raw template (getPromptTemplate). */

@@ -4,7 +4,8 @@ import { z } from "zod";
 import { getPromptTemplate } from "@/lib/observability/langfuse";
 import { contactFields, linkedinUrl, type Lead } from "@/lib/imported-leads/config";
 import { prepareLeadAgent } from "@/lib/imported-leads/model";
-import { apifyResearch, signalHireResearch, type SourceEvidence } from "@/lib/imported-leads/research-providers";
+import { ApiBudgetExceeded } from "@/lib/api-usage/budgets";
+import { apifyResearch, BUDGET_PAUSED, signalHireResearch, type SourceEvidence } from "@/lib/imported-leads/research-providers";
 import type { ResearchSource } from "./types";
 
 const narrative = z.string().max(1600);
@@ -47,11 +48,13 @@ export async function runResearch<T>(input: {
     const identity = Object.fromEntries(contactFields.filter((field) => field !== "Email").map((field) => [field, contact.fields[field] ?? ""]));
     const profileInput = linkedinUrl(contact.fields["LinkedIn URL"]);
     const sources: SourceEvidence[] = [...input.firstParty];
-    const apify = await apifyResearch(contact).catch(() => ({ evidence: [], profile: "", note: "Apify could not complete the configured actor run." }));
+    const apify = await apifyResearch(contact).catch((error: unknown) => ({ evidence: [], profile: "",
+      note: error instanceof ApiBudgetExceeded ? BUDGET_PAUSED("Apify") : "Apify could not complete the configured actor run." }));
     sources.push(...apify.evidence.slice(0, 12));
     const profileUrl = profileInput || apify.profile;
     const signalhire = input.signalHire ? { ...input.signalHire, patch: {} } : await signalHireResearch(contact, profileUrl)
-      .catch(() => ({ evidence: null, patch: {}, note: "SignalHire could not enrich this profile." }));
+      .catch((error: unknown) => ({ evidence: null, patch: {},
+        note: error instanceof ApiBudgetExceeded ? BUDGET_PAUSED("SignalHire") : "SignalHire could not enrich this profile." }));
     if (signalhire.evidence?.text) sources.push(signalhire.evidence);
     const numbered: NumberedSource[] = sources.map((source, index) => ({ ...source, id: index + 1, kind: index < input.firstParty.length ? "first_party" : "external" }));
     const external = (id: number) => numbered[id - 1]?.kind === "external";
@@ -62,15 +65,20 @@ export async function runResearch<T>(input: {
         const classifications = [result.icpFit, result.temperature, result.intent];
         const referenced = [...result.citedSources, ...classifications.flatMap((item) => item.evidence), ...result.facts.flatMap((fact) => fact.sources)];
         if (referenced.some((id) => id > numbered.length)) throw new Error("Unknown evidence citation");
-        if (classifications.some((item) => item.value !== "Unknown" && item.evidence.length === 0)) throw new Error("Classification requires evidence");
         const quote = result.buyingSignalQuote.trim().toLowerCase();
-        const supporting = [result.temperature.value === "Hot" ? result.temperature.evidence : null,
-          result.intent.value === "High" ? result.intent.evidence : null].filter((value) => value !== null);
+        // A classification with no evidence is read as Unknown below, so it cannot carry Hot or High.
+        const supporting = [result.temperature.value === "Hot" && result.temperature.evidence.length ? result.temperature.evidence : null,
+          result.intent.value === "High" && result.intent.evidence.length ? result.intent.evidence : null].filter((value) => value !== null);
         if (supporting.some((ids) => quote.length < 12 || !ids.some((id) => external(id) && numbered[id - 1]!.text.toLowerCase().includes(quote)))) {
           throw new Error("Hot temperature and high intent require a quoted buying signal from an external source");
         }
       },
     });
+    // A classification the model could not cite is not one: it stays Unknown
+    // rather than failing the whole report.
+    for (const item of [output.icpFit, output.temperature, output.intent]) {
+      if (item.value !== "Unknown" && item.evidence.length === 0) Object.assign(item, { value: "Unknown" });
+    }
     const enrichment: Lead["fields"] = { ...signalhire.patch, ...(profileUrl && !profileInput ? { "LinkedIn URL": profileUrl } : {}) };
     return write({
       output, numbered, enrichment, profileUrl, profileInput, notes: [apify.note, signalhire.note, ...output.gaps].filter(Boolean),

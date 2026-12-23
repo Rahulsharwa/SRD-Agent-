@@ -11,7 +11,7 @@ const selection = z.union([
   z.object({ all: z.literal(true), except: z.array(z.uuid()).max(5000), filter: draftListQuery }),
 ]);
 const action = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("start"), kind: z.enum(["generate", "research"]), steps: z.array(z.number().int().min(1).max(8)).max(8).optional(),
+  z.object({ action: z.literal("start"), kind: z.enum(["generate", "research", "preview"]), steps: z.array(z.number().int().min(1).max(8)).max(8).optional(),
     selection: selection.optional(), concurrency: z.number().int().min(1).max(MAX_CONCURRENCY).optional() }),
   z.object({ action: z.literal("cancel"), jobId: z.uuid() }),
 ]);

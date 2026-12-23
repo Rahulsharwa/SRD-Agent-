@@ -13,6 +13,8 @@ import { InlineError } from "@/components/system/InlineError";
 import { DEFAULT_CAMPAIGN_PRIORITY, type CampaignPriority } from "@/lib/campaigns/priority";
 import { api, ApiError, type Strategy } from "./api";
 import { ModeChoice } from "./SetupStep";
+import { CampaignContextFields, ContextSummary, contextError } from "./CampaignContextFields";
+import { defaultContext, type CampaignContext } from "@/lib/outreach/v2/context";
 
 export type EmailitChoice = { id: string; name: string; email: string; ready: boolean };
 const POOL = "pool";
@@ -21,22 +23,29 @@ const POOL = "pool";
  * Creating an email campaign (ADR-005, D2): every new campaign is AI-personalized.
  * Only what is needed to start is asked here; the builder takes it from the audience on.
  */
-export function NewCampaignForm({ emailit, defaultSender, canManageConnections }: { emailit: EmailitChoice[]; defaultSender: string; canManageConnections: boolean }) {
+export function NewCampaignForm({ emailit, defaultSender, canManageConnections, gmail, offerings, timezone }: {
+  /** Offer the Google Workspace pool: Google is connected, or there is no Emailit sender to choose instead. */
+  emailit: EmailitChoice[]; defaultSender: string; canManageConnections: boolean; gmail: boolean; offerings: string[]; timezone: string;
+}) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [priority, setPriority] = useState<CampaignPriority>(DEFAULT_CAMPAIGN_PRIORITY);
-  const [sender, setSender] = useState(defaultSender || POOL);
+  const [sender, setSender] = useState(defaultSender || (gmail ? POOL : emailit[0]?.id ?? POOL));
   const [mode, setMode] = useState<Strategy["mode"]>("manual");
+  // Every new AI campaign is Corporate, Event or Occasion (V2): five emails, each written when it is due.
+  const [context, setContext] = useState<CampaignContext>(() => ({ ...defaultContext("corporate", timezone), primaryOffering: offerings.length === 1 ? offerings[0]! : "" }));
+  const [now] = useState(() => new Date());
+  const invalid = contextError(context);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function create(event: React.FormEvent) {
     event.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || invalid) return;
     setSaving(true); setError(null);
     try {
       const { campaign } = await api<{ campaign: { id: string } }>("/api/outreach/campaigns", {
-        body: { name: name.trim(), priority, mode, ...(sender !== POOL ? { emailitMailboxId: sender } : {}) } });
+        body: { name: name.trim(), priority, mode, ...(sender !== POOL ? { emailitMailboxId: sender } : {}), context } });
       router.push(`/outreach/campaigns/${campaign.id}/build?step=audience`);
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Could not create the campaign.");
@@ -58,12 +67,15 @@ export function NewCampaignForm({ emailit, defaultSender, canManageConnections }
           </div>
           <CampaignPrioritySelect value={priority} onChange={setPriority} />
         </div>
+        <CampaignContextFields value={context} onChange={setContext} offerings={offerings} idPrefix="new-campaign" campaignName={name} />
+        <ContextSummary context={context} name={name.trim()} now={now} />
+        <p className="text-paragraph-xs text-text-sub-600">Five emails: a researched first touch and four follow-ups. Preview samples for a few leads; each real email is written when it is due.</p>
         <div>
           <label htmlFor="new-campaign-sender" className="mb-1.5 block text-label-sm text-text-strong-950">Send from</label>
           <Select.Root value={sender} onValueChange={setSender}>
             <Select.Trigger id="new-campaign-sender"><Select.Value /></Select.Trigger>
             <Select.Content>
-              <Select.Item value={POOL}>Google Workspace mailboxes</Select.Item>
+              {gmail && <Select.Item value={POOL}>Google Workspace mailboxes</Select.Item>}
               {emailit.map((item) => <Select.Item key={item.id} value={item.id} disabled={!item.ready}>Emailit · {item.name} ({item.email}){item.ready ? "" : " · not verified"}</Select.Item>)}
             </Select.Content>
           </Select.Root>
@@ -74,9 +86,10 @@ export function NewCampaignForm({ emailit, defaultSender, canManageConnections }
           <ModeChoice mode={mode} onMode={setMode} />
         </div>
         {error && <InlineError>{error}</InlineError>}
+        {!error && invalid && name.trim() && <p className="text-paragraph-xs text-text-sub-600" role="status">{invalid}</p>}
         <div className="flex justify-end gap-2">
           <Button.Root variant="neutral" mode="stroke" asChild><Link href="/outreach/campaigns">Cancel</Link></Button.Root>
-          <Button.Root type="submit" disabled={saving || !name.trim()}>{saving ? "Creating…" : "Create and choose audience"}<Button.Icon as={RiArrowRightLine} /></Button.Root>
+          <Button.Root type="submit" disabled={saving || !name.trim() || Boolean(invalid)}>{saving ? "Creating…" : "Create and choose audience"}<Button.Icon as={RiArrowRightLine} /></Button.Root>
         </div>
       </form>
     </div>

@@ -89,6 +89,19 @@ describe("completeStructuredWithOpenRouter", () => {
     );
   });
 
+  test("a retry after a rejection tells the model what was wrong; the first request does not", async () => {
+    const { runtime, requests } = scripted([{ toolArgs: '{"category":"z"}' }, { toolArgs: '{"category":"a"}' }]);
+    const accept = (text: string) => {
+      if (JSON.parse(text).category !== "a") throw new Error("/category must be one of \"a\"");
+    };
+    await completeStructuredWithOpenRouter({ ...input, accept }, { runtime, sleep: noSleep });
+    const [first, second] = requests as Array<{ messages: Array<{ role: string; content: string }> }>;
+    assert.equal(first!.messages.length, 2);
+    assert.equal(second!.messages.length, 3);
+    assert.equal(second!.messages[2]!.role, "user");
+    assert.match(second!.messages[2]!.content, /rejected: \/category must be one of "a"/);
+  });
+
   test("retries a transient transport failure but not a routing failure", async () => {
     const transient = scripted([{ throws: Object.assign(new Error("overloaded"), { status: 503 }) }, { toolArgs: '{"category":"a"}' }]);
     assert.equal((await completeStructuredWithOpenRouter(input, { runtime: transient.runtime, sleep: noSleep })).attempts, 2);

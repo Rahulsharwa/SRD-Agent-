@@ -33,6 +33,34 @@ Do not delete them as dead code. Conventions:
 Longer term this should move to real Drizzle migrations; until then, treat
 `scripts/` as the source of truth for schema history.
 
+## New schema changes: `db/migrations/`, expand then contract
+
+From December 2026 a schema change is a SQL file
+`db/migrations/<YYYYMMDDHHMM>-<name>.sql` (the unprefixed files there are
+history, applied by their `scripts/add-*.ts`). `bun run db:migrate`
+(`scripts/db/migrate.ts`) applies the ones the database has not recorded in
+`schema_migrations`, each in a transaction, under an advisory lock; the
+Docker entrypoint runs it before the app starts, and readiness
+(`/api/health/ready`) stays 503 until every migration the build ships is
+applied. Rules (`src/lib/schemaMigrations/rules.ts`, checked by
+`bun run db:migrate:lint` in CI):
+
+- **Expand only.** A release may add tables, nullable or defaulted columns,
+  indexes and constraints existing rows satisfy, so the previous image keeps
+  working on the new schema and a rollback is just the previous image. A
+  drop, rename, type change or SET NOT NULL waits for a later release, once
+  no running image uses the old shape, and carries a
+  `-- contract: <why it is safe now>` line.
+- **Re-runnable.** Guard with IF NOT EXISTS: a fresh install applies
+  `db/schema.sql` and then every migration again.
+- **Append-only.** Never edit an applied migration; the runner refuses a
+  changed checksum. Add a new one.
+- `CREATE INDEX CONCURRENTLY` goes in its own file starting with
+  `-- migrate:no-transaction`.
+- Afterwards update the Drizzle schema and regenerate the snapshot with
+  `bun run db:schema:dump` (the snapshot went stale once; a fresh install
+  lacked 32 tables).
+
 ## Schema layout
 
 Drizzle table definitions live in domain-scoped files, not one central schema:
@@ -41,8 +69,6 @@ Drizzle table definitions live in domain-scoped files, not one central schema:
 - `src/lib/outreach/schema.ts` — campaigns, leads, mailboxes, emails
 - `src/lib/crm/schema.ts` — CRM workflow, conversations, sequences, and knowledge
 - `src/lib/inbox/schema.ts` — Master Inbox and inbound-delivery diagnostics
-- `src/lib/qualification/schema.ts` — domain qualification
-- `src/lib/calls/schema.ts` — WhatsApp calls placed from the app (`call_sessions`)
 - `src/lib/scheduler/schema.ts` — the in-process scheduler's slot claims
   (`scheduled_job_runs`, platform-wide; see `src/lib/scheduler/`)
 - `src/lib/publicApi/schema.ts` - API keys for the public API (`api_keys`)
@@ -50,6 +76,8 @@ Drizzle table definitions live in domain-scoped files, not one central schema:
   (`social_*`; design in `docs/social-media.md`)
 - `src/lib/auth/schema.ts` — Better Auth: users, sessions, accounts,
   verifications, organizations, members, invitations, teams, team_members
+- `src/lib/retired/` — tables of removed features (LinkedIn, WhatsApp,
+  calling, modules); see "Retired: calling, LinkedIn and WhatsApp" below
 
 ## Multi-tenancy: everything belongs to an organization
 
@@ -67,7 +95,7 @@ The non-negotiables:
   `withOrgContext(request, fn)` (or `requireCrmMutationContext` +
   `runInOrganization`). Server pages: `requirePageOrgContext()`. Workers,
   cron routes, webhooks and token links resolve the organization *from the
-  data* (mailbox, Unipile account, call session, grid table, job row) and
+  data* (mailbox, Emailit sender, grid table, job row) and
   run each item in `runInOrganization(item.organizationId, …)`.
 - **Every query on a scoped table filters by organization**: `inOrg(table)`
   in Drizzle, `organization_id = ${currentOrganizationId()}` in raw SQL,
@@ -82,8 +110,8 @@ The non-negotiables:
   `bun run scripts/check-organization-scope.ts --contract` fails on any
   unclassified table, missing column, invalid key or index.
 - **Uniques are per organization** (email, domain, pipeline name, integration
-  key, …) except provider identities (Unipile account, LinkedIn id, Gmail
-  mailbox, provider message ids), which stay global because inbound webhooks
+  key, …) except provider identities (Gmail mailbox, provider message ids,
+  and the retired Unipile/LinkedIn ids), which stay global because inbound webhooks
   find their organization through them.
 - **Prove isolation after changing data access**: start a server on a
   disposable local copy and run `BASE_URL=… bun run --conditions=react-server
@@ -97,9 +125,9 @@ OpenRouter BYOK, AI and enrichment connections, the default CRM pipeline
 fields — are per organization, created lazily on first use. Members can use
 the product; owners and admins also manage integrations, AI settings,
 members and teams (`requirePermission`, `src/lib/auth/permissions.ts`).
-LinkedIn `JobRun`/`JobLog` are platform-wide (the cron covers every
-organization), so only the **platform operator** — an owner or admin of the
-initial organization (`metadata.initial`) — sees them (`isPlatformOperator`).
+Platform-wide monitoring (Settings → Monitoring) is shown only to the
+**platform operator** — an owner or admin of the initial organization
+(`metadata.initial`; `isPlatformOperator`).
 
 ## Outreach merge fields
 
@@ -112,11 +140,10 @@ first name.
 
 ## Platform integrations, not env
 
-Unipile, Google Workspace (Gmail service account), Cloudflare R2, for
-calling GoLogin and Cal.com, and Langfuse (prompts and tracing) are connected
-**per organization** from the Connection page of the channel each
-powers (Settings → Email / LinkedIn / WhatsApp; Langfuse on Settings → AI
-provider), never from env — there is no env fallback. `src/lib/platform/` owns them: `catalog.ts` (client-safe fields),
+Google Workspace (Gmail service account), Cal.com (booking links and the
+booking webhook) and Langfuse (prompts and tracing) are connected
+**per organization** (`PlatformKey`: Settings → Email connection for Google
+and Cal.com; Langfuse on Settings → AI provider), never from env — there is no env fallback. `src/lib/platform/` owns them: `catalog.ts` (client-safe fields),
 `credentials.ts` (`getPlatformCredentials` / `requirePlatformCredentials` /
 `isPlatformConnected`), `verify.ts` (one live call before saving).
 
@@ -124,9 +151,7 @@ Each is one row per organization in `grid_providers` keyed `platform-<key>`
 (unique per organization), its credentials encrypted in
 `grid_provider_credentials` like every other integration. Reads are cached
 30 s per process, keyed by (organization, platform), so a change reaches
-other instances within that window. Unipile webhook URLs carry `org=`; a
-webhook's secret is checked against the organization the payload's account
-belongs to.
+other instances within that window. The Cal.com webhook URL carries `org=`.
 
 A feature works only while its integration is connected: background jobs
 return early, user-facing routes answer 409 (`PlatformNotConnectedError`),
@@ -138,11 +163,8 @@ Env keeps only what is needed before the database can be read or decrypted
 (`DATABASE_URL`, `BETTER_AUTH_*`, `INTEGRATION_CREDENTIALS_KEY`), platform
 infrastructure shared by every organization (`RESEND_API_KEY`,
 `AUTH_EMAIL_FROM`, `GOOGLE_CLIENT_ID/SECRET` for sign-in), public URLs,
-cron secrets and tuning knobs. Two deliberate exceptions:
+cron secrets and tuning knobs. One deliberate exception:
 
-- Prospecting's domain qualification reads `APOLLO_API_KEY` (a master key).
-  It is not an integration because that section is slated for removal;
-  Apollo for tables is a separate, per-table enrichment connection.
 - The table HTTP column's `authEnvVar` calls an API the user names, and
   reads the secret from an env var the user names. The name must start with
   `GRID_HTTP_SECRET_` (checked when the column is saved and again when it
@@ -153,7 +175,23 @@ cron secrets and tuning knobs. Two deliberate exceptions:
 
 `scripts/migrate-env-to-integrations.ts` copied an existing env setup into
 the store once (verifying each; Langfuse's old `LANGFUSE_*` keys too); keep
-it as the record of that move.
+it as the record of that move (Unipile and R2 went through it too, before
+they were retired).
+
+## Lead Discovery reaches Baserow through the sync, by trigger
+
+Everything Lead Discovery finds lands in Baserow's **AgentSDR Leads & CRM**
+workspace (blueprint `leads_crm` v2): **Discovery Campaigns** and
+**Discovered Leads** (push-only, linked to each other and to **Leads**),
+plus the research and email-status fields of **Leads**. Database triggers
+(`scripts/add-baserow-discovery-sync.ts`) queue each change in
+`baserow_sync_outbox` in the same transaction. The sync loop
+(`src/lib/baserow/sync/`) writes it within ~15 s. A new table or field is a
+blueprint entry, an adapter (`adapters.server.ts`, listed in `coverage.ts`)
+and, for a new source table, an enqueue trigger.
+
+The loop runs in production. Locally it runs only with `BASEROW_SYNC_LOCAL=true`
+and a local `DATABASE_URL`. Full map: `docs/baserow-cloud/lead-discovery-sync.md`.
 
 ## The public API: API keys, not sessions
 
@@ -218,7 +256,7 @@ pinned to v5 (v6 needs a v4 server). There are no `LANGFUSE_*` keys in env.
 
 Every prompt AgentSDR writes itself is a Langfuse prompt.
 `src/lib/prompts/registry.ts` lists them by name (`<area>/<what>`, e.g.
-`calls/agent-system`, `crm/draft-system`) with the copy in code, which is
+`crm/draft-system`, `outreach/v2-task`) with the copy in code, which is
 what saving the integration uploads to the project (only the missing ones,
 labelled production; `src/lib/observability/langfusePrompts.ts`), what
 `scripts/seed-langfuse-prompts.ts --org <id>` syncs (`--update` pushes a
@@ -226,7 +264,7 @@ changed copy as a new production version, `--check` lists differences) and
 what a call uses when Langfuse is unconnected or unreachable (tests always).
 Templates use `{{variable}}` plus `{{#flag}}…{{/flag}}` / `{{^flag}}…{{/flag}}`
 sections (`src/lib/prompts/template.ts`), so wording stays in Langfuse and
-code only computes values. What organizations write (CRM and calling
+code only computes values. What organizations write (CRM
 instructions, knowledge, campaign instructions) stays in the database and
 reaches a prompt as a variable. Never write prompt text inline in a feature:
 add it to the registry and read it with `getPrompt` / `getPromptTemplate`
@@ -237,57 +275,45 @@ organization.
 Every model call is wrapped in `traceGeneration` (input, prompt versions,
 model, output, tokens, errors; tagged with the organization as
 `userId: org:<id>`). OpenRouter's structured calls trace at
-`completeStructuredWithOpenRouter`. A phone call is a Langfuse session keyed
-by the call id: `call-agent-setup` (the full system prompt, at the token
-mint), `call-conversation` (every turn, reply gaps, call notes, outcome —
-`src/lib/calls/callTrace.ts`, when the worker posts the timeline) and its
-transcription. One OpenTelemetry provider serves the process; its processor
+`completeStructuredWithOpenRouter`. One OpenTelemetry provider serves the process; its processor
 (`src/lib/observability/langfuseRouting.ts`) routes each span to its
 organization's own `LangfuseSpanProcessor` by the `agentsdr.organization_id`
 it carries, and drops spans of organizations without Langfuse. Env keeps only
 `LANGFUSE_TRACING=off` (stops traces for every organization — they hold lead
-names and transcripts — and keeps prompts) and `LANGFUSE_TRACING_ENVIRONMENT`.
+names and message text — and keeps prompts) and `LANGFUSE_TRACING_ENVIRONMENT`.
 Tests and the public demo never reach Langfuse. Tracing must never break a
 call: failures are logged and swallowed.
 
 ## Campaign priority: which campaign an account works first
 
-Email, LinkedIn and WhatsApp campaigns have a `priority` (urgent / high /
+Email campaigns have a `priority` (urgent / high /
 medium / low, default medium; `scripts/add-campaign-priority.ts`), defined
 once in `src/lib/campaigns/priority.ts`. A sending account takes its next
 lead from the highest-priority campaign that has one due and reaches a lower
-one only when every higher one has nothing due; within a priority each
-engine keeps its old order. On email and WhatsApp priority outranks
-follow-ups-first (an Urgent first message beats a Low follow-up); LinkedIn
-orders each of its separate batches (invitations, lookups, each follow-up
-stage) by it. SQL orders through `campaignPriorityRankSql` (never the text:
+one only when every higher one has nothing due; within a priority the
+engine keeps its old order. Priority outranks follow-ups-first (an Urgent
+first message beats a Low follow-up). SQL orders through `campaignPriorityRankSql` (never the text:
 alphabetically "high" < "low"); the email queue plans through
 `planMailboxQueues`. Email's queue is built once a morning, so an Urgent or
 High campaign that gets leads, starts or is raised rebuilds the
 organization's queue a minute later (`src/lib/outreach/queueRefresh.ts`;
 production only, never a second daily allowance). The standing "Referral"
-campaigns (`scripts/create-referral-campaigns.ts`) are Urgent.
+email campaign (`scripts/create-referral-campaigns.ts`) is Urgent.
 `scripts/e2e/campaign-priority.ts` and `campaign-priority-api.ts` prove it on
 a disposable database.
 
 ## Sending rules, not constants
 
-Operational numbers — emails a day, send gaps, sending hours, LinkedIn
-invitations and run sizes, WhatsApp warm-up and new chats a day, the default
-phone country — are per-organization **Sending rules**, declared once in
+Operational numbers — emails a day, send gaps, sending hours, the CRM
+follow-up gap, the default phone country — are per-organization **Sending rules**, declared once in
 `src/lib/channels/rules.ts` (client-safe: default, hard min/max, a `safe`
 edge past which the page warns). Stored in `channel_settings` (one row per
 organization and channel, only the keys that differ from the default), read
 through `channelRules(channel)` in `rules.server.ts` (cached 30 s). Resolution
-is account override → organization rule → default; the overrides are
-`"LinkedInAccount"."dailyInviteLimit"`, `whatsapp_accounts.new_chats_per_day`
-and the mailbox's own `daily_send_limit`. The settings form is generated from
+is account override → organization rule → default; the override is the
+mailbox's own `daily_send_limit`. Channels are `email` and `general`. The settings form is generated from
 the registry, so a new limit is a registry entry plus the engine reading it —
 never a new constant or env var.
-
-The `WHATSAPP_*` constants in `src/lib/whatsapp/contract.ts` remain only as
-the defaults the extension shows (and agentsdr.ai, which copies this file) (that file must stay
-import-free); `rules.test.ts` keeps them equal to the registry.
 
 ## CRM follow-ups: chase each lead until they move up a stage or say stop
 
@@ -364,8 +390,8 @@ on the thread attach to it (`replyBridge.ts`). Both draft editors show To/Cc.
 **Referrals** (`src/lib/crm/referrals.ts`, `crm_referrals`): people a
 reply points us to, read out after classification and shown in Action
 required ("Referral to review") and on the record. Approving one enrolls the
-person in the chosen campaign per channel (the standing Urgent "Referral"
-campaigns, `scripts/create-referral-campaigns.ts`); from there the campaign
+person in the chosen email campaign (the standing Urgent "Referral"
+campaign, `scripts/create-referral-campaigns.ts`); from there the campaign
 sends every step on its own. For email the box offers, when possible: the
 mailbox that emailed the referrer (a pinned pending `outreach_leads.mailbox_id`),
 replying on the referrer's own Gmail thread (`outreach_leads.reply_thread`:
@@ -383,18 +409,17 @@ proves it.
 An **out-of-office** reply needs no answer and never reaches Action required
 (`src/lib/crm/outOfOffice.ts`). Ingest still stops the person's outreach on
 arrival, but first writes down what it stopped (`outreach.paused_by_reply`
-event: email and WhatsApp campaign enrollments, the record's next CRM
+event: email campaign enrollments, the record's next CRM
 follow-up). When the classifier reads the reply as `out_of_office`, that is
 put back: the next message goes out when it was due, or on the return day
 the classifier read from the notice (`suggestedNextActionAt`, start of that
 day in the organization's time zone) if later. No draft is written. An
-out-of-office keeps any stage the record already has. LinkedIn and AI calling
-stay stopped. If an earlier reply from the person is still unanswered, the
+out-of-office keeps any stage the record already has. If an earlier reply from the person is still unanswered, the
 normal reply flow runs instead.
 
 Every draft (`buildDraftPrompt`, `src/lib/crm/ai/draft.ts`) is told who it
-goes out as (`sender`: the sending mailbox's display name or LinkedIn
-account's name, `src/lib/crm/draftSender.ts`), `now` in the organization's
+goes out as (`sender`: the sending mailbox's display name,
+`src/lib/crm/draftSender.ts`), `now` in the organization's
 time zone, and `sequenceProgress` (step of total, our messages since the
 person last wrote). Knowledge reaches it whole: there is no default budget,
 because a 2,000-token cap cut the case study and dropped the documents after
@@ -404,41 +429,109 @@ instead of sending a booking link, no repeating a follow-up's ask) are not
 tied to any stage; stage-specific behaviour belongs in the sequence step's
 instructions or the organization's draft instructions.
 
+## V2 email campaigns: campaign types and four fixed agents
+
+An AI email campaign is **V2** only when `outreach_campaigns.intelligence.context.architecture
+= "v2"`. That is set at creation and copied into every revision snapshot, never
+inferred. `isV2Campaign()` (`src/lib/outreach/v2/version.ts`) decides every
+branch; a campaign without it takes the old path unchanged. The design and the
+audit are in `docs/email/v2-compatibility.md`, the user guide in
+`docs/email/campaign-types.mdx`. The approved package
+(`AgentSDR_V2_Complete_Prompt_Package/`, untracked) is never committed. Its files
+are copied verbatim into `src/lib/agent-prompts/v2/` with a checksum manifest.
+
+- **Types and timing** (`outreach/v2/context.ts`, `timing.ts`; pure, DST-safe):
+  - Corporate, Event and Occasion, exactly 5 steps (a first email + FU1–4), each due 09:00 in the campaign time zone.
+  - Event: −21/−14/−7/−2 days from the start, +2 after the end. Occasion: offsets the operator sets.
+  - An overdue step sends once inside its window. A closed window is a `schedule_missed` hold, never a catch-up burst.
+  - A context edit is a new revision and retires drafts that cite the old dates.
+  - A person cannot be in two V2 campaigns of different types at once, nor join a V2 campaign while open in any other started (active or paused) email campaign unless that V2 campaign allows overlap (`context.allowOverlap`, off by default). Both enrollment paths take a per-person transaction lock (`lockEnrollmentIdentities`, `outreach/v2/enrollment.server.ts`) before checking, so two enrollments at once cannot both pass. Legacy target campaigns are unaffected.
+- **Agents.** Research (the "Campaign email plan") → `outreach_email_drafts` **step 0** (`agent_output`, `scripts/add-draft-agent-output.ts`), which unlocks drafting but never sending. It builds on the person's Lead research report: a person with none is researched first, once (`ensurePersonResearch`, `research/run.ts`), and the report stays on the person for every campaign. Steps 1–5 hold `subject`/`body` (Body_Text), with the whole validated output in `agent_output`. Step 0 must never reach a queue, an approval list, a count or the send path: every reader filters `step >= 1`, and `outreach_emails` has a CHECK.
+- **Who writes what (V3, in progress; plan in `docs/Complete Implementation Instructions & Execution Plan`).** Nothing is written ahead: starting a campaign writes nothing, and the send worker writes each email when it is due, in manual mode too (`buildQueue.ts` queues a V2 lead whose next step has no draft; manual then waits for a person). Whether an email waits is the campaign's approval mode, never the model's `next_action`. Every new AI campaign is V2 (the create route requires a context).
+  - **The live first email** is the First-touch writer's (`v2FirstTouch`, Agent 02) on its own (`generateV2FirstTouch`, `personalization.ts`), in the mandatory V3 format (`outreach/v2/format.ts`: "<First>, …" subject, "Dear", the fixed opener, ≤2-sentence intro, 2–3 bullets, one question, the fixed closure, "All the best," + signature + footer), checked by `checkDraft` and on every edit and send. The format reaches the writers through the `outreach/v2-task` prompt's `firstTouch` section and Agent 05's rule 10, never by editing the package texts. The Initial Outreach composer uses the same writer (`writeContactFirstTouch`) and shows no follow-up suggestions.
+  - **A live follow-up** is the Follow-up writer's (`v2FollowUp`, Agent 03), one step at a time, written only once the email before it was sent (409 otherwise), from the emails actually sent (`record.history`), on the first email's offer and subject ("Re: " + it, threaded on it). Its format is `FOLLOW_UP_RULES` (`outreach/v2/format.ts`: no opener or closure, 2–3 new bullets, FU1–3 one question, FU4 a final note with no reply needed, 50–100 words, "All the best,", no "just checking in" or missed-email claims), reaching the writer through the `outreach/v2-task` prompt's `followUp` section and Agent 05's rule 11, and checked by `followUpFormatIssues` in `checkDraft`, on every edit and send (bullets repeated from sent emails fail, `sentBodiesBefore`). FU4 sent completes the sequence. A follow-up whose earlier sends lack their message ids is held for review, never sent as a fake reply (`v2/thread.ts`, F05).
+  - **Every live draft records what it was written from** (`agent_output.versions`: strategy revision, the Campaign email plan's id and prompt version, the lead research row and digest; `draftVersions`), shown under "Written from" in the email's intelligence panel.
+  - **Agent 05, the Sequence writer** (`v2Sequence`; `agent-prompts/v2/agent-05/`, `outreach/v2/sequence.ts`) writes the five-email **preview samples**: `preview_only`, keyed apart by `purpose` (`DraftPurpose`), only for leads a person picks (`PREVIEW_LIMIT` 10, job kind `preview`), never approvable, sendable or copied into a live draft, and never touching the lead. Also the Imported Leads sample (`writeContactSequence`). Its prompt is composed from the Agent 02/03 package sections. Code splits its output into Agent 02/03-shaped outputs; rules: five emails, fixed angles, one ask each, no placeholders, figures only from approved material, no "you missed/ignored my email". A rewrite changes one email and keeps the other four (`mergeRewrite`). `stepForSequence` / `sequenceForStep` are the only 0–4 ↔ 1–5 conversion.
+  - **Thin research never holds** (`research/supplied.ts`): failed outside research leaves a supplied-context report (name, title, company; intent Unknown), and the writers write role- and account-based emails. Only a genuine blocker (identity conflict, no reasonable offering, a blocked record) holds.
+  - A V2 campaign needs the Campaign email plan, the Sequence writer, the First-touch writer and the Follow-up writer published (`readiness.ts` `campaignAgents`); Agent Workflows lists them (`listedAgents`); the retired slots (`outreach`, `followUp`) keep their versions. "Approve and start sending" runs `reviewCampaign` and starts the campaign; first emails queue in approval order (`buildQueue.ts`). Proof: `scripts/e2e/v2-sequence-writer.ts`.
+- **Delivery states** map onto existing columns: generating / ready / approved are the draft's status, awaiting approval the lead's `hold_reason`, sending the send attempt's lease, sent only after the provider's accepted answer, uncertain (reconciled, never re-sent blind) and failed (retried up to `MAX_SEND_ATTEMPTS`). Just before the provider call the scheduler re-reads the lead and campaign (active, same step, open status — a reply stops it — the draft still current, not suppressed or Do Not Contact). `scripts/e2e/v2-send-states.ts` proves S01–S05.
+- **One send at a time per mailbox.** The send tick takes the mailbox's turn with a compare-and-set on `next_email_time` (Sending rule `minSendGapSeconds`, default 5 s), as `autoFollowUps.ts` does, and hands it back if nothing went out.
+- **Validation** (`outreach/v2/validate.ts`, ajv Draft-07 + semantics; `actions.ts` `executionEligibility`):
+  - Excerpts must be exact substrings of the subject or text.
+  - Techniques come from the 33-entry register (`techniques.ts`).
+  - Identity and campaign must equal the trusted record (`record.ts`; ids never come from the model).
+  - Only `eligible` output is queued or sent. Preview output is always blocked.
+  - Missing send prerequisites make `preview_only` drafts.
+- **HTML.** Body_Text is canonical everywhere. The model's Body_HTML is never stored (replaced by its hash). Emailit sends `renderV2EmailHtml(Body_Text)` (`outreach/v2/html.ts`, the package's nested tables) plus the unsubscribe footer, kept in `outreach_emails.body_html` as the audit copy. Gmail is unchanged.
+- **Prompts.** The two prompt frameworks are `legacy6` (12k characters) and `v2-10` (40k; numbered sections). The V2 sections 3 (Available Tools) and 10 (Output Format) are protected: shown read-only and stripped at run time, because the runner enforces tools and schema itself. User prompts may contain only `{{ $now.toISO() }}` and `{{ JSON.stringify($json) }}`. Agent variables (`agent-prompts/variables.ts`: `organization.name`, `campaign.*`, `event.*`, …) are a separate namespace from send-time merge tokens (`{{SIGNATURE}}`, `{{booking_link}}`, CSV fields). Preview and live build the same request (`buildAgentRequest`). Publishing needs passing type fixtures and a token budget that fits every route model (`budget.ts`). Seeds create drafts and never publish.
+- **Agent 04, the Reply agent.**
+  - **Scope.** It runs only for an email reply step on a thread that belongs to exactly one V2 enrollment (`outreach/v2/reply.server.ts` `v2ReplyScope`). Everything else keeps the CRM writer.
+  - **Guards first** (`v2ReplyGuard`): Do Not Contact, a suppressed address, a stopped enrollment, an opt-out (`crm/optOut.ts`). They run before the agent and before the fallback.
+  - **Calendar.** Operations go only through the meeting gateway, only when booking mode is `automatic`, and only when the request matches the open proposal exactly. "Booked" is stated only after `scheduling/v2Verify.ts` confirms a provider-settled proposal (request id, time within 60 s, time zone, attendee, event id). Anything else goes to Action required.
+  - **Fallback.** It is the CRM writer, always held for a person (`forceReview`) and marked `response.v2.fallback`.
+  - **One run per inbound** (`response.v2Claim`).
+- **Proof.** `docs/email/v3-acceptance.md` maps every acceptance case of the V3 plan (R, P, I, F, C, S, B, A, D, M, T) to the test that proves it. Unit tests sit beside each module. The disposable-database e2e scripts are `scripts/e2e/v2-campaign-context.ts`, `v2-campaign-send.ts`, `v2-reply-agent.ts` and `v2-campaign-live.ts` (all three types through Emailit plus Agent 04), and `v2-prompt-editor.ts`.
+
+## Review & Launch: one gate, per provider
+
+"Start sending" (PATCH `status=active`) and the Review & Launch page run the
+same gate, `reviewCampaign` (`src/lib/outreach/intelligence/review.ts`), which
+returns `checks` (group, message, where to fix it); the page renders exactly
+those. The sending rules are pure, in `src/lib/outreach/launch/checks.ts`:
+
+- **Emailit** (the campaign has `emailit_mailbox_id`): the sender is asked
+  live (`checkEmailitConnection(id, "sending")`: key accepted, domain
+  verified), needs a positive daily limit, and a signed webhook that has
+  delivered at least one event (`webhook_at`) — Emailit's webhook is the only
+  path for replies, bounces and complaints, so without it a reply would not
+  stop follow-ups. Google Workspace is never asked for. Capacity is the
+  sender's limit, at most Emailit's 5,000 a day per workspace. Emailit has no
+  API for credits or account approval: a 402/403 shows only at send time
+  (`EmailSendError` "auth").
+- **Google Workspace** (no Emailit sender): the Google integration and a
+  selected, connected Gmail mailbox. With no Gmail mailbox at all the check
+  says to choose a sender, not to connect Google.
+- **Agents by role** (`liveCampaignAgents`): Lead research report, Campaign
+  email plan, First-touch writer, Follow-up writer. The Sequence writer is
+  preview-only and never gates a launch; replies stop sequences at ingest
+  with no agent.
+- For an AI campaign the strategy approval IS the Emailit sequence approval
+  (`emailit_approval` is stamped by `approveCampaignIntelligence` and when the
+  sender is chosen); only template campaigns approve a saved sequence.
+- Recipient permission stays required; the Audience step's "Record
+  permission" saves one statement on every open lead without one
+  (`recordCampaignConsent`).
+
+**Email test mode** (`src/lib/outbound/testMode.ts`): outside production the
+email providers (Gmail, Emailit, Initial Outreach) refuse every recipient but
+`OUTBOUND_TEST_RECIPIENTS` and the reserved `.test/.example/.invalid/.localhost`
+domains, before any provider call, and the gate refuses to start a campaign
+whose ready recipients fall outside it. `scripts/e2e/emailit-launch.ts` proves
+the gate, automatic sending, delivery statuses and reply stop on a disposable
+database.
+
 ## Drizzle is the only ORM
 
-The LinkedIn subsystem was migrated from Prisma to Drizzle. Prisma is gone —
-no client, CLI, or generate step remains.
-
-The 11 LinkedIn tables it created are still live and are now described by
-`src/lib/linkedin/schema.ts`, written by introspecting the database rather
-than transcribing `schema.prisma` (the two had drifted — see the note at the
-top of that file about enum ordering). The archived Prisma migrations and
-schema live in `docs/prisma-history/` as the written record of how those
-tables were built; nothing there runs.
-
-Two table families share one database:
-
-- **snake_case tables** — this app's originals, `src/lib/**/schema.ts`
-- **quoted PascalCase, 11 tables** — the LinkedIn ones,
-  `src/lib/linkedin/schema.ts`
+The old LinkedIn subsystem was migrated from Prisma to Drizzle; Prisma is
+gone — no client, CLI, or generate step remains. The archived Prisma
+migrations and schema live in `docs/prisma-history/` as the written record of
+how the 11 quoted PascalCase LinkedIn tables were built; nothing there runs.
 
 `drizzle.config.ts` sets `tablesFilter` to an allowlist (`OWNED_TABLES`) of
-the application-owned snake_case tables. The LinkedIn tables are deliberately **excluded**:
-drizzle-kit will not diff or manage them, so there is no path by which
-`drizzle-kit push` can alter live LinkedIn data. Without the filter,
-drizzle-kit sees the unlisted tables as drift and offers to DROP them.
+the application-owned snake_case tables. Tables outside it (the LinkedIn ones
+and the lead database below) are never diffed or managed by drizzle-kit, so
+`drizzle-kit push` cannot alter them; without the filter it sees them as
+drift and offers to DROP them.
 
 **When you add a snake_case table, add it to `OWNED_TABLES` too**, or
-drizzle-kit will not manage it. For a LinkedIn-table change, write a one-shot
-migration in `scripts/` and update `src/lib/linkedin/schema.ts` by hand — the
-same convention the rest of the schema already follows.
+drizzle-kit will not manage it.
 
 ### The lead database is the one exception
 
 `people`, `companies`, `entity_columns` and `import_runs` are scoped by
 `organization_id` and are still deliberately **absent** from `OWNED_TABLES`:
 they are hand-maintained through `scripts/create-lead-tables.ts` (and the
-tenancy scripts), exactly like the LinkedIn tables.
+tenancy scripts).
 
 Nothing alters them at runtime any more. Custom lead fields are keys in
 `people.custom` / `companies.custom` (jsonb), defined per organization in
@@ -450,16 +543,6 @@ organization's rows. A key reaches SQL only as a bound parameter, after
 matching the registry (`customFieldSql`). `bun run
 scripts/check-lead-column-drift.ts` checks, across all organizations, that
 `custom` keys are registered and that no stray physical `x_` column exists.
-
-### LinkedIn ids are `text`, not `uuid`
-
-Prisma applied `@default(cuid())` client-side, so those columns are `text`
-with **no database default**, holding 18k+ existing cuids. They use
-`$defaultFn(createId)` (`@paralleldrive/cuid2`) rather than the
-`uuid().defaultRandom()` used everywhere else, because converting them would
-mean ALTER TYPE across every id and foreign key on live data. Nothing in the
-codebase parses or sorts by id, so old cuid v1 and new cuid2 values coexist
-fine.
 
 ## The connection pool is a hard constraint
 
@@ -475,65 +558,65 @@ When the server is full, every query in the app fails at once with:
 remaining connection slots are reserved for roles with the SUPERUSER attribute
 ```
 
-That error means capacity, not a code bug — it shows up on snake_case and
-PascalCase tables alike. Before raising `DB_POOL_MAX`, check
+That error means capacity, not a code bug — it shows up on every table at
+once. Before raising `DB_POOL_MAX`, check
 `pg_stat_activity`, and remember a rolling deploy briefly runs two containers.
 
-## Where the LinkedIn half lives
+## `.server.ts` siblings exist for a reason
 
-Merged from `linkedin-automation-next`; everything is namespaced so nothing
-of AgentSDR's had to move:
+`postgres.js` cannot be bundled for the browser. Where a module holds both
+pure helpers and database calls, and a client component imports the pure
+half, the queries live in a `.server.ts` sibling, e.g.:
 
-- `src/app/linkedin/*` — pages, under a segment layout that supplies the
-  sidebar (that app's root layout carried it; ours does not)
-- `src/app/api/linkedin/*` — its API
-- `src/app/api/webhooks/*` — **kept at the old path on purpose**: Unipile is
-  registered against `connection-accepted` and `message-received`. Those two
-  are public in `proxy.ts`; `/api/webhooks/[id]` is NOT — it returns raw
-  webhook bodies to the UI, so it must stay behind auth. Never make that
-  prefix public wholesale.
-- `src/lib/linkedin/*`, `src/components/linkedin/*`
-- `src/jobs`, `src/functions`, `src/services` — the sending engine
-
-Two `cn()` helpers exist and are **not** interchangeable: `@/utils/cn` extends
-tailwind-merge with AlignUI typography groups, `@/lib/linkedin/utils` is a
-plain `twMerge(clsx())`. Pointing LinkedIn components at the former silently
-changes how their classes collapse. Leave them separate.
-
-Inbound LinkedIn replies reach the CRM by direct call, not HTTP — see
-`src/lib/linkedin/messages/forwardToAgentSdr.ts`.
-
-### `.server.ts` siblings exist for a reason
-
-`postgres.js` cannot be bundled for the browser (Prisma's client could be).
-Where a module holds both pure helpers and database calls, and a client
-component imports the pure half, the queries live in a `.server.ts` sibling:
-
-- `searchLeadLimit.ts` / `.server.ts`
-- `messages/connectionList.ts` / `.server.ts`
-- `inviteRetry.ts` / `.server.ts`
+- `channels/rules.ts` / `rules.server.ts`
+- `crm/inboxContext.ts` / `inboxContext.server.ts`
+- `calcom/bookingLinks.ts` / `bookingLinks.server.ts`
 
 Adding a `db` import to one of the client-safe modules breaks the build with
 `Module not found: Can't resolve 'fs'` — put the query in the `.server`
 sibling instead. A `import type` from a query module is always safe; it
 erases at compile time.
 
-## Work on `main`, commit freely, push only when asked
+## Branch, PR, CI, then deploy by hand; push only when asked
 
-Commit directly to `main`. Do not open a feature branch, and do not open a
-PR — the branch-then-PR flow is not wanted here, and review happens on `main`
-after the fact if at all.
+Changes reach `main` through a pull request whose CI is green (`ci.yml`;
+its `required` job needs every other job, including the throwaway staging
+stack in `staging.yml`). No human review is required while there is one
+developer. The repository is private on GitHub Free, so branch protection
+is not available: the gate is `deploy.yml`, which deploys a commit only if
+it is on `main` and its `required` check run succeeded for that exact SHA.
 
-**Do not push.** Every push to `main` triggers a deployment, so pushes are
-batched: commit as you go and leave them local until the user explicitly asks
-to push, then send them all at once. Committing itself needs no confirmation.
+Production deploys are manual (`deploy.yml`, workflow_dispatch with the
+SHA; `rollback` redeploys the previous image digest). On OCI nothing
+deploys on push. The runbook is `docs/deploy-oci.md`. Until production
+has moved there, a host with a Git integration (Vercel, a VPS hook) may
+still deploy every push to `main`.
 
-Keep `npx tsc --noEmit` passing before each commit, since nothing else gates
-what lands.
+**Do not push** until the user explicitly asks; then push everything at
+once. Committing itself needs no confirmation. Never force-push or delete
+`main`.
+
+Keep `npx tsc --noEmit` passing before each commit.
+
+## Responsive layout
+
+The shell (`AppShell.tsx`) shows the sidebar beside the page from `md`, as
+the icon rail between `md` and `lg` (expanding there is not stored), and
+below `md` a top bar whose menu opens it as a drawer. Pages must fit 320 px
+without sideways scrolling; wide tables scroll inside their own wrapper.
+Two traps are fixed once in `globals.css`, so do not undo them: a fieldset's
+default `min-inline-size: min-content`, and `sr-only`'s missing offset, which
+let a hidden label at the end of a wide row escape its scroller and widen
+the page. A responsive grid needs a base `grid-cols-1` (`minmax(0,1fr)`), or
+its implicit `auto` column refuses to shrink below its content. Small
+controls get a 24 px+ touch area with an invisible `after:` inset rather
+than a bigger look. `scripts/e2e/responsive-audit.ts` (headless Chrome over
+the DevTools protocol, local server only) checks a list of pages at 320–2560
+px for overflow and, with `AUDIT_TARGETS=1`, for targets under 24×24.
 
 ## Tests run under bun, both halves of them
 
-`npm test` is `bun test --conditions=react-server` — about 560 tests across 76 files.
+`npm test` is `bun test --conditions=react-server` — about 1,400 tests across 175 files.
 
 The suite is split between two runners by history: roughly half the files
 import `bun:test` and half import `node:test`. Bun runs both, so this is not
@@ -544,365 +627,27 @@ worth converting. `node --test` is not an option — it dies on the first
 module that imports `server-only`, which throws outside that condition. The
 `scripts/` entries above pass the same flag for the same reason.
 
-## WhatsApp calling and the recorder extension
+## Retired: calling, LinkedIn and WhatsApp
 
-`extensions/whatsapp-recorder/` is a Chrome MV3 extension, built with
-`bun run build:recorder` into its `dist/` (gitignored) and loaded unpacked.
-`bun run build` also zips it (`package:recorder` → `release/`, gitignored),
-and every deployment serves that zip to signed-in people at
-`/downloads/call-recorder`; Settings → WhatsApp → Integrations shows the
-installed version against it. From 0.14.0 its Update button opens the
-extension's own Update page (`update.ts`, via the `recorder:update` bridge
-request), which writes that zip into the folder Chrome loaded the extension
-from — chosen once, File System Access, checked against the running
-manifest — and reloads the extension.
-It imports `src/lib/calls/contract.ts`, the one set of shapes the API, the
-UI and the extension share — keep that file free of runtime imports.
+AI and rep calling (calling stations, the recorder extension, the call
+worker, the rep dialer), LinkedIn, WhatsApp messaging and campaigns, the
+Unipile and Cloudflare R2 integrations, the Modules switch and domain
+qualification were removed in December 2026. AgentSDR is email-only.
 
-The page reaches the extension through a content script and
-`window.postMessage`, not `chrome.runtime` by id: an unpacked extension's id
-differs on every machine. The origins it accepts are the built-in ones in
-`extensions/whatsapp-recorder/src/origins.ts` (keep them in sync with the
-manifest) plus any a person adds on the extension's Options page: those are
-granted through `optional_host_permissions`, kept in chrome.storage.sync,
-and get the bridge via `chrome.scripting.registerContentScripts`. A
-self-hosted deployment needs no rebuild.
-
-A call placed from AgentSDR is dialed and recorded inside web.whatsapp.com
-itself: `wa-agent.ts` clicks Voice call, `wa-hook.ts` (the page's own JS
-world) records from the call timer appearing to hang-up. WhatsApp Web runs
-its own audio engine rather than WebRTC media tracks, so the hook taps what
-WhatsApp routes to the speakers plus its microphone track — the header of
-`wa-hook.ts` has the evidence. It depends on WhatsApp's English aria-labels
-("Voice call", "End call"). Only calls placed from AgentSDR are recorded.
-
-`/api/call-recorder/` is public in `proxy.ts`. The extension holds a
-per-call bearer token (hash in `call_sessions.upload_token_hash`), never the
-site cookie, and every route there starts with `authorizeRecorder()`.
-Recordings live in Cloudflare R2 (the R2 integration) and are only ever reached
-through short-lived presigned URLs.
-
-Transcription runs through the BYOK-only OpenRouter runtime like every other
-model call — never with `OPENROUTER_API_KEY` directly. The model is
-chosen in Settings → AI provider (stored as `transcriptionModel` in the BYOK
-settings; null means transcription is off). Gemini merges audio channels, so the stereo
-recording does not give speaker labels for free there; rep/lead is inferred.
-
-**AI voice agent (trial).** "Call with AI agent" on the Call button hands the
-call to Gemini Live (`gemini-3.8-live`): wa-hook gives WhatsApp a fake
-microphone that carries the model's voice and streams the lead's side out as
-16 kHz PCM. The socket lives in wa-agent (`live-agent.ts`), because WhatsApp's
-CSP blocks it in the page's own world. The server mints a single-use token with
-the whole session locked in (`src/lib/calls/liveAgent.ts`,
-`/api/call-recorder/calls/[id]/agent-token`). The lead's side reaches the model
-through a filtered 16 kHz resampler (`downsample.ts`) and otherwise as Gemini
-expects it — its own turn-taking defaults, no noise suppression (RNNoise was
-tried and removed, 23 Oct 2026: noise was not the problem). Test option:
-`AGENT_SAVE_HEARD_AUDIO=true` on the app makes the extension upload exactly
-what the model heard (`calls/YYYY/MM/<id>-heard.wav`, opened at
-`/api/calls/<id>/heard-audio`). Two deliberate trial exceptions:
-the key comes from `GEMINI_API_KEY` in env, and the call skips OpenRouter,
-which has no realtime audio API. Move the key into an organization integration
-before this leaves the trial.
-
-**Cloud calling stations.** The same agent call can run with no rep's laptop.
-A *calling station* (`calling_stations`, Settings → WhatsApp → Calling numbers)
-is one WhatsApp number whose WhatsApp Web lives in a browser profile:
-CloakBrowser (`cloak`, the default: stealth Chromium whose profile folder on the
-worker keeps the number's login and a fixed fingerprint), GoLogin (the `gologin`
-platform integration) or Playwright's own Chromium (`local`, for testing). "AI agent → Call from: <station>" queues a `call_sessions` row with
-`mode = 'agent_cloud'`. The call worker (`services/call-worker`, its own
-package; Playwright) claims it over `/api/call-worker/*` (Bearer
-`CALL_WORKER_SECRET`, public in `proxy.ts`), opens the station's browser, and
-starts the call through the extension's **station mode**
-(`globalThis.agentsdrStation` in `background.ts`, reached with
-`serviceWorker.evaluate`). From there it is the laptop flow, except that phases
-go to `/api/call-recorder/calls/:id/phase`, because no AgentSDR tab sits beside
-the cloud browser; the rep's page polls them. The claim mints the call's
-recorder token, and holds the station's row lock so one station runs one call.
-Linking a number is a worker job too: it opens WhatsApp Web's "Log in with
-phone number" and posts the code and a screenshot to the station. Shapes are in
-`src/lib/calls/stationContract.ts`; logic is in `src/lib/calls/stations.ts`.
-Headless Chromium must not say "HeadlessChrome": WhatsApp Web refuses to load
-for it (`launchers.ts` sets a desktop user agent).
-A station's browser profile must not keep `Default/Service Worker`: Chrome
-caches the extension's background script there and never refreshes it for an
-extension loaded from a folder at launch, so a profile ran its creation-day
-background beside current page scripts (the version shown comes from the
-manifest on disk, so it looked current). The worker deletes it before every
-launch and leaves it out of saved profiles (`purgeServiceWorkers`).
-CloakBrowser's free build mishandles `new AudioContext({ sampleRate })`: it
-reports 48 kHz but renders about a quarter of real time, which garbled
-WhatsApp's call audio both ways. wa-hook detects a browser that ignores a
-requested rate and then makes every AudioContext at the default rate
-(`fixIgnoredSampleRates`); plain Chromium is untouched.
-
-
-## AI calling campaigns
-
-A calling campaign with `run_by = 'ai'` is worked by the AI agent itself, from
-cloud calling stations (`src/lib/calls/aiCampaigns/`; pages under
-`/calling/campaigns/ai`). `contract.ts` there is the design: goal
-(book a meeting / hand over to the team / either), a **reach** sequence of
-call and WhatsApp-message steps that runs until a real conversation (a
-pick-up with silence does not count), and a **chase** sequence for leads who
-agreed to a meeting but have not booked. Leads are `call_campaign_contacts`
-with `ai_*` columns; the rep-campaign code (`contactCallStatus.ts`,
-`leadStage.ts`) leaves their stage and follow-up date to the engine.
-
-The old rep campaigns (`run_by = 'rep'`, worked by hand, a plain list) are no
-longer listed or created (2 Nov 2026; the rep dialer below replaced them): the Call campaigns page shows AI campaigns only, and a
-rep talks to a lead with "Call now". Their data, API and pages remain for
-old links; the shared calling code (`mode = 'rep'` calls from the CRM's Call
-button) is unaffected.
-
-The engine (`engine.ts`, an in-process 20 s tick, production only,
-`PAUSE_AI_CALLING`) settles finished calls and messages, applies the pure
-decision in `engineRules.ts` (the agent's `record_outcome` decides: booking
-link + chase, hand-off to CRM Action required, a call-back at the agreed
-`whenAt`, stop, Do Not Contact), and gives each idle number that a worker
-holds open ONE action per tick: calling hours, a random gap, and calls a
-day with a warm-up ramp are WhatsApp Sending rules (`callsPerDay`,
-`callWarmupDays`, `callGapMinutes`, `callingHours`), overridable per number
-(`calling_stations.calls_per_day` / `calling_hours`). Every call or message
-is claimed by a `call_campaign_step_runs` row, unique per (lead, step key),
-before it happens — never repeat a step; an uncertain message is failed,
-not resent. A reply on any channel (`ingestInboundReplyInTransaction`) sets
-open AI leads to `replied`. Cal.com (platform integration `calcom`; webhook
-`/api/webhooks/calcom?org=`, public) marks a lead `booked` through the
-`metadata[c]=<code>` the booking link carries — the lead's 4-character
-`ai_booking_code` (unique across organizations, given when a link is first
-sent), and nothing else about the person, since a link may be forwarded.
-Links sent before codes carry `metadata[agentsdrContact]=<contact id>` and
-still match; a booking without either falls back to the attendee's email or
-phone. A yes reaches the CRM's Action required on a clock of its own, not
-through the chase (so a draft campaign's leads get there too): a day after
-the booking link (`BOOKING_REVIEW_MS`, kept through the chase), a day before
-a booked meeting (`ai_meeting_at`, `meetingPrepAt`), a day after a
-cancellation. That time is the lead's `follow_up_at` (stage `follow_up`),
-which `syncCallFollowUp` mirrors onto the CRM record, and the lead list shows
-it ("Action required from …").
-
-Instructions come in layers: a short fixed part in `liveAgent.ts` (it is a
-live cold phone call — one voice, short turns, wait for answers; who the
-agent is; honesty that it is an AI; what the system will actually do after
-the call, `afterCallFacts`, so it offers nothing else; its tools
-record_outcome / wait_for_them / end_call; call notes), then the
-organization's **calling instructions** (Settings → Instructions
-→ Calling, `crm_settings.calling_instructions`; null = the defaults in
-`src/lib/calls/callingInstructions.ts`),
-the CRM Knowledge documents the campaign picks (`ai_knowledge_ids`; null =
-the organization's "always include" ones, as for a call placed by hand; read
-whole — a 12,000-character cap hid 59% of one organization's knowledge, and
-measured latency does not change with prompt size), the campaign's
-instructions and each call step's (`brief.ts`), and per call the lead's
-history, the current time and the goal (`agentContext.ts`). Rehearse a
-campaign's call by typing at `/api/calling/agent/rehearse`
-(`AgentRehearsal`). Everything about how the agent talks and reacts belongs
-in the calling instructions, not in code. "AI call" from a lead's drawer gets
-a step run `now:<call id>`, settled like a call-back's (only a conversation
-moves the lead; refused for Do Not Contact). Such a conversation also
-reopens a closed lead (replied, handed off, not interested, unreached,
-failed — never booked or stopped) when it agreed to something: a yes (link
-and chase), a call-back, or a person. A call that fails after the agent
-recorded its outcome keeps that outcome; it is never retried as an error.
-
-### The rep dialer: a person works the campaign
-
-A campaign with `call_campaigns.ai_caller = 'rep'` (fixed at creation, "New
-rep campaign"; `scripts/add-ai-campaign-caller.ts`) is an AI campaign that a
-rep talks on. It has the same sequence, leads, numbers, Sending rules and
-outcome rules. Spec: `src/lib/calls/aiCampaigns/dialer.ts`; server half:
-`dialer.server.ts`. The runtime is app-wide, not the campaign page's:
-`src/components/calling/ai/dialerController.ts`, a module-level store driving
-`dialerMachine.ts`. It keeps dialing on every page while the tab is open.
-`DialerOverlay.tsx`, in the root layout, shows the wrap-up anywhere and the
-pop-out window (Document Picture-in-Picture, `src/components/calls/pipWindow.ts`).
-The pop-out opens from the Start click and floats over other apps.
-`DialerTab.tsx` is only a view. Timers that must keep time in a hidden tab (the
-dialer's, and remoteRepCall's polls) run on `backgroundTimer.ts`, a worker.
-A pick-up glows, chimes and notifies (`PickupAlerts.tsx`).
-
-- **Who places what.** The engine never places a rep campaign's calls
-  (`pickDueContact` skips a lead whose next action is a call). It still
-  sends its WhatsApp steps and settles its calls. Calls go out only while a
-  rep has pressed Start: `POST …/dialer/next` settles what has finished, sends
-  any due WhatsApp step from each number, then claims the most urgent due call
-  on the least recently used free number (`claimStep` with `requireIdle`). It
-  queues the call with `remoteRep`, so the rep talks from their tab through
-  the station's relay.
-- **Numbers.** A lead keeps the number that first called it (`ai_station_id`).
-  Numbers rotate across leads, never within one.
-- **Timing.** Rep campaigns have no 10-minute minimum between steps, so the
-  default "call → redial at once → Hi {{firstName}} → call next day" works.
-- **Ending a call.**
-  - A call the lead picked up opens the wrap-up: an outcome, notes, an optional
-    WhatsApp from the lead's number, then Next lead or Pause. The outcome is
-    stored as `call_sessions.agent_outcome` (`REP_OUTCOME_AS_AGENT`), and
-    `afterCall` applies it like the agent's `record_outcome`. The engine waits
-    `REP_OUTCOME_GRACE_MS` (30 min) for it before handing the call to a person.
-  - The rep hanging up before the lead answers pauses the dialer.
-  - A call withdrawn before any number took it is `cancelled`, not an attempt:
-    the same step runs again.
-- **Audio goes up as POSTs** (`RelayUplink`, chunked by default). Nothing in
-  front of production lets a streaming upload through (12 of 12 failed,
-  26 Nov 2026), and probing for one cost each call ~11 s of audio both ways.
-  `tryStreaming` keeps the path for a deployment where streams do arrive.
-- **Incoming calls.** A rep campaign's lead who calls a station back is never
-  answered by the AI. It rings out and becomes a call-back due now, at the
-  front of the dialer.
-
-### WhatsApp messaging through a station (no Unipile)
-
-A calling station's number is also a `whatsapp_accounts` row with
-`provider = 'station'` (`unipile_account_id = 'station:<id>'`; Unipile sync
-skips it). Sending reserves the message (origin `agentsdr`) and queues a
-`station_message_jobs` row; the worker claims it only while it holds the
-station's lease and the station has no open call (a station does one thing
-at a time), and sends it in the open WhatsApp Web through the extension's
-station mode (`agentsdrStation.sendMessage`). Replies are read from WhatsApp
-Web's own message store in `wa-hook.ts` (`WAWebCollections`, as
-whatsapp-web.js does; `@lid` resolved to phone numbers), with a DOM fallback,
-and only in station mode — a rep's own WhatsApp Web is never read. They land
-through `ingestStationMessages` exactly like Unipile's (Messages tab, CRM,
-sequences stop). A claimed job with no report in 2 minutes fails as
-"delivery uncertain" and is never requeued. See `src/lib/whatsapp/stationMessaging.ts`
-and `services/call-worker/README.md`. So the Calling pages (`src/app/calling/layout.tsx`)
-are not gated on Unipile; only syncing Unipile numbers and `/whatsapp/campaigns` need it.
-
-### A rep talking through a station ("Call now")
-
-The AI lead drawer's "Call now" is a cloud call (`mode = 'agent_cloud'`)
-with `call_sessions.remote_rep` set to `{}` (`StartCallRequest.remoteRep:
-true`; `WorkerCall.remoteRep` tells the station): the rep talks from their own
-AgentSDR tab, no agent. **AgentSDR relays the audio** — no WebRTC between the
-two browsers: a GoLogin station's browser rewrites and strips WebRTC, so the
-first build (a WebRTC link through Cloudflare TURN) never connected (29 Oct
-2026), while both sides already reach AgentSDR over HTTPS.
-
-The relay (`src/lib/calls/repRelay.server.ts`) is in-process memory, so it
-holds only while the app runs as **one instance**. Per call it has two sides,
-each with one long NDJSON down stream (`GET …/relay`; a newer stream replaces
-the older) and audio up (mono 16-bit LE at 16 kHz) as ONE streaming POST
-(`X-Relay-Stream: 1`, rotated every 45 s; HTTP/2 only in Chrome) — or, where
-that does not get through, small POSTs (~40 ms each, at most 1 s; ~1 s a
-round trip each, which is why the stream exists). Both senders share
-`src/lib/calls/relayUplink.ts`; the relay acks a stream's first audio with
-an `uplink` event, and two failed or unheard streams before any worked fall
-back to POSTs for the call. Upload streams skip `src/proxy.ts` (its matcher
-excludes exactly them): Next.js holds a body the proxy sees until it ends.
-Audio for a side with no stream, or one more than ~0.5 s behind, is dropped,
-never queued. It tells each side whether the other is there,
-pings every 5 s, sends the station `hangup` when the rep hangs up (`POST
-/api/calls/:id/relay/hangup`) or when the rep's stream has been gone 10 s,
-and is closed by `finishCall` / `cancelCall` (else forgotten after a minute
-idle). The rep's routes are cookie-authorized, the station's
-(`/api/call-recorder/calls/:id/relay`) by the recorder token with CORS for
-`https://web.whatsapp.com` only; while a side's stream is open, its POSTs
-with the same credential skip the database (`isAuthorized`). Route rules are
-in `src/lib/calls/remoteRep.ts`; contract: contract.ts, "a rep talking
-through a calling station".
-
-When the lead mutes, WhatsApp shows "Muted" where the call timer was. The
-station must not read that as a hang-up: only a timer frozen on screen ends
-the call quickly; a missing one never does behind a mute notice, and
-otherwise only after ~15 s (`extensions/whatsapp-recorder/src/callTimer.ts`).
-The station reports the change (`POST …/relay/muted`), and the rep's bar
-shows "<name> muted" (relay event `lead-muted`).
-
-The tab (`src/components/calls/remoteRepCall.ts`, its bar mounted in the root
-layout): mic (echo cancellation on) → AudioWorklet → 16 kHz low-passed
-(`src/lib/calls/relayPcm.ts`, the extension's downsampler copied) → the uplink;
-the stream → 16 kHz AudioBuffers scheduled after 100 ms of buffering,
-dropped past 400 ms. Playback goes through an in-page WebRTC loopback
-(`echoLoopback.ts`) because Chrome's echo canceller only treats WebRTC audio
-as the far end; if the loopback does not connect in 2 s it plays directly,
-and the bar asks for headphones either way. Extension 0.24.0+ (0.24.1+
-streams its uplink).
-
-### Incoming calls: the AI answers a lead who calls back
-
-A station's extension (0.22.0+, station mode only — a rep's WhatsApp Web
-never auto-answers) notices a call ringing on the number; the worker polls
-`agentsdrStation.takeIncomingCalls()` about once a second on each open, idle
-number and asks `POST /api/call-worker/stations/:id/incoming`
-(`src/lib/calls/incoming.ts`). It answers only a known lead (a Person with
-that number), not Do Not Contact, not video or group, on an active number
-this worker holds and that has no open call — at any hour (calling hours
-limit when we call, not when they do); anyone else rings out. Answering
-creates the `call_sessions` row already claimed, with `direction =
-'inbound'` (`scripts/add-call-session-direction.ts`), so the number is busy
-for the claim, the engine and messaging. The call-back takes the campaign
-and persona of our last AI call to that person (launched or draft — what
-they heard about; else a launched campaign they are in): that campaign's
-instructions, knowledge and goal (`composeAgentBrief` purpose `inbound`) and
-the agent name and voice they heard. Only a launched campaign also gets a
-step run `inbound:<call id>` that the engine settles like a placed call — but only a conversation moves the lead; a ring that never
-connected is not a sequence attempt (nor, for a rep campaign, an unanswered
-one). A lead who rang while the number was busy becomes a call-back due now
-(status `callback`), so the same step resumes after it. The prompt (`agentInstructions`, `formatHistory`, the
-transcription prompt) says they called us; `agentsdrStation.answerCall()`
-arms the hook before pressing Accept, so the agent's microphone and the
-recording work as on a placed call.
-
-## WhatsApp messaging (Unipile)
-
-Reps link their WhatsApp number in the Unipile dashboard; AgentSDR reads it
-into `whatsapp_accounts` (`src/lib/whatsapp/accounts.ts`, "Sync from
-Unipile" on /calling/accounts). Unipile account reads are split by provider:
-`src/functions/syncAllAccounts.ts` takes only type LINKEDIN,
-`src/services/unipile.whatsapp.ts` only WHATSAPP — keep them apart, and the
-account-status webhook runs each sync in its own try/catch.
-
-Unipile posts every messaging event, LinkedIn and WhatsApp alike, to one
-webhook, `/api/webhooks/unipile-message`, which only routes by `account_type`
-to the WhatsApp handler (`/api/webhooks/whatsapp-message`) or, for a LinkedIn
-`message_received`, the LinkedIn one (`/api/webhooks/message-received`), and
-drops the rest. Those two paths stay live and public in `proxy.ts` (exactly
-those paths; the Unipile integration's webhook secret as `?secret=` or
-`x-unipile-secret`) for hand-made registrations and the LinkedIn replay job.
-Every delivery is logged raw in the LinkedIn webhook ledger.
-
-Nobody registers these webhooks by hand any more: saving the Unipile
-integration registers both (`connection-accepted` and `unipile-message`)
-through Unipile's API (`src/lib/platform/unipileWebhooks.ts`),
-each URL carrying `org=<organization id>` and each delivery the generated
-secret as `x-unipile-secret`. `gateUnipileWebhook`
-(`src/lib/linkedin/organizations.server.ts`) holds those URLs to both and drops
-events for accounts that are not that organization's; URLs without `org` keep
-the older rules. Registration replaces earlier ones (including the retired
-separate `message-received` / `whatsapp-message` registrations) and is skipped on a
-localhost origin. A new webhook route belongs in `UNIPILE_WEBHOOKS` and behind
-the same gate.
-
-A message's `origin` says who wrote it: `lead`, `agentsdr` (sent through
-Unipile — the row is stored before the send so its echo is recognised), or
-`phone` (an echo AgentSDR did not send: the rep typed it on the phone or in
-WhatsApp Web). Replies reach the CRM through `src/lib/whatsapp/crmBridge.ts`
-on a `whatsapp` conversation, like LinkedIn; a `phone`/`agentsdr` message
-counts as the lead being answered.
-
-Sends are guarded server-side (`contract.ts`): no new chats for 24 h after a
-number is linked, 25 new chats a day per number, 10 s between sends, never
-to Do Not Contact. A banned number also loses its calling.
-
-### Message campaigns
-
-`/whatsapp/campaigns` — cold sequences (a first message and timed
-follow-ups) sent from chosen numbers; design in
-`docs/whatsapp-campaigns/plan.md`, code in `src/lib/whatsapp/campaigns/`.
-Tables `whatsapp_campaigns` / `_accounts` / `_leads` / `_sends`
-(`scripts/create-whatsapp-campaign-tables.ts`). The sender
-(`engine.ts`) is an in-process tick like the email scheduler —
-production only, `PAUSE_WHATSAPP_OUTBOUND` — sending one step per number
-per tick through `sendWhatsapp`, so every guardrail above applies. A
-`whatsapp_campaign_sends` row per (lead, step) is the claim that keeps a
-step from ever sending twice; a stale `sending` claim fails the lead as
-"uncertain" rather than resending. The refusal `reason` on
-`WhatsappSendRefusedError` is what the sender acts on — give any new
-refusal one. A reply on any channel marks the Person's enrollments
-`replied` in `ingestInboundReplyInTransaction`, beside email and LinkedIn;
-the reply reaches Action required the usual way.
+- **The data stays.** Their tables are never dropped by code; definitions
+  live in `src/lib/retired/{linkedin,whatsapp,calls,modules}.ts` so the
+  tenancy registry, `OWNED_TABLES`, organization deletion and old CRM
+  history can still read them. Nothing writes to them. Dropping them needs
+  a backup and an explicit go-ahead.
+- **Old CRM history stays readable.** Call, LinkedIn and WhatsApp messages
+  and calls already on a record still show (`retired/callLabels.ts` holds the
+  labels). Sending on a retired channel throws `DefiniteCrmSendError` ("…
+  sending was retired; reply by email instead"), and the auto follow-up
+  sender never takes a non-email draft.
+- **Offboarding** still inventories old call recordings in R2 but cannot
+  delete them without the R2 integration: they are reported skipped, to be
+  removed from the bucket by hand.
+- The migration scripts that built those tables stay in `scripts/`.
 
 ## Graphify: a local, code-only dependency graph
 

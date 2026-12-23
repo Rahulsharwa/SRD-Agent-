@@ -1,0 +1,435 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Agent 02 V2.0 Output",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "enum": [
+        "2.0"
+      ]
+    },
+    "agent": {
+      "enum": [
+        2
+      ]
+    },
+    "identity": {
+      "type": "object",
+      "properties": {
+        "workspace_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "campaign_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enrollment_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "person_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "client_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "designation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "company_name": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "workspace_id",
+        "campaign_id",
+        "enrollment_id",
+        "person_id",
+        "client_name",
+        "designation",
+        "company_name"
+      ],
+      "additionalProperties": false
+    },
+    "campaign": {
+      "type": "object",
+      "properties": {
+        "campaign_type": {
+          "enum": [
+            "Corporate Outreach",
+            "Event Outreach",
+            "Occasion Outreach"
+          ]
+        },
+        "campaign_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "event_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "occasion_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "campaign_type",
+        "campaign_name",
+        "event_name",
+        "occasion_name"
+      ],
+      "additionalProperties": false
+    },
+    "action": {
+      "enum": [
+        "draft_initial",
+        "hold",
+        "stop",
+        "route_reply",
+        "human_review"
+      ]
+    },
+    "reason_code": {
+      "type": "string",
+      "minLength": 1
+    },
+    "review_required": {
+      "type": "boolean"
+    },
+    "history_draft": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Email_Type": {
+              "enum": [
+                "Initial Outreach",
+                "Follow-Up",
+                "Reply"
+              ]
+            },
+            "Sequence": {
+              "enum": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                null
+              ]
+            },
+            "To": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "Subject": {
+              "type": "string",
+              "minLength": 1
+            },
+            "Body_Text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "Body_HTML": {
+              "type": "string",
+              "minLength": 1
+            },
+            "Thread_ID": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "In_Reply_To": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "References": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 0
+            }
+          },
+          "required": [
+            "Email_Type",
+            "Sequence",
+            "To",
+            "Subject",
+            "Body_Text",
+            "Body_HTML",
+            "Thread_ID",
+            "In_Reply_To",
+            "References"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sales_intelligence": {
+      "type": "object",
+      "properties": {
+        "outreach_approach": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "why_this_person": {
+          "type": "string",
+          "minLength": 1
+        },
+        "why_now": {
+          "type": "string",
+          "minLength": 1
+        },
+        "why_this_email": {
+          "type": "string",
+          "minLength": 1
+        },
+        "subject_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "personalisation_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cta_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "alternative_considered": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "new_value": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "techniques_used": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "technique_id": {
+                "enum": [
+                  "01",
+                  "02",
+                  "03",
+                  "04",
+                  "05",
+                  "06",
+                  "07",
+                  "08",
+                  "09",
+                  "10",
+                  "11",
+                  "12",
+                  "13",
+                  "14",
+                  "15",
+                  "16",
+                  "17",
+                  "18",
+                  "19",
+                  "20",
+                  "21",
+                  "22",
+                  "23",
+                  "24",
+                  "25",
+                  "26",
+                  "27",
+                  "28",
+                  "29",
+                  "30",
+                  "31",
+                  "32",
+                  "33"
+                ]
+              },
+              "technique": {
+                "type": "string",
+                "minLength": 1
+              },
+              "location": {
+                "type": "string",
+                "minLength": 1
+              },
+              "email_excerpt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "evidence_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 0
+              }
+            },
+            "required": [
+              "technique_id",
+              "technique",
+              "location",
+              "email_excerpt",
+              "reason",
+              "evidence_ids"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0
+        },
+        "hypotheses": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0
+        },
+        "plan_changes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "outreach_approach",
+        "why_this_person",
+        "why_now",
+        "why_this_email",
+        "subject_reason",
+        "personalisation_reason",
+        "cta_reason",
+        "alternative_considered",
+        "new_value",
+        "techniques_used",
+        "evidence_ids",
+        "hypotheses",
+        "plan_changes"
+      ],
+      "additionalProperties": false
+    },
+    "next_action": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "enum": [
+            "route_to_agent_2",
+            "await_approval",
+            "queue_for_validation",
+            "wait_for_reply",
+            "schedule_next_followup_on_acceptance",
+            "complete_on_acceptance",
+            "pause_and_route_reply",
+            "hold",
+            "human_review",
+            "stop",
+            "suppress_person",
+            "block_address",
+            "check_calendar",
+            "create_calendar_event",
+            "update_calendar_event",
+            "cancel_calendar_event",
+            "defer",
+            "close",
+            "no_action"
+          ]
+        },
+        "sequence_complete": {
+          "type": "boolean"
+        },
+        "due_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "action",
+        "sequence_complete",
+        "due_at",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "agent",
+    "identity",
+    "campaign",
+    "action",
+    "reason_code",
+    "review_required",
+    "history_draft",
+    "sales_intelligence",
+    "next_action"
+  ],
+  "additionalProperties": false
+}

@@ -26,7 +26,7 @@ import { enrollmentHasPendingMeeting } from "@/lib/scheduling/outreach";
  * starts (queueRefresh.ts); a rebuild re-plans the rest of the day without
  * granting a second daily allowance.
  */
-import { and, asc, desc, eq, inArray, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { initialEmails } from "@/lib/initial-outreach/schema";
 import { people } from "@/lib/leads/schema";
@@ -37,6 +37,7 @@ import { isMigrationControlPaused } from "@/lib/migration/controls";
 import { inOrg, runInOrganization } from "@/lib/tenancy/scope";
 import { leadsInOrg, orgMailboxIds } from "./orgScope";
 import { planMailboxQueues, spareCapacityFor } from "./campaignMailboxes";
+import { isV2Campaign } from "./v2/version";
 
 type MailboxCapacity = {
   mailboxId: string;
@@ -139,11 +140,28 @@ async function buildOrganizationQueues(): Promise<BuildQueueResult> {
             where d.lead_id = ${outreachLeads.id} and d.organization_id = ai.organization_id and d.step = ${outreachLeads.currentStep} + 1
               and d.status = 'approved' and d.strategy_revision = (case when ${outreachLeads.campaignRevision} is not null and ${outreachLeads.currentStep} > 0
                 then ${outreachLeads.campaignRevision} else (ai.intelligence->>'revision')::int end)
+          ) or (
+            -- A V2 email is written when it is due, in manual mode too: a lead whose next step has no
+            -- draft yet is queued so the send worker writes it; it then waits for a person (not requeued).
+            ai.intelligence->'context'->>'architecture' = 'v2' and not exists (
+              select 1 from outreach_email_drafts d
+              where d.lead_id = ${outreachLeads.id} and d.organization_id = ai.organization_id and d.step = ${outreachLeads.currentStep} + 1
+                and d.status in ('generating', 'ready', 'needs_review', 'approved')
+            )
           )
         )
       )
     )
   )`;
+
+  // V2 stages are due at a planned local time (09:00 in the campaign's zone), which the once-a-day
+  // build usually precedes: a V2 lead due within the coming day is queued, and the send worker puts
+  // it back until its time (scheduler.ts). Exactly one stage per lead is ever queued.
+  const v2CampaignIds = activeCampaigns.filter(isV2Campaign).map((campaign) => campaign.id);
+  const lookahead = new Date(now.getTime() + 24 * 3_600_000);
+  const dueBy = v2CampaignIds.length
+    ? or(lte(outreachLeads.nextSendAt, now), and(inArray(outreachLeads.campaignId, v2CampaignIds), lte(outreachLeads.nextSendAt, lookahead)))
+    : lte(outreachLeads.nextSendAt, now);
 
   // Leads mid-sequence, due now, pinned to a connected mailbox: most-overdue
   // and deepest-into-sequence first within each priority.
@@ -156,7 +174,7 @@ async function buildOrganizationQueues(): Promise<BuildQueueResult> {
         inArray(outreachLeads.mailboxId, mailboxIds),
         inArray(outreachLeads.campaignId, activeCampaignIds),
         or(eq(outreachLeads.sequenceStatus, "initial_sent"), eq(outreachLeads.sequenceStatus, "in_follow_up")),
-        lte(outreachLeads.nextSendAt, now),
+        dueBy,
         noUnsettledSend,
         intelligenceQueueReady,
         sql`not ${enrollmentHasPendingMeeting(outreachLeads.id)}`,
@@ -176,9 +194,14 @@ async function buildOrganizationQueues(): Promise<BuildQueueResult> {
     const room = spareCapacityFor(campaignMailboxIds(campaign), slots);
     if (room === 0) continue;
     // A pending lead with a mailbox already set is pinned to it (a referral);
-    // assignNewLeads keeps it there.
+    // assignNewLeads keeps it there. A campaign whose emails a person approves
+    // sends its first emails in the order they were approved; others in the order leads joined.
+    const order = campaign.intelligence?.mode === "manual"
+      ? sql<Date>`coalesce((select max(d.approved_at) from outreach_email_drafts d where d.lead_id = ${outreachLeads.id}
+          and d.step = 1 and d.status = 'approved'), ${outreachLeads.createdAt})`.mapWith(outreachLeads.createdAt)
+      : outreachLeads.createdAt;
     const pending = await db
-      .select({ id: outreachLeads.id, campaignId: outreachLeads.campaignId, mailboxId: outreachLeads.mailboxId, pinStrict: sql<boolean>`${outreachLeads.replyThread} is not null`, createdAt: outreachLeads.createdAt })
+      .select({ id: outreachLeads.id, campaignId: outreachLeads.campaignId, mailboxId: outreachLeads.mailboxId, pinStrict: sql<boolean>`${outreachLeads.replyThread} is not null`, createdAt: order })
       .from(outreachLeads)
       .where(
         and(
@@ -193,9 +216,11 @@ async function buildOrganizationQueues(): Promise<BuildQueueResult> {
             .where(and(inOrg(initialEmails), inOrg(people), eq(initialEmails.campaignId, outreachLeads.campaignId),
               eq(people.id, outreachLeads.personId), inArray(initialEmails.status, initialCampaignClaimStatuses)))})`,
           campaign.emailitMailboxId ? sql`${outreachLeads.emailitConsent} is not null` : undefined,
+          // A V2 first touch parked by the send worker waits for its planned day.
+          isV2Campaign(campaign) ? or(isNull(outreachLeads.nextSendAt), lte(outreachLeads.nextSendAt, lookahead)) : undefined,
         ),
       )
-      .orderBy(asc(outreachLeads.createdAt))
+      .orderBy(asc(order), asc(outreachLeads.id))
       .limit(room);
     newLeads.push(...pending);
   }

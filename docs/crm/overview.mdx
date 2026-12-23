@@ -1,24 +1,22 @@
 ---
 title: "CRM overview"
-description: "How the AI CRM turns replies from email, LinkedIn and WhatsApp into one conversation per lead, with classification, drafts and follow-ups."
+description: "How the AI CRM turns email replies into one conversation per lead, with classification, drafts and follow-ups."
 icon: "kanban"
 ---
 
-The CRM starts when someone replies. AgentSDR takes the reply from whichever channel it came on, reads it, files the lead under a category and writes a draft answer. You review the draft and send it. The AI proposes and you approve: nothing is sent to a lead without a person pressing send.
+The CRM starts when someone replies. The platform takes the reply, reads it, files the lead under a category and writes a draft answer. You review the draft and send it. The AI proposes and you approve: nothing is sent to a lead without a person pressing send.
 
 ## One conversation per lead
 
-Every lead has one CRM record per pipeline, whatever channel they use. If a person replies to your email and later answers on WhatsApp, both land on the same record. The record keeps one conversation per account and channel, a shared timeline of messages, the classification and the next step.
+Every lead has one CRM record per pipeline. If a person replies from two of your campaigns, both land on the same record. The record keeps one conversation per sending account, a shared timeline of messages, the classification and the next step.
 
-A record is created on the lead's first reply. When it is, AgentSDR also pulls in the cold outreach that came before, so the AI sees your pitch and not only the answer.
+A record is created on the lead's first reply. When it is, the platform also pulls in the cold outreach that came before, so the AI sees your pitch and not only the answer.
 
 ## How replies get in
 
 - **Email**: replies to your campaigns from connected mailboxes. See [Inbox](/email/inbox).
-- **LinkedIn**: replies to your messages on a connected account. See [LinkedIn messages](/linkedin/messages).
-- **WhatsApp**: replies from leads AgentSDR knows by phone number, on a linked number. Messages you type on your phone are recorded too and count as answering the lead.
 
-A reply also stops outreach to that person on all channels: pending email and LinkedIn campaign steps and WhatsApp campaign steps. A new reply makes any draft that was waiting out of date, and cancels pending follow-ups, because the conversation has changed. The new reply is classified from scratch.
+A reply also stops outreach to that person: pending email campaign steps. A new reply makes any draft that was waiting out of date, and cancels pending follow-ups, because the conversation has changed. The new reply is classified from scratch.
 
 ## What happens to a reply
 
@@ -62,13 +60,12 @@ Counts and trends for the CRM are in [Analytics](/analytics).
 
 Open a lead to see the conversation, the **Reply** composer and the classification. The header shows the workflow state: **Classifying**, **Action required**, **Waiting**, **Paused**, **Idle**, **Error** or **Closed**, plus a **Do not contact** badge when it applies. From the header you can:
 
-- **Call** the lead over WhatsApp. See [Calling](/whatsapp/calling).
 - **Skip step**, which marks the current sequence step done without sending it. The next step waits its usual delay.
 - **Move stage**, to record something that happened outside the conversation.
 - Open **Manage record** for **Pause sequence** or **Resume sequence**, **Snooze a day**, **Mark do not contact** or **Clear do not contact**, and **Close record** or **Reopen record**.
 
 <Frame caption="A record page: composer on the left, the whole conversation on the right.">
-  <img src="/assets/screenshots/app/crm-record.png" alt="A CRM record for a lead showing the Reply composer with a classification, the conversation across email, LinkedIn and WhatsApp, and Call and Move stage buttons" />
+  <img src="/assets/screenshots/app/crm-record.png" alt="A CRM record for a lead showing the Reply composer with a classification, the email conversation, and the Move stage button" />
 </Frame>
 
 The **Activity history** button opens a full audit trail of decisions, drafts and delivery.

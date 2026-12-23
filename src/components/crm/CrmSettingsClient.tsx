@@ -21,7 +21,7 @@ import * as Table from "@/components/alignui/table";
 import * as Textarea from "@/components/alignui/textarea";
 import { Frame, FrameHeader, FramePanel } from "@/components/analytics/kit/Frame";
 import { CRM_CATEGORY_COLOR } from "@/components/analytics/theme";
-import { BookingLinkField } from "@/components/calling/ai/BookingLinkField";
+import { BookingLinkField } from "./BookingLinkField";
 import { EmptyState } from "@/components/page/EmptyState";
 import { Callout, Field } from "@/components/settings/SettingsKit";
 import { CategoriesSkeleton } from "@/components/settings/SettingsSkeletons";
@@ -119,7 +119,7 @@ function BookingLinkSection() {
     <Frame>
       <FrameHeader
         title="Booking link"
-        description={<>Write {BOOKING_LINK_TOKEN} in a CRM message (or let the AI draft do it) and it becomes this booking page with the lead&apos;s own code, so AgentSDR sees when they book. A link to this Cal.com page pasted by hand gets the code too.</>}
+        description={<>Write {BOOKING_LINK_TOKEN} in a CRM message (or let the AI draft do it) and it becomes this booking page with the lead&apos;s own code, so the app sees when they book. A link to this Cal.com page pasted by hand gets the code too.</>}
       />
       <FramePanel className="space-y-3 p-4 sm:p-4">
         {!loaded ? (

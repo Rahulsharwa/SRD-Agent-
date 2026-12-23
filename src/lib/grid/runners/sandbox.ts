@@ -64,7 +64,12 @@ function readLibrary(subpath: string): string | null {
   const rest = slash === -1 ? "" : subpath.slice(slash + 1);
 
   try {
-    const pkgDir = dirname(require_.resolve(`${pkg}/package.json`));
+    // A plain value, not a template literal: Turbopack treats `${pkg}/package.json`
+    // as a pattern to resolve across node_modules, fails ("Can't resolve
+    // <dynamic>"), and in `next dev` that unresolved issue bumped the HMR
+    // version on every request, so open pages reloaded in a loop.
+    const manifest = [pkg, "package.json"].join("/");
+    const pkgDir = dirname(require_.resolve(manifest));
     return readFileSync(join(pkgDir, rest), "utf8");
   } catch {
     // fall through to the cwd route

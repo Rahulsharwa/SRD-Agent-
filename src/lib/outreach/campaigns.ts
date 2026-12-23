@@ -1,4 +1,6 @@
 import { eq, desc, asc, and, count, max, inArray, or, sql, lte, gte, isNotNull } from "drizzle-orm";
+import type { CampaignContext } from "./v2/context";
+import { v2Brief, v2DefaultSteps } from "./v2/steps";
 import { DEFAULT_CAMPAIGN_PRIORITY, type CampaignPriority } from "@/lib/campaigns/priority";
 import { db } from "@/lib/db";
 import { companies, people } from "@/lib/leads/schema";
@@ -91,44 +93,24 @@ export async function listCampaignsWithStats() {
   });
 }
 
-/** Sitewide summary for the list page's stat row. */
-export async function getOutreachOverview() {
-  const campaigns = await db.select({ status: outreachCampaigns.status }).from(outreachCampaigns).where(inOrg(outreachCampaigns));
-  const activeCampaigns = campaigns.filter((c) => c.status === "active").length;
-
-  const [{ totalLeads = 0 } = {}] = await db.select({ totalLeads: count() }).from(outreachLeads).where(leadsInOrg());
-
-  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-  const sentRows = await db
-    .select({ status: outreachEmails.status, sentAt: outreachEmails.sentAt })
-    .from(outreachEmails)
-    .innerJoin(outreachLeads, eq(outreachEmails.leadId, outreachLeads.id))
-    .where(and(leadsInOrg(), eq(outreachEmails.status, "sent")));
-  const emailsSentLast7d = sentRows.filter((r) => r.sentAt && r.sentAt >= weekAgo).length;
-
-  const [{ totalReplied = 0 } = {}] = await db
-    .select({ totalReplied: count() })
-    .from(outreachLeads)
-    .where(and(leadsInOrg(), eq(outreachLeads.sequenceStatus, "reply_received")));
-
-  return {
-    activeCampaigns,
-    totalLeads,
-    emailsSentLast7d,
-    avgReplyRate: totalLeads > 0 ? totalReplied / totalLeads : null,
-  };
-}
-
 export async function getCampaign(id: string) {
   const [row] = await db.select().from(outreachCampaigns).where(and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, id))).limit(1);
   return row ?? null;
 }
 
-export async function createCampaign(input: { name: string; priority?: CampaignPriority; emailitMailboxId?: string; ai?: { mode: "manual" | "automatic" } }) {
+export async function createCampaign(input: {
+  name: string; priority?: CampaignPriority; emailitMailboxId?: string; ai?: { mode: "manual" | "automatic" };
+  /** A V2 campaign's context, already validated (`campaignContext`); fixes the campaign on the V2 path for good. */
+  context?: CampaignContext;
+}) {
   // An AI campaign starts with an empty strategy (revision 0): from then on
   // the scheduler sends only per-lead personalized drafts, never template text (ADR-005).
-  const intelligence = input.ai ? { revision: 0, mode: input.ai.mode, approvedAt: null, approvedBy: null, history: [], steps: [],
-    brief: { objective: "", audience: "", positioning: "", claims: "", instructions: "" } } : undefined;
+  // A V2 campaign starts with its five stages and a brief prefilled from the context.
+  const empty = { objective: "", audience: "", positioning: "", claims: "", instructions: "" };
+  const intelligence = input.context
+    ? { revision: 0, mode: input.ai?.mode ?? "manual", approvedAt: null, approvedBy: null, history: [],
+      steps: v2DefaultSteps(input.context), brief: v2Brief(input.context, empty), context: input.context }
+    : input.ai ? { revision: 0, mode: input.ai.mode, approvedAt: null, approvedBy: null, history: [], steps: [], brief: empty } : undefined;
   const [row] = await db
     .insert(outreachCampaigns)
     .values({ organizationId: currentOrganizationId(), name: input.name.trim(), status: "draft", sequence: [], priority: input.priority ?? DEFAULT_CAMPAIGN_PRIORITY, emailitMailboxId: input.emailitMailboxId, intelligence })
@@ -193,8 +175,12 @@ export async function setCampaignStatus(
   return rows.length > 0;
 }
 
-export async function deleteCampaign(id: string) {
-  await db.delete(outreachCampaigns).where(and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, id)));
+/** False when no campaign of this organization has that id (the route's 404). */
+export async function deleteCampaign(id: string): Promise<boolean> {
+  const deleted = await db.delete(outreachCampaigns)
+    .where(and(inOrg(outreachCampaigns), eq(outreachCampaigns.id, id)))
+    .returning({ id: outreachCampaigns.id });
+  return deleted.length > 0;
 }
 
 export async function getCampaignLeads(campaignId: string) {

@@ -6,21 +6,7 @@ import { authClient } from "@/lib/auth/client";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { ErrorCallout, Field, InfoCallout, SecondaryButton, SubmitButton, linkClass, quietLinkClass } from "@/components/auth/fields";
 import { GoogleButton, OrDivider } from "@/components/auth/GoogleButton";
-
-const ACCESS_REQUEST_TO = "pulkit@kandid.ai";
-
-/** A mailto asking for an account on AgentSDR Managed, carrying the email typed into the form when there is one. */
-function accessRequestHref(email: string) {
-  const body = [
-    "Hi Pulkit,",
-    "",
-    "I'd like to use AgentSDR Managed rather than self-host it. Could you send me an invite?",
-    "",
-    `Work email: ${email.trim()}`,
-  ].join("\n");
-  const subject = "I need access to AgentSDR Managed";
-  return `mailto:${ACCESS_REQUEST_TO}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-}
+import { useProductName } from "@/components/brand/BrandingProvider";
 
 export function SignInForm({
   googleEnabled,
@@ -33,6 +19,7 @@ export function SignInForm({
   signupAvailable?: boolean;
 }) {
   const target = from || "/analytics";
+  const product = useProductName();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -72,7 +59,7 @@ export function SignInForm({
 
   return (
     <AuthShell
-      title="Sign in to AgentSDR"
+      title={`Sign in to ${product}`}
       footer={
         signupAvailable ? (
           <>
@@ -83,10 +70,7 @@ export function SignInForm({
           </>
         ) : (
           <>
-            Need access?{" "}
-            <a href={accessRequestHref(email)} className={linkClass}>
-              Ask your admin for an invite
-            </a>
+            Need access? Ask your admin for an invite.
           </>
         )
       }

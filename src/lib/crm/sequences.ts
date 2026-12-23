@@ -647,55 +647,6 @@ export async function startFollowUpsInTransaction(
   return { record, sequenceRun: started };
 }
 
-export async function setRecordSequenceOverride(input: {
-  recordId: string;
-  sequenceId: string | null;
-  actorRef?: string | null;
-}) {
-  return withCrmTransaction(async (tx) => {
-    const record = await lockCrmRecord(tx, input.recordId);
-    const now = new Date();
-    await tx
-      .update(crmRecordSequenceOverrides)
-      .set({ clearedAt: now, updatedAt: now })
-      .where(and(
-        eq(crmRecordSequenceOverrides.crmRecordId, record.id),
-        isNull(crmRecordSequenceOverrides.clearedAt),
-      ));
-    let created = null;
-    if (input.sequenceId) {
-      const [sequence] = await tx
-        .select()
-        .from(crmSequences)
-        .where(and(inOrg(crmSequences), eq(crmSequences.id, input.sequenceId)))
-        .limit(1);
-      if (!sequence) throw new CrmNotFoundError("CRM sequence", input.sequenceId);
-      if (sequence.status !== "active" || !sequence.latestPublishedVersionId) {
-        throw new CrmConflictError("Override sequence must be active and published");
-      }
-      [created] = await tx
-        .insert(crmRecordSequenceOverrides)
-        .values({
-          crmRecordId: record.id,
-          sequenceId: sequence.id,
-          source: "human",
-        })
-        .returning();
-    }
-    await appendCrmEvent(tx, {
-      personId: record.personId,
-      crmRecordId: record.id,
-      pipelineId: record.pipelineId,
-      eventType: input.sequenceId ? "sequence.override_set" : "sequence.override_cleared",
-      actorType: "authenticated_operator",
-      actorRef: input.actorRef,
-      toData: { sequenceId: input.sequenceId },
-      contextVersion: record.contextVersion,
-    });
-    return created;
-  });
-}
-
 export async function pauseSequence(input: { recordId: string; actorRef?: string | null }) {
   return withCrmTransaction(async (tx) => {
     const record = await lockCrmRecord(tx, input.recordId);

@@ -10,6 +10,7 @@ import { initialResearchApprovals } from "@/lib/initial-outreach/schema";
 import { leadResearch, type LeadResearchRow } from "./schema";
 import type { ResearchFact, ResearchReport, ResearchSource, ResearchSummary } from "./types";
 import type { GatheredResearch, NumberedSource } from "./agent";
+import { SUPPLIED_CONTEXT_NOTE, suppliedContextReport, type SuppliedRecord } from "./supplied";
 import { combinedConfidence, confidenceLevel, confidenceScore, expiresAt, freshness, groundFact, researchDigest, verificationDecision } from "./verify";
 
 export const personSubject = (personId: string) => `person:${personId}`;
@@ -62,6 +63,22 @@ export async function storePersonResearch(personId: string, gathered: GatheredRe
     verifiedEmail: email.status === "Verified", notes: providerNotes,
   });
   return upsertResearch({ ...values, emailDigest: email.digest, emailStatus: email.status, emailCheckedAt: email.checkedAt, ...gathered.provenance });
+}
+
+/**
+ * The supplied-context fallback (supplied.ts): stored when outside research
+ * returned nothing usable or failed, so writing continues from the supplied
+ * record. Partial, never verified, no facts; the failure is kept as an
+ * enrichment warning. Earlier real research is never replaced by it.
+ */
+export async function storeSuppliedResearch(personId: string, record: SuppliedRecord, reason: string,
+  email: { digest: string | null; status: string | null; checkedAt: Date | null }) {
+  const values = buildResearch({
+    subjectKey: personSubject(personId), personId, origin: "agent", status: "partial", report: suppliedContextReport(record, reason),
+    numbered: [{ id: 1, kind: "first_party", label: "AgentSDR person record", text: JSON.stringify(record) }], facts: [], researchedAt: new Date(),
+    verifiedEmail: email.status === "Verified", notes: [SUPPLIED_CONTEXT_NOTE, `Enrichment warning: ${reason}`.slice(0, 300)],
+  });
+  return upsertResearch({ ...values, emailDigest: email.digest, emailStatus: email.status, emailCheckedAt: email.checkedAt });
 }
 
 /** Records a failed run without discarding earlier research. */

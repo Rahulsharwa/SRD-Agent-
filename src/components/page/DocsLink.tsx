@@ -6,7 +6,7 @@ import { docsPageUrl, type DocsPage } from "@/lib/support";
 import { cn } from "@/utils/cn";
 
 /**
- * "How to connect": a link to our own docs, opening in a new tab, put beside
+ * "How to connect": a link into the platform docs, opening in a new tab, put beside
  * every prompt that asks someone to connect an integration or an account.
  * `button` (default) is a secondary button for beside a Connect button;
  * `inline` is a text link for a sentence or a callout. Pass `page` for one of
@@ -27,6 +27,8 @@ export function DocsLink({
   className?: string;
 }) {
   const url = page ? docsPageUrl(page) : href;
+  // No docs site configured (NEXT_PUBLIC_DOCS_URL): no link rather than a dead one.
+  if (!url) return null;
   if (appearance === "inline") {
     return (
       <a

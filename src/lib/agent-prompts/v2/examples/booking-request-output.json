@@ -1,0 +1,99 @@
+{
+  "schema_version": "2.0",
+  "agent": 4,
+  "identity": {
+    "workspace_id": "example-workspace",
+    "campaign_id": "example-campaign",
+    "enrollment_id": "example-enrollment",
+    "person_id": "example-person",
+    "client_name": "Sanjana Verma",
+    "designation": "Sr Executive - L&D",
+    "company_name": "Emerson Innovation Center"
+  },
+  "campaign": {
+    "campaign_type": "Corporate Outreach",
+    "campaign_name": "Technical L&D outreach",
+    "event_name": null,
+    "occasion_name": null
+  },
+  "action": "request_booking",
+  "reason_code": "SIMULATED_EXACT_SLOT_AGREED",
+  "review_required": true,
+  "history_draft": null,
+  "sales_intelligence": {
+    "outreach_approach": null,
+    "why_this_person": "The supplied L&D role is relevant to corporate learning.",
+    "why_now": "The simulated buyer explicitly agreed to one exact time.",
+    "why_this_email": "No email before verified event creation.",
+    "subject_reason": null,
+    "personalisation_reason": null,
+    "cta_reason": null,
+    "alternative_considered": "A booking confirmation before success would be unsupported.",
+    "new_value": null,
+    "techniques_used": [
+      {
+        "technique_id": "22",
+        "technique": "Active listening",
+        "reason": "The stated time and duration are honoured.",
+        "location": "inbound.latest_text",
+        "email_excerpt": null,
+        "evidence_ids": [
+          "sim-slot-selection"
+        ]
+      },
+      {
+        "technique_id": "28",
+        "technique": "State-based automation",
+        "reason": "Use the matching simulated free slot and request ID.",
+        "location": "calendar.slots",
+        "email_excerpt": null,
+        "evidence_ids": [
+          "sim-slot-selection"
+        ]
+      }
+    ],
+    "evidence_ids": [
+      "sim-slot-selection"
+    ],
+    "hypotheses": [],
+    "plan_changes": []
+  },
+  "reply_intelligence": {
+    "inbound_event_id": "sim-slot-selection",
+    "primary_intent": "slot_selected",
+    "secondary_intents": [],
+    "buyer_request": "Book the stated 15-minute appointment.",
+    "questions_answered": [],
+    "qualification": {
+      "need": null,
+      "authority": null,
+      "budget": null,
+      "timing": "2026-12-22T11:00:00+05:30",
+      "success_metric": null,
+      "procurement_process": null
+    },
+    "pause_sequence": true,
+    "suppression_scope": "none",
+    "meeting_status": "booking_pending",
+    "calendar_request": {
+      "operation": "book",
+      "request_id": "sim-book-request",
+      "existing_event_id": null,
+      "owner_id": "sim-owner",
+      "attendee_email": "sanjana@example.invalid",
+      "timezone": "Asia/Kolkata",
+      "duration_minutes": 15,
+      "preferred_window": null,
+      "slot_id": "sim-slot",
+      "start": "2026-12-22T11:00:00+05:30",
+      "end": "2026-12-22T11:15:00+05:30",
+      "purpose": "15-minute technical learning discussion"
+    }
+  },
+  "next_action": {
+    "action": "create_calendar_event",
+    "sequence_complete": false,
+    "due_at": null,
+    "reason": "Buyer explicitly selected the simulated free slot. Preview only; do not execute."
+  }
+}

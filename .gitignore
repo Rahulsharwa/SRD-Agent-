@@ -101,3 +101,12 @@ service-account*.json
 
 # Local Netlify folder
 .netlify
+
+# AI evaluation results (scripts/eval)
+eval-results/
+
+# Playwright QA: local login, browser state and reports
+tests/playwright/.env.qa
+tests/playwright/.auth/
+test-results/
+playwright-report/

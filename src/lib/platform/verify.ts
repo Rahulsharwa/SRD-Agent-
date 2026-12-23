@@ -1,9 +1,8 @@
 import "server-only";
 
-import { HeadBucketCommand, S3Client } from "@aws-sdk/client-s3";
 import { auth as googleAuth } from "@googleapis/gmail";
 import type { PlatformCredentials, PlatformKey } from "./catalog";
-import { googleServiceAccount, r2Client } from "./clients";
+import { googleServiceAccount } from "./clients";
 
 /**
  * One cheap authenticated call per platform, run before credentials are
@@ -14,44 +13,13 @@ export async function verifyPlatformCredentials<K extends PlatformKey>(
   key: K,
   credentials: PlatformCredentials[K],
 ): Promise<void> {
-  if (key === "unipile") return verifyUnipile(credentials as PlatformCredentials["unipile"]);
   if (key === "google") return verifyGoogle(credentials as PlatformCredentials["google"]);
-  if (key === "r2") return verifyR2(credentials as PlatformCredentials["r2"]);
-  if (key === "gologin") return verifyGoLogin(credentials as PlatformCredentials["gologin"]);
   if (key === "calcom") return verifyCalcom(credentials as PlatformCredentials["calcom"]);
   if (key === "langfuse") return verifyLangfuse(credentials as PlatformCredentials["langfuse"]);
-  if (key === "elevenlabs") return verifyElevenLabs(credentials as PlatformCredentials["elevenlabs"]);
   throw new Error("Unknown integration");
 }
 
-async function verifyUnipile({ baseUrl, apiKey }: PlatformCredentials["unipile"]): Promise<void> {
-  let response: Response;
-  try {
-    response = await fetch(`${baseUrl}/api/v1/accounts?limit=1`, {
-      headers: { "X-API-KEY": apiKey, accept: "application/json" },
-      signal: AbortSignal.timeout(15_000),
-    });
-  } catch {
-    throw new Error("Could not reach Unipile at that API URL");
-  }
-  if (response.status === 401 || response.status === 403) {
-    throw new Error("Unipile rejected the access token");
-  }
-  if (!response.ok) throw new Error(`Unipile answered ${response.status}`);
-}
 
-async function verifyGoLogin({ apiToken }: PlatformCredentials["gologin"]): Promise<void> {
-  let response: Response;
-  try {
-    response = await fetch("https://api.gologin.com/browser/v2?page=1", {
-      headers: { Authorization: `Bearer ${apiToken}`, accept: "application/json" },
-      signal: AbortSignal.timeout(15_000),
-    });
-  } catch {
-    throw new Error("Could not reach GoLogin");
-  }
-  if (!response.ok) throw new Error(`GoLogin didn't accept this token (HTTP ${response.status})`);
-}
 
 /**
  * The webhook secret cannot be checked against Cal.com (it is ours as much as
@@ -95,21 +63,6 @@ async function verifyLangfuse({ baseUrl, publicKey, secretKey }: PlatformCredent
   if (!body || !Array.isArray(body.data)) throw new Error("That host did not answer like Langfuse — check the address");
 }
 
-/** The key's own user record: 401 for a wrong key; a key without user access still answers the voices list. */
-async function verifyElevenLabs({ apiKey }: PlatformCredentials["elevenlabs"]): Promise<void> {
-  let response: Response;
-  try {
-    response = await fetch("https://api.elevenlabs.io/v1/voices?page_size=1", {
-      headers: { "xi-api-key": apiKey, accept: "application/json" },
-      signal: AbortSignal.timeout(15_000),
-    });
-  } catch {
-    throw new Error("Could not reach ElevenLabs");
-  }
-  if (response.status === 401) throw new Error("ElevenLabs rejected this API key");
-  if (response.status === 403) throw new Error("This ElevenLabs key may not read voices — give it access to Voices, Text to Speech and ElevenLabs Agents");
-  if (!response.ok) throw new Error(`ElevenLabs answered ${response.status}`);
-}
 
 async function verifyGoogle(credentials: PlatformCredentials["google"]): Promise<void> {
   const key = googleServiceAccount(credentials);
@@ -132,17 +85,4 @@ async function verifyGoogle(credentials: PlatformCredentials["google"]): Promise
   }
 }
 
-async function verifyR2(credentials: PlatformCredentials["r2"]): Promise<void> {
-  const client: S3Client = r2Client(credentials);
-  try {
-    await client.send(new HeadBucketCommand({ Bucket: credentials.bucket }));
-  } catch (error) {
-    const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
-    if (status === 404) throw new Error(`Bucket "${credentials.bucket}" does not exist`);
-    if (status === 401 || status === 403) throw new Error("R2 rejected these credentials for that bucket");
-    throw new Error("Could not reach R2 with this account ID");
-  } finally {
-    client.destroy();
-  }
-}
 

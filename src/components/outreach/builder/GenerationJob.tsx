@@ -7,7 +7,7 @@ import { toast } from "@/components/system/toast";
 import { api, ApiError, JOB_ACTIVE, type GenerationJob } from "./api";
 
 const POLL_MS = 1500;
-type StartInput = { steps?: number[]; kind?: "generate" | "research"; selection?: { ids: string[] } | { all: true; except: string[]; filter: Record<string, unknown> } };
+type StartInput = { steps?: number[]; kind?: "generate" | "research" | "preview"; selection?: { ids: string[] } | { all: true; except: string[]; filter: Record<string, unknown> } };
 
 /**
  * A campaign's server writing job (ADR-006 §8): start, follow and stop it. It keeps running when the tab closes;
@@ -32,7 +32,10 @@ export function useGenerationJob(campaignId: string, initial: GenerationJob | nu
         if (next.finished !== seen) { seen = next.finished; progress.current(); }
         if (!JOB_ACTIVE.includes(next.status)) {
           const written = next.counts.done;
-          if (next.status === "cancelled") toast.info(`Stopped after ${written} email${written === 1 ? "" : "s"}`);
+          const unit = next.kind === "preview" ? "lead" : "email";
+          if (next.status === "cancelled") toast.info(`Stopped after ${written} ${unit}${written === 1 ? "" : "s"}`);
+          else if (next.kind === "preview") toast.ai(`${written} lead${written === 1 ? "" : "s"} previewed`, {
+            description: next.counts.review ? `${next.counts.review} held for review.` : next.counts.failed ? `${next.counts.failed} failed.` : "Samples only: nothing here is sent." });
           else toast.ai(`${written} email${written === 1 ? "" : "s"} written`, {
             description: next.counts.review ? `${next.counts.review} wait for your review.` : next.counts.failed ? `${next.counts.failed} failed.` : "Review and approve them." });
         }
@@ -70,14 +73,16 @@ export function useGenerationJob(campaignId: string, initial: GenerationJob | nu
 export function JobProgress({ job, onCancel, onDismiss }: { job: GenerationJob; onCancel: () => void; onDismiss?: () => void }) {
   const active = JOB_ACTIVE.includes(job.status);
   const { done, review, failed, skipped, pending } = job.counts;
-  const label = job.kind === "research" ? "Researching" : "Writing";
+  const label = job.kind === "research" ? "Researching" : job.kind === "preview" ? "Writing samples" : "Writing";
   const percent = job.total ? Math.round((job.finished / job.total) * 100) : 100;
-  const summary = [`${done} written`, review && `${review} for review`, failed && `${failed} failed`, skipped && `${skipped} skipped`].filter(Boolean).join(" · ");
+  const summary = [done > 0 && `${done} ${job.kind === "research" ? "researched" : "written"}`, review && `${review} for review`, failed && `${failed} failed`, skipped && `${skipped} skipped`].filter(Boolean).join(" · ");
   return (
     <div className="space-y-1.5 rounded-xl bg-ai-lighter p-3 ring-1 ring-inset ring-ai-light" role="status" aria-live="polite">
       <div className="flex items-center justify-between gap-2 text-paragraph-xs text-text-strong-950">
         <span className="tabular-nums">
-          {active ? `${label} ${job.finished.toLocaleString("en-US")} of ${job.total.toLocaleString("en-US")}` : job.status === "cancelled" ? "Stopped" : "Finished"}
+          {active ? `${label} ${job.finished.toLocaleString("en-US")} of ${job.total.toLocaleString("en-US")}` : job.status === "cancelled" ? "Stopped"
+            // "Finished" only when something was done: a run that wrote nothing says so.
+            : done === 0 ? (job.kind === "research" ? "Nothing was researched" : "Nothing was written") : "Finished"}
           {job.status === "cancelling" ? " · stopping…" : ""}
           {summary ? ` · ${summary}` : ""}
           {active && job.retryAt && pending ? ` · retrying from ${new Date(job.retryAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}

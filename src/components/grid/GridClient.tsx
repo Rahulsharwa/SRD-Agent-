@@ -3173,11 +3173,11 @@ export default function GridClient({
           columns={columns}
           rowIds={selectedRowIds}
           onClose={() => setCreateCampaignOpen(false)}
-          onCreated={({ campaignId, channel, created, failed }) => {
+          onCreated={({ campaignId, created, failed }) => {
             setCreateCampaignOpen(false);
             setSelectedRowIds([]);
             setAllMatchingSelected(false);
-            setNotice(`Created ${channel === "email" ? "email" : "LinkedIn"} campaign with ${created} person${created === 1 ? "" : "s"}${failed ? `; ${failed} row${failed === 1 ? "" : "s"} skipped` : ""}. Campaign ID: ${campaignId}`);
+            setNotice(`Created email campaign with ${created} person${created === 1 ? "" : "s"}${failed ? `; ${failed} row${failed === 1 ? "" : "s"} skipped` : ""}. Campaign ID: ${campaignId}`);
           }}
         />
       )}

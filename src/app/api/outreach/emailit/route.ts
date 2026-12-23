@@ -68,7 +68,7 @@ export async function POST(request: Request) {
         if (!conn.config.sendingVerified) throw new EmailitError(409, "Verify the sending domain before sending a test.");
         if (!to) throw new EmailitError(400, "Enter a recipient email before sending a test.");
         const result = await sendEmailit(conn.apiKey, { from: conn.mailbox.emailAddress, to: [to],
-          replyTo: conn.config.replyTo ?? `test@${conn.config.inboundDomain}`, subject: "AgentSDR Emailit test",
+          replyTo: conn.config.replyTo ?? `test@${conn.config.inboundDomain}`, subject: "Emailit test",
           text: "This is a connection test from AgentSDR.", sendId: randomUUID() });
         return Response.json({ id: result.id, status: result.providerStatus });
       }

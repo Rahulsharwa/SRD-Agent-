@@ -16,7 +16,7 @@ const OFF = new Set(["0", "false", "no", "off"]);
  * old behaviour.
  */
 export function internalSchedulerEnabled(env: Environment = process.env): boolean {
-  // Serverless (Netlify) or BACKGROUND_WORKERS=false: another instance runs the jobs.
+  // Serverless (Vercel) or BACKGROUND_WORKERS=false: another instance runs the jobs.
   return scheduledJobsEnabled(env) && backgroundWorkersEnabled(env);
 }
 

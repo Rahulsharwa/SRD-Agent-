@@ -17,9 +17,6 @@ import { discoveryFixtureScheduleEnabled } from "@/lib/discovery/execution/fixtu
 import { dailyAt, everyMinutes, type Schedule } from "./slots";
 
 export type PlatformJobName =
-  | "linkedin-run-outreach"
-  | "linkedin-run-search-queue"
-  | "linkedin-replay-webhooks"
   | "crm-auto-follow-ups"
   | "crm-due-follow-up-drafts"
   | "history-prune"
@@ -59,30 +56,6 @@ export const PLATFORM_JOBS: readonly PlatformJob[] = [
     schedule: everyMinutes(2),
     get enabled() { return process.env.NODE_ENV === "production" && process.env.PAUSE_DISCOVERY_LIVE !== "true"; },
     description: "Resume live AI Keyword Discovery runs (Apify Google search) and lead pipelines (enrich → verify → research → sync) that lost their driver",
-  },
-  {
-    name: "linkedin-run-outreach",
-    schedule: everyMinutes(30),
-    enabled: true,
-    endpoint: "/api/linkedin/jobs/run-outreach",
-    description: "LinkedIn invitations and follow-ups (each account's limits and working hours apply)",
-  },
-  {
-    // Not scheduled yet: today the search queue runs when someone clicks Run.
-    // Set `enabled: true` to work it every 10 minutes (the endpoint then
-    // dedupes external cron calls against the same slots).
-    name: "linkedin-run-search-queue",
-    schedule: everyMinutes(10),
-    enabled: false,
-    endpoint: "/api/linkedin/jobs/run-search-queue",
-    description: "LinkedIn search queue",
-  },
-  {
-    name: "linkedin-replay-webhooks",
-    schedule: everyMinutes(10),
-    enabled: true,
-    endpoint: "/api/linkedin/jobs/replay-webhooks",
-    description: "Retry LinkedIn webhook deliveries that failed",
   },
   {
     // Each run sends at most one follow-up per sending account; the
@@ -146,7 +119,7 @@ export const PLATFORM_JOBS: readonly PlatformJob[] = [
     name: "history-prune",
     schedule: dailyAt("00:00", "UTC"),
     enabled: true,
-    description: "Prune LinkedIn job history and old scheduler claims",
+    description: "Prune old scheduler claims",
   },
 ];
 

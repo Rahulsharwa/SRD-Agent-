@@ -3,7 +3,7 @@
  * worker that keeps the number's WhatsApp Web open, and until when (renewed
  * every 20 s). Only the holder runs the number's calls and links, so its
  * browser profile is never open in two places; a lease left to expire (the
- * worker died) frees the number for another. Matches src/lib/calls/schema.ts.
+ * worker died) frees the number for another. Matches src/lib/retired/calls.ts.
  *
  * Run with:  bun run scripts/add-calling-station-lease.ts
  *

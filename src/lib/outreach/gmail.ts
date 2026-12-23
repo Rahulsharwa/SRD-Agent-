@@ -15,6 +15,7 @@ import type { EmailAddress } from "@/lib/email/recipients";
 import { parseAddressHeader } from "./addressHeader";
 import { EmailSendError } from "./sendErrors";
 import { assertOutboundAllowed } from "@/lib/outbound/guard.server";
+import { testModeRefusal } from "@/lib/outbound/testMode";
 
 /** Our own header on every campaign send: the outreach_emails row id, so the reconciler can find exactly that message in Sent. */
 export const SEND_ID_HEADER = "X-AgentSDR-Send-Id";
@@ -147,6 +148,9 @@ export async function sendEmail(params: SendEmailParams): Promise<SendEmailResul
   const { from, threadId } = params;
   // Nothing goes out under a recovery hold or for an organization being deleted (before any request).
   try { await assertOutboundAllowed(); } catch (error) { throw new EmailSendError("prepare", error); }
+  // Test mode (src/lib/outbound/testMode.ts): a non-production server emails only allowlisted addresses.
+  const refusal = testModeRefusal([...params.to, ...(params.cc ?? []), ...(params.bcc ?? [])]);
+  if (refusal) throw new EmailSendError("prepare", new Error(refusal));
 
   // Each phase fails differently for the caller (sendErrors.ts): before the
   // send request nothing can have reached Gmail; during it, maybe.

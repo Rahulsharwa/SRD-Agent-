@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
+import { sectionTitle } from "@/lib/branding/active.server";
 import { SettingsShell } from "@/components/settings/SettingsShell";
 
-export const metadata: Metadata = {
-  title: {
-    default: "Settings · AgentSDR",
-    template: "%s · Settings · AgentSDR",
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: await sectionTitle("Settings") };
+}
 
 export default function SettingsLayout({ children }: { children: React.ReactNode }) {
   return <SettingsShell>{children}</SettingsShell>;

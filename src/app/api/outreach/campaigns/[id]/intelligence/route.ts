@@ -7,6 +7,7 @@ import { IntelligenceError } from "@/lib/outreach/intelligence/errors";
 import { campaignBrief, campaignSequence, campaignStep, draftText } from "@/lib/outreach/intelligence/types";
 import { approveCampaignIntelligence, refineStep, saveCampaignIntelligence, suggestCampaign } from "@/lib/outreach/intelligence/strategy";
 import { draftListQuery, listDrafts } from "@/lib/outreach/intelligence/drafts";
+import { listSequenceLeads, sequenceListQuery, sequencePreviewPayload } from "@/lib/outreach/intelligence/sequencePreview";
 import { approvePersonalized, generatePersonalized, personalizationContext, savePersonalized } from "@/lib/outreach/intelligence/personalization";
 import { reviewCampaign } from "@/lib/outreach/intelligence/review";
 import { leadPreviewPayload } from "@/lib/outreach/intelligence/preview";
@@ -22,7 +23,11 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("approve"), revision: z.number().int().positive() }),
   z.object({ action: z.literal("refineStep"), index: z.number().int().min(0).max(7), request: z.string().trim().min(1).max(1500),
     brief: campaignBrief, steps: z.array(campaignStep).min(1).max(8) }),
-  z.object({ action: z.literal("generate"), ...leadFields, part: z.enum(["all", "subject", "body"]), regenerate: z.boolean().optional() }),
+  z.object({ action: z.literal("generate"), ...leadFields, part: z.enum(["all", "subject", "body"]), regenerate: z.boolean().optional(),
+    // Rewrite with an instruction (V2 sequence writer): the other emails stay as they are.
+    instruction: z.string().trim().max(1000).optional(),
+    // `preview`: a sample on the Preview page (V2), never the email that sends.
+    purpose: z.enum(["live", "preview"]).default("live") }),
   z.object({ action: z.literal("edit"), ...leadFields, id: z.uuid(), content: draftText }),
   z.object({ action: z.literal("approveDraft"), ...leadFields, id: z.uuid() }),
 ]);
@@ -39,6 +44,9 @@ export async function GET(request: Request, { params }: Params) {
       const id = z.uuid().parse((await params).id);
       const query = new URL(request.url).searchParams;
       if (query.has("review")) return Response.json(await reviewCampaign(id));
+      if (query.has("sequences")) return Response.json(await listSequenceLeads(id, sequenceListQuery.parse(Object.fromEntries(query))));
+      const sequence = query.get("sequence");
+      if (sequence) return Response.json(await sequencePreviewPayload(id, z.uuid().parse(sequence)));
       if (query.has("drafts")) return Response.json(await listDrafts(id, draftListQuery.parse(Object.fromEntries(query))));
       const lead = query.get("lead");
       if (lead) {
@@ -70,10 +78,10 @@ export async function POST(request: Request, { params }: Params) {
       if (input.action === "refineStep") {
         return Response.json({ step: await refineStep(id, { brief: input.brief, steps: input.steps, index: input.index, request: input.request }, org.organizationName, request.signal) });
       }
-      const context = await personalizationContext(id, input.leadId, input.step);
+      const context = await personalizationContext(id, input.leadId, input.step, input.action === "generate" ? input.purpose : "live");
       if (context.lead.currentStep >= input.step) throw new IntelligenceError("This step has already been sent.");
       if (input.action === "generate") {
-        const draft = await generatePersonalized(context, input.part, org.organizationName, request.signal, input.regenerate);
+        const draft = await generatePersonalized(context, input.part, org.organizationName, request.signal, input.regenerate, input.instruction || null);
         return Response.json({ draft, html: renderEmailHtml(draft.body) });
       }
       if (input.action === "approveDraft") {

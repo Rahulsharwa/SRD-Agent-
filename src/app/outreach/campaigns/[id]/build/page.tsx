@@ -7,6 +7,8 @@ import { listMailboxes } from "@/lib/outreach/mailboxes";
 import { agentModelSettings } from "@/lib/agent-models/store";
 import { getByokSettings } from "@/lib/ai/byok";
 import { currentPublishedPrompt } from "@/lib/agent-prompts/store";
+import { agentDisplayName, modelRoleFor } from "@/lib/agent-prompts/config";
+import { campaignAgents, type BuilderReadiness } from "@/lib/outreach/intelligence/readiness";
 import { approvedOrganizationProfile } from "@/lib/organization-intelligence/store";
 import { can, requirePageOrgContext } from "@/lib/auth/context";
 import { runInOrganization } from "@/lib/tenancy/scope";
@@ -29,17 +31,23 @@ export default async function CampaignBuildPage({ params, searchParams }: {
     // A template campaign that has sent nothing can switch to AI personalization: its first save creates strategy v1.
     const convertible = canEdit && !campaign.intelligence && (campaign.status === "draft" || campaign.status === "paused");
     if (!campaign.intelligence && !convertible) redirect(`/outreach/campaigns/${id}`);
-    const [leads, mailboxes, byok, model, outreach, followUp, profile] = await Promise.all([
-      getCampaignLeadsPage(id, { page: 1, pageSize: 1 }), listMailboxes(), getByokSettings(), agentModelSettings("outreach"),
-      currentPublishedPrompt("outreach"), currentPublishedPrompt("followUp"), approvedOrganizationProfile(),
+    // The agents this campaign's emails need (every new campaign: the email plan, the Sequence writer and the First-touch writer).
+    const agents = campaignAgents({ v2: Boolean(campaign.intelligence?.context), steps: campaign.intelligence?.steps.length ?? 1 });
+    const [leads, mailboxes, byok, model, published, profile] = await Promise.all([
+      getCampaignLeadsPage(id, { page: 1, pageSize: 1 }), listMailboxes(), getByokSettings(), agentModelSettings(modelRoleFor(agents.at(-1)!)),
+      Promise.all(agents.map((agent) => currentPublishedPrompt(agent))),
+      approvedOrganizationProfile(),
     ]);
+    const readiness: BuilderReadiness = { providerConnected: Boolean(byok.connectionId), modelChosen: Boolean(model.primary ?? byok.defaultModel),
+      missingAgents: agents.filter((_, index) => !published[index]).map((agent) => ({ id: agent, name: agentDisplayName(agent) })),
+      profileApproved: Boolean(profile) };
     return {
       campaign: { id: campaign.id, name: campaign.name, status: campaign.status, priority: campaign.priority,
         emailitMailboxId: campaign.emailitMailboxId, mailboxIds: campaign.mailboxIds },
       strategy: campaign.intelligence ?? { revision: 0, mode: "manual" as const, brief: emptyBrief, steps: [], approvedAt: null, approvedBy: null, history: [] },
       leadCount: leads.total,
-      readiness: { aiConnected: Boolean(byok.connectionId && (model.primary ?? byok.defaultModel)), outreachPrompt: Boolean(outreach),
-        followUpPrompt: Boolean(followUp), profileApproved: Boolean(profile) },
+      offerings: (profile?.profile.services ?? []).map((service) => service.name).filter(Boolean),
+      readiness,
       senders: mailboxes.filter((mailbox) => mailbox.status !== "disabled").map((mailbox) => ({
         id: mailbox.id, email: mailbox.emailAddress, provider: mailbox.provider === "emailit" ? "emailit" as const : "gmail" as const,
         status: mailbox.status, dailySendLimit: mailbox.dailySendLimit })),
@@ -59,7 +67,7 @@ export default async function CampaignBuildPage({ params, searchParams }: {
   return (
     <PageContainer>
       <CampaignBuilder campaign={data.campaign} initialStrategy={data.strategy} initialLeadCount={data.leadCount} canEdit={canEdit}
-        readiness={data.readiness} senders={data.senders} initialStep={initialStep} initialPreview={initialPreview} />
+        readiness={data.readiness} senders={data.senders} offerings={data.offerings} initialStep={initialStep} initialPreview={initialPreview} />
     </PageContainer>
   );
 }

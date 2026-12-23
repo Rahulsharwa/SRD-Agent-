@@ -6,8 +6,8 @@ import * as Button from "@/components/alignui/button";
 import { useDialogs } from "@/components/DialogProvider";
 import { ClassificationPicker, humanize, type ClassificationChoice, type StageChangeExtra } from "@/components/crm/ActionRowTools";
 import { crmFetch, errorMessage } from "@/components/crm/crm-utils";
-import type { InboxCrmContext, InboxCrmDraft, InboxCrmSummary } from "@/lib/linkedin/messages/crmContext";
-import { inboxCrmStepLabel } from "@/lib/linkedin/messages/crmContext";
+import type { InboxCrmContext, InboxCrmDraft, InboxCrmSummary } from "@/lib/crm/inboxContext";
+import { inboxCrmStepLabel } from "@/lib/crm/inboxContext";
 import { cn } from "@/utils/cn";
 
 /**

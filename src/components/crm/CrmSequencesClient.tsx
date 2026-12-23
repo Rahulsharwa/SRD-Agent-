@@ -340,7 +340,7 @@ function SequenceRow({
     >
       <Table.Cell className="px-4 py-3">
         <div className="min-w-0">
-          <Link href={`/crm/sequences/${id}`} className={cn("block truncate text-label-sm hover:text-primary-base", archived ? "text-text-sub-600" : "text-text-strong-950")} title={name}>{name}</Link>
+          <Link href={`/crm/sequences/${id}`} className={cn("-my-0.5 block truncate py-0.5 text-label-sm hover:text-primary-base", archived ? "text-text-sub-600" : "text-text-strong-950")} title={name}>{name}</Link>
           <p className="mt-0.5 truncate text-paragraph-xs text-text-sub-600" title={sequence.description ? String(sequence.description) : undefined}>
             {sequence.description ? String(sequence.description) : updated ? `Updated ${updated}` : "No description"}
           </p>

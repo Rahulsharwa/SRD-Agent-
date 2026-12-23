@@ -1,3 +1,4 @@
+import { formatBudgetAmount, spendLevel } from "@/lib/api-usage/budget-config";
 import type { MonitoringStatus } from "./schema";
 
 /**
@@ -19,8 +20,12 @@ export const CHECKS = {
   connections: { key: "database.connections", label: "Database connections", percent: 80 },
   storage: { key: "database.storage", label: "Database storage", percent: 80 },
   walArchive: { key: "database.wal_archive", label: "WAL archive" },
+  backup: { key: "database.backup", label: "Database backup", warnHours: 26, criticalHours: 50 },
+  restoreDrill: { key: "database.restore_drill", label: "Restore drill", days: 8 },
   credentials: { key: "credentials.failed", label: "Provider credentials" },
   rowLimit: { key: "baserow.row_limit", label: "Baserow rows", percent: 90 },
+  spendBudget: { key: "spend.budget", label: "API usage budgets" },
+  platformCap: { key: "spend.platform_cap", label: "Platform AI spending cap" },
 } as const;
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -88,6 +93,36 @@ export function walArchive(input: { mode: string | null; lastArchivedAt: Date | 
   return { status: "ok", value: input.failedCount, message: "WAL archiving is working." };
 }
 
+type Recorded = { ok: boolean; finishedAt: Date } | null;
+
+const hoursBetween = (from: Date, to: Date) => Math.round(((to.getTime() - from.getTime()) / 3_600_000) * 10) / 10;
+
+/**
+ * The newest good backup and the newest attempt (database_backups, written
+ * by the database server's pgBackRest scripts). Nothing recorded means this
+ * install does not use them: unknown, not an alarm.
+ */
+export function backup(lastGood: Recorded, lastAttempt: Recorded, now: Date): CheckResult {
+  if (!lastAttempt) return { status: "unknown", value: null, message: "No backup has been recorded here (the OCI database server records each pgBackRest backup; docs/deploy-oci.md §8)." };
+  if (!lastGood) return { status: "critical", value: null, message: "No backup has succeeded yet." };
+  const hours = hoursBetween(lastGood.finishedAt, now);
+  if (!lastAttempt.ok && lastAttempt.finishedAt > lastGood.finishedAt) {
+    return { status: "critical", value: hours, message: `The last backup failed; the newest good one is ${hours} h old.` };
+  }
+  if (hours > CHECKS.backup.criticalHours) return { status: "critical", value: hours, message: `The newest backup is ${hours} h old.` };
+  if (hours > CHECKS.backup.warnHours) return { status: "warning", value: hours, message: `The newest backup is ${hours} h old.` };
+  return { status: "ok", value: hours, message: `The newest backup is ${hours} h old.` };
+}
+
+/** The newest restore drill (backup.yml, weekly): it must have passed, within CHECKS.restoreDrill.days. */
+export function restoreDrill(last: Recorded, now: Date): CheckResult {
+  if (!last) return { status: "unknown", value: null, message: "No restore drill has been recorded here (backup.yml runs one weekly on OCI)." };
+  const days = Math.round((hoursBetween(last.finishedAt, now) / 24) * 10) / 10;
+  if (!last.ok) return { status: "critical", value: days, message: "The last restore drill failed: the backups may not restore." };
+  if (days > CHECKS.restoreDrill.days) return { status: "warning", value: days, message: `The last restore drill was ${days} days ago.` };
+  return { status: "ok", value: days, message: `The last restore drill passed ${days} days ago.` };
+}
+
 export function credentials(failed: string[]): CheckResult {
   return failed.length
     ? { status: "critical", value: failed.length, message: `Sign-in failing: ${failed.join(", ")}.`, detail: { failed } }
@@ -103,4 +138,36 @@ export function rowLimit(workspaces: { name: string; used: number; limit: number
   if (fullest.used >= fullest.limit) return { status: "critical", value: percent, message: `${fullest.name} is at its Baserow row limit (${fullest.used} of ${fullest.limit}); new rows are waiting.`, detail };
   if (percent >= CHECKS.rowLimit.percent) return { status: "warning", value: percent, message: `${fullest.name} has used ${percent}% of its Baserow rows (${fullest.used} of ${fullest.limit}).`, detail };
   return { status: "ok", value: percent, message: `Baserow rows: ${percent}% used at most.`, detail };
+}
+
+const usd = (n: number) => `$${n.toFixed(2)}`;
+
+/**
+ * An organization's API usage budgets (API Usage page): a warning from 80% of
+ * a limit, critical once one is reached. A reached rule that pauses calls says
+ * so; a resumed approval budget only warns.
+ */
+export function spendBudget(budgets: { name: string; spent: number; limit: number; refuses: boolean; resumed: boolean; unit?: "usd" | "credits" }[]): CheckResult {
+  const rated = budgets.map((b) => ({ ...b, level: spendLevel(b.spent, b.limit), percent: Math.round((b.spent / b.limit) * 1000) / 10 }))
+    .sort((a, b) => b.percent - a.percent);
+  const amount = (b: (typeof rated)[number], value: number) => formatBudgetAmount(value, b.unit ?? "usd");
+  const detail = { budgets: rated.map(({ name, spent, limit, level, unit }) => ({ name, spent, limit, level, unit: unit ?? "usd" })) };
+  const reached = rated.filter((b) => b.level === "reached" && !b.resumed);
+  if (reached.length) {
+    const paused = reached.filter((b) => b.refuses).length;
+    return { status: "critical", value: reached[0].percent, detail,
+      message: `${reached.map((b) => `${b.name} reached (${amount(b, b.spent)} of ${amount(b, b.limit)})`).join("; ")}${paused ? ": calls it covers are refused." : "."}` };
+  }
+  const near = rated.filter((b) => b.level !== "ok");
+  if (near.length) return { status: "warning", value: near[0].percent, detail, message: near.map((b) => `${b.name}: ${b.percent}% used (${amount(b, b.spent)} of ${amount(b, b.limit)})`).join("; ") + "." };
+  return { status: "ok", value: rated[0]?.percent ?? 0, detail, message: rated.length ? "Every budget is under 80%." : "No budget is set." };
+}
+
+/** PLATFORM_MONTHLY_AI_CAP_USD against model spend this month across every organization. */
+export function platformCap(spent: number, cap: number | null): CheckResult {
+  if (cap === null) return { status: "unknown", value: null, message: `Model spend this month: ${usd(spent)}. No platform cap is set (PLATFORM_MONTHLY_AI_CAP_USD).` };
+  const percent = Math.round((spent / cap) * 1000) / 10;
+  const level = spendLevel(spent, cap);
+  if (level === "reached") return { status: "critical", value: percent, message: `Model spend this month is ${usd(spent)}, at the platform cap of ${usd(cap)}: every AI call is refused.` };
+  return { status: level === "warning" ? "warning" : "ok", value: percent, message: `Model spend this month: ${usd(spent)} of the ${usd(cap)} cap (${percent}%).` };
 }

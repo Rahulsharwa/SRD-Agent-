@@ -13,7 +13,7 @@
 | `pinned` | Exempt from the stale bot. |
 | `security` | See below. Never discussed in a public issue. |
 
-Add area labels (`outreach`, `linkedin`, `whatsapp`, `crm`, `tables`,
+Add area labels (`outreach`, `crm`, `tables`,
 `self-hosting`) if they help you filter.
 
 All labels live in `.github/labels.yml`; the Labels workflow creates and

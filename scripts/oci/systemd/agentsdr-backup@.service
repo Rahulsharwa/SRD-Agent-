@@ -1,0 +1,11 @@
+# Database backup on the DB VM (docs/deploy-oci.md §8). Started by
+# agentsdr-backup-full.timer and agentsdr-backup-diff.timer.
+[Unit]
+Description=AgentSDR database backup (%i)
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/agentsdr/db-backup.sh %i
+TimeoutStartSec=6h

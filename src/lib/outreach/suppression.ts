@@ -1,9 +1,9 @@
-import { and, eq, desc, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { people } from "@/lib/leads/schema";
 import { outreachCampaigns, outreachLeads, outreachMailboxQueue, suppressionList } from "./schema";
 import type { OutreachLeadStatus, SuppressionReason } from "./schema";
-import { currentOrganizationId, inOrg, runInOrganization } from "@/lib/tenancy/scope";
+import { currentOrganizationId, inOrg } from "@/lib/tenancy/scope";
 import { leadsInOrg } from "./orgScope";
 
 export async function isSuppressed(email: string): Promise<boolean> {
@@ -13,14 +13,6 @@ export async function isSuppressed(email: string): Promise<boolean> {
     .where(and(inOrg(suppressionList), eq(suppressionList.email, email.trim().toLowerCase())))
     .limit(1);
   return Boolean(row);
-}
-
-export async function addToSuppressionList(email: string, reason: SuppressionReason, note?: string | null) {
-  const normalized = email.trim().toLowerCase();
-  await db
-    .insert(suppressionList)
-    .values({ organizationId: currentOrganizationId(), email: normalized, reason, note: note ?? null })
-    .onConflictDoNothing({ target: [suppressionList.organizationId, suppressionList.email] });
 }
 
 /** Atomically suppress an identity, halt all campaign enrollments, and clear queued work. */
@@ -102,25 +94,4 @@ export async function organizationsMailing(email: string): Promise<string[]> {
     .innerJoin(people, eq(outreachLeads.personId, people.id))
     .where(and(eq(people.organizationId, outreachCampaigns.organizationId), eq(people.email, email.trim().toLowerCase())));
   return rows.map((r) => r.organizationId);
-}
-
-/** Suppress an address in every organization that mailed it (legacy unsubscribe tokens). */
-export async function suppressEmailOutreachEverywhere(
-  email: string,
-  reason: SuppressionReason,
-  note?: string | null,
-): Promise<string[]> {
-  const organizationIds = await organizationsMailing(email);
-  for (const organizationId of organizationIds) {
-    await runInOrganization(organizationId, () => suppressEmailOutreach(email, reason, note));
-  }
-  return organizationIds;
-}
-
-export async function removeFromSuppressionList(email: string) {
-  await db.delete(suppressionList).where(and(inOrg(suppressionList), eq(suppressionList.email, email.trim().toLowerCase())));
-}
-
-export async function listSuppressed() {
-  return db.select().from(suppressionList).where(inOrg(suppressionList)).orderBy(desc(suppressionList.createdAt));
 }

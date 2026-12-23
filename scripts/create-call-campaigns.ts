@@ -1,6 +1,6 @@
 /**
  * The Calling section: campaigns, the people in them, follow-up messages,
- * and the outcome and transcript of each call. Matches src/lib/calls/schema.ts.
+ * and the outcome and transcript of each call. Matches src/lib/retired/calls.ts.
  *
  * Run with:  bun run scripts/create-call-campaigns.ts
  *

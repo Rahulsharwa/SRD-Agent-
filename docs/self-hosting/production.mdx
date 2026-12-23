@@ -1,6 +1,6 @@
 ---
 title: "Going to production"
-description: "Checklist for a live AgentSDR: domain and HTTPS, sign-up policy, email, scheduled jobs, webhooks, database connections, backups and upgrades."
+description: "Checklist for a live deployment: domain and HTTPS, sign-up policy, email, scheduled jobs, webhooks, database connections, backups and upgrades."
 icon: "rocket"
 ---
 
@@ -29,13 +29,13 @@ Do these once your install works locally or on a server and you are ready for re
 
 Put the app behind a reverse proxy or platform router (Caddy, nginx, a load balancer, Traefik on Dokploy) that terminates TLS and forwards to port 3000. Point a DNS record at it.
 
-`BETTER_AUTH_URL` is the one required public-origin setting (for example `https://sdr.example.com`, no trailing slash). It is read at runtime and used for sign-in and Better Auth's trusted origin, email links (including unsubscribe links in sent campaigns), and Unipile hosted-auth redirect and notify URLs. One image therefore works for any domain: change the variable and restart.
+`BETTER_AUTH_URL` is the one required public-origin setting (for example `https://sdr.example.com`, no trailing slash). It is read at runtime and used for sign-in and Better Auth's trusted origin, email links (including unsubscribe links in sent campaigns), and the webhook URLs shown in Settings. One image therefore works for any domain: change the variable and restart.
 
 `NEXT_PUBLIC_APP_URL` is a legacy fallback, used only if `BETTER_AUTH_URL` is unset; it is inlined at build time, so prefer `BETTER_AUTH_URL`.
 
-A `localhost` value works for development but is not reachable by Unipile or by the recipients of your email. Unipile webhooks are not registered while the origin is a local address (see [Webhooks](#webhooks)).
+A `localhost` value works for development but is not reachable by webhooks or by the recipients of your email (see [Webhooks](#webhooks)).
 
-You need a public HTTPS origin if you want webhooks to reach you (Unipile, Gmail push) and email links to work for other people.
+You need a public HTTPS origin if you want webhooks to reach you (Gmail push, Emailit, Cal.com) and email links to work for other people.
 
 ## Who may sign up
 
@@ -46,11 +46,11 @@ The first account on a fresh install can always be created. After that, `AUTH_SI
 
 Invitations work in both modes. Invite teammates from Settings, Members; an invitation is sent by email and expires after 7 days.
 
-The "platform operator" is an owner or admin of the organization flagged `initial` (installs migrated from the single-workspace version), otherwise of the **oldest** organization. On a fresh install that is the first organization you create. Only the operator sees system-wide job logs (Settings, LinkedIn jobs); everything else is per organization.
+The "platform operator" is an owner or admin of the organization flagged `initial` (installs migrated from the single-workspace version), otherwise of the **oldest** organization. On a fresh install that is the first organization you create. Only the operator sees platform-wide monitoring (Settings, Monitoring); everything else is per organization.
 
 ## Transactional email (Resend)
 
-Invitations, sign-up verification and password reset are sent through [Resend](https://resend.com). Set `RESEND_API_KEY` and `AUTH_EMAIL_FROM` (an address on a domain you have verified in Resend), for example `AgentSDR <auth@yourdomain.com>`. Setup steps: [Resend](/integrations/resend).
+Invitations, sign-up verification and password reset are sent through [Resend](https://resend.com). Set `RESEND_API_KEY` and `AUTH_EMAIL_FROM` (an address on a domain you have verified in Resend), for example `Workspace <auth@yourdomain.com>`. Setup steps: [Resend](/integrations/resend).
 
 Without `RESEND_API_KEY`, verification, reset and invitation emails are written to the server log (with a one-time warning in production) instead of sent. The first admin account, created on the setup page, needs none of them; you need Resend before inviting anyone, since invited people must confirm their email before password sign-in works.
 
@@ -66,16 +66,15 @@ The scheduled jobs run inside the app, so there is nothing to set up: no cron co
 
 | Job | When | What it does |
 |---|---|---|
-| Daily rollover | Once a day per organization, at the start of that organization's day | Builds the organization's email send queues, renews its Gmail push watches (only needed for [Gmail reply sync](/integrations/gmail-reply-sync)) and resets its LinkedIn accounts' daily limits. **Without it nothing is sent.** |
-| LinkedIn outreach | Every 30 minutes (:00 and :30, UTC) | Syncs accounts, resolves profiles, sends invitations and follow-ups. Each account's working hours and daily limits still apply. |
-| LinkedIn webhook replay | Every 10 minutes | Re-processes failed or abandoned webhook deliveries. |
-| History pruning | Daily at 00:00 UTC | Deletes LinkedIn job history older than 1 day and scheduler records older than 30 days. |
-
-The LinkedIn search queue is not scheduled: it runs when someone clicks Run.
+| Daily rollover | Once a day per organization, at the start of that organization's day | Builds the organization's email send queues, renews its Gmail push watches (only needed for [Gmail reply sync](/integrations/gmail-reply-sync)) **Without it nothing is sent.** |
+| CRM follow-ups | Every 5 minutes | Sends automatic follow-ups (one per sending account per run) and drafts the follow-ups reps scheduled for later. |
+| Lead Discovery | Every 2 minutes | Resumes live discovery runs and lead pipelines that lost their driver. |
+| Monitoring | Every minute | Checks for stuck or duplicate sends, dead letters, workers, sync backlog, the database and credentials. |
+| History pruning | Daily at 00:00 UTC | Deletes scheduler records older than 30 days. |
 
 The daily rollover follows each organization's clock. Set it in **Settings, Organization, Defaults**: **Time zone** (an IANA name such as `Europe/Berlin`, default `UTC`) and **New day starts at** (`HH:MM`, default `00:00`). Daylight saving is handled. The first-run setup page stores the browser's time zone for the first organization. Changing the zone or time never repeats the same day's rollover, except that moving the start of the day later can give a second rollover within 24 hours, because it is a new day under the new setting.
 
-Each run is claimed in the database (table `scheduled_job_runs`), so a scheduled slot runs once however many times the app restarts, even while two instances overlap during a deploy. After downtime only the latest missed slot runs. After upgrading, a job with no recorded run waits for its next slot, so the daily work an old cron already did today is not repeated. The app logs one line per run, for example `[scheduler] linkedin-run-outreach @ 2026-10-08T09:30:00.000Z ok in 1.2s`, or `FAILED` with the error.
+Each run is claimed in the database (table `scheduled_job_runs`), so a scheduled slot runs once however many times the app restarts, even while two instances overlap during a deploy. After downtime only the latest missed slot runs. After upgrading, a job with no recorded run waits for its next slot, so the daily work an old cron already did today is not repeated. The app logs one line per run, for example `[scheduler] crm-auto-follow-ups @ 2026-10-08T09:30:00.000Z ok in 1.2s`, or `FAILED` with the error.
 
 <Warning>
 Until the `scheduled_job_runs` table exists, the app runs **no** scheduled jobs and logs a `[scheduler] Table scheduled_job_runs is missing` warning. A fresh install creates it automatically; an upgraded one needs the migration under [Upgrading](#upgrading).
@@ -87,8 +86,7 @@ Started from `src/instrumentation.ts` when the server boots:
 
 | Worker | What it does | Notes |
 |---|---|---|
-| Outreach scheduler | Sends the next queued email for each mailbox every minute (`OUTREACH_TICK_INTERVAL_MS`, default 60000). | **Production only** (`NODE_ENV=production`). Single instance only. |
-| WhatsApp campaign sender | Sends WhatsApp campaign steps, one step per number per tick. | Production only, single instance. Paused by `PAUSE_WHATSAPP_OUTBOUND`. |
+| Outreach scheduler | Sends the next queued email for each mailbox every minute (`OUTREACH_TICK_INTERVAL_MS`, default 60000). | **Production only** (`NODE_ENV=production`). Safe on several instances: sends are claimed in the database. |
 | Enrichment (grid) worker | Runs queued cells of Tables. | Safe with several instances (`FOR UPDATE SKIP LOCKED`). Also runs in development. |
 | CRM worker | Classifies replies and drafts responses from the durable job queue. | Safe with several instances. |
 
@@ -100,16 +98,12 @@ The same work is available as endpoints, for a manual run or an external cron (n
 |---|---|---|
 | `/api/outreach/build-queue` | `OUTREACH_TICK_SECRET` | Rebuilds each mailbox's send queue and resets daily send counters. |
 | `/api/outreach/mailboxes/watch` | `OUTREACH_TICK_SECRET` | Renews Gmail push watches, which expire after about 7 days. |
-| `/api/linkedin/jobs/reset-daily-limits` | `CRON_SECRET` | Resets LinkedIn daily counters and prunes old history. |
-| `/api/linkedin/jobs/run-outreach` | `CRON_SECRET` | The LinkedIn outreach run. |
-| `/api/linkedin/jobs/replay-webhooks` | `CRON_SECRET` | The LinkedIn webhook replay. |
-| `/api/linkedin/jobs/run-search-queue` | `CRON_SECRET` | Works queued lead searches. Skips if a previous run is still going. |
+| `/api/runtime/background-pass` | `CRON_SECRET` | One pass of all background work (send tick, workers, due scheduled jobs), for a serverless host where nothing runs in-process; `GET` or `POST`. See `docs/deploy-vercel.md`. |
 | `/api/outreach/tick` | `OUTREACH_TICK_SECRET` | **Do not schedule.** One send tick; the in-app scheduler already does this, and scheduling it as well double-ticks. |
 
 With the in-app scheduler on, these calls do not repeat its work:
 
-- `run-outreach` and `replay-webhooks` share the scheduler's slot. If it already ran, they answer `{ "ok": true, "skipped": "already ran for slot ..." }`.
-- `build-queue`, `mailboxes/watch` and `reset-daily-limits` skip organizations whose daily rollover already ran today (the JSON lists them under `alreadyRolledOver`) and do the rest.
+- `build-queue` and `mailboxes/watch` skip organizations whose daily rollover already ran today (the JSON lists them under `alreadyRolledOver`) and do the rest.
 - Add `?force=1` to any of them to skip this check.
 
 With the scheduler off, or on a development server, they behave as plain endpoints.
@@ -117,7 +111,7 @@ With the scheduler off, or on a development server, they behave as plain endpoin
 Authentication:
 
 - `OUTREACH_TICK_SECRET` endpoints take the secret as `?secret=...` or the `x-tick-secret` header. The endpoint answers 401 (`{"error":"unauthorized"}`) when the variable is unset or does not match.
-- `CRON_SECRET` endpoints take `Authorization: Bearer $CRON_SECRET`. With the secret the call serves every organization; a signed-in member calling the same route only runs their own organization.
+- `CRON_SECRET` endpoints take `Authorization: Bearer $CRON_SECRET`, and serve every organization.
 
 ## Webhooks
 
@@ -125,29 +119,12 @@ These endpoints are public (no session cookie) and need your instance to be reac
 
 | Endpoint | Caller | Protection |
 |---|---|---|
-| `/api/webhooks/connection-accepted` | Unipile (LinkedIn `new_relation`) | `?secret=` checked against the organization's stored Unipile webhook secret when present; a request with no secret is accepted and logged as a warning. |
-| `/api/webhooks/message-received` | Unipile (LinkedIn `message_received`) | Same as above. |
-| `/api/webhooks/whatsapp-message` | Unipile (WhatsApp messages) | `?secret=` or `x-unipile-secret` required. |
-| `/api/webhooks/unipile-account` | Unipile hosted-auth `notify_url` | `?secret=` required; `?org=` names the organization. |
 | `/api/outreach/webhooks/gmail-watch` | Google Cloud Pub/Sub push subscription | None; only addresses of connected mailboxes are acted on. |
-| `/api/call-recorder/*` | The WhatsApp recorder browser extension | Per-call bearer token. |
+| `/api/outreach/webhooks/emailit/<organization id>` | Emailit (replies, bounces, complaints) | Emailit's HMAC signature with the sender's webhook secret. |
+| `/api/webhooks/calcom?org=<organization id>` | Cal.com bookings | `x-cal-signature-256` with the Cal.com integration's webhook secret. |
 | `/unsubscribe`, `/api/outreach/unsubscribe` | Recipients of your email | Signed token (`UNSUBSCRIBE_SECRET`). |
 
-Do not expose `/api/webhooks/[id]` publicly; it is behind sign-in on purpose.
-
-**Unipile registers itself.** Saving the Unipile integration registers the two webhooks (`connection-accepted` and `unipile-message`) in your Unipile workspace, each URL carrying `org=<organization id>` and each delivery the generated secret as `x-unipile-secret`. Registration is skipped when the origin is `localhost`, so save the integration again after the app runs at its public address. See [Unipile](/integrations/unipile). A single `/api/webhooks/unipile-message` receives every Unipile messaging event and routes by account type; the two paths above stay live for hand-made registrations and the LinkedIn replay job.
-
 **Gmail push** is optional and set up in Google Cloud: a Pub/Sub subscription pushing to `/api/outreach/webhooks/gmail-watch`. Follow [Gmail reply sync](/integrations/gmail-reply-sync), the daily rollover renews the watch.
-
-### WhatsApp call recorder extension
-
-Calls placed from AgentSDR are recorded by the Chrome extension in `extensions/whatsapp-recorder/`. The extension only talks to AgentSDR addresses it knows. To use it with your own domain:
-
-1. Build it with `bun run build:recorder` and load `extensions/whatsapp-recorder/dist` as an unpacked extension in Chrome (`chrome://extensions`, Developer mode, Load unpacked).
-2. Open the extension's **Options** (`chrome://extensions`, Details, Extension options), add your AgentSDR address (for example `https://sdr.yourcompany.com`), and allow access when Chrome asks.
-3. Reload any AgentSDR tab that was already open.
-
-Each person who places calls does this once in their own Chrome; nothing is rebuilt per domain. Recordings are stored in your Cloudflare R2 bucket ([Cloudflare R2](/integrations/cloudflare-r2)); see [WhatsApp calling](/whatsapp/calling).
 
 ## Database connections
 
@@ -167,7 +144,7 @@ pg_dump --format=custom --no-owner --no-privileges --file agentsdr.dump "$DATABA
 pg_restore --no-owner --dbname "$DATABASE_URL" agentsdr.dump
 ```
 
-Call recordings live in R2, not in the database; back that bucket up separately. With the bundled Compose database the data is in the `db-data` volume: `docker compose down -v` deletes it.
+With the bundled Compose database the data is in the `db-data` volume: `docker compose down -v` deletes it.
 
 ## Upgrading
 
@@ -181,7 +158,7 @@ Upgrading an existing install is **not** done with `db:setup`, and the app's sta
    git log --diff-filter=A --name-only --format= OLD..NEW -- scripts/
    ```
 
-   The release notes in [CHANGELOG.md](https://github.com/Kandid-ai/AgentSDR/blob/main/CHANGELOG.md) name any migration you must run.
+   The release notes in [CHANGELOG.md](../../CHANGELOG.md) name any migration you must run.
 4. Run each new migration against your database, for example `bun scripts/<name>.ts` (older ones are plain JavaScript, run with `node scripts/<name>.js`). They load `.env.local` and connect with `DATABASE_URL`, are guarded with `IF NOT EXISTS` / `IF EXISTS`, and are safe to re-run. The Docker image contains only `scripts/db/setup.ts` and `scripts/create-scheduled-job-runs.ts`, so run other migrations from a checkout of the repository that can reach your database. For the scheduler's migration on Docker Compose:
 
    ```sh
@@ -205,17 +182,13 @@ Operational kill switches, off by default. A value of `1`, `true`, `yes` or `on`
 | `PEOPLE_MIGRATION_MODE` | Master switch: pauses every writer below and answers 503 to campaign, import and manual-send mutations. Inbound webhooks and reads keep working. |
 | `PAUSE_CAMPAIGN_MUTATIONS` | Only the 503 on those mutation routes. |
 | `PAUSE_EMAIL_OUTBOUND` | Stops outgoing email sends. |
-| `PAUSE_LINKEDIN_OUTBOUND` | Stops LinkedIn invitations and messages. |
-| `PAUSE_WHATSAPP_OUTBOUND` | Stops WhatsApp sends. |
-| `PAUSE_LINKEDIN_RESOLUTION` | Stops LinkedIn profile resolution. |
-| `PAUSE_LINKEDIN_SEARCH` | Stops the LinkedIn search queue. |
 | `PAUSE_GRID_WORKER` | Stops the enrichment worker. |
 | `PAUSE_CRM_AUTOSEND` | Stops CRM follow-ups and replies that send themselves. |
 | `PAUSE_CRM_FOLLOWUP_DRAFTS` | Stops drafting follow-ups reps scheduled for later. |
-| `PAUSE_AI_CALLING` | Stops AI calling campaigns placing new calls and messages. |
+| `PAUSE_BASEROW_SYNC` | Stops the Baserow sync; its queues wait. |
 
 <Warning>
-`PEOPLE_MIGRATION_MODE` and `PAUSE_CAMPAIGN_MUTATIONS` also return 503 for `POST` calls to `/api/linkedin/jobs/*` and `/api/outreach/mailboxes/*`, which an external cron would call. They also stop the in-app LinkedIn jobs and the rollover's Gmail-watch and LinkedIn-reset parts. `PAUSE_EMAIL_OUTBOUND` and the other switches still apply inside the jobs. Leave them off in normal operation.
+`PEOPLE_MIGRATION_MODE` and `PAUSE_CAMPAIGN_MUTATIONS` also return 503 for `POST` calls to `/api/outreach/mailboxes/*`, which an external cron would call, and stop the rollover's Gmail-watch part. `PAUSE_EMAIL_OUTBOUND` and the other switches still apply inside the jobs. Leave them off in normal operation.
 </Warning>
 
 ## Next

@@ -24,7 +24,7 @@ export function SortableHead({ label, sortKey, activeSort, direction, onSort, cl
       className={cn("whitespace-nowrap px-4 py-2.5", className)}
     >
       {sortKey && onSort ? (
-        <button type="button" onClick={() => onSort(sortKey)} className={cn("inline-flex items-center gap-1.5 rounded outline-none transition hover:text-text-strong-950 focus-visible:ring-2 focus-visible:ring-stroke-strong-950", active && "text-text-strong-950")}>
+        <button type="button" onClick={() => onSort(sortKey)} className={cn("relative inline-flex items-center gap-1.5 rounded outline-none after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] transition hover:text-text-strong-950 focus-visible:ring-2 focus-visible:ring-stroke-strong-950", active && "text-text-strong-950")}>
           {label}
           <Icon className={cn("size-3.5", active ? "text-text-strong-950" : "text-text-soft-400")} aria-hidden="true" />
         </button>

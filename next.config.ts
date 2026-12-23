@@ -2,10 +2,9 @@ import type { NextConfig } from "next";
 import pkg from "./package.json";
 
 const nextConfig: NextConfig = {
-  // The Docker image runs the standalone server. Netlify's Next.js runtime
-  // packages the app itself and must not get a standalone build
-  // (docs/deploy-netlify.md); Netlify sets NETLIFY=true during its builds.
-  output: process.env.NETLIFY === "true" ? undefined : "standalone",
+  // The Docker image runs the standalone server. Vercel packages its own
+  // functions and must not get a standalone build (docs/deploy-vercel.md).
+  output: process.env.VERCEL === "1" ? undefined : "standalone",
 
   // A second dev server beside the usual one (e.g. the demo, DEMO_MODE=true,
   // on its own database) needs its own build directory: two `next dev` in one
@@ -26,8 +25,6 @@ const nextConfig: NextConfig = {
       "./node_modules/moment/min/moment.min.js",
       "./node_modules/@formulajs/formulajs/lib/browser/formula.min.js",
     ],
-    // The Call Recorder zip, built by `bun run build` and read off disk by the download route.
-    "/downloads/call-recorder": ["./extensions/whatsapp-recorder/release/agentsdr-call-recorder.zip"],
   },
 
   async redirects() {
@@ -41,15 +38,10 @@ const nextConfig: NextConfig = {
       { source: "/grid", destination: "/tables", permanent: false },
       { source: "/grid/:path*", destination: "/tables/:path*", permanent: false },
 
-      // Settings screens moved into the settings box (src/app/settings). The
-      // LinkedIn one matters beyond bookmarks: a Unipile hosted-auth flow
-      // started before the move returns to /linkedin/accounts?unipile=…, and
-      // the query string is carried over to the page that handles it.
+      // Settings screens moved into the settings box (src/app/settings).
       { source: "/crm/settings", destination: "/settings/lead-categories", permanent: false },
       { source: "/crm/knowledge", destination: "/settings/knowledge", permanent: false },
       { source: "/outreach/mailboxes", destination: "/settings/email-accounts", permanent: false },
-      { source: "/linkedin/accounts", destination: "/settings/linkedin-accounts", permanent: false },
-      { source: "/calling/accounts", destination: "/settings/whatsapp-accounts", permanent: false },
       // Integrations moved into each channel's own Connection page.
       { source: "/settings/integrations", destination: "/settings/email-connection", permanent: false },
 

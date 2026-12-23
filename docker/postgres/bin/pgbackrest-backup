@@ -1,0 +1,28 @@
+#!/bin/sh
+# Take a backup and record it. Run as the postgres user, from the DB VM's
+# systemd timers (scripts/oci/systemd/):
+#   docker compose -f docker-compose.oci-db.yml exec -T -u postgres db pgbackrest-backup full|diff|incr
+# A diff or incr with no full backup before it becomes a full one.
+set -u
+type="${1:-diff}"
+case "$type" in full|diff|incr) ;; *) echo "usage: pgbackrest-backup full|diff|incr" >&2; exit 2 ;; esac
+export PGBACKREST_PG1_USER="${PGBACKREST_PG1_USER:-${POSTGRES_USER:-postgres}}"
+
+if ! pgbackrest --stanza=agentsdr stanza-create >/dev/null || ! pgbackrest --stanza=agentsdr --type="$type" backup; then
+  pgbackrest-record "$type" false "{\"error\": \"pgbackrest exited non-zero\"}"
+  echo "Backup FAILED." >&2
+  exit 1
+fi
+
+# The newest backup set, as pgBackRest reports it.
+detail="$(pgbackrest --stanza=agentsdr --output=json info | jq -c '.[0].backup[-1] | {
+  label, type,
+  started_at: (.timestamp.start | todate),
+  stopped_at: (.timestamp.stop | todate),
+  size_bytes: .info.size,
+  repo_size_bytes: .info.repository.delta,
+  wal_start: .archive.start, wal_stop: .archive.stop
+}')"
+kind="$(printf '%s' "$detail" | jq -r '.type')"
+pgbackrest-record "$kind" true "$detail"
+pgbackrest --stanza=agentsdr info

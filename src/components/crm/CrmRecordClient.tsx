@@ -20,6 +20,7 @@ import {
   RiMoreLine,
   RiPauseLine,
   RiPhoneLine,
+  RiWhatsappLine,
   RiPlayLine,
   RiRefreshLine,
   RiReplyLine,
@@ -34,15 +35,10 @@ import * as Badge from "@/components/alignui/badge";
 import * as Button from "@/components/alignui/button";
 import * as Dropdown from "@/components/alignui/dropdown";
 import * as Modal from "@/components/alignui/modal";
-import * as SegmentedControl from "@/components/alignui/segmented-control";
 import { Frame, FrameHeader, FramePanel } from "@/components/analytics/kit/Frame";
 import { CHANNEL_META } from "@/components/analytics/theme";
-import { CallButton } from "@/components/calls/CallButton";
-import { CallsCard } from "@/components/calls/CallsCard";
 import { EmptyState } from "@/components/page/EmptyState";
 import { PageHeader } from "@/components/page/PageHeader";
-import { PersonWhatsappPanel } from "@/components/whatsapp/PersonWhatsappPanel";
-import { WhatsappLogo } from "@/components/whatsapp/WhatsappLogo";
 import { cn } from "@/utils/cn";
 import {
   ErrorState,
@@ -55,6 +51,8 @@ import { RecordBody } from "./CrmSkeletons";
 import { asList, asObject, crmFetch, CrmFetchError, displayName, errorMessage, formatDate, relativeDate } from "./crm-utils";
 import { ClassificationPicker, DISCARD_LEAD_REASON, DISCARD_LEAD_SUCCESS, DiscardLeadDialog, formatMeetingRange, MeetingOutcomeButtons, FollowUpDialog, followUpSuccessMessage, RegenerateDraftDialog, humanize } from "./ActionRowTools";
 import { ReferralCard } from "./ReferralCard";
+import { LeadDetailsCard } from "./LeadDetailsCard";
+import type { LeadProfile } from "@/lib/crm/leadProfile";
 import type { Referral } from "@/lib/crm/referralTypes";
 import { ContactAvatar } from "./ContactAvatar";
 import { takeRecordWorkspace } from "./recordPrefetch";
@@ -78,7 +76,7 @@ const eventLabels: Record<string, string> = {
   "referral.dismissed": "Referral dismissed",
   "record.created": "CRM record created",
   "reply.received": "Reply received",
-  "message.recorded": "Message sent outside AgentSDR",
+  "message.recorded": "Message sent outside the app",
   "workflow.state_changed": "Workflow updated",
   "classification.proposed": "AI classification proposed",
   "classification.auto_applied": "Classification applied",
@@ -134,8 +132,7 @@ function channelColor(channel: unknown): string | undefined {
 }
 
 function channelIcon(channel: unknown, className = "size-4") {
-  if (channel === "whatsapp") return <WhatsappLogo className={className} />;
-  const Icon = channel === "linkedin" ? RiLinkedinLine : RiMailLine;
+  const Icon = channel === "whatsapp" ? RiWhatsappLine : channel === "linkedin" ? RiLinkedinLine : RiMailLine;
   return <Icon className={className} aria-hidden="true" />;
 }
 
@@ -154,7 +151,6 @@ export default function CrmRecordClient({ recordId, variant = "page" }: { record
   const [notice, setNotice] = useState("");
   // Bumped after a call starts so the Calls card below refetches without the
   // rest of the page reloading.
-  const [callsRefreshKey, setCallsRefreshKey] = useState(0);
   // Shared by the stage controls in the reply header and the AI-proposal
   // notice, which both resolve subcategory names from it.
   const [categories, setCategories] = useState<Data[]>([]);
@@ -225,7 +221,7 @@ export default function CrmRecordClient({ recordId, variant = "page" }: { record
   const avatarUrl = person.profilePictureUrl ? String(person.profilePictureUrl) : data.leadAvatarUrl ? String(data.leadAvatarUrl) : null;
   const followUp = asObject(data.followUp);
   const lastInbound = data.lastInboundAt ? relativeDate(data.lastInboundAt).replace(" overdue", " ago") : "No reply yet";
-  // A call-only record (calls/crmFollowUp.ts): nobody has written, so there is
+  // A call-only record (retired calling): nobody has written, so there is
   // no reply or thread to show; it follows up the lead's last call.
   const callFollowUp = !conversations.length && isCallFollowUpRecord({ activeChannel: data.activeChannel, latestInboundMessageId: data.latestInboundMessageId });
   const lastCall = asObject(data.lastCall);
@@ -236,9 +232,16 @@ export default function CrmRecordClient({ recordId, variant = "page" }: { record
   const lastMessage = ([...messages] as Data[]).filter((message) => message.direction === "inbound")
     .sort((a, b) => String(b.sentAt ?? b.createdAt).localeCompare(String(a.sentAt ?? a.createdAt)))[0];
 
+  // Whether the reply box shows at all (ReplyComposer renders nothing otherwise).
+  const canReply = conversations.length > 0 || callFollowUp || Boolean(draft.id);
+  const leadDetails = <LeadDetailsCard
+    profile={(data.profile as LeadProfile | null) ?? null}
+    basics={{ email: text(person.email) || null, phone, title: text(person.title) || null, company: text(person.company) || null }}
+  />;
+
   const referrals = asList<Referral>(data.referrals);
   const pendingReferral = referrals.some((referral) => referral.status === "pending");
-  const referralCard = <ReferralCard recordId={recordId} referrals={referrals} onChanged={(message) => { setNotice(message); announceRecordChanged(recordId); void load(); }} />;
+  const referralCard = referrals.length > 0 && <ReferralCard recordId={recordId} referrals={referrals} onChanged={(message) => { setNotice(message); announceRecordChanged(recordId); void load(); }} />;
 
   // Wide (xl): two columns, 60/40 (never under 22rem for the lead). The
   // conversation takes the whole left side, top to bottom, so the thread is
@@ -263,7 +266,7 @@ export default function CrmRecordClient({ recordId, variant = "page" }: { record
           exactly the column's height (never under 34rem), so the reply gets
           what is left and its own body scrolls with Approve & send pinned.
           Meetings and calls start below, a scroll away. */}
-      <div className="contents xl:flex xl:h-full xl:min-h-[34rem] xl:shrink-0 xl:flex-col xl:gap-5">
+      <div className={cn("contents xl:flex xl:shrink-0 xl:flex-col xl:gap-5", canReply && "xl:h-full xl:min-h-[34rem]")}>
       <div className="order-1 space-y-4 xl:shrink-0">
       <RecordHeader
         stacked
@@ -275,7 +278,6 @@ export default function CrmRecordClient({ recordId, variant = "page" }: { record
         currentStep={currentStep}
         activeRun={activeRun}
         onAction={mutate}
-        onCallStarted={() => setCallsRefreshKey((key) => key + 1)}
         activity={<ActivityDrawer events={events} drafts={drafts} sendAttempts={sendAttempts} />}
       />
 
@@ -293,7 +295,7 @@ export default function CrmRecordClient({ recordId, variant = "page" }: { record
       />
       </div>
 
-        <div className="order-2 min-w-0 xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
+        {canReply && <div className="order-2 min-w-0 xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
           <ReplyComposer
             record={data}
             personEmail={text(person.email) || null}
@@ -308,12 +310,12 @@ export default function CrmRecordClient({ recordId, variant = "page" }: { record
               outcome={lastCallOutcome}
               summary={lastCallSummary}
               at={lastCall.at}
-              call={<CallButton personId={String(person.id ?? data.personId)} crmRecordId={String(data.id)} phone={phone} onCallStarted={() => setCallsRefreshKey((key) => key + 1)} numberMenu={false} />}
             /> : undefined}
           />
-        </div>
+        </div>}
         </div>
         <div className="order-4 space-y-5 empty:hidden">
+          {leadDetails}
           {!pendingReferral && referralCard}
           <MeetingsCard
             meetings={asList<Data>(data.meetings)}
@@ -322,15 +324,10 @@ export default function CrmRecordClient({ recordId, variant = "page" }: { record
             onAction={mutate}
             recordId={recordId}
           />
-          <CallsCard personId={String(person.id ?? data.personId)} refreshKey={callsRefreshKey} />
         </div>
       </div>
       <div className="order-3 min-w-0 xl:order-first xl:min-h-0">
-        {data.activeChannel === "whatsapp"
-          ? <WhatsappRecordPanel personId={String(person.id ?? data.personId)} onSent={() => { announceRecordChanged(recordId); void load(); }}>
-              <ConversationPanel conversations={conversations} messages={messages} name={name} avatarUrl={avatarUrl} />
-            </WhatsappRecordPanel>
-          : <ConversationPanel conversations={conversations} messages={messages} name={name} avatarUrl={avatarUrl} />}
+        <ConversationPanel conversations={conversations} messages={messages} name={name} avatarUrl={avatarUrl} />
       </div>
     </div>
   );
@@ -466,7 +463,7 @@ const WORKFLOW_BADGE: Record<string, { label: string; color: React.ComponentProp
   idle: { label: "Idle", color: "gray" },
 };
 
-function RecordHeader({ back, stacked, data, person, name, avatarUrl, currentStep, activeRun, onAction, onCallStarted, activity }: {
+function RecordHeader({ back, stacked, data, person, name, avatarUrl, currentStep, activeRun, onAction, activity }: {
   /** The activity-history drawer's trigger, beside the record's other actions. */
   activity?: React.ReactNode;
   /** The full page's way back to its list; the pop-up has its own close. */
@@ -481,7 +478,6 @@ function RecordHeader({ back, stacked, data, person, name, avatarUrl, currentSte
   activeRun: Data;
   onAction: RecordAction;
   /** Bumps the Calls card's refreshKey once the extension accepts a call. */
-  onCallStarted: () => void;
 }) {
   const id = String(data.id);
   const [followUpOpen, setFollowUpOpen] = useState(false);
@@ -525,7 +521,6 @@ function RecordHeader({ back, stacked, data, person, name, avatarUrl, currentSte
       actions={<>
         {/* Doing something with the lead on the left; the record's history and
             management on the right, over "Replied …" on the stage line below. */}
-        <CallButton personId={personId} crmRecordId={id} phone={phone} onCallStarted={onCallStarted} size="xsmall" />
         {canSkip && <Button.Root
           variant="neutral"
           mode="stroke"
@@ -564,35 +559,6 @@ function RecordHeader({ back, stacked, data, person, name, avatarUrl, currentSte
         </div>
       </>}
     />
-  );
-}
-
-/**
- * The right-hand column for a WhatsApp record: the lead's live WhatsApp thread
- * with a composer (sent through Unipile), and the CRM's all-channel timeline
- * one toggle away. The Call button lives in the lead header above.
- */
-function WhatsappRecordPanel({ personId, onSent, children }: { personId: string; onSent: () => void; children: React.ReactNode }) {
-  const [view, setView] = useState<"whatsapp" | "all">("whatsapp");
-  return (
-    <div className="flex h-full min-h-[28rem] flex-col gap-2">
-      <SegmentedControl.Root value={view} onValueChange={(value) => setView(value as "whatsapp" | "all")} className="shrink-0">
-        <SegmentedControl.List className="w-auto" aria-label="Conversation view">
-          <SegmentedControl.Trigger value="whatsapp" className="gap-1.5 px-3"><WhatsappLogo className="size-3.5" />WhatsApp</SegmentedControl.Trigger>
-          <SegmentedControl.Trigger value="all" className="px-3">All channels</SegmentedControl.Trigger>
-        </SegmentedControl.List>
-      </SegmentedControl.Root>
-      <div className="min-h-0 flex-1">
-        {view === "whatsapp"
-          ? <Frame className="h-full">
-              <FrameHeader title="WhatsApp" description="The live thread, sent through the linked number." />
-              <FramePanel className="flex min-h-0 flex-col overflow-hidden p-4 sm:p-4">
-                <PersonWhatsappPanel personId={personId} onSent={onSent} className="flex min-h-0 flex-1 flex-col" heightClass="min-h-0 flex-1" />
-              </FramePanel>
-            </Frame>
-          : children}
-      </div>
-    </div>
   );
 }
 
@@ -804,19 +770,9 @@ function ReplyComposer({ record, personEmail, draft, conversations, citations, u
     }
   };
 
-  // Nothing to reply through and no draft to keep: one clear message and the
-  // way to fix it, rather than a form whose every control is dead.
-  if (!conversations.length && !callFollowUp && !draft.id) {
-    return (
-      <Frame className="h-full min-h-0 xl:flex-1">
-        <FramePanel className="space-y-3 p-4 sm:p-5">
-          {Boolean(record.dnc) && <InlineWarning tone="danger" title="Sending is blocked" detail="This person is marked as Do Not Contact. Clear that status before replying." />}
-          <InlineWarning tone="warning" title="No way to reply yet" detail={personEmail ? "Connect the email account or LinkedIn profile this conversation should go out from, then reply here." : "This person has no email address and no LinkedIn conversation. Add an email address to their record, or connect LinkedIn, then reply here."} />
-          <Link href="/settings/integration-overview" className="inline-flex text-label-sm text-primary-base underline-offset-2 hover:underline">Open connections</Link>
-        </FramePanel>
-      </Frame>
-    );
-  }
+  // Nothing to reply through and no draft to keep: the record shows no reply
+  // box at all (the page leaves its space to the lead's details).
+  if (!conversations.length && !callFollowUp && !draft.id) return null;
 
   return (
     // No "Reply" title of its own: the body's label already says "Draft
@@ -835,7 +791,7 @@ function ReplyComposer({ record, personEmail, draft, conversations, citations, u
           </div>
         )}
         {stale && editingCurrentDraft && <InlineWarning tone="warning" title="This draft may be out of date" detail="A newer reply changed the conversation. Regenerate or carefully review before sending." />}
-        {!conversations.length && (callFollowUp ?? <InlineWarning tone="warning" title="No reply channel available" detail="Email or LinkedIn must be connected before a reply can be sent." />)}
+        {!conversations.length && (callFollowUp ?? <InlineWarning tone="warning" title="No reply channel available" detail="An email conversation is needed before a reply can be sent." />)}
 
         {/* Below xl the conversation stacks under this panel, so the message
             being answered is quoted here instead of a scroll away. */}
@@ -949,7 +905,7 @@ function SenderPicker({ conversations, value, onChange }: { conversations: Data[
  * came from WhatsApp Calling), so say when it is due, what the last call
  * left, and offer the call rather than warning that no reply channel exists.
  */
-function CallFollowUpNotice({ dueAt, outcome, summary, at, call }: { dueAt: unknown; outcome: string; summary: string; at: unknown; call: React.ReactNode }) {
+function CallFollowUpNotice({ dueAt, outcome, summary, at }: { dueAt: unknown; outcome: string; summary: string; at: unknown }) {
   const due = dueAt ? relativeDate(dueAt) : "";
   const title = !due ? "Follow-up call" : due.endsWith("overdue") ? "Follow-up call due" : `Follow-up call ${due}`;
   return <div className="flex flex-wrap items-start gap-3 rounded-lg bg-information-lighter p-3 text-information-dark ring-1 ring-inset ring-information-light">
@@ -958,10 +914,9 @@ function CallFollowUpNotice({ dueAt, outcome, summary, at, call }: { dueAt: unkn
       <p className="text-label-sm">{title}</p>
       <p className="mt-0.5 text-paragraph-xs">
         {at ? <>Last call {formatDate(at)}{outcome ? <> · <span className="text-label-xs">{outcome}</span></> : null}{summary ? <>: {summary}</> : null}</> : "They have not replied in writing yet."}
-        {" "}Call them, or message them on WhatsApp.
+        {" "}Calling was retired; follow up by email.
       </p>
     </div>
-    <div className="shrink-0">{call}</div>
   </div>;
 }
 

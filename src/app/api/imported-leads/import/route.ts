@@ -12,7 +12,7 @@ export async function GET(request: Request) {
       requirePermission(ctx, { integrations: ["manage"] });
       if (new URL(request.url).searchParams.get("template") === "1") {
         return new Response([...crmFields, outreachHistoryField].join(",") + "\r\n", {
-          headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="agentsdr-baserow-crm.csv"' },
+          headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="baserow-crm.csv"' },
         });
       }
       const connection = await baserowConnection();

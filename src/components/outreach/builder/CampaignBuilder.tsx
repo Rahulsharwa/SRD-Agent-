@@ -6,19 +6,24 @@ import { RiCheckLine, RiCloudLine, RiErrorWarningLine, RiLoader4Line, RiLockLine
 import * as Badge from "@/components/alignui/badge";
 import { PageHeader } from "@/components/page/PageHeader";
 import { AiUnavailable } from "@/components/ai/Ai";
+import { AiGapContext } from "./aiGapContext";
+import { aiGap, type BuilderReadiness } from "@/lib/outreach/intelligence/readiness";
 import { cn } from "@/utils/cn";
 import type { AiStep, Brief } from "@/lib/outreach/intelligence/types";
-import { api, ApiError, BRIEF_FIELDS, BUILDER_STEPS, emptyBrief, strategyGaps, type BuilderStepId, type InitialPreview, type Strategy } from "./api";
+import { api, ApiError, BRIEF_FIELDS, BUILDER_STEPS, emptyBrief, strategyGaps, type BuilderStepId, type InitialPreview, type Review, type Strategy } from "./api";
+import { useDialogs } from "@/components/DialogProvider";
+import { toast } from "@/components/system/toast";
 import { SetupStep, type BuilderCampaign, type SenderOption } from "./SetupStep";
 import { AudienceStep } from "./AudienceStep";
 import { BriefStep } from "./BriefStep";
 import { SequenceStep } from "./SequenceStep";
 import { PreviewStep } from "./PreviewStep";
+import { SequencePreviewStep } from "./SequencePreviewStep";
 import { ReviewStep } from "./ReviewStep";
 
 export type { BuilderStepId };
 
-export type Readiness = { aiConnected: boolean; outreachPrompt: boolean; followUpPrompt: boolean; profileApproved: boolean };
+export type Readiness = BuilderReadiness;
 type SaveState = { kind: "saved" | "saving" | "dirty" | "incomplete" | "error" | "locked"; message?: string };
 
 /**
@@ -27,9 +32,9 @@ type SaveState = { kind: "saved" | "saving" | "dirty" | "incomplete" | "error" |
  * were. The brief and sequence autosave as the working strategy version; the
  * same AI panel sits beside every step.
  */
-export function CampaignBuilder({ campaign: initialCampaign, initialStrategy, initialLeadCount, canEdit, readiness, senders, initialStep, initialPreview }: {
+export function CampaignBuilder({ campaign: initialCampaign, initialStrategy, initialLeadCount, canEdit, readiness, senders, initialStep, initialPreview, offerings = [] }: {
   campaign: BuilderCampaign; initialStrategy: Strategy; initialLeadCount: number; canEdit: boolean; readiness: Readiness;
-  senders: SenderOption[]; initialStep: BuilderStepId; initialPreview?: InitialPreview;
+  senders: SenderOption[]; initialStep: BuilderStepId; initialPreview?: InitialPreview; offerings?: string[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -102,7 +107,9 @@ export function CampaignBuilder({ campaign: initialCampaign, initialStrategy, in
     setup: Boolean(campaign.name.trim()), audience: leadCount > 0, brief: BRIEF_FIELDS.every((field) => brief[field.key].trim()),
     sequence: steps.length > 0 && !gaps.length && working === savedKey, preview: Boolean(strategy.approvedAt), review: campaign.status === "active",
   };
-  const aiReady = readiness.aiConnected && readiness.outreachPrompt && readiness.profileApproved;
+  // What stops this campaign's AI, named with its fix (never "connect a provider" when one is connected).
+  const gap = aiGap(readiness);
+  const aiReady = gap === null;
   const index = BUILDER_STEPS.findIndex((item) => item.id === step);
   // On narrow screens the step rail scrolls sideways: keep the current step in view.
   useEffect(() => {
@@ -110,27 +117,62 @@ export function CampaignBuilder({ campaign: initialCampaign, initialStrategy, in
   }, [step]);
   const nav = { back: index > 0 ? () => go(BUILDER_STEPS[index - 1]!.id) : undefined, next: index < BUILDER_STEPS.length - 1 ? () => go(BUILDER_STEPS[index + 1]!.id) : undefined };
 
+  // "Approve and start sending" (V2, once the strategy is approved): the launch checks, then the campaign starts.
+  // A blocker opens Review, where each one has a button naming its fix.
+  const dialogs = useDialogs();
+  const startSending = useCallback(async () => {
+    try {
+      const review = await api<Review>(`/api/outreach/campaigns/${campaign.id}/intelligence?review=1`);
+      if (review.blockers.length || working !== savedKey) {
+        toast.info("Fix these before sending starts", { description: working !== savedKey ? "You have unapproved strategy changes." : review.blockers[0] });
+        go("review");
+        return;
+      }
+      const ok = await dialogs.confirm({
+        title: `Start sending ${campaign.name}?`,
+        description: strategy.context
+          ? `${review.ready.toLocaleString("en-US")} leads join the campaign. Each email is written when it is due${strategy.mode === "manual" ? " and waits for your approval" : ""}; Preview samples are never sent. Each mailbox sends one email at a time within its hours and daily limit. A reply, unsubscribe or bounce stops that lead.`
+          : `${review.ready.toLocaleString("en-US")} approved leads join the send queue. Each mailbox sends one email at a time within its hours and daily limit; follow-ups go out on their planned days. A reply, unsubscribe or bounce stops that lead.`,
+        confirmLabel: "Start sending",
+      });
+      if (!ok) return;
+      await api(`/api/outreach/campaigns/${campaign.id}`, { method: "PATCH", body: { status: "active" } });
+      setCampaign({ ...campaign, status: "active" });
+      toast.success("Sending has started", { description: "Leads you approve from now on join the queue." });
+      router.refresh();
+    } catch (cause) {
+      toast.error("Sending did not start", { description: cause instanceof ApiError ? cause.message : "Check your connection and try again." });
+    }
+  }, [campaign, dialogs, go, router, savedKey, strategy.context, strategy.mode, working]);
+
   let content: ReactNode;
   if (step === "setup") content = <SetupStep campaign={campaign} mode={mode} onMode={setMode} senders={senders} canEdit={!locked} onSaved={setCampaign} onNext={nav.next!} />;
   else if (step === "audience") content = <AudienceStep campaignId={campaign.id} canEdit={canEdit && campaign.status !== "completed"} leadCount={leadCount} onLeadCount={setLeadCount} nav={nav} />;
   else if (step === "brief") content = <BriefStep campaignId={campaign.id} brief={brief} onBrief={setBrief} onSteps={setSteps} hasSteps={steps.length > 0}
-    leadCount={leadCount} locked={locked} aiReady={aiReady} nav={nav} />;
+    leadCount={leadCount} locked={locked} aiReady={aiReady} nav={nav}
+    v2={strategy.context ? { context: strategy.context, campaignName: campaign.name, offerings, revision: strategy.revision, dirty: working !== savedKey, onStrategy: applyStrategy } : undefined} />;
   else if (step === "sequence") content = <SequenceStep campaignId={campaign.id} brief={brief} steps={steps} onSteps={setSteps} strategy={strategy} locked={locked}
-    dirty={working !== savedKey} gaps={gaps} aiReady={aiReady} followUpReady={readiness.followUpPrompt} onSaveNow={() => persist(false)} onApproved={applyStrategy} nav={nav} />;
+    dirty={working !== savedKey} gaps={gaps} aiReady={aiReady} followUpReady={!readiness.missingAgents.some((agent) => agent.id === "followUp")} onSaveNow={() => persist(false)} onApproved={applyStrategy} nav={nav} />;
+  // V2 campaigns are previewed by lead, all five emails together.
+  else if (step === "preview" && strategy.context) content = <SequencePreviewStep campaignId={campaign.id} strategy={strategy} canEdit={canEdit} aiReady={aiReady}
+    dirty={working !== savedKey} onGo={go} nav={nav} initial={initialPreview} sending={campaign.status === "active"} onStartSending={startSending} />;
   else if (step === "preview") content = <PreviewStep campaignId={campaign.id} strategy={strategy} canEdit={canEdit} aiReady={aiReady}
     dirty={working !== savedKey} onGo={go} nav={nav} initial={initialPreview} />;
   else content = <ReviewStep campaign={campaign} strategy={strategy} canEdit={canEdit} dirty={working !== savedKey} onGo={go}
     onLaunched={(status: string) => { setCampaign({ ...campaign, status }); router.refresh(); }} />;
+  // Every step's AI notice names the same gap (BuilderAiUnavailable).
+  content = <AiGapContext.Provider value={{ gap, canManage: canEdit }}>{content}</AiGapContext.Provider>;
 
   return (
     <div>
       <PageHeader back={{ href: `/outreach/campaigns/${campaign.id}`, label: "Campaign" }} title={campaign.name || "New AI campaign"}
         description="Every lead gets its own researched subject and email. Nothing is sent from a template."
         actions={<SaveIndicator state={save} revision={strategy.revision} approved={Boolean(strategy.approvedAt)} onRetry={() => void persist(true)} />} />
-      {!readiness.aiConnected && <AiUnavailable className="mt-4" canManage={canEdit} />}
+      {gap && <AiUnavailable className="mt-4" canManage={canEdit} gap={gap} />}
       <div className="mt-6 grid grid-cols-1 items-start gap-4 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
         <nav aria-label="Campaign builder steps" className="lg:sticky lg:top-4">
-          <ol className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+          {/* Below lg the rail scrolls sideways: faded edges show there is more, and the padding keeps the current step clear of them. */}
+          <ol className="-mx-4 flex scroll-px-4 gap-1 overflow-x-auto px-4 pb-1 scroll-fade-x lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0 lg:[mask-image:none]">
             {BUILDER_STEPS.map((item, position) => {
               const active = item.id === step;
               return (

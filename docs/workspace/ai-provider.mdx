@@ -1,17 +1,17 @@
 ---
 title: "AI provider"
-description: "Connect an OpenRouter key and configure the default AI and transcription models."
+description: "Connect an OpenRouter key and configure the default AI model."
 icon: "sparkles"
 ---
 
-Every AI feature in AgentSDR uses OpenRouter. Organization owners and admins
+Every AI feature in the platform uses OpenRouter. Organization owners and admins
 can configure the connection under **Settings → AI provider**.
 
 ## Set it up
 
 1. Create an inference API key in [OpenRouter settings](https://openrouter.ai/settings/keys).
-2. Click **Connect OpenRouter** in AgentSDR, enter the key, and choose **Verify & connect**. AgentSDR encrypts the verified key before storage.
-3. Open the **Model catalogue**, enable the models you want, and select a tool-capable text model as the default. You can also select an audio-capable model for call transcription.
+2. Click **Connect OpenRouter** in the platform, enter the key, and choose **Verify & connect**. The platform encrypts the verified key before storage.
+3. Open the **Model catalogue**, enable the models you want, and select a tool-capable text model as the default.
 4. Click **Save AI settings**.
 
 Standard routing uses OpenRouter's catalogue. Billing follows the connected
@@ -23,10 +23,6 @@ A workspace with a saved provider pin keeps that route until an administrator
 selects catalogue models and saves the switch. Re-select the model on any AI
 column that references the old route after switching.
 
-## Transcription model
-
-Choose an audio-capable model in Call transcription model and save. Leave the selection off to disable automatic transcription.
-
 ## Related
 
 <CardGroup cols={2}>
@@ -36,8 +32,8 @@ Choose an audio-capable model in Call transcription model and save. Leave the se
   <Card title="Action required" icon="inbox" href="/crm/action-required">
     Where classifications and drafts show up.
   </Card>
-  <Card title="Calling" icon="phone" href="/whatsapp/calling">
-    Recorded WhatsApp calls and their transcripts.
+  <Card title="Langfuse" icon="chart-line" href="/integrations/langfuse">
+    Edit prompts and trace every AI call.
   </Card>
   <Card title="OpenRouter setup" icon="plug" href="/integrations/openrouter">
     Create a key, add credits and connect it, step by step.

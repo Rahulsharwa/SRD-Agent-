@@ -9,7 +9,7 @@
  * "Earlier searches" so the column can be NOT NULL and nothing is lost.
  *
  * Every statement is guarded so re-running is safe. Keep in sync with
- * src/lib/linkedin/schema.ts. These are LinkedIn (PascalCase) tables, so
+ * src/lib/retired/linkedin.ts. These are LinkedIn (PascalCase) tables, so
  * they are outside drizzle-kit's OWNED_TABLES and hand-maintained here.
  *
  * Bun loads .env.local automatically.

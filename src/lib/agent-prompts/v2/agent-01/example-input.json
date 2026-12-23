@@ -1,0 +1,113 @@
+{
+  "identity": {
+    "workspace_id": "example-workspace",
+    "campaign_id": "example-campaign",
+    "enrollment_id": "example-enrollment",
+    "person_id": "example-person",
+    "client_name": "Sanjana Verma",
+    "designation": "Sr Executive - L&D",
+    "company_name": "Emerson Innovation Center"
+  },
+  "context": {
+    "now": "2026-12-14T10:00:00+05:30",
+    "mode": "preview",
+    "fixture": true
+  },
+  "person": {
+    "first_name": "Sanjana",
+    "email": null,
+    "email_verified": false,
+    "role_verified": false
+  },
+  "account": {
+    "domain": null,
+    "website": null,
+    "tier": 2
+  },
+  "campaign": {
+    "campaign_type": "Corporate Outreach",
+    "campaign_name": "Technical L&D outreach",
+    "event_name": null,
+    "occasion_name": null,
+    "objective": "Identify a relevant technical learning need",
+    "offering": "Technical learning and skill assessment",
+    "brief": "Write a consultative email for an L&D role. Offer a concise practical learning idea. No gifts or unsupported claims.",
+    "additional_instructions": "Use professional Indian English and an easy question.",
+    "language": "English",
+    "tone": "Professional and warm",
+    "approved": true,
+    "approval_mode": "manual",
+    "timezone": "Asia/Kolkata",
+    "event_start": null,
+    "event_end": null,
+    "event_location": null,
+    "participation_confirmed": false,
+    "stall_number": null,
+    "occasion_date": null,
+    "followup_days": [
+      3,
+      7,
+      12,
+      18
+    ],
+    "min_gap_hours": 48,
+    "experiment": null
+  },
+  "company_knowledge": {
+    "brand_name": "ProTechSavvy",
+    "website": "https://www.protechsavvy.com/",
+    "approved_offers": [
+      "Technical learning and skill assessment"
+    ],
+    "approved_claims": [
+      "Customised technical workshops",
+      "Role-specific practical learning",
+      "Pre/post skills assessment"
+    ],
+    "approved_prices": [],
+    "approved_signature": "Team ProTechSavvy\nwww.protechsavvy.com",
+    "required_footer": "Reply stop to end follow-ups.",
+    "sender_verified": false
+  },
+  "evidence": [
+    {
+      "evidence_id": "E1",
+      "fact": "The operator supplied Sanjana Verma, Sr Executive - L&D, Emerson Innovation Center.",
+      "source_url": null,
+      "source_type": "operator_input",
+      "published_at": null,
+      "checked_at": null,
+      "confidence": "low",
+      "verification": "supplied_unverified"
+    }
+  ],
+  "assets": [
+    {
+      "asset_id": "A1",
+      "approved": true,
+      "type": "inline illustrative rubric",
+      "content": "Score an observable task 0 if missed, 1 with help, 2 independently. Use a fictional report variance as example."
+    }
+  ],
+  "research": null,
+  "history": [],
+  "state": {
+    "record_version": 1,
+    "campaign_status": "active",
+    "email_allowed": null,
+    "suppression_checked": false,
+    "person_suppressed": null,
+    "address_blocked": null,
+    "first_eligible": null,
+    "followup_eligible": null,
+    "unprocessed_inbound": false,
+    "other_active_thread": false,
+    "pending_send": false,
+    "meeting_status": "none",
+    "sequence": 0,
+    "due_at": null,
+    "min_gap_satisfied": null
+  },
+  "inbound": null,
+  "calendar": null
+}

@@ -2,7 +2,7 @@
  * An AI calling campaign chooses its voice engine: call_campaigns.ai_voice_engine
  * ('gemini', the default: Gemini Live; 'elevenlabs': ElevenLabs' phone agent in
  * its realtime mode) and ai_elevenlabs_voice (an ElevenLabs voice id; null = the
- * default voice). Matches src/lib/calls/schema.ts.
+ * default voice). Matches src/lib/retired/calls.ts.
  *
  * Run with:  bun run scripts/add-ai-voice-engine.ts
  *

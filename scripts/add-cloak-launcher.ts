@@ -1,6 +1,6 @@
 /**
  * Cloud calling: allows the "cloak" launcher (CloakBrowser) on
- * calling_stations and makes it the default. Matches src/lib/calls/schema.ts.
+ * calling_stations and makes it the default. Matches src/lib/retired/calls.ts.
  *
  * Run with:  bun run scripts/add-cloak-launcher.ts
  *

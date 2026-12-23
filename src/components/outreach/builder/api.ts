@@ -1,4 +1,5 @@
 import type { AiStep, Brief, CampaignIntelligence, DraftRecord } from "@/lib/outreach/intelligence/types";
+import type { LaunchCheck } from "@/lib/outreach/launch/checks";
 
 /** Client-side shapes of the AI campaign builder's API (ADR-005 §6). Plain module: the server page imports values from it too. */
 
@@ -15,7 +16,9 @@ export type BuilderStepId = (typeof BUILDER_STEPS)[number]["id"];
 
 export type Strategy = CampaignIntelligence;
 export type DraftState = "missing" | "generating" | "ready" | "approved" | "needs_review" | "failed" | "sent";
-export type HoldReason = "not_eligible" | "agents_not_ready" | "awaiting_approval" | "generation_failed" | "needs_review";
+export type HoldReason = "not_eligible" | "agents_not_ready" | "awaiting_approval" | "generation_failed" | "needs_review"
+  // V2 campaigns (send path holds; the stage is never sent in a catch-up burst).
+  | "schedule_missed" | "date_missing" | "research_pending" | "preview_only";
 
 export type DraftRow = {
   leadId: string; name: string | null; email: string | null; company: string | null; title: string | null;
@@ -34,6 +37,40 @@ export type LeadPreview = {
   lead: { id: string; name: string | null; email: string | null; title: string | null; company: string | null };
 };
 
+/** V2 Preview, by lead (route GET ?sequences= / ?sequence=): sample emails only, never the ones that send. */
+export type SequenceStatus = "not_previewed" | "writing" | "previewed" | "problem";
+export type StepMark = "missing" | "generating" | "sample" | "held" | "failed" | "sent";
+export type SequenceRow = { leadId: string; name: string | null; email: string | null; company: string | null; title: string | null;
+  holdReason: HoldReason | null; currentStep: number; marks: StepMark[]; status: SequenceStatus };
+export type SequenceList = { rows: SequenceRow[]; total: number; page: number; pageSize: number; steps: number;
+  counts: Partial<Record<SequenceStatus, number>>; mode: Strategy["mode"]; approved: boolean };
+export type SequenceEmail = {
+  step: number; angle: string; plannedAt: string | null; sent: boolean; html: string | null;
+  draft: { id: string; subject: string; body: string; status: string; editedBy: string | null; generatedAt: string; model: string | null;
+    agentPromptVersion: number | null; warnings: string[];
+    /** Written for this strategy from older inputs (prompt, model or research changed): shown, but preview again for a current one. */
+    outdated: boolean } | null;
+  why: { approach: string | null; whyThisEmail: string | null; newValue: string | null; techniques: { id: string; name: string; excerpt: string | null }[] } | null;
+  generating: boolean; failures: number; lastError: string | null; held: string | null;
+};
+export type LeadSequence = {
+  lead: { id: string; name: string | null; email: string | null; title: string | null; company: string | null; holdReason: HoldReason | null; currentStep: number };
+  facts: { id: string; text: string; sources: { label: string; url: string | null }[] }[];
+  researchVerified: boolean; eligible: boolean; ready: boolean; mode: Strategy["mode"]; approvedStrategy: boolean;
+  researchHeld: string | null; emails: SequenceEmail[];
+};
+export const SEQUENCE_STATUS_LABEL: Record<SequenceStatus, string> = {
+  not_previewed: "Not previewed", writing: "Writing", previewed: "Previewed", problem: "Problem",
+};
+export const SEQUENCE_STATUS_COLOR: Record<SequenceStatus, "gray" | "purple" | "orange" | "green" | "red"> = {
+  not_previewed: "gray", writing: "purple", previewed: "green", problem: "red",
+};
+export const MARK_LABEL: Record<StepMark, string> = {
+  missing: "not previewed", generating: "writing", sample: "sample written", held: "held", failed: "problem", sent: "sent",
+};
+/** Leads one Preview may write samples for (a pure, import-free module, safe in the browser). */
+export { PREVIEW_LIMIT } from "@/lib/outreach/intelligence/previewRules";
+
 export type Suggestion = { brief: Brief; steps: AiStep[]; basis: {
   sampleLeadIds: string[]; model: string | null; agentPromptVersion: number | null; profileVersion: number | null; taskPromptVersion: number | null;
   audienceSummary: { total: number; linkedToResearch: number; titles: { value: string; count: number }[]; companies: { value: string; count: number }[] };
@@ -42,9 +79,11 @@ export type Suggestion = { brief: Brief; steps: AiStep[]; basis: {
 export type Review = {
   revision: number; ready: number; review: number; total: number; estimated: boolean; mode: Strategy["mode"];
   exclusions: { invalid: number; suppressed: number; permission: number; evidence: number; approval: number };
-  blockers: string[]; estimate: number | null; usage: { tokens: number; cost: number };
-  holds: Partial<Record<HoldReason, number>>; forecast: { perDay: number; emails: number; days: number | null };
-  mailboxes: { email: string; dailySendLimit: number; workingHours: { timezone: string } }[];
+  /** The launch gate's checks (src/lib/outreach/launch/checks.ts), each with where it is fixed; `blockers` is their messages. */
+  checks: LaunchCheck[]; blockers: string[]; estimate: number | null; usage: { tokens: number; cost: number };
+  holds: Partial<Record<HoldReason, number>>; forecast: { steps: number; perDay: number; emails: number; days: number | null };
+  provider: "emailit" | "gmail"; senderChosen: boolean; testMode: boolean;
+  mailboxes: { email: string; provider: string; dailySendLimit: number; workingHours: { timezone: string } }[];
 };
 
 export type BulkResult = { requested: number; applied: number; skipped: { reason: string; count: number }[] };
@@ -66,6 +105,7 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
 export const HOLD_LABEL: Record<HoldReason, string> = {
   not_eligible: "Not eligible", agents_not_ready: "AI setup incomplete", awaiting_approval: "Awaiting approval",
   generation_failed: "Retrying generation", needs_review: "Needs review",
+  schedule_missed: "Schedule window missed", date_missing: "Date missing", research_pending: "Researching", preview_only: "Preview only",
 };
 export const STATE_LABEL: Record<DraftState, string> = {
   missing: "Not written", generating: "Writing…", ready: "Ready to review", approved: "Approved", needs_review: "Needs review", failed: "Failed", sent: "Sent",
@@ -105,7 +145,7 @@ export function strategyGaps(brief: Brief, steps: AiStep[]) {
 
 /** A server bulk job (ADR-006 §8), as GET /generation-jobs returns it. */
 export type GenerationJob = {
-  id: string; campaignId: string; kind: "generate" | "research"; status: "queued" | "running" | "cancelling" | "cancelled" | "completed" | "failed";
+  id: string; campaignId: string; kind: "generate" | "research" | "preview"; status: "queued" | "running" | "cancelling" | "cancelled" | "completed" | "failed";
   steps: number[]; concurrency: number; total: number; finished: number; retryAt: string | null; lastError: string | null;
   counts: { pending: number; running: number; done: number; review: number; failed: number; skipped: number };
   errors: { leadId: string; step: number; status: string; error: string | null }[];

@@ -17,6 +17,10 @@ feedback
 .conductor
 docs
 tests
+# Tests run in CI from the checkout, never in the image. Several import
+# scripts/ and tests/ (excluded above), so next build's typecheck would fail.
+**/*.test.ts
+**/*.test.tsx
 extensions/*/dist
 extensions/*/release
 
@@ -26,6 +30,8 @@ extensions/*/release
 scripts
 !scripts/db/setup.ts
 !scripts/create-scheduled-job-runs.ts
+# The migrations runner the entrypoint runs after setup.
+!scripts/db/migrate.ts
 # The demo seed, bundled into the image for a public demo's self-rebuild.
 !scripts/db/seed-demo.ts
 !scripts/db/demo

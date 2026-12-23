@@ -17,17 +17,12 @@ export async function GET(request: Request) {
     const [row] = await db.execute<Record<string, number>>(sql`
       SELECT
         (SELECT count(*) FROM crm_records WHERE organization_id = ${org} AND workflow_state = 'action_required')::int AS action_required,
-        (SELECT count(*) FROM whatsapp_chats c WHERE c.unread_count > 0
-          AND c.account_id IN (SELECT id FROM whatsapp_accounts WHERE organization_id = ${org}))::int AS whatsapp_unread,
         (SELECT count(*) FROM crm_drafts d WHERE d.status = 'awaiting_review'
           AND d.crm_record_id IN (SELECT id FROM crm_records WHERE organization_id = ${org}))::int AS drafts,
-        (SELECT count(*) FROM outreach_mailboxes WHERE organization_id = ${org} AND status = 'failed')::int
-          + (SELECT count(*) FROM "LinkedInAccount" WHERE "organizationId" = ${org} AND status = 'DISCONNECTED')::int
-          + (SELECT count(*) FROM whatsapp_accounts WHERE organization_id = ${org} AND status <> 'connected')::int AS accounts`);
+        (SELECT count(*) FROM outreach_mailboxes WHERE organization_id = ${org} AND status = 'failed')::int AS accounts`);
     const n = (v: unknown) => Number(v ?? 0) || 0;
     const body: NavBadges = {
       actionRequired: n(row?.action_required),
-      whatsappUnread: n(row?.whatsapp_unread),
       draftsAwaitingReview: n(row?.drafts),
       accountsNeedingAttention: n(row?.accounts),
     };

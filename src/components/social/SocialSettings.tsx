@@ -108,7 +108,7 @@ function BaserowSection({ status, onChange }: { status: ConnectionStatus; onChan
     <Frame>
       <FrameHeader
         title="Baserow"
-        description="Where n8n writes the social content. AgentSDR reads it and writes back only the mapped review and publishing fields."
+        description="Where n8n writes the social content. The app reads it and writes back only the mapped review and publishing fields."
         actions={status.connected ? <Pill tone={status.check?.ok === false ? "error" : "success"}>{status.check?.ok === false ? "Check failed" : "Connected"}</Pill> : <Pill>Not connected</Pill>}
       />
       <FramePanel className="flex flex-col gap-4">
@@ -259,7 +259,7 @@ function MappingSection({ settings, onChange }: { settings: LoadedSettings; onCh
     <Frame>
       <FrameHeader
         title="Content table and field mapping"
-        description="Each AgentSDR role points at one of your Baserow columns by name. Content columns are only read; nothing else in the row is touched, so the n8n workflow keeps working."
+        description="Each role points at one of your Baserow columns by name. Content columns are only read; nothing else in the row is touched, so the n8n workflow keeps working."
         actions={settings.writesEnabled ? <Pill tone="success">Writes enabled</Pill> : <Pill tone="warning">Writes off until the mapping validates</Pill>}
       />
       <FramePanel className="flex flex-col gap-5">
@@ -322,7 +322,7 @@ function MappingSection({ settings, onChange }: { settings: LoadedSettings; onCh
             </div>
 
             <div>
-              <p className="mb-2 text-label-sm text-text-strong-950">Review fields AgentSDR writes</p>
+              <p className="mb-2 text-label-sm text-text-strong-950">Review fields the app writes</p>
               <p className="mb-3 text-paragraph-xs text-text-sub-600">
                 Add these columns in Baserow if they do not exist (text, long text, date, or a single select whose options match the statuses). They must not be content columns.
               </p>
@@ -373,7 +373,7 @@ function MappingSection({ settings, onChange }: { settings: LoadedSettings; onCh
         {check && (
           <div className="flex flex-col gap-2">
             {check.problems.length > 0 && (
-              <Callout tone="error" title="Fix these before AgentSDR writes to Baserow">
+              <Callout tone="error" title="Fix these before the app writes to Baserow">
                 <ul className="list-disc pl-4">
                   {check.problems.map((p, i) => <li key={i}><strong>{p.role}</strong> “{p.field}”: {p.problem}</li>)}
                 </ul>

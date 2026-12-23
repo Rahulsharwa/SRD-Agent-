@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { organizations, users } from "@/lib/auth/schema";
 import type { DiscoveryConfig, DiscoveryMethod } from "./config";
 
@@ -26,6 +26,8 @@ export const discoveryCampaigns = pgTable("discovery_campaigns", {
   pipelineNote: text("pipeline_note"),
   /** Per-phase switches; a phase that is off holds its leads (missing key = on). */
   pipelinePhases: jsonb("pipeline_phases").$type<Partial<Record<"enrich" | "verify" | "research" | "sync", boolean>>>().notNull().default({}),
+  /** Bumped on change; the Baserow sync's Discovery Campaigns row follows it (scripts/add-baserow-discovery-sync.ts). */
+  version: bigint("version", { mode: "number" }).notNull().default(1),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [

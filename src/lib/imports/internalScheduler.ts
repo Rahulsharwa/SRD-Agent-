@@ -7,6 +7,7 @@
 import { beat } from "@/lib/monitoring/heartbeat";
 import { safeMessage } from "@/lib/social/redact";
 import { runImportTick } from "./worker.server";
+import { unlessShuttingDown } from "@/lib/runtime/shutdown";
 
 const TICK_INTERVAL_MS = Number(process.env.IMPORT_TICK_INTERVAL_MS ?? 2_000);
 
@@ -32,6 +33,6 @@ export function startImportWorker() {
   if (started) return;
   started = true;
   const interval = Number.isFinite(TICK_INTERVAL_MS) && TICK_INTERVAL_MS >= 500 ? TICK_INTERVAL_MS : 2_000;
-  setInterval(safeTick, interval).unref?.();
-  setTimeout(safeTick, 4_000).unref?.();
+  setInterval(() => void unlessShuttingDown(safeTick), interval).unref?.();
+  setTimeout(() => void unlessShuttingDown(safeTick), 4_000).unref?.();
 }

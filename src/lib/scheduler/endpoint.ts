@@ -1,13 +1,9 @@
 import "server-only";
 
-import { NextResponse, type NextRequest } from "next/server";
-import { serializeError } from "@/lib/linkedin/serializeError";
-import { claimSlot, finishSlot } from "./claims";
+import type { NextRequest } from "next/server";
+
 import { internalSchedulerEnabled } from "./config";
 import { rolloverStatus } from "./dailyRollover";
-import { startPlatformJob } from "./jobs";
-import { platformJob, type PlatformJobName } from "./schedules";
-import { latestDueSlot } from "./slots";
 
 /**
  * The job endpoints, when called with the cron secret (an external cron, not
@@ -21,31 +17,6 @@ import { latestDueSlot } from "./slots";
 function forced(request: NextRequest): boolean {
   const value = request.nextUrl.searchParams.get("force")?.toLowerCase();
   return value === "1" || value === "true";
-}
-
-/** Run a platform job for the cron caller, deduped against its current slot. */
-export async function runPlatformJobForCron(name: PlatformJobName, request: NextRequest): Promise<NextResponse> {
-  const job = platformJob(name);
-  if (!job.enabled || !internalSchedulerEnabled() || forced(request)) {
-    return NextResponse.json((await startPlatformJob(name)).body);
-  }
-
-  const slot = latestDueSlot(job.schedule, new Date());
-  const claim = await claimSlot(name, slot);
-  if (claim === "taken") {
-    return NextResponse.json({ ok: true, skipped: `already ran for slot ${slot.toISOString()}`, slot: slot.toISOString() });
-  }
-  if (claim === "missing-table") return NextResponse.json((await startPlatformJob(name)).body);
-
-  let started;
-  try {
-    started = await startPlatformJob(name);
-  } catch (error) {
-    await finishSlot(name, slot, serializeError(error));
-    throw error;
-  }
-  void started.done.then((error) => finishSlot(name, slot, error));
-  return NextResponse.json(started.body);
 }
 
 /**

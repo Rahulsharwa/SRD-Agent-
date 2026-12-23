@@ -4,22 +4,74 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { RiArrowLeftLine, RiArrowRightLine } from "@remixicon/react";
 import * as Button from "@/components/alignui/button";
 import * as Textarea from "@/components/alignui/textarea";
-import { AiAction, AiBadge, AiPanel, AiUnavailable } from "@/components/ai/Ai";
+import { AiAction, AiBadge, AiPanel } from "@/components/ai/Ai";
+import { BuilderAiUnavailable } from "./aiGapContext";
 import { InlineError } from "@/components/system/InlineError";
 import { toast } from "@/components/system/toast";
 import { useDialogs } from "@/components/DialogProvider";
 import { cn } from "@/utils/cn";
 import type { AiStep, Brief } from "@/lib/outreach/intelligence/types";
-import { api, ApiError, BRIEF_FIELDS, type Suggestion } from "./api";
+import { api, ApiError, BRIEF_FIELDS, type Strategy, type Suggestion } from "./api";
+import type { CampaignContext } from "@/lib/outreach/v2/context";
+import { CampaignContextFields, ContextSummary, contextError } from "./CampaignContextFields";
+
+type V2Props = { context: CampaignContext; campaignName: string; offerings: string[]; revision: number; dirty: boolean; onStrategy: (next: Strategy) => void };
+
+/** A V2 campaign's context: shown as one line; editing it is a new strategy version (PATCH …/context). */
+function ContextPanel({ campaignId, locked, v2 }: { campaignId: string; locked: boolean; v2: V2Props }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(v2.context);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [now] = useState(() => new Date());
+  const invalid = contextError(draft);
+
+  async function save() {
+    setSaving(true); setError(null);
+    try {
+      const result = await api<{ intelligence: Strategy; retiredDrafts: number }>(`/api/outreach/campaigns/${campaignId}/context`,
+        { method: "PATCH", body: { revision: v2.revision, context: draft } });
+      v2.onStrategy(result.intelligence);
+      setEditing(false);
+      toast.success("Context saved", { description: result.retiredDrafts ? `${result.retiredDrafts} unsent drafts will be rewritten for the new context. Approve the strategy again.` : "Approve the strategy again before launch." });
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : "Could not save the context.");
+    } finally { setSaving(false); }
+  }
+
+  return (
+    <section className="rounded-2xl bg-bg-white-0 p-5 ring-1 ring-inset ring-stroke-soft-200 xl:col-span-2">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-title-h6 text-text-strong-950">Campaign context</h2>
+          <p className="mt-0.5 text-paragraph-sm text-text-sub-600">What the agents are told about this campaign and when each email is due.</p>
+        </div>
+        {!locked && !editing && <Button.Root size="small" variant="neutral" mode="stroke" onClick={() => { setDraft(v2.context); setEditing(true); }}>Edit context</Button.Root>}
+      </div>
+      <div className="mt-3"><ContextSummary context={editing ? draft : v2.context} name={v2.campaignName} now={now} /></div>
+      {editing && (
+        <div className="mt-4 space-y-4">
+          <CampaignContextFields value={draft} onChange={setDraft} offerings={v2.offerings} typeLocked disabled={saving} idPrefix="brief-ctx" />
+          {error && <InlineError>{error}</InlineError>}
+          {!error && (invalid || v2.dirty) && <p className="text-paragraph-xs text-text-sub-600" role="status">{invalid ?? "Saving your brief first…"}</p>}
+          <div className="flex justify-end gap-2">
+            <Button.Root size="small" variant="neutral" mode="stroke" disabled={saving} onClick={() => setEditing(false)}>Cancel</Button.Root>
+            <Button.Root size="small" disabled={saving || Boolean(invalid) || v2.dirty} onClick={() => void save()}>{saving ? "Saving…" : "Save context"}</Button.Root>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
 
 /**
  * The campaign brief, suggested by the Outreach agent the first time you
  * arrive with an audience (ADR-005 §8.3). Every field stays editable; the
  * panel shows what the suggestion was based on.
  */
-export function BriefStep({ campaignId, brief, onBrief, onSteps, hasSteps, leadCount, locked, aiReady, nav }: {
+export function BriefStep({ campaignId, brief, onBrief, onSteps, hasSteps, leadCount, locked, aiReady, nav, v2 }: {
   campaignId: string; brief: Brief; onBrief: (brief: Brief) => void; onSteps: (steps: AiStep[]) => void; hasSteps: boolean;
-  leadCount: number; locked: boolean; aiReady: boolean; nav: { back?: () => void; next?: () => void };
+  leadCount: number; locked: boolean; aiReady: boolean; nav: { back?: () => void; next?: () => void }; v2?: V2Props;
 }) {
   const dialogs = useDialogs();
   const [working, setWorking] = useState(false);
@@ -61,6 +113,7 @@ export function BriefStep({ campaignId, brief, onBrief, onSteps, hasSteps, leadC
 
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+      {v2 && <ContextPanel campaignId={campaignId} locked={locked} v2={v2} />}
       <section className="rounded-2xl bg-bg-white-0 p-5 ring-1 ring-inset ring-stroke-soft-200" aria-busy={working || undefined}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -103,7 +156,7 @@ export function BriefStep({ campaignId, brief, onBrief, onSteps, hasSteps, leadC
               </div>
             ) : <p className="text-paragraph-xs text-text-sub-600">{working ? "Reading your audience…" : "Edit freely. Regenerate keeps your own instructions."}</p>}
           </AiPanel>
-        ) : <AiUnavailable />}
+        ) : <BuilderAiUnavailable />}
       </aside>
 
       <div className="flex justify-between xl:col-span-2">

@@ -120,8 +120,9 @@ export async function retestMailbox(id: string): Promise<ConnectMailboxResult> {
   return connectMailbox({ emailAddress: mailbox.emailAddress, displayName: mailbox.displayName });
 }
 
-export async function deleteMailbox(id: string) {
-  await db.transaction(async (tx) => {
+/** False when no mailbox of this organization has that id (the route's 404). */
+export async function deleteMailbox(id: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
     // A campaign that named this mailbox stops naming it. One left with none
     // sends nothing new until someone chooses again (its page says so); it
     // never falls back to every mailbox on its own.
@@ -129,6 +130,7 @@ export async function deleteMailbox(id: string) {
       .update(outreachCampaigns)
       .set({ mailboxIds: sql`array_remove(${outreachCampaigns.mailboxIds}, ${id}::uuid)`, updatedAt: new Date() })
       .where(and(inOrg(outreachCampaigns), sql`${id}::uuid = any(${outreachCampaigns.mailboxIds})`));
-    await tx.delete(mailboxes).where(and(inOrg(mailboxes), eq(mailboxes.id, id)));
+    const deleted = await tx.delete(mailboxes).where(and(inOrg(mailboxes), eq(mailboxes.id, id))).returning({ id: mailboxes.id });
+    return deleted.length > 0;
   });
 }

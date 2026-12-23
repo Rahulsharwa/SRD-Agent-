@@ -81,7 +81,7 @@ export function MeetingActions({ recordId, enrollmentId }: { recordId: string; e
     {proposal && ["uncertain", "submitting", "booked"].includes(proposal.status) && <button className={buttonClass} disabled={busy}
       onClick={() => void run({ action: "reconcile", id: proposal.id })}>Refresh booking from provider</button>}
     {proposal?.status === "booked" && <button className={buttonClass} disabled={busy} onClick={async () => {
-      if (await dialogs.confirm({ title: "Cancel this meeting?", description: "AgentSDR asks the booking provider to cancel it.", confirmLabel: "Cancel meeting", cancelLabel: "Keep it", variant: "error" })) void run({ action: "cancel", id: proposal.id });
+      if (await dialogs.confirm({ title: "Cancel this meeting?", description: "The booking provider is asked to cancel it.", confirmLabel: "Cancel meeting", cancelLabel: "Keep it", variant: "error" })) void run({ action: "cancel", id: proposal.id });
     }}>Cancel meeting</button>}
     {cancelUrl && <a className={buttonClass} href={cancelUrl} target="_blank" rel="noreferrer">Confirm cancellation in Calendly</a>}
     {proposal?.crmSync && <p>{proposal.crmSync === "synced" ? "Meeting synced to Baserow." : proposal.crmSync}</p>}

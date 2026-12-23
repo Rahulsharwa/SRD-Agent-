@@ -3,8 +3,8 @@
  * WhatsApp campaigns: outreach_campaigns.priority, "Campaign".priority and
  * whatsapp_campaigns.priority. A sending account works its highest-priority
  * campaign first (src/lib/campaigns/priority.ts). Matches
- * src/lib/outreach/schema.ts, src/lib/linkedin/schema.ts and
- * src/lib/whatsapp/schema.ts.
+ * src/lib/outreach/schema.ts, src/lib/retired/linkedin.ts and
+ * src/lib/retired/whatsapp.ts.
  *
  * Run with:  bun run scripts/add-campaign-priority.ts
  *

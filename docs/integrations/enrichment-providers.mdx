@@ -16,13 +16,13 @@ Enrichment providers are data services that find emails, phone numbers and compa
 
 ## Overview
 
-AgentSDR supports 17 providers. Each has its own connection (an API key, or a client ID and secret for Snov.io), verified with a live call before it is saved. Connections belong to your organization, are encrypted with `INTEGRATION_CREDENTIALS_KEY`, and are never sent back to the browser. There is no environment fallback.
+The platform supports 17 providers. Each has its own connection (an API key, or a client ID and secret for Snov.io), verified with a live call before it is saved. Connections belong to your organization, are encrypted with `INTEGRATION_CREDENTIALS_KEY`, and are never sent back to the browser. There is no environment fallback.
 
-**Credits are billed by the vendor.** Each enrichment run spends credits or units on your own account with that provider. AgentSDR adds no markup, does not convert credits to money and shows no per-run price. Watch usage in the provider's dashboard and test a column on 10 rows before running a whole table.
+**Credits are billed by the vendor.** Each enrichment run spends credits or units on your own account with that provider. The platform adds no markup, does not convert credits to money and shows no per-run price. Watch usage in the provider's dashboard and test a column on 10 rows before running a whole table.
 
 ## The providers
 
-| Provider | What it returns | AgentSDR asks for | Where to get it |
+| Provider | What it returns | The platform asks for | Where to get it |
 |---|---|---|---|
 | **Apollo.io** | Find person by email, find work email, enrich person (LinkedIn URL) and company (domain), people at a company by job title, open jobs, and actions on your Apollo workspace (contacts, accounts, sequences). | API key | Settings → Integrations → API Keys → Create new key. Some endpoints need a master key. [Vendor docs](https://docs.apollo.io/docs/create-api-key) |
 | **Cleanlist** | People and company search with filters; enrich a person (email, phone, job, LinkedIn) or company (industry, size, funding, tech stack). | API key | Portal: Settings → API Keys → Generate Key. Cleanlist's docs say API access needs a Pro plan or above. Shown once. [Vendor docs](https://docs.cleanlist.ai/mcp-api/authentication) |
@@ -62,7 +62,7 @@ The **Returns** column summarizes what each provider can look up; the setup scre
     {/* SCREENSHOT: Add account form for a provider | the Add enrichment dialog | Account name, the API key field and the help link */}
   </Step>
   <Step title="Save">
-    AgentSDR makes a live call to the provider to verify the credentials. If it fails, nothing is saved and the form shows the reason. When it works the provider shows **Connected**.
+    The platform makes a live call to the provider to verify the credentials. If it fails, nothing is saved and the form shows the reason. When it works the provider shows **Connected**.
   </Step>
 </Steps>
 

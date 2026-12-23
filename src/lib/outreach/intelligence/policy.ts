@@ -81,7 +81,9 @@ export function nextAttemptAt(attempts: number, now = new Date()) {
   return new Date(now.getTime() + RETRY_MINUTES[Math.min(Math.max(attempts - 1, 0), RETRY_MINUTES.length - 1)] * 60_000);
 }
 
-export type HoldReason = "not_eligible" | "agents_not_ready" | "awaiting_approval" | "generation_failed" | "needs_review";
+export type HoldReason = "not_eligible" | "agents_not_ready" | "awaiting_approval" | "generation_failed" | "needs_review"
+  // V2 campaigns (send path holds; the stage is never sent in a catch-up burst).
+  | "schedule_missed" | "date_missing" | "research_pending" | "preview_only";
 /**
  * Why a send of an AI step cannot go ahead, or "generate" when automatic mode
  * may write it now, or null when the current draft may be sent. There is no

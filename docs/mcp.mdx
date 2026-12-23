@@ -1,12 +1,12 @@
 ---
 title: "AI assistants (MCP)"
-description: "Connect Claude, Claude Code or any MCP client to AgentSDR and work the Action required queue from a chat."
+description: "Connect Claude, Claude Code or any MCP client to the platform and work the Action required queue from a chat."
 icon: "robot"
 ---
 
-AgentSDR is an [MCP](https://modelcontextprotocol.io) server. Connect an AI assistant (Claude on the web or desktop, Claude Code, Cursor, or any client that supports remote MCP servers) and it can do what a rep does in the **CRM**: read the Action required queue, find any lead by stage, name or company, open a lead with its whole conversation, read the team's writing instructions and Knowledge, review and send the AI's drafts or write its own, confirm or correct how a reply was classified, move stages, snooze, schedule a follow-up for a date, discard (close) and mark people Do Not Contact.
+The platform is an [MCP](https://modelcontextprotocol.io) server. Connect an AI assistant (Claude on the web or desktop, Claude Code, Cursor, or any client that supports remote MCP servers) and it can do what a rep does in the **CRM**: read the Action required queue, find any lead by stage, name or company, open a lead with its whole conversation, read the team's writing instructions and Knowledge, review and send the AI's drafts or write its own, confirm or correct how a reply was classified, move stages, snooze, schedule a follow-up for a date, discard (close) and mark people Do Not Contact.
 
-Nobody needs database access or the API for this. Each person signs in with their own AgentSDR account, and everything the assistant does is recorded in the CRM timeline as *"&lt;their name&gt; via AI assistant"*.
+Nobody needs database access or the API for this. Each person signs in with their own account, and everything the assistant does is recorded in the CRM timeline as *"&lt;their name&gt; via AI assistant"*.
 
 ## The server URL
 
@@ -21,9 +21,9 @@ https://<your AgentSDR address>/api/mcp
 <Tabs>
   <Tab title="Claude (web and desktop)">
     1. In Claude, open **Customize, Connectors** and choose **Add, Add custom connector**.
-    2. Name it **AgentSDR**, paste the server URL and choose **Continue**. Once Claude has checked the server, choose **Add**.
-    3. Choose **Connect**. A browser window opens: sign in to AgentSDR, pick the organization if you belong to several, and choose **Allow**.
-    4. In a chat, turn AgentSDR on from the tools menu and ask, for example, *"What's in my Action required queue?"*
+    2. Name it after your workspace, paste the server URL and choose **Continue**. Once Claude has checked the server, choose **Add**.
+    3. Choose **Connect**. A browser window opens: sign in to the platform, pick the organization if you belong to several, and choose **Allow**.
+    4. In a chat, turn the platform on from the tools menu and ask, for example, *"What's in my Action required queue?"*
 
     On Claude Team and Enterprise plans, an owner first adds the connector in the organization's settings; members then connect their own account.
   </Tab>
@@ -34,9 +34,9 @@ https://<your AgentSDR address>/api/mcp
     Then run `/mcp` in Claude Code, select **agentsdr**, choose **Authenticate**, and allow access in the browser that opens.
   </Tab>
   <Tab title="Other clients">
-    Any client that supports remote MCP servers over **Streamable HTTP** with OAuth works with the same URL. It registers itself automatically (Dynamic Client Registration, or a Client ID Metadata Document) and opens the AgentSDR sign-in.
+    Any client that supports remote MCP servers over **Streamable HTTP** with OAuth works with the same URL. It registers itself automatically (Dynamic Client Registration, or a Client ID Metadata Document) and opens the platform sign-in.
 
-    **ChatGPT** works this way too: add AgentSDR as a custom app (connector) in ChatGPT's settings with the server URL, then sign in and allow access. Cursor, Windsurf and other editors take the same URL in their MCP settings.
+    **ChatGPT** works this way too: add the platform as a custom app (connector) in ChatGPT's settings with the server URL, then sign in and allow access. Cursor, Windsurf and other editors take the same URL in their MCP settings.
 
     For a setup with no browser (a script, a server-side agent), an owner or admin can create an **API key** in **Settings, API keys** with the CRM permissions ticked, and send it as a header:
 
@@ -62,9 +62,9 @@ Every connection carries scopes, and the assistant only sees the tools those all
 
 | Scope | Lets the assistant | Tools |
 |---|---|---|
-| `crm:read` (always) | See the queue and every lead record (conversations, details, calls), and the team's writing instructions and Knowledge | `crm_list_records`, `crm_get_record`, `crm_get_call`, `crm_list_stages`, `crm_get_writing_guide`, `crm_get_knowledge` |
+| `crm:read` (always) | See the queue and every lead record (conversations, details), and the team's writing instructions and Knowledge | `crm_list_records`, `crm_get_record`, `crm_list_stages`, `crm_get_writing_guide`, `crm_get_knowledge` |
 | `crm:write` | Edit and rewrite drafts, write new ones, confirm or correct classifications, move stages, snooze, schedule a follow-up for a date (with a note, which the AI drafts the follow-up from when the day comes), discard (close) or reopen, set Do Not Contact | `crm_update_draft`, `crm_regenerate_draft`, `crm_write_draft`, `crm_discard_draft`, `crm_review_classification`, `crm_move_stage`, `crm_snooze`, `crm_schedule_follow_up`, `crm_close_record`, `crm_set_do_not_contact` |
-| `crm:send` | Send messages to leads by email, LinkedIn or WhatsApp | `crm_send_draft` |
+| `crm:send` | Send replies to leads by email | `crm_send_draft` |
 
 When you connect, the consent screen lists what the app asked for. Untick **Work the CRM** or **Send messages** to give it less. For example, a read-only assistant can summarise and draft in the chat but cannot change or send anything. API keys get the same choice when they are created.
 
@@ -73,7 +73,7 @@ When you connect, the consent screen lists what the app asked for. Untick **Work
 - It works in **one organization**: the one you chose when connecting.
 - It follows every rule the app follows: Do Not Contact, sending limits and hours, and the stage sequences. Sending a reply or moving a stage starts that stage's follow-ups, exactly as it does in the app.
 - **Sending is real.** The server tells the assistant to show you the exact text and wait for a yes before it sends, unless you told it to send without asking. If you never want it to send, withhold **Send messages**.
-- Each record comes with a link that opens it in AgentSDR.
+- Each record comes with a link that opens it in the platform.
 
 ## Finding leads
 
@@ -81,9 +81,9 @@ When you connect, the consent screen lists what the app asked for. Untick **Work
 
 ## Writing like your team
 
-Before it writes or rewrites a message, the assistant reads `crm_get_writing_guide`. That is the same picture AgentSDR's own AI drafts from:
+Before it writes or rewrites a message, the assistant reads `crm_get_writing_guide`. That is the same picture the platform's own AI drafts from:
 
-- the reply rules AgentSDR's drafter follows (kept in your Langfuse project as `mcp/writing-rules` if you connected one);
+- the reply rules the platform's drafter follows (kept in your Langfuse project as `mcp/writing-rules` if you connected one);
 - your **draft instructions** (Settings, Instructions);
 - for a lead: who the message goes out as, the current time in your time zone, the sequence step it is for and that step's instructions;
 - your **Knowledge** documents marked "always include", and those the step's tags or brief match, in full.
@@ -114,7 +114,7 @@ Before it writes or rewrites a message, the assistant reads `crm_get_writing_gui
 - *Draft replies for everyone who asked for pricing. Show me each one before sending.*
 - *Find Priya from Acme and tell me where the deal stands.*
 - *Everyone who said "not now": snooze their follow-up by a month.*
-- *What did Rahul say on our last call? Write a follow-up that picks up from there.*
+- *What did Rahul say in his last email? Write a follow-up that picks up from there.*
 
 ## Self-hosting notes
 

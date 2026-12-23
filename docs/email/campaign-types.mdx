@@ -1,0 +1,119 @@
+---
+title: "Campaign types: Corporate, Event and Occasion"
+description: "AI email campaigns that research each lead, write a first email and four follow-ups timed to your campaign type, explain every email, and answer replies."
+icon: "calendar-days"
+---
+
+An AI email campaign with a **campaign type** is written by four fixed agents. A **Research** agent studies each lead. A **First-touch** agent writes the first email. A **Follow-up** agent writes four follow-ups. A **Reply** agent answers when the person writes back. Every campaign has exactly five emails, timed to its type. Every email comes with a short explanation of why it was written that way.
+
+<Info>
+Campaign types are for AI email campaigns. Classic AI campaigns and hand-written sequences work exactly as before. A campaign's type is fixed once it exists. For another type, create a new campaign.
+</Info>
+
+## Choose a type
+
+On **Email → Campaigns**, click **Create campaign**, choose an AI campaign, and pick one of the three types:
+
+| Type | Use it for | When the five emails are due |
+|---|---|---|
+| **Corporate** | Business-led outreach on a steady cadence | The first email at once, then follow-ups 3, 7, 12 and 18 days later |
+| **Event** | A trade show, conference or webinar | 21, 14, 7 and 2 days before the event starts, and 2 days after it ends |
+| **Occasion** | A festival, a holiday or a company milestone | Around the date. By default the day before, then 8, 15, 22 and 29 days after. You can change each step. |
+
+Every email is due at 09:00 in the campaign's **time zone**. It still goes out only inside the sending mailbox's hours, with your [Sending rules](/workspace/sending-rules) for gaps and daily limits.
+
+## Fill in the context
+
+The context is what the agents are told about the campaign:
+
+- **Event**: the event name, start and end dates, and location. Tick **We are confirmed to attend or exhibit** only if you are. If you tick it, say where you will be (for example a stand number). If it is not ticked, the emails never claim a stand or a meeting at the event.
+- **Occasion**: the occasion and its date.
+- **All types**:
+  - the **Primary offering**, chosen from your approved company profile;
+  - the **Objective**, meaning what a good outcome looks like for the reader;
+  - the **Time zone**;
+  - any **Additional instructions**.
+
+You can change the context later from **Edit context** on the brief. A change creates a new revision. Approve the strategy again before launch. Drafts written for the old dates are retired and written again. Emails already sent are not touched.
+
+## What happens for each lead
+
+1. **Research.** The Research agent reads what AgentSDR knows about the person and the company, and plans all five emails. Research never sends anything. A lead without enough to go on is held, and the campaign shows why.
+2. **First email.** The First-touch agent writes the subject and body. They follow the house style: the person's name and the purpose in the subject, a greeting, two or three short points, and one clear next step.
+3. **Four follow-ups.** Each follow-up stays on the same thread, with one `Re:`. A follow-up that would arrive too late is held for review, never sent in a catch-up burst. An example is an email meant for before the event when the event has already started.
+4. **Stop rules.** A lead's sequence stops at once when the person replies, bounces or unsubscribes, as in every campaign.
+
+Drafts wait for your approval as usual (**Build → Preview**), unless the campaign sends automatically.
+
+### Who writes the emails
+
+- **You approve the emails:** the Sequence writer writes all five emails for a lead at once, so you can read them together before any is sent. Each has its own angle: the opportunity, a practical idea, proof, a likely objection and a respectful close. It uses only the lead's saved research and your approved claims. When the research is too thin for five distinct emails, it writes nothing and the lead shows **Needs review**.
+- **Rewrite one email:** give an instruction and only that email changes. The other four stay exactly as they are and are shown to the writer as context.
+- **The campaign writes and sends on its own:** the First-touch and Follow-up agents write one email at a time, when it is due.
+
+Follow-ups never say or suggest that the person opened, read or ignored an earlier email. AgentSDR checks this, and every other rule above, in code before an email can be approved.
+
+### Approve and start sending
+
+On **Build → Preview**, choose a lead to see its research and its five emails with their planned dates. Edit or rewrite any of them, then **Approve all five and go to next lead**.
+
+- Approving a lead while the campaign is not sending sends nothing.
+- Once every lead is approved, the button becomes **Approve and start sending**. It runs the launch checks first: permission to email, the app's public HTTPS address for unsubscribe links, and a connected sender. If one fails, **Review** opens, with a button beside each problem that names its fix.
+- While the campaign is sending, a lead you approve joins the send queue.
+
+Each mailbox sends one email at a time, within its hours and daily limit, across all your campaigns. Follow-ups that are due go first. First emails then go in the order you approved them. When the daily limit is the only thing delaying an email, a Corporate email moves to the next day. Event and Occasion emails are held instead once their window closes.
+
+## Email intelligence
+
+Under each preview, **Email intelligence** explains the email:
+
+- the approach taken;
+- why this person, why now, and why this email;
+- the reasons for the subject, the personal touch and the call to action;
+- the alternative that was considered;
+- the sales techniques used, each highlighted in the text.
+
+It is marked **Internal: never sent to the recipient**. Only the email itself goes out.
+
+AgentSDR checks every email before it can be approved:
+
+- every highlighted passage must appear in the email word for word;
+- every technique must be one of the 33 in the register;
+- the email must match its step and its campaign.
+
+An email that fails any of these is rejected and written again. It is never sent.
+
+## Preview before you can send
+
+If something needed for sending is missing, the agents still write the drafts, marked **preview only**. That could be a verified sender, a verified address, an approved campaign or an active campaign. Preview-only drafts are never queued. Once everything is in place, they are checked again and need your approval.
+
+## How the email looks
+
+The text you approve is the email. Through Gmail, it is sent as today. Through [Emailit](/email/connect), AgentSDR also builds a simple HTML version from that exact text: plain tables that render the same in every mail app. The words never differ between the two versions. The conversation history and the CRM always show the plain text.
+
+## Replies: the Reply agent
+
+When someone replies to a campaign email, the campaign pauses for that person. The reply goes to the CRM, as for every campaign. On a campaign with a type, the **Reply agent** then writes the answer:
+
+- **An opt-out** ("unsubscribe", "stop", "this is spam") marks the person **Do Not Contact**. No email is written.
+- **A question or an objection** gets a draft reply. A person reviews it, unless the stage's sequence sends replies automatically and the draft is fully checked.
+- **Meetings.** If your organization books meetings automatically, the agent can offer free times from your calendar, book the time the person picks, or cancel a meeting. The email says a meeting is booked only after your calendar provider has confirmed it, for exactly that time and that person. Otherwise it says the invitation is on its way.
+- **Anything unclear** goes to **Action required** with the reason. That covers a reschedule, a time that no longer matches, or a request the agent should not handle alone.
+
+If the Reply agent cannot produce a valid answer, the usual CRM writer drafts instead. That draft is always held for a person, and it is checked the same way: no booking it cannot prove, and no recipient outside the conversation.
+
+## Changing the agents' instructions
+
+Owners and admins edit the four agents' instructions under **Agent Workflows**. Some sections are shown read-only because AgentSDR enforces them itself: the tools, the output format and the execution rules. The page shows:
+
+- the exact request that will be sent;
+- its size against each model's limit;
+- a test run against sample leads.
+
+A new version is published only after it passes the test for every campaign type. **Restore** brings back an earlier version.
+
+## Related
+
+- [Email campaigns](/email/campaigns)
+- [Connect email](/email/connect)
+- [Inbox](/email/inbox)
