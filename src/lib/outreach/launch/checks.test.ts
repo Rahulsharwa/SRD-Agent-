@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { outboundTestMode } from "@/lib/outbound/testMode";
-import { dailyCapacity, EMAILIT_WORKSPACE_DAILY_LIMIT, sendingChecks, testModeCheck, type SenderFacts } from "./checks";
+import { dailyCapacity, EMAILIT_WORKSPACE_DAILY_LIMIT, scheduleChecks, sendingChecks, testModeCheck, type SenderFacts } from "./checks";
 
 const emailitReady: NonNullable<SenderFacts["emailit"]> = {
   email: "training@example.com", status: "connected", apiVerified: true, sendingVerified: true, dailySendLimit: 30,
@@ -73,5 +73,19 @@ describe("testModeCheck", () => {
     expect(testModeCheck(mode, ["a@agentsdr.com", "lead@fabrikam.test"])).toBeNull();
     expect(testModeCheck(mode, ["a@agentsdr.com", "ceo@customer.com"])?.message).toContain("1 ready recipient is outside");
     expect(testModeCheck(outboundTestMode({ NODE_ENV: "production" }), ["ceo@customer.com"])).toBeNull();
+  });
+});
+
+describe("scheduleChecks", () => {
+  const base = { eventStart: null, occasionDate: null };
+  test("an event or occasion with no date cannot start", () => {
+    expect(scheduleChecks({ ...base, campaignType: "event" }).map((c) => c.id)).toEqual(["schedule-date"]);
+    expect(scheduleChecks({ ...base, campaignType: "occasion" })[0]?.fix).toEqual({ step: "setup", label: "Set the date" });
+  });
+  test("a dated campaign, a corporate one or a legacy one passes", () => {
+    expect(scheduleChecks({ ...base, campaignType: "event", eventStart: "2027-01-20" })).toEqual([]);
+    expect(scheduleChecks({ ...base, campaignType: "occasion", occasionDate: "2027-01-26" })).toEqual([]);
+    expect(scheduleChecks({ ...base, campaignType: "corporate" })).toEqual([]);
+    expect(scheduleChecks(null)).toEqual([]);
   });
 });

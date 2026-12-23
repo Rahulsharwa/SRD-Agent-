@@ -19,14 +19,14 @@ import { listMailboxes } from "../mailboxes";
 import { permittedEmailitRecipient, sequenceApproval } from "../emailit/campaign";
 import { EmailitError } from "../emailit/api";
 import { checkEmailitConnection, emailitConnection, listEmailitConnections } from "../emailit/connections";
-import { dailyCapacity, sendingChecks, testModeCheck, type EmailitLiveCheck, type LaunchCheck, type SenderFacts } from "../launch/checks";
+import { dailyCapacity, scheduleChecks, sendingChecks, testModeCheck, type EmailitLiveCheck, type LaunchCheck, type SenderFacts } from "../launch/checks";
 import { outboundTestMode } from "@/lib/outbound/testMode";
 import { agentDisplayName } from "@/lib/agent-prompts/config";
 import { agentModelChoices, agentModelSettings } from "@/lib/agent-models/store";
 import { getByokSettings } from "@/lib/ai/byok";
 import { currentPublishedPrompt } from "@/lib/agent-prompts/store";
 import { liveCampaignAgents } from "./readiness";
-import { isV2Campaign } from "../v2/version";
+import { isV2Campaign, v2Context } from "../v2/version";
 import { approvedOrganizationProfile } from "@/lib/organization-intelligence/store";
 import { selectionKey } from "@/lib/ai/openrouter-types";
 import { personalizationContext } from "./personalization";
@@ -52,7 +52,8 @@ async function senderFacts(campaign: Campaign, mailboxes: Mailbox[]): Promise<{ 
     gmail: { googleConnected, selected: gmailPool.map(({ emailAddress, status, dailySendLimit }) => ({ email: emailAddress, status, dailySendLimit })) },
     available: { emailit: connections.filter((item) => item.status !== "disabled").length,
       gmail: mailboxes.filter((mailbox) => mailbox.provider === "gmail" && mailbox.status === "connected").length },
-    publicHttps: hasPublicHttpsOrigin(publicAppUrl()),
+    // In email test mode only test recipients are reached, so a public unsubscribe address is not needed yet.
+    publicHttps: hasPublicHttpsOrigin(publicAppUrl()) || outboundTestMode().on,
   };
   if (!campaign.emailitMailboxId) return { facts: { provider: "gmail", emailit: null, ...base }, selected: gmailPool };
   const id = campaign.emailitMailboxId;
@@ -116,7 +117,7 @@ export async function reviewCampaign(id: string) {
       message: `Publish ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`} in Agent Workflows: ${names.length === 1 ? "it writes" : "they write"} this campaign's live emails.` });
   }
   if (!profile) checks.push({ id: "profile", group: "AI setup", message: "Approve Organization Intelligence: every email draws on it.", fix: { href: "/settings/organization-intelligence", label: "Approve the profile" } });
-  checks.push(...sendingChecks(facts));
+  checks.push(...scheduleChecks(v2Context(campaign)), ...sendingChecks(facts));
   const exclusions = { invalid: 0, suppressed: 0, permission: 0, evidence: 0, approval: 0 };
   // Address, suppression and permission are checked for every lead; the
   // remaining check is the next step's draft. In manual mode that is an
@@ -203,7 +204,7 @@ export async function reviewCampaign(id: string) {
   const perDay = dailyCapacity(facts);
   const emails = ready * intelligence.steps.length;
   const lastDelay = intelligence.steps.reduce((sum, step, index) => sum + (index ? step.waitDays : 0), 0);
-  const forecast = { perDay, emails, days: perDay && ready ? Math.ceil(ready / perDay) + lastDelay : null };
+  const forecast = { steps: intelligence.steps.length, perDay, emails, days: perDay && ready ? Math.ceil(ready / perDay) + lastDelay : null };
   const unique = checks.filter((check, index) => checks.findIndex((other) => other.id === check.id) === index);
   return { revision: intelligence.revision, ready, review, total: rows.length, exclusions, estimated, checks: unique, blockers: unique.map((check) => check.message), estimate, usage,
     provider: facts.provider, senderChosen: facts.provider === "emailit" ? Boolean(facts.emailit) : facts.available.gmail > 0, testMode: outboundTestMode().on,

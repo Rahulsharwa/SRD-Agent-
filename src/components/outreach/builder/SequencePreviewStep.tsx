@@ -45,6 +45,9 @@ export function SequencePreviewStep({ campaignId, strategy, canEdit, aiReady, di
   const [activeId, setActiveId] = useState<string | null>(null);
   const [picked, setPicked] = useState<Selection>(emptySelection);
   const [starting, setStarting] = useState(false);
+  // The same launch gate as Review, so this button is never enabled while Review is blocked.
+  const { data: gate } = useResource<{ blockers: string[] }>(sending ? null : `/api/outreach/campaigns/${campaignId}/intelligence?review=1`);
+  const blockers = gate?.blockers.length ?? 0;
   const search = useDebounced(q);
   const approved = Boolean(strategy.approvedAt);
   const { data, loading, refreshing, error, reload } = useResource<SequenceList>(approved
@@ -154,16 +157,16 @@ export function SequencePreviewStep({ campaignId, strategy, canEdit, aiReady, di
 
       <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bg-white-0/95 px-3 py-2.5 shadow-regular-md ring-1 ring-inset ring-stroke-soft-200 backdrop-blur">
         <div className="flex flex-wrap items-center gap-2">
-          <Button.Root size="small" variant="neutral" mode="stroke" onClick={nav.back}><Button.Icon as={RiArrowLeftLine} /> Sequence</Button.Root>
-          {data && index >= 0 && <span className="text-paragraph-xs tabular-nums text-text-sub-600">Lead {(page - 1) * (data.pageSize) + index + 1} of {data.total.toLocaleString("en-US")}</span>}
+          <Button.Root size="small" variant="neutral" mode="stroke" onClick={nav.back} aria-label="Back to Sequence"><Button.Icon as={RiArrowLeftLine} /><span className="hidden sm:inline">Sequence</span></Button.Root>
+          {data && index >= 0 && <span className="hidden text-paragraph-xs tabular-nums text-text-sub-600 sm:inline">Lead {(page - 1) * (data.pageSize) + index + 1} of {data.total.toLocaleString("en-US")}</span>}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button.Root size="small" variant="neutral" mode="ghost" onClick={nav.next}>Review</Button.Root>
+          <Button.Root size="small" variant="neutral" mode="ghost" onClick={nav.next}>{blockers ? `Review · ${blockers} to fix` : "Review"}</Button.Root>
           {sending ? (
             <span className="text-paragraph-xs text-text-sub-600">This campaign is sending.</span>
           ) : (
-            <Button.Root size="small" disabled={!canEdit || starting} onClick={() => { setStarting(true); void onStartSending().finally(() => setStarting(false)); }}>
-              <Button.Icon as={RiCheckDoubleLine} />{starting ? "Checking…" : "Approve and start sending"}</Button.Root>
+            <Button.Root size="small" disabled={!canEdit || starting || !gate || blockers > 0 || dirty} onClick={() => { setStarting(true); void onStartSending().finally(() => setStarting(false)); }}>
+              <Button.Icon as={RiCheckDoubleLine} />{starting ? "Checking…" : <><span className="sm:hidden">Start sending</span><span className="hidden sm:inline">Approve and start sending</span></>}</Button.Root>
           )}
         </div>
       </div>

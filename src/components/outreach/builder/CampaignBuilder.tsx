@@ -171,7 +171,8 @@ export function CampaignBuilder({ campaign: initialCampaign, initialStrategy, in
       {gap && <AiUnavailable className="mt-4" canManage={canEdit} gap={gap} />}
       <div className="mt-6 grid grid-cols-1 items-start gap-4 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
         <nav aria-label="Campaign builder steps" className="lg:sticky lg:top-4">
-          <ol className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+          {/* Below lg the rail scrolls sideways: faded edges show there is more, and the padding keeps the current step clear of them. */}
+          <ol className="-mx-4 flex scroll-px-4 gap-1 overflow-x-auto px-4 pb-1 scroll-fade-x lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0 lg:[mask-image:none]">
             {BUILDER_STEPS.map((item, position) => {
               const active = item.id === step;
               return (

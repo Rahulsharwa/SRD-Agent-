@@ -21,7 +21,7 @@ import { testRecipientAllowed, type TestMode } from "@/lib/outbound/testMode";
 
 /** Where a check is fixed: a builder step, or a page elsewhere in the app. */
 export type LaunchFix = { step: "setup" | "audience" | "brief" | "sequence" | "preview" | "review"; label: string } | { href: string; label: string };
-export type LaunchGroup = "Strategy" | "Sending" | "Replies" | "AI setup" | "Recipients" | "Environment";
+export type LaunchGroup = "Strategy" | "Schedule" | "Sending" | "Replies" | "AI setup" | "Recipients" | "Environment";
 export type LaunchCheck = { id: string; group: LaunchGroup; message: string; fix?: LaunchFix };
 
 /** Emailit's own cap per workspace per day (emailit.com/docs/learn/sending-limits); a mailbox limit above it cannot be used. */
@@ -44,6 +44,14 @@ export type SenderFacts = {
   available: { emailit: number; gmail: number };
   publicHttps: boolean;
 };
+
+/** An event or occasion campaign times every email from its date, so it cannot start without one. */
+export function scheduleChecks(context: { campaignType: string; eventStart: string | null; occasionDate: string | null } | null): LaunchCheck[] {
+  const fix: LaunchFix = { step: "setup", label: "Set the date" };
+  if (context?.campaignType === "event" && !context.eventStart) return [{ id: "schedule-date", group: "Schedule", fix, message: "Set the event's start date: every email is timed from it." }];
+  if (context?.campaignType === "occasion" && !context.occasionDate) return [{ id: "schedule-date", group: "Schedule", fix, message: "Set the occasion's date: every email is timed from it." }];
+  return [];
+}
 
 export function sendingChecks(facts: SenderFacts): LaunchCheck[] {
   const checks: LaunchCheck[] = [];

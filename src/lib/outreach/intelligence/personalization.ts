@@ -163,6 +163,9 @@ export async function personalizationContext(campaignId: string, enrollmentId: s
   const current = live && live.cacheKey === key && live.strategyRevision === strategy.revision ? toDraft(live) : null;
   const failed = rows.filter((item) => item.status === "failed" && item.cacheKey === key);
   const preview = rows.find((item) => item.status === "preview_only" && item.cacheKey === key);
+  // A sample of this strategy revision written from older inputs (prompt, model, research): still shown, marked
+  // outdated, so the lead list (which counts by revision) and the emails agree; it never counts as current.
+  const outdated = preview ? undefined : rows.find((item) => item.status === "preview_only" && item.strategyRevision === strategy.revision);
   return { ...row, purpose, strategy, agent, writer, step, evidence, history, interactions, key, profile, ready: Boolean(prompt && profile && (!v2State || v2State.researchPrompt)),
     // A V2 enrollment is eligible to be written for when it may be contacted at all; a missing send
     // prerequisite (verified address, sender, approval) makes it a preview, not ineligible.
@@ -172,6 +175,7 @@ export async function personalizationContext(campaignId: string, enrollmentId: s
       && (!evidence.digest || evidence.verifiedRecipient) && evidence.facts.length),
     v2: v2State && { ...v2State,
       previewDraft: preview ? toDraft(preview) : null,
+      previewOutdated: outdated ? toDraft(outdated) : null,
       declined: rows.find((item) => item.status === "failed" && item.cacheKey === key && item.agentOutput) ?? null },
     draft: current, stale: Boolean(live && !current),
     generating: rows.some((item) => item.status === "generating" && Date.now() - item.updatedAt.getTime() < CLAIM_EXPIRY_MS),

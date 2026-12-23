@@ -201,7 +201,7 @@ export function CampaignContextFields({ value, onChange, offerings, disabled, ty
         </div>
         <p className="mt-1 text-paragraph-xs text-text-sub-600">
           At least <label htmlFor={id("gap")} className="sr-only">Minimum hours between emails</label>
-          <input id={id("gap")} type="number" min={24} max={240} className="w-14 rounded bg-bg-white-0 px-1 text-right tabular-nums ring-1 ring-inset ring-stroke-soft-200"
+          <input id={id("gap")} type="number" min={24} max={240} className="h-6 w-14 rounded bg-bg-white-0 px-1 text-right tabular-nums ring-1 ring-inset ring-stroke-soft-200"
             value={value.minGapHours} disabled={disabled} onChange={(event) => set({ minGapHours: Number(event.target.value) })} /> hours between two emails to the same person.
           A stage whose moment has passed is held for review, never sent late.
         </p>

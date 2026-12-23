@@ -103,7 +103,8 @@ export async function sequencePreviewPayload(campaignId: string, leadId: string)
   const planned = first.v2 ? plannedSequenceDates(first.v2.context, sentAt, new Date()) : contexts.map(() => null);
   const emails = contexts.map((context, index) => {
     // Only the sample: the live email is written when due and reviewed in the approval list.
-    const draft = context.v2?.previewDraft ?? null;
+    const draft = context.v2?.previewDraft ?? context.v2?.previewOutdated ?? null;
+    const outdated = Boolean(draft && !context.v2?.previewDraft);
     const output = draft?.agentOutput as (V2Output & { sequence?: { angle?: string } }) | null | undefined;
     const intelligence = output?.sales_intelligence as (V2Output["sales_intelligence"] & { outreach_approach?: string | null; why_this_email?: string | null; new_value?: string | null }) | undefined;
     const sent = context.lead.currentStep >= context.step;
@@ -113,7 +114,7 @@ export async function sequencePreviewPayload(campaignId: string, leadId: string)
     return {
       step: context.step, angle: angleLabel(output?.sequence?.angle ?? SEQUENCE_ANGLES[index] ?? ""), plannedAt: planned[index]?.toISOString() ?? null, sent,
       draft: draft && { id: draft.id, subject: draft.subject, body: draft.body, status: draft.status, editedBy: draft.editedBy, generatedAt: draft.generatedAt,
-        model: draft.model, agentPromptVersion: draft.agentPromptVersion, warnings: (output as { warnings?: string[] } | null)?.warnings ?? [] },
+        model: draft.model, agentPromptVersion: draft.agentPromptVersion, warnings: (output as { warnings?: string[] } | null)?.warnings ?? [], outdated },
       html: draft && context.v2 ? renderV2EmailHtml(draft.body) : null,
       why, generating: context.generating, failures: context.failures, lastError: shownError(context.lastError),
       held: context.v2?.declined?.lastError ?? null,

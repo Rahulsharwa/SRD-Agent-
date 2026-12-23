@@ -30,6 +30,7 @@ export function ReviewStep({ campaign, strategy, canEdit, dirty, onGo, onLaunche
   const active = campaign.status === "active";
   // V2 campaigns start from "Approve and start sending" (Preview); Review says the same.
   const startLabel = strategy.context ? "Start sending" : "Launch campaign";
+  const timeZone = strategy.context?.timezone;
 
   async function setStatus(status: "active" | "paused") {
     if (status === "active") {
@@ -85,7 +86,7 @@ export function ReviewStep({ campaign, strategy, canEdit, dirty, onGo, onLaunche
           <h3 className="text-label-md text-text-strong-950">Recipients</h3>
           <dl className="mt-3 space-y-1.5 text-paragraph-sm">
             <Row label="In this campaign" value={review.total} />
-            {excluded.map(([key, count]) => <Row key={key} label={EXCLUSION[key] ?? key} value={-count} muted />)}
+            {excluded.map(([key, count]) => <Row key={key} label={`Excluded: ${(EXCLUSION[key] ?? key).toLowerCase()}`} value={count} muted />)}
             <Row label={review.mode === "manual" && !strategy.context ? "Ready (approved email)" : "Ready to send"} value={review.ready} strong />
           </dl>
           {review.mode === "automatic" && review.review > 0 && (
@@ -102,14 +103,19 @@ export function ReviewStep({ campaign, strategy, canEdit, dirty, onGo, onLaunche
         <section aria-label="Sending" className="rounded-2xl bg-bg-white-0 p-5 ring-1 ring-inset ring-stroke-soft-200">
           <h3 className="text-label-md text-text-strong-950">Sending {review.senderChosen && <span className="text-paragraph-xs text-text-sub-600">· {review.provider === "emailit" ? "Emailit" : "Google Workspace"}</span>}</h3>
           <dl className="mt-3 space-y-1.5 text-paragraph-sm">
-            <Row label="Emails in the sequence" value={review.forecast.emails} />
+            <Row label="Emails in the sequence" value={review.forecast.steps} />
+            <Row label="Emails to send (ready leads)" value={review.forecast.emails} />
             <Row label="Daily capacity" value={review.forecast.perDay} suffix="/day" />
-            <div className="flex justify-between gap-3"><dt className="text-text-sub-600">Estimated duration</dt><dd className="tabular-nums text-text-strong-950">{review.forecast.days ? `about ${review.forecast.days} days` : "—"}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-text-sub-600">Estimated duration</dt><dd className="tabular-nums text-text-strong-950">{review.forecast.days ? `about ${review.forecast.days} days` : !review.ready ? "Once leads are ready" : "No sending capacity"}</dd></div>
+            {timeZone && <div className="flex justify-between gap-3"><dt className="text-text-sub-600">Campaign time zone</dt><dd className="text-text-strong-950">{timeZone}</dd></div>}
           </dl>
           <ul className="mt-3 space-y-1 text-paragraph-xs text-text-sub-600">
-            {review.mailboxes.length ? review.mailboxes.map((mailbox) => <li key={mailbox.email} className="flex justify-between gap-2"><span className="truncate">{mailbox.email}</span><span className="shrink-0 tabular-nums">{mailbox.dailySendLimit}/day · {mailbox.workingHours.timezone}</span></li>)
+            {review.mailboxes.length ? review.mailboxes.map((mailbox) => <li key={mailbox.email} className="flex justify-between gap-2"><span className="truncate" title={mailbox.email}>{mailbox.email}</span><span className="shrink-0 tabular-nums">{mailbox.dailySendLimit}/day · hours in {mailbox.workingHours.timezone}</span></li>)
               : <li>No sender selected.</li>}
           </ul>
+          {timeZone && review.mailboxes.some((mailbox) => mailbox.workingHours.timezone !== timeZone) && (
+            <p className="mt-2 text-paragraph-xs text-warning-dark">Emails fall due in {timeZone}, but a sender sends only inside its own hours: they go out when both allow. Align the sender&apos;s hours in Email accounts if that is not intended.</p>
+          )}
           <p className="mt-2 text-paragraph-xs text-text-soft-400">{review.provider === "emailit" ? "Capacity is the sender's daily limit, at most Emailit's 5,000 a day per workspace. " : ""}Shared senders split their capacity between campaigns.</p>
         </section>
 
@@ -117,7 +123,7 @@ export function ReviewStep({ campaign, strategy, canEdit, dirty, onGo, onLaunche
           <h3 className="text-label-md text-text-strong-950">AI cost</h3>
           <dl className="mt-3 space-y-1.5 text-paragraph-sm">
             <div className="flex justify-between gap-3"><dt className="text-text-sub-600">Spent so far</dt><dd className="tabular-nums text-text-strong-950">{money(review.usage.cost)} · {review.usage.tokens.toLocaleString("en-US")} tokens</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-text-sub-600">Estimate to finish</dt><dd className="tabular-nums text-text-strong-950">{review.estimate != null ? `≈ ${money(review.estimate)}` : "Model price unknown"}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-text-sub-600">Estimate to finish</dt><dd className="tabular-nums text-text-strong-950">{!review.ready ? "Once leads are ready" : review.estimate != null ? `≈ ${money(review.estimate)}` : "Model price unknown"}</dd></div>
           </dl>
           <p className="mt-2 text-paragraph-xs text-text-soft-400">Every email is traced with its model, prompt versions and evidence. Workspace budgets still apply.</p>
         </section>

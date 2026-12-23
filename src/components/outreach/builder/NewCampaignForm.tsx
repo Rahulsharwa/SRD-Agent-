@@ -23,13 +23,14 @@ const POOL = "pool";
  * Creating an email campaign (ADR-005, D2): every new campaign is AI-personalized.
  * Only what is needed to start is asked here; the builder takes it from the audience on.
  */
-export function NewCampaignForm({ emailit, defaultSender, canManageConnections, offerings, timezone }: {
-  emailit: EmailitChoice[]; defaultSender: string; canManageConnections: boolean; offerings: string[]; timezone: string;
+export function NewCampaignForm({ emailit, defaultSender, canManageConnections, gmail, offerings, timezone }: {
+  /** Offer the Google Workspace pool: Google is connected, or there is no Emailit sender to choose instead. */
+  emailit: EmailitChoice[]; defaultSender: string; canManageConnections: boolean; gmail: boolean; offerings: string[]; timezone: string;
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [priority, setPriority] = useState<CampaignPriority>(DEFAULT_CAMPAIGN_PRIORITY);
-  const [sender, setSender] = useState(defaultSender || POOL);
+  const [sender, setSender] = useState(defaultSender || (gmail ? POOL : emailit[0]?.id ?? POOL));
   const [mode, setMode] = useState<Strategy["mode"]>("manual");
   // Every new AI campaign is Corporate, Event or Occasion (V2): five emails, each written when it is due.
   const [context, setContext] = useState<CampaignContext>(() => ({ ...defaultContext("corporate", timezone), primaryOffering: offerings.length === 1 ? offerings[0]! : "" }));
@@ -74,7 +75,7 @@ export function NewCampaignForm({ emailit, defaultSender, canManageConnections, 
           <Select.Root value={sender} onValueChange={setSender}>
             <Select.Trigger id="new-campaign-sender"><Select.Value /></Select.Trigger>
             <Select.Content>
-              <Select.Item value={POOL}>Google Workspace mailboxes</Select.Item>
+              {gmail && <Select.Item value={POOL}>Google Workspace mailboxes</Select.Item>}
               {emailit.map((item) => <Select.Item key={item.id} value={item.id} disabled={!item.ready}>Emailit · {item.name} ({item.email}){item.ready ? "" : " · not verified"}</Select.Item>)}
             </Select.Content>
           </Select.Root>

@@ -47,7 +47,9 @@ export type SequenceList = { rows: SequenceRow[]; total: number; page: number; p
 export type SequenceEmail = {
   step: number; angle: string; plannedAt: string | null; sent: boolean; html: string | null;
   draft: { id: string; subject: string; body: string; status: string; editedBy: string | null; generatedAt: string; model: string | null;
-    agentPromptVersion: number | null; warnings: string[] } | null;
+    agentPromptVersion: number | null; warnings: string[];
+    /** Written for this strategy from older inputs (prompt, model or research changed): shown, but preview again for a current one. */
+    outdated: boolean } | null;
   why: { approach: string | null; whyThisEmail: string | null; newValue: string | null; techniques: { id: string; name: string; excerpt: string | null }[] } | null;
   generating: boolean; failures: number; lastError: string | null; held: string | null;
 };
@@ -79,7 +81,7 @@ export type Review = {
   exclusions: { invalid: number; suppressed: number; permission: number; evidence: number; approval: number };
   /** The launch gate's checks (src/lib/outreach/launch/checks.ts), each with where it is fixed; `blockers` is their messages. */
   checks: LaunchCheck[]; blockers: string[]; estimate: number | null; usage: { tokens: number; cost: number };
-  holds: Partial<Record<HoldReason, number>>; forecast: { perDay: number; emails: number; days: number | null };
+  holds: Partial<Record<HoldReason, number>>; forecast: { steps: number; perDay: number; emails: number; days: number | null };
   provider: "emailit" | "gmail"; senderChosen: boolean; testMode: boolean;
   mailboxes: { email: string; provider: string; dailySendLimit: number; workingHours: { timezone: string } }[];
 };

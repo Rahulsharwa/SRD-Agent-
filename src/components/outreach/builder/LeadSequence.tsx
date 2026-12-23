@@ -10,7 +10,8 @@ import { InlineError } from "@/components/system/InlineError";
 import { useResource } from "@/components/system/useResource";
 import { toast } from "@/components/system/toast";
 import { cn } from "@/utils/cn";
-import { api, ApiError, HOLD_LABEL, type LeadSequence as Sequence, type SequenceEmail } from "./api";
+import { api, ApiError, HOLD_LABEL, JOB_ACTIVE, type LeadSequence as Sequence, type SequenceEmail } from "./api";
+import { useGenerationJob } from "./GenerationJob";
 
 /**
  * One lead's sample sequence on the Preview page: who they are, the research
@@ -23,21 +24,16 @@ export function LeadSequence({ campaignId, leadId, canEdit, aiReady, onChanged }
   campaignId: string; leadId: string; canEdit: boolean; aiReady: boolean; onChanged: () => void;
 }) {
   const { data, error, reload } = useResource<Sequence>(`/api/outreach/campaigns/${campaignId}/intelligence?sequence=${leadId}`);
-  const [writing, setWriting] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  // The samples are written by the server's preview job, as "Preview selected" does: the click returns at once,
+  // and the work finishes and is saved even if this page is closed (one preview job per campaign at a time).
+  const { job, start } = useGenerationJob(campaignId, null, () => { reload(); onChanged(); });
+  const writing = Boolean(job && JOB_ACTIVE.includes(job.status));
   const emails = useMemo(() => (data?.lead.id === leadId ? data.emails : []), [data, leadId]);
   const open = emails.filter((email) => !email.sent);
   const generating = writing || emails.some((email) => email.generating);
   const held = emails.find((email) => email.held)?.held ?? null;
 
-  async function write() {
-    setWriting(true); setFailure(null);
-    try {
-      await api(`/api/outreach/campaigns/${campaignId}/intelligence`, { body: { action: "generate", leadId, step: open[0]?.step ?? 1, part: "all", purpose: "preview" } });
-    } catch (cause) {
-      setFailure(cause instanceof ApiError ? cause.message : "Writing these emails failed.");
-    } finally { setWriting(false); reload(); onChanged(); }
-  }
+  const write = () => start({ kind: "preview", selection: { ids: [leadId] } }, "Previewing this lead");
 
   // Writing elsewhere (the background job, another tab): check back shortly.
   useEffect(() => {
@@ -49,7 +45,7 @@ export function LeadSequence({ campaignId, leadId, canEdit, aiReady, onChanged }
   if (error) return <Shell><InlineError onRetry={reload}>{error}</InlineError></Shell>;
   if (!data || data.lead.id !== leadId) return <Shell busy><Skeleton /></Shell>;
 
-  const lastError = failure ?? open.find((email) => email.failures > 0 && !email.draft)?.lastError ?? null;
+  const lastError = open.find((email) => email.failures > 0 && !email.draft)?.lastError ?? null;
   return (
     <Shell busy={generating}>
       <header className="flex flex-wrap items-start justify-between gap-2 border-b border-stroke-soft-200 pb-3">
@@ -121,6 +117,7 @@ function EmailCard({ campaignId, leadId, email, canEdit, aiReady, disabled, onCh
   const state = email.sent ? { label: "Sent", color: "gray" as const }
     : email.generating ? { label: "Writing…", color: "purple" as const }
     : !draft ? { label: "Not previewed", color: "gray" as const }
+    : draft.outdated ? { label: "Outdated sample — preview again", color: "orange" as const }
     : { label: "Sample — not sent", color: "gray" as const };
 
   async function rewrite() {
